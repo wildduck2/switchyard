@@ -1,7 +1,7 @@
 ---
 id: strings-and-template-literals
 title: Strings and template literals
-summary: "Text is the `string` type, and you write it three ways: single quotes, double quotes, and backticks. Backticks — template literals — are the ones to reach for, because they interpolate values with `${...}`, span multiple lines, and read cleanly. This lesson covers all three, the escape sequences for awkward characters, and the type the compiler gives string values."
+summary: "Text is the `string` type, and you write it three ways: single quotes, double quotes, and backticks. Backticks (template literals) are the ones to reach for, because they interpolate values with `${...}`, span multiple lines, and read cleanly. This lesson covers all three, the escape sequences for awkward characters, and the type the compiler gives string values."
 minutes: 20
 objectives:
   - Write strings with single quotes, double quotes, and backticks
@@ -10,7 +10,7 @@ objectives:
   - Read the `string` type and the literal type of a `const` string
   - Know that interpolation coerces any value to text
 sources:
-  - title: "TypeScript Handbook: Everyday Types — string"
+  - title: "TypeScript Handbook: Everyday Types (string)"
     url: https://www.typescriptlang.org/docs/handbook/2/everyday-types.html#the-primitives-string-number-and-boolean
   - title: "MDN: Template literals"
     url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Template_literals
@@ -20,11 +20,11 @@ resources:
   - title: "MDN: Tagged templates"
     url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Template_literals#tagged_templates
     kind: docs
-    note: "The advanced form — a function that receives a template's strings and values. You will not need it yet, but template-literal types later build on exactly this machinery."
+    note: "The advanced form, a function that receives a template's strings and values. You will not need it yet, but template-literal types later build on exactly this machinery."
   - title: "MDN: Text formatting guide"
     url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Guide/Text_formatting
     kind: reference
-    note: "A tour of string handling — slicing, searching, replacing, padding, and the rest. Keep it open; half of everyday code is string wrangling."
+    note: "A tour of string handling (slicing, searching, replacing, padding, and the rest). Keep it open; half of everyday code is string wrangling."
 ---
 
 ## Three ways to write a string
@@ -83,7 +83,7 @@ line one
 line two
 ```
 
-The line break in the source becomes a line break in the string. Single- and double-quoted strings cannot do this — a raw newline in them is a syntax error.
+The line break in the source becomes a line break in the string. Single- and double-quoted strings cannot do this: a raw newline in them is a syntax error.
 
 ```quiz
 id: str-template
@@ -99,7 +99,7 @@ explain: "A template literal evaluates the expression inside `${...}` and insert
 
 ## Escape sequences
 
-When a character is awkward to type literally — a quote that would end the string, a tab, a newline inside a single-quoted string — you write an **escape sequence**, a backslash followed by a code:
+When a character is awkward to type literally (a quote that would end the string, a tab, a newline inside a single-quoted string), you write an **escape sequence**, a backslash followed by a code:
 
 ```console runnable
 $ cat > escapes.ts <<'EOF'
@@ -118,7 +118,7 @@ first
 second
 ```
 
-`\"` is a literal double-quote that does not end the string, `\t` is a tab, and `\n` is a newline. The common ones are `\n` (newline), `\t` (tab), `\"` and `\'` (quotes), and `\\` (a literal backslash). Inside a backtick string you rarely need `\"` or `\'`, since the delimiters are backticks — one more reason template literals are easy to live with.
+`\"` is a literal double-quote that does not end the string, `\t` is a tab, and `\n` is a newline. The common ones are `\n` (newline), `\t` (tab), `\"` and `\'` (quotes), and `\\` (a literal backslash). Inside a backtick string you rarely need `\"` or `\'`, since the delimiters are backticks, one more reason template literals are easy to live with.
 
 ## The type of a string
 
@@ -137,7 +137,7 @@ declare const fixed = "ready";
 declare let changeable: string;
 ```
 
-`fixed` is the literal type `"ready"`; `changeable` is `string`. And one behaviour worth filing away: interpolation always produces a `string`, no matter what you put in it — a number, a boolean, anything is coerced to text:
+`fixed` is the literal type `"ready"`; `changeable` is `string`. And one behaviour worth filing away: interpolation always produces a `string`, no matter what you put in it. A number, a boolean, anything is coerced to text:
 
 ```console runnable
 $ node -e 'const n = 42; console.log(typeof `${n}`)'
@@ -148,21 +148,21 @@ string
 
 ```quiz
 id: str-coercion
-question: "What is the type of `` `${someNumber}` `` — a template literal wrapping a number?"
+question: "What is the type of `` `${someNumber}` `` (a template literal wrapping a number)?"
 options:
   - "`number`"
-  - text: "`string` — interpolation always coerces to text"
+  - text: "`string`: interpolation always coerces to text"
     correct: true
   - "`number | string`"
   - It depends on the number
-explain: "A template literal always produces a `string`. Whatever you interpolate — a number, a boolean, an object — is converted to its text form. `` `${42}` `` is the string `\"42\"`."
+explain: "A template literal always produces a `string`. Whatever you interpolate (a number, a boolean, an object) is converted to its text form. `` `${42}` `` is the string `\"42\"`."
 ```
 
 ```mistakes
 - **Putting a raw newline in a single- or double-quoted string.** That is a syntax error. Use `\n`, or switch to a backtick string, which allows real line breaks.
-- **Building strings with lots of `+`.** `"Hello, " + name + "! You have " + count + " messages"` is hard to read. A template literal — `` `Hello, ${name}! You have ${count} messages` `` — is clearer.
+- **Building strings with lots of `+`.** `"Hello, " + name + "! You have " + count + " messages"` is hard to read. A template literal (`` `Hello, ${name}! You have ${count} messages` ``) is clearer.
 - **Forgetting interpolation coerces to text.** `` `${count}` `` is a `string`, not a `number`. If you need the number back, parse it.
-- **Reaching for capital `String`.** The type is lowercase `string`; `String` is the wrapper object. (The `String(x)` *function* is fine for converting a value to text — that is a different use.)
+- **Reaching for capital `String`.** The type is lowercase `string`; `String` is the wrapper object. (The `String(x)` *function* is fine for converting a value to text: that is a different use.)
 ```
 
 ## Practice

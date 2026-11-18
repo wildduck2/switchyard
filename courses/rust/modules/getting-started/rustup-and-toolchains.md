@@ -545,7 +545,7 @@ explain: "The promise behind the arrangement is the one in the Book: you should 
 
 ```quiz
 id: a-toolchain-name
-question: "`nightly-2026-10-11-aarch64-unknown-linux-gnu` — what are the three parts?"
+question: "`nightly-2026-10-11-aarch64-unknown-linux-gnu`. What are the three parts?"
 options:
   - text: "The channel or version, an optional date, and the host triple: one installed copy of the compiler and its tools"
     correct: true
@@ -562,7 +562,7 @@ explain: "`rustup --version` also prints two `info:` lines, because rustup's own
 id: rustup-check-lists-the-nightly
 question: "`rustup check` on a machine with 1.99.0 and a nightly installed lists only the nightly. Why?"
 options:
-  - text: "`1.99.0` names one exact release, which never changes, while `nightly` names a channel that moves — so only the second can have something newer"
+  - text: "`1.99.0` names one exact release, which never changes, while `nightly` names a channel that moves, so only the second can have something newer"
     correct: true
   - text: "Because `check` only looks at the active toolchain"
     why: "It asks about the installed ones; the stable release simply has no update to report under that name."

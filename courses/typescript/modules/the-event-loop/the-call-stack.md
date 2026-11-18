@@ -1,7 +1,7 @@
 ---
 id: the-call-stack
 title: "The call stack"
-summary: "JavaScript runs on one thread, and that thread does exactly one thing at a time by pushing and popping function calls on a single call stack. This lesson watches the stack grow and shrink as functions call each other in last-in-first-out order, reads a real stack trace from top frame to bottom to see the chain of calls frozen at the moment of an error, and proves the stack is finite by overflowing it — the `RangeError: Maximum call stack size exceeded` that every deep-recursion bug ends in."
+summary: "JavaScript runs on one thread, and that thread does exactly one thing at a time by pushing and popping function calls on a single call stack. This lesson watches the stack grow and shrink as functions call each other in last-in-first-out order, reads a real stack trace from top frame to bottom to see the chain of calls frozen at the moment of an error, and proves the stack is finite by overflowing it: the `RangeError: Maximum call stack size exceeded` that every deep-recursion bug ends in."
 minutes: 24
 objectives:
   - "Describe the call stack as the single, synchronous place function calls run"
@@ -19,7 +19,7 @@ resources:
   - title: "MDN: Stack (glossary)"
     url: https://developer.mozilla.org/en-US/docs/Glossary/Stack
     kind: reference
-    note: "The data-structure definition — last-in, first-out — that the call stack is one instance of. The push/pop order this lesson traces is exactly this structure applied to function calls."
+    note: "The data-structure definition (last-in, first-out) that the call stack is one instance of. The push/pop order this lesson traces is exactly this structure applied to function calls."
   - title: "MDN: Functions guide"
     url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Guide/Functions
     kind: docs
@@ -28,9 +28,9 @@ resources:
 
 ## One thread, one stack
 
-JavaScript — in the browser and in Node — runs your code on a **single thread**. That thread has exactly one call stack: a pile of function calls, each waiting for the one above it to finish. When you call a function, a frame for it is **pushed** onto the top of the stack. When that function returns, its frame is **popped** off. The thread is always working on whatever is on top, and nothing else runs until the stack is empty again.
+JavaScript (in the browser and in Node) runs your code on a **single thread**. That thread has exactly one call stack: a pile of function calls, each waiting for the one above it to finish. When you call a function, a frame for it is **pushed** onto the top of the stack. When that function returns, its frame is **popped** off. The thread is always working on whatever is on top, and nothing else runs until the stack is empty again.
 
-"One thing at a time" is the single most important fact about this runtime, and everything else in this module — timers, promises, the event loop — exists to schedule work *around* this one synchronous stack. Start by watching the stack itself.
+"One thing at a time" is the single most important fact about this runtime, and everything else in this module (timers, promises, the event loop) exists to schedule work *around* this one synchronous stack. Start by watching the stack itself.
 
 ## Push and pop, last in first out
 
@@ -65,7 +65,7 @@ outer returns
 script ends
 ```
 
-Read the order against the stack. The script frame runs and logs `script starts`, then calls `outer` — pushed. `outer` logs `outer starts` and calls `inner` — pushed on top. `inner` runs to completion and is popped, so control returns to `outer`, which logs `outer returns` and is popped. Only then does the script frame continue to `script ends`. The last call pushed (`inner`) is the first to finish: **last in, first out.** Notice `outer returns` prints *after* everything `inner` did — a caller cannot continue until the callee it is waiting on has popped.
+Read the order against the stack. The script frame runs and logs `script starts`, then calls `outer`, which is pushed. `outer` logs `outer starts` and calls `inner`, which is pushed on top. `inner` runs to completion and is popped, so control returns to `outer`, which logs `outer returns` and is popped. Only then does the script frame continue to `script ends`. The last call pushed (`inner`) is the first to finish: **last in, first out.** Notice `outer returns` prints *after* everything `inner` did: a caller cannot continue until the callee it is waiting on has popped.
 
 ```quiz
 id: cs-lifo
@@ -81,7 +81,7 @@ explain: "The call stack is LIFO. `outer` pushed `inner` and is suspended until 
 
 ## Reading a stack trace
 
-When an error is thrown and nobody catches it, the runtime prints the call stack as it stood at that instant — the **stack trace**. Each `at` line is one frame, innermost (where the throw happened) at the top, the outermost caller at the bottom:
+When an error is thrown and nobody catches it, the runtime prints the call stack as it stood at that instant: the **stack trace**. Each `at` line is one frame, innermost (where the throw happened) at the top, the outermost caller at the bottom:
 
 ```console
 $ cat > boom.ts <<'EOF'
@@ -105,11 +105,11 @@ Error: boom
     ... (node internal module frames)
 ```
 
-Read it top-down as "`third` threw, and `third` was called by `second`, which was called by `first`." The trace is the live stack frozen at the throw: `first` is still on the stack (it has not returned) when `third` at the top blows up. This is why a stack trace is the first thing to read when you debug — it is the exact chain of calls that led to the failure, in order. (The `file://` path is your file; the trimmed internal frames below are Node's own module loader.)
+Read it top-down as "`third` threw, and `third` was called by `second`, which was called by `first`." The trace is the live stack frozen at the throw: `first` is still on the stack (it has not returned) when `third` at the top blows up. This is why a stack trace is the first thing to read when you debug: it is the exact chain of calls that led to the failure, in order. (The `file://` path is your file; the trimmed internal frames below are Node's own module loader.)
 
 ## The stack is finite
 
-The stack is not infinitely tall. Each pushed frame uses memory, and the engine caps how deep the pile can go. A function that calls itself with no base case never returns, so frames pile up without ever popping — until the cap is hit and the engine throws:
+The stack is not infinitely tall. Each pushed frame uses memory, and the engine caps how deep the pile can go. A function that calls itself with no base case never returns, so frames pile up without ever popping, until the cap is hit and the engine throws:
 
 ```console
 $ cat > overflow.ts <<'EOF'
@@ -123,13 +123,13 @@ $ node overflow.ts
 RangeError: Maximum call stack size exceeded
 ```
 
-`RangeError: Maximum call stack size exceeded` is the signature of unbounded recursion — a missing or unreachable base case, a function that indirectly calls itself, a getter that reads its own property. It is purely a depth limit: the fix is never "make the stack bigger," it is to give the recursion a base case that lets frames pop, or to rewrite it as a loop. You can catch it like any other error, which the practice task does.
+`RangeError: Maximum call stack size exceeded` is the signature of unbounded recursion: a missing or unreachable base case, a function that indirectly calls itself, a getter that reads its own property. It is purely a depth limit: the fix is never "make the stack bigger," it is to give the recursion a base case that lets frames pop, or to rewrite it as a loop. You can catch it like any other error, which the practice task does.
 
 ```quiz
 id: cs-overflow
 question: "What does `RangeError: Maximum call stack size exceeded` tell you?"
 options:
-  - text: "Function frames were pushed faster than they popped — usually unbounded recursion — until the stack hit its depth limit"
+  - text: "Function frames were pushed faster than they popped (usually unbounded recursion) until the stack hit its depth limit"
     correct: true
   - "The program used too much heap memory for its data"
   - "A number went past `Number.MAX_SAFE_INTEGER`"
@@ -141,7 +141,7 @@ explain: "The call stack has a finite maximum depth. Recursion with no reachable
 - **Confusing the call stack with the heap.** The stack holds in-progress function calls; the heap holds objects and closures. "Maximum call stack size exceeded" is about call depth, not data size.
 - **Reading a stack trace bottom-up.** The top frame is where the error happened; each line below is the caller of the one above. Start at the top.
 - **Trying to fix a stack overflow by catching it and retrying.** The cause is unbounded recursion. Give it a base case or make it a loop; catching only hides the bug.
-- **Assuming two things run at once.** One thread, one stack: a function fully runs and pops before its caller resumes. Anything "later" is scheduled, not parallel — the rest of this module.
+- **Assuming two things run at once.** One thread, one stack: a function fully runs and pops before its caller resumes. Anything "later" is scheduled, not parallel: the rest of this module.
 ```
 
 ## Practice
@@ -150,7 +150,7 @@ explain: "The call stack has a finite maximum depth. Recursion with no reachable
 id: cs-trace-order
 title: Trace the push and pop order
 goal: |
-  Work in `~/lab/the-event-loop/call-stack`. Write `nested.ts` with three functions — `a`, `b`, and `c` — where `a` calls `b` and `b` calls `c`. Each function should log `"<name> in"` when it starts and `"<name> out"` just before it returns. Call `a()` at the top level.
+  Work in `~/lab/the-event-loop/call-stack`. Write `nested.ts` with three functions (`a`, `b`, and `c`) where `a` calls `b` and `b` calls `c`. Each function should log `"<name> in"` when it starts and `"<name> out"` just before it returns. Call `a()` at the top level.
 
   The last-in-first-out order means the output must be exactly:
 
@@ -165,7 +165,7 @@ goal: |
 setup: |
   mkdir -p /home/learner/lab/the-event-loop/call-stack
 hints:
-  - 'Log `"a in"`, then call `b()`, then log `"a out"` — in that order inside `a`.'
+  - 'Log `"a in"`, then call `b()`, then log `"a out"`, in that order inside `a`.'
   - '`c` has no inner call: it logs `"c in"` then `"c out"` and returns.'
   - 'The innermost call `c` finishes first, so `c out` prints before `b out`.'
 checks:
@@ -214,7 +214,7 @@ goal: |
 setup: |
   mkdir -p /home/learner/lab/the-event-loop/call-stack
 hints:
-  - 'The body is just `return countUp(n + 1)` — no base case, so it recurses forever.'
+  - 'The body is just `return countUp(n + 1)`. No base case, so it recurses forever.'
   - 'Catch with `catch (e) { ... }` and print `(e as Error).name`.'
   - 'The overflow throws a `RangeError`, so its `name` is `"RangeError"`.'
 checks:

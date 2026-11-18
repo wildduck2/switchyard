@@ -67,7 +67,7 @@ declare const nums: number[];
 declare const strs: string[];
 ```
 
-`Container<T = string>` has a default. `const a: Container` omits the argument and is accepted — `T` falls back to `string`, so `a.value` must be a string. `const b: Container<number>` overrides the default. The function `makeArray<T = number>()` does the same for a return-only parameter: `makeArray()` would otherwise be `unknown[]` (the previous lesson), but with a default it is `number[]`, and `makeArray<string>()` overrides to `string[]`. A default turns "you must name the argument" into "name it only when you want something other than the fallback."
+`Container<T = string>` has a default. `const a: Container` omits the argument and is accepted: `T` falls back to `string`, so `a.value` must be a string. `const b: Container<number>` overrides the default. The function `makeArray<T = number>()` does the same for a return-only parameter: `makeArray()` would otherwise be `unknown[]` (the previous lesson), but with a default it is `number[]`, and `makeArray<string>()` overrides to `string[]`. A default turns "you must name the argument" into "name it only when you want something other than the fallback."
 
 ```console runnable
 $ node defaults.ts
@@ -78,11 +78,11 @@ duck 42
 id: dtp-fallback
 question: "With `interface Container<T = string>`, what is the type of `value` in `const a: Container = { value: \"duck\" }`?"
 options:
-  - text: "`string` — the argument is omitted, so `T` falls back to the default `string`"
+  - text: "`string`: the argument is omitted, so `T` falls back to the default `string`"
     correct: true
   - "`unknown`, because no argument was supplied"
   - "`any`, because defaults disable checking"
-  - "It is an error — the argument is required"
+  - "It is an error: the argument is required"
 explain: "A default supplies the type when the caller omits the argument. `Container` with no argument uses `T = string`, so `value` is `string`. Without the default this would be the TS2314 'requires 1 type argument' error."
 ```
 
@@ -99,7 +99,7 @@ $ tsc --noEmit order.ts
 order.ts(1,26): error TS2706: Required type parameters may not follow optional type parameters.
 ```
 
-`TS2706` is the ordering rule: once a parameter has a default it is "optional", and an optional parameter cannot be followed by a required one — the compiler could not tell which argument you meant if you supplied only some. The fix is to put the defaulted parameters last: `function ok<U, T = string>(a: T, b: U)`. Required first, defaulted after, exactly as with value parameters.
+`TS2706` is the ordering rule: once a parameter has a default it is "optional", and an optional parameter cannot be followed by a required one. The compiler could not tell which argument you meant if you supplied only some. The fix is to put the defaulted parameters last: `function ok<U, T = string>(a: T, b: U)`. Required first, defaulted after, exactly as with value parameters.
 
 ```quiz
 id: dtp-order
@@ -110,7 +110,7 @@ options:
   - "A function cannot have two type parameters"
   - "`U` is missing a default"
   - "`void` return types forbid generics"
-explain: "A type parameter with a default is optional, and an optional parameter may not be followed by a required one — the same rule as value parameters. Reorder so required parameters come first: `<U, T = string>`."
+explain: "A type parameter with a default is optional, and an optional parameter may not be followed by a required one, the same rule as value parameters. Reorder so required parameters come first: `<U, T = string>`."
 ```
 
 ```mistakes
@@ -172,7 +172,7 @@ solution: |
 id: dtp-bad-order
 title: Watch the ordering rule reject a required parameter
 goal: |
-  Still in `~/lab/generics`, write `shelf.ts` with an interface `Shelf<T = string, U>` that has `item: T` and `owner: U`. Confirm the compiler rejects it — a required type parameter (`U`) follows a defaulted one (`T`).
+  Still in `~/lab/generics`, write `shelf.ts` with an interface `Shelf<T = string, U>` that has `item: T` and `owner: U`. Confirm the compiler rejects it: a required type parameter (`U`) follows a defaulted one (`T`).
 
   Run `tsc --noEmit shelf.ts` and confirm the error is `TS2706`.
 setup: |

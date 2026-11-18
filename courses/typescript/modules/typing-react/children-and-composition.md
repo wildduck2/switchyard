@@ -1,14 +1,14 @@
 ---
 id: children-and-composition
 title: Children and composition
-summary: "Children are just another prop, named `children`, and its type is `ReactNode` — the type of anything React can render, from an element to a string to `null`. This lesson types `children` by hand, reaches for the `PropsWithChildren` helper that adds it for you, sees the compiler reject children passed to a component that never declared them, and types the two composition patterns — passing elements as props, and the render prop — that let components nest without knowing what they wrap."
+summary: "Children are just another prop, named `children`, and its type is `ReactNode`, the type of anything React can render, from an element to a string to `null`. This lesson types `children` by hand, reaches for the `PropsWithChildren` helper that adds it for you, sees the compiler reject children passed to a component that never declared them, and types the two composition patterns (passing elements as props, and the render prop) that let components nest without knowing what they wrap."
 minutes: 25
 objectives:
   - "Type `children` with `ReactNode`, the type of any renderable value"
   - "Add `children` with the `PropsWithChildren<P>` helper"
   - "Explain why a component without a declared `children` prop rejects children"
   - "Pass an element as a prop and type it with `ReactNode`"
-  - "Type a render prop — a function that returns renderable content"
+  - "Type a render prop: a function that returns renderable content"
 sources:
   - title: "React docs: Passing JSX as children"
     url: https://react.dev/learn/passing-props-to-a-component#passing-jsx-as-children
@@ -29,7 +29,7 @@ resources:
 
 ## children is a prop named children
 
-When you nest JSX inside a tag — `<Card>...</Card>` — React passes everything between the tags as a prop called `children`. There is nothing magic about it in the type system: it is an ordinary prop, and you type it like any other. Its type is **`ReactNode`**, the type of anything React knows how to render — an element, a string, a number, an array of them, `null`, `undefined`, `false`. Declare it, and the nesting type-checks:
+When you nest JSX inside a tag (`<Card>...</Card>`), React passes everything between the tags as a prop called `children`. There is nothing magic about it in the type system: it is an ordinary prop, and you type it like any other. Its type is **`ReactNode`**, the type of anything React knows how to render: an element, a string, a number, an array of them, `null`, `undefined`, `false`. Declare it, and the nesting type-checks:
 
 ```console runnable
 $ mkdir -p ~/lab/typing-react/children
@@ -81,23 +81,23 @@ declare const tree: import("react").JSX.Element;
 export { Card, Panel, tree };
 ```
 
-`Card` types `children: ReactNode` by hand. `Panel` uses `PropsWithChildren<{ heading: string }>`, a helper from `@types/react` that takes your props and adds `children?: ReactNode` for you — the two are equivalent, and `PropsWithChildren` just saves the line. The `tree` nests a `Panel` inside a `Card`, with the string `"hello"` as the innermost child, and it all type-checks because a string is a `ReactNode`.
+`Card` types `children: ReactNode` by hand. `Panel` uses `PropsWithChildren<{ heading: string }>`, a helper from `@types/react` that takes your props and adds `children?: ReactNode` for you. The two are equivalent, and `PropsWithChildren` just saves the line. The `tree` nests a `Panel` inside a `Card`, with the string `"hello"` as the innermost child, and it all type-checks because a string is a `ReactNode`.
 
 ```quiz
 id: tr-child-reactnode
 question: "What is the type of the `children` prop?"
 options:
-  - text: "`ReactNode` — anything React can render: elements, strings, numbers, arrays, `null`"
+  - text: "`ReactNode`: anything React can render: elements, strings, numbers, arrays, `null`"
     correct: true
   - "`JSX.Element`, exactly one element and nothing else"
   - "`string`, because children are rendered as text"
   - "`any`, because children are untyped"
-explain: "`children` is typed `ReactNode`, the broad type of every renderable value — an element, a string or number, an array of nodes, or the empty values `null`/`undefined`/`false`. `JSX.Element` is narrower (one element); `ReactNode` is what you want for children."
+explain: "`children` is typed `ReactNode`, the broad type of every renderable value (an element, a string or number, an array of nodes, or the empty values `null`/`undefined`/`false`). `JSX.Element` is narrower (one element); `ReactNode` is what you want for children."
 ```
 
 ## A component without children rejects them
 
-Because `children` is a declared prop and nothing more, a component that does *not* declare it will not accept children — passing some is the same mistake as passing any other undeclared prop. In older `React.FC` code every component silently allowed children; typing props directly means you opt in, and the compiler holds you to it:
+Because `children` is a declared prop and nothing more, a component that does *not* declare it will not accept children: passing some is the same mistake as passing any other undeclared prop. In older `React.FC` code every component silently allowed children; typing props directly means you opt in, and the compiler holds you to it:
 
 ```console runnable
 $ cat > nochildren.tsx <<'EOF'
@@ -116,11 +116,11 @@ nochildren.tsx(7,14): error TS2322: Type '{ label: string; children: string; }' 
   Property 'children' does not exist on type 'IntrinsicAttributes & BadgeProps'.
 ```
 
-`Badge` declares only `label`, so the `"extra content"` between its tags is a `children` prop it never asked for — `TS2322`, with the second line naming the missing property precisely. If a component is meant to wrap content, say so: add `children: ReactNode` to its props, or wrap them in `PropsWithChildren`. The error is the type system keeping a leaf component a leaf.
+`Badge` declares only `label`, so the `"extra content"` between its tags is a `children` prop it never asked for: `TS2322`, with the second line naming the missing property precisely. If a component is meant to wrap content, say so: add `children: ReactNode` to its props, or wrap them in `PropsWithChildren`. The error is the type system keeping a leaf component a leaf.
 
 ## Composition: elements as props, and render props
 
-Nesting through `children` is one way to compose; two others are worth typing. The first is **passing an element as a named prop** — a `Layout` that takes a `sidebar` and a `content`, each a `ReactNode`:
+Nesting through `children` is one way to compose; two others are worth typing. The first is **passing an element as a named prop**, a `Layout` that takes a `sidebar` and a `content`, each a `ReactNode`:
 
 ```console runnable
 $ cat > slots.tsx <<'EOF'
@@ -140,7 +140,7 @@ $ tsc --noEmit --jsx react-jsx slots.tsx && echo clean
 clean
 ```
 
-Each slot is a `ReactNode`, so you can hand it an element, a string, or a whole subtree. The second pattern is the **render prop** — a prop that is a *function* returning renderable content, which lets the parent control what gets rendered while the child controls when and with what data:
+Each slot is a `ReactNode`, so you can hand it an element, a string, or a whole subtree. The second pattern is the **render prop**, a prop that is a *function* returning renderable content, which lets the parent control what gets rendered while the child controls when and with what data:
 
 ```console runnable
 $ cat > renderprop.tsx <<'EOF'
@@ -160,7 +160,7 @@ $ tsc --noEmit --jsx react-jsx renderprop.tsx && echo clean
 clean
 ```
 
-`render` is typed `(x: number) => ReactNode` — give it the data, it hands back something to render. This is the same function-as-a-value idea from [[functions-as-types]], applied to UI: the type says exactly what the function receives and that it must return something renderable. Both patterns lean on `ReactNode` as the universal "renderable" type.
+`render` is typed `(x: number) => ReactNode`: give it the data, it hands back something to render. This is the same function-as-a-value idea from [[functions-as-types]], applied to UI: the type says exactly what the function receives and that it must return something renderable. Both patterns lean on `ReactNode` as the universal "renderable" type.
 
 ```mistakes
 - **Typing `children` as `JSX.Element`.** That rejects a string child, an array of children, or `null`. Use `ReactNode`, which accepts them all.
@@ -220,7 +220,7 @@ setup: |
   cd /home/learner/lab/typing-react/compose
   npm install --no-save --no-fund --no-audit @types/react @types/react-dom >/dev/null 2>&1 || true
 hints:
-  - 'Give `Icon` only a `name` prop — no `children`.'
+  - 'Give `Icon` only a `name` prop, no `children`.'
   - 'Pass text between its tags.'
   - 'Redirect stderr: `tsc ... 2>&1`. The code is `TS2322`.'
 checks:

@@ -6,8 +6,8 @@ intro: |
   and the block that scopes a `const`, and the condition that narrows a
   union inside its branch. The `switch` that compares with strict equality,
   its deliberate case-grouping, and the fall-through bug a missing `break`
-  causes. The loops — the counting `for`, the `while`, the `for...of` that
-  walks values and the `for...in` that walks keys — and the trap that
+  causes. The loops: the counting `for`, the `while`, the `for...of` that
+  walks values and the `for...in` that walks keys, and the trap that
   `for...in` over an array yields string indices. The `break` and `continue`
   that steer a loop, and the label that reaches an outer one. The ternary
   that is an expression you can assign, and the `&&`/`||` short-circuit that
@@ -34,7 +34,7 @@ questions:
   - id: cf-e-block-scope
     question: "A `const` is declared inside an `if` block and read on a line after the block. What does the compiler say?"
     options:
-      - text: "TS2304: Cannot find name — the `const` is block-scoped and gone after the brace"
+      - text: "TS2304: Cannot find name, the `const` is block-scoped and gone after the brace"
         correct: true
       - "Nothing; `const` is function-scoped"
       - "It prints `undefined` at runtime"
@@ -43,16 +43,16 @@ questions:
   - id: cf-e-narrow
     question: "Inside `if (typeof x === \"string\")` where `x` is `string | number`, what can you do with `x` in that block?"
     options:
-      - text: "Use string members like `x.length` — `x` is narrowed to `string` there"
+      - text: "Use string members like `x.length`: `x` is narrowed to `string` there"
         correct: true
       - "Use only members shared by string and number"
       - "Use number members like `x.toFixed()`"
       - "Nothing; a union is never narrowed by `typeof`"
     explain: "The `typeof` test narrows `x` to `string` inside the branch, so string-only members become available. Outside the branch it is the full union again."
   - id: cf-e-union-before
-    question: "`function bad(x: string | number) { return x.length }` — why is this an error?"
+    question: "`function bad(x: string | number) { return x.length }`. Why is this an error?"
     options:
-      - text: "`.length` does not exist on `number`, so it is not available on the union — TS2339"
+      - text: "`.length` does not exist on `number`, so it is not available on the union: TS2339"
         correct: true
       - "`length` is a reserved word"
       - "You cannot return from a union-typed parameter"
@@ -86,7 +86,7 @@ questions:
       - "Each case must have its own body"
     explain: "Deliberate fall-through groups labels: the empty first case falls into the second, whose body both share. There is no comma or `||` syntax for case labels."
   - id: cf-e-forof-values
-    question: "`for (const x of [\"a\", \"b\"])` — what is `x` on each pass?"
+    question: "`for (const x of [\"a\", \"b\"])`. What is `x` on each pass?"
     options:
       - text: "The value: `\"a\"`, then `\"b\"`"
         correct: true
@@ -95,7 +95,7 @@ questions:
       - "The whole array each time"
     explain: "`for...of` iterates the values of an iterable. For this array that is `\"a\"` then `\"b\"`."
   - id: cf-e-forin-keys
-    question: "`for (const k in { name: \"Ada\", age: 36 })` — what is `k` on each pass?"
+    question: "`for (const k in { name: \"Ada\", age: 36 })`. What is `k` on each pass?"
     options:
       - text: "The keys: `\"name\"`, then `\"age\"`"
         correct: true
@@ -104,14 +104,14 @@ questions:
       - "A copy of the object"
     explain: "`for...in` iterates an object's keys (property names). Use it for plain objects; for values use `for...of`."
   - id: cf-e-forin-array
-    question: "`for (const i in [\"a\", \"b\"])` — what is the type and value of `i` on the first pass?"
+    question: "`for (const i in [\"a\", \"b\"])`. What is the type and value of `i` on the first pass?"
     options:
-      - text: "The string `\"0\"` — `for...in` keys are always strings, even an array's indices"
+      - text: "The string `\"0\"`: `for...in` keys are always strings, even an array's indices"
         correct: true
       - "The number `0`"
       - "The value `\"a\"`"
       - "`undefined`"
-    explain: "`for...in` yields keys as strings. An array's keys are its indices as strings, so `i` is `\"0\"`, `\"1\"`, ... — the classic reason to use `for...of` on arrays."
+    explain: "`for...in` yields keys as strings. An array's keys are its indices as strings, so `i` is `\"0\"`, `\"1\"`, ... (the classic reason to use `for...of` on arrays)."
   - id: cf-e-while-forever
     question: "What makes a `while` loop run forever?"
     options:
@@ -145,13 +145,13 @@ questions:
       - text: "A labeled break, like `break outer`, where `outer:` names the outer loop"
         correct: true
       - "Two `break`s"
-      - "A plain `break` — it exits all enclosing loops"
+      - "A plain `break`: it exits all enclosing loops"
       - "`continue outer`"
     explain: "A plain `break` leaves only the innermost loop. Label the outer loop and `break outer` to leave both at once."
   - id: cf-e-ternary-expr
     question: "Why can you write `const x = cond ? a : b` but not assign an `if` statement?"
     options:
-      - text: "The ternary is an expression — it evaluates to a value; an `if` is a statement and has none"
+      - text: "The ternary is an expression: it evaluates to a value; an `if` is a statement and has none"
         correct: true
       - "`if` is slower than a ternary"
       - "`if` only works at the top level"
@@ -169,25 +169,25 @@ questions:
   - id: cf-e-shortcircuit
     question: "In `ok && run()` where `ok` is `false`, is `run()` called?"
     options:
-      - text: "No — `&&` short-circuits on the falsy left operand and never evaluates the right"
+      - text: "No: `&&` short-circuits on the falsy left operand and never evaluates the right"
         correct: true
       - "Yes, always"
       - "Only if `run` returns something truthy"
       - "It throws"
-    explain: "`&&` returns the first falsy operand without evaluating the rest. With `ok` false, `run()` is skipped — which is how `&&` acts as a guard."
+    explain: "`&&` returns the first falsy operand without evaluating the rest. With `ok` false, `run()` is skipped, which is how `&&` acts as a guard."
   - id: cf-e-or-default
     question: "What is the value of `\"\" || \"anonymous\"`?"
     options:
-      - text: "`\"anonymous\"` — `\"\"` is falsy, so `||` returns the right operand"
+      - text: "`\"anonymous\"`: `\"\"` is falsy, so `||` returns the right operand"
         correct: true
       - "`\"\"`"
       - "`true`"
       - "`false`"
-    explain: "`||` returns the first truthy operand. The empty string is falsy, so it falls through to `\"anonymous\"` — the default-value pattern. (Use `??` when `\"\"` should be kept.)"
+    explain: "`||` returns the first truthy operand. The empty string is falsy, so it falls through to `\"anonymous\"`, the default-value pattern. (Use `??` when `\"\"` should be kept.)"
   - id: cf-e-never-default
     question: "In a `switch` over a discriminated union where every case is handled, what is the value's type in `default`?"
     options:
-      - text: "`never` — every member has been narrowed away"
+      - text: "`never`: every member has been narrowed away"
         correct: true
       - "The full union type"
       - "`unknown`"
@@ -201,7 +201,7 @@ questions:
       - "Silently compiles; it only matters at runtime"
       - "Throws at runtime when the new case is reached"
       - "Deletes the new member from the union"
-    explain: "The forgotten case can reach `default`, so `shape` there is the new member, not `never`. Assigning a real type to `never` is TS2322 — the compile-time nudge to add the missing branch."
+    explain: "The forgotten case can reach `default`, so `shape` there is the new member, not `never`. Assigning a real type to `never` is TS2322, the compile-time nudge to add the missing branch."
 practical:
   intro: |
     Starting resets the sandbox and empties `~/lab`, so the task builds its
@@ -216,9 +216,9 @@ practical:
       goal: |
         Work in `~/lab/exam-control-flow`. Write `events.ts`:
 
-        - A discriminated union `UiEvent` of `{ kind: "click"; x: number }` and `{ kind: "key"; code: string }`. (Name it `UiEvent`, not `Event` — `Event` collides with a built-in DOM type.)
+        - A discriminated union `UiEvent` of `{ kind: "click"; x: number }` and `{ kind: "key"; code: string }`. (Name it `UiEvent`, not `Event`. `Event` collides with a built-in DOM type.)
         - A function `describe(e: UiEvent): string` that switches on `e.kind`, returns `"click at <x>"` for a click and `"key <code>"` for a key, and in `default` assigns `e` to a `const _exhaustive: never` and returns it.
-        - An array of three events — a click at `10`, a key `"Enter"`, a click at `3` — walked with `for...of`. For each, print `describe(e)`; also count the clicks with an `if (e.kind === "click")`. After the loop, print `"clicks: " + count`.
+        - An array of three events (a click at `10`, a key `"Enter"`, a click at `3`) walked with `for...of`. For each, print `describe(e)`; also count the clicks with an `if (e.kind === "click")`. After the loop, print `"clicks: " + count`.
 
         The file must type-check under `tsc --noEmit`. The output must be exactly:
 

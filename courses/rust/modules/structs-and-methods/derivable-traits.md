@@ -843,7 +843,7 @@ explain: "Trait implementations follow the orphan rule. A user who needs `Hash` 
 id: default-and-update-syntax
 question: "A settings struct derives `Default`. What does `Settings { width: 120, ..Default::default() }` give, and when does the derive stop working?"
 options:
-  - text: "That width with every other field at its own type's default — and the derive fails when a field's type has no `Default` of its own"
+  - text: "That width with every other field at its own type's default, and the derive fails when a field's type has no `Default` of its own"
     correct: true
   - text: "That width and every other field left uninitialised, which the compiler then refuses"
     correct: false

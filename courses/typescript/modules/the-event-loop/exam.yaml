@@ -2,18 +2,18 @@ id: the-event-loop-exam
 title: "Exam: [[the-event-loop]]"
 intro: |
   Six lessons on how a single-threaded runtime schedules work. The call
-  stack — one thread doing one thing at a time, pushing and popping frames
+  stack: one thread doing one thing at a time, pushing and popping frames
   last-in-first-out, the stack trace that freezes those frames at an error,
-  and the `RangeError` that ends every unbounded recursion. The task queue —
+  and the `RangeError` that ends every unbounded recursion. The task queue:
   callbacks that wait for an empty stack, `setTimeout(fn, 0)` as a minimum
   delay rather than "now", and same-delay timers firing in registration
-  order. Microtasks and promises — a second, higher-priority queue drained
+  order. Microtasks and promises: a second, higher-priority queue drained
   completely between tasks, so a promise always beats a timer, even
-  microtasks queued mid-drain. Timers and ordering — the one procedure
+  microtasks queued mid-drain. Timers and ordering: the one procedure
   (all sync, then all microtasks, then one macrotask) that predicts any
-  interleaving, with `await` as microtask machinery in disguise. Blocking —
+  interleaving, with `await` as microtask machinery in disguise. Blocking:
   how long synchronous work freezes timers, promises and I/O alike, and the
-  chunk-it/offload-it fixes. And Node versus the browser — `process.nextTick`
+  chunk-it/offload-it fixes. And Node versus the browser: `process.nextTick`
   and `setImmediate` as Node-only primitives, nextTick's priority ahead of
   promises inside a callback, and the top-level ES-module case that reverses
   it.
@@ -38,27 +38,27 @@ questions:
   - id: e-el-lifo
     question: "`a()` calls `b()` calls `c()`. In what order do the frames leave the call stack?"
     options:
-      - text: "`c`, then `b`, then `a` — last in, first out"
+      - text: "`c`, then `b`, then `a`: last in, first out"
         correct: true
-      - "`a`, then `b`, then `c` — first in, first out"
+      - "`a`, then `b`, then `c`: first in, first out"
       - "All three at once when the script ends"
       - "Whichever returns a value first"
     explain: "The call stack is LIFO. `c` was pushed last and returns first; `b` resumes and pops; then `a` pops. A caller cannot continue until the callee it is waiting on has returned."
   - id: e-el-trace
     question: "In a stack trace, what is the top `at` line?"
     options:
-      - text: "The innermost frame — where the error was thrown"
+      - text: "The innermost frame: where the error was thrown"
         correct: true
-      - "The outermost caller — where the program started"
+      - "The outermost caller: where the program started"
       - "The slowest function"
       - "The next line that will run"
     explain: "A stack trace prints the stack as it stood at the throw, innermost at the top. Each line below is the caller of the one above, so you read top-down from the failure to its origin."
   - id: e-el-overflow
     question: "A function recurses with no reachable base case. Which error ends it, and what does it mean?"
     options:
-      - text: "`RangeError: Maximum call stack size exceeded` — frames were pushed without popping until the depth limit was hit"
+      - text: "`RangeError: Maximum call stack size exceeded`: frames were pushed without popping until the depth limit was hit"
         correct: true
-      - "`TypeError` — the function called itself incorrectly"
+      - "`TypeError`: the function called itself incorrectly"
       - "`RangeError` about running out of heap memory"
       - "No error; it loops forever"
     explain: "Unbounded recursion pushes frames that never pop. When the pile exceeds the finite stack depth, the engine throws `RangeError: Maximum call stack size exceeded`. It is a depth limit, not a heap-memory one."
@@ -74,7 +74,7 @@ questions:
   - id: e-el-zero
     question: "What does `setTimeout(fn, 0)` request?"
     options:
-      - text: "Queue `fn` and run it no sooner than 0 ms from now, after the current synchronous code — not immediately"
+      - text: "Queue `fn` and run it no sooner than 0 ms from now, after the current synchronous code, not immediately"
         correct: true
       - "Run `fn` right now, synchronously"
       - "Run `fn` before any other timer, always"
@@ -83,9 +83,9 @@ questions:
   - id: e-el-fifo
     question: "Two timers with equal delay are scheduled: `setTimeout(a, 0)` then `setTimeout(b, 0)`. Which runs first?"
     options:
-      - text: "`a` — the task queue is first-in-first-out, so the one registered first runs first"
+      - text: "`a`: the task queue is first-in-first-out, so the one registered first runs first"
         correct: true
-      - "`b` — the task queue is last-in-first-out like the call stack"
+      - "`b`: the task queue is last-in-first-out like the call stack"
       - "Whichever callback is shorter"
       - "Random order"
     explain: "The task queue is FIFO. With equal delays both are ready together, so they run in registration order. (The call stack is LIFO; the task queue is not.)"
@@ -101,16 +101,16 @@ questions:
   - id: e-el-micro-priority
     question: "A resolved promise's `.then` callback and a `setTimeout(…, 0)` are both pending. Which runs first?"
     options:
-      - text: "The promise callback — microtasks are drained completely before any macrotask"
+      - text: "The promise callback: microtasks are drained completely before any macrotask"
         correct: true
-      - "The timer — it has the smallest possible delay"
+      - "The timer: it has the smallest possible delay"
       - "They run together"
       - "Whichever was scheduled first, regardless of queue"
     explain: "Promises use the microtask queue, which is emptied between tasks and before the next macrotask. A timer is a macrotask, so the promise callback always runs first."
   - id: e-el-drain
     question: "While the microtask queue is draining, a running microtask schedules another microtask. When does the new one run?"
     options:
-      - text: "In the same drain, before the next macrotask — the queue is emptied to the bottom"
+      - text: "In the same drain, before the next macrotask: the queue is emptied to the bottom"
         correct: true
       - "In the next turn, after one macrotask runs"
       - "Never; mid-drain additions are dropped"
@@ -119,7 +119,7 @@ questions:
   - id: e-el-then-defer
     question: "Does `Promise.resolve().then(fn)` ever run `fn` synchronously, inline?"
     options:
-      - text: "No — `fn` is always deferred to the microtask queue, after the current synchronous code"
+      - text: "No: `fn` is always deferred to the microtask queue, after the current synchronous code"
         correct: true
       - "Yes, when the promise is already resolved"
       - "Yes, if there is no `await` nearby"
@@ -128,7 +128,7 @@ questions:
   - id: e-el-await-micro
     question: "In an async function, how does the code after an `await` get scheduled?"
     options:
-      - text: "As a microtask — the function suspends at the `await` and resumes in a later microtask, like a `.then` callback"
+      - text: "As a microtask: the function suspends at the `await` and resumes in a later microtask, like a `.then` callback"
         correct: true
       - "Synchronously, right after the awaited value is ready"
       - "As a macrotask, like a timer"
@@ -139,14 +139,14 @@ questions:
     options:
       - text: "Everything up to its first `await`; then it suspends and returns control to the caller"
         correct: true
-      - "None of it — the whole body is deferred"
-      - "All of it — `await` does not actually pause"
+      - "None of it: the whole body is deferred"
+      - "All of it: `await` does not actually pause"
       - "Only the `return` statement"
     explain: "Calling an async function runs its body synchronously until the first `await`. At that point it yields to the caller, and the rest resumes later as a microtask."
   - id: e-el-procedure
     question: "What is the repeating procedure the event loop follows each turn?"
     options:
-      - text: "Run all synchronous code, drain the whole microtask queue, then run one macrotask — and repeat"
+      - text: "Run all synchronous code, drain the whole microtask queue, then run one macrotask, and repeat"
         correct: true
       - "One macrotask, then one microtask, alternating"
       - "Drain all macrotasks, then all microtasks"
@@ -155,7 +155,7 @@ questions:
   - id: e-el-block-all
     question: "A synchronous `while` loop runs for 50 ms. During it, what can run?"
     options:
-      - text: "Nothing else — no timer, promise or I/O callback can run until the loop returns and the stack clears"
+      - text: "Nothing else: no timer, promise or I/O callback can run until the loop returns and the stack clears"
         correct: true
       - "Promises, because they are higher priority"
       - "Timers whose delay elapses during the loop"
@@ -164,16 +164,16 @@ questions:
   - id: e-el-block-timer
     question: "Does wrapping heavy synchronous work in `setTimeout(work, 0)` stop it from blocking the loop?"
     options:
-      - text: "No — it only delays when `work` starts; once it starts it runs synchronously on the same thread and blocks just as much"
+      - text: "No: it only delays when `work` starts; once it starts it runs synchronously on the same thread and blocks just as much"
         correct: true
-      - "Yes — `setTimeout` runs it on a background thread"
-      - "Yes — timer callbacks cannot block"
+      - "Yes: `setTimeout` runs it on a background thread"
+      - "Yes: timer callbacks cannot block"
       - "Only if the delay is greater than 0"
     explain: "`setTimeout` changes when the work begins, not how it runs. The callback still executes synchronously on the one thread and freezes everything for its duration."
   - id: e-el-block-promise
     question: "A promise's `.then` is attached, then a 50 ms synchronous loop runs. When does the `.then` callback run?"
     options:
-      - text: "After the loop finishes — microtasks run only when the stack is empty, so it is blocked like anything else"
+      - text: "After the loop finishes: microtasks run only when the stack is empty, so it is blocked like anything else"
         correct: true
       - "During the loop, because promises are high priority"
       - "Never, because the loop cancels it"
@@ -200,14 +200,14 @@ questions:
   - id: e-el-nexttick-priority
     question: "Inside a timer callback in Node, a promise `.then` and a `process.nextTick` are scheduled. Which runs first?"
     options:
-      - text: "`process.nextTick` — Node drains the nextTick queue before the promise microtask queue each turn"
+      - text: "`process.nextTick`: Node drains the nextTick queue before the promise microtask queue each turn"
         correct: true
-      - "The promise — it was scheduled first"
-      - "`setImmediate` — it always wins"
+      - "The promise: it was scheduled first"
+      - "`setImmediate`: it always wins"
       - "They run in parallel"
     explain: "Node processes the `process.nextTick` queue ahead of the promise microtask queue every turn, so inside a callback `nextTick` runs first regardless of registration order."
   - id: e-el-portable
-    question: "Which ordering fact is portable — true in the browser and Node, inside callbacks and at the top level?"
+    question: "Which ordering fact is portable (true in the browser and Node, inside callbacks and at the top level)?"
     options:
       - text: "Synchronous code first, then promise microtasks, then timer macrotasks"
         correct: true

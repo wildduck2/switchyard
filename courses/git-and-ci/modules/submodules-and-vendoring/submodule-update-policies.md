@@ -121,7 +121,7 @@ $ cat deps/benchkit/.gitmodules
 	url = ../tinylib.git
 ```
 
-`--recursive` on `status` descends the same way. The nested submodule has its own `.gitmodules` with its own relative URL, resolved against *its* remote — `benchkit`'s — not the superproject's.
+`--recursive` on `status` descends the same way. The nested submodule has its own `.gitmodules` with its own relative URL, resolved against *its* remote, `benchkit`'s, not the superproject's.
 
 ## The default mode restores the pin
 
@@ -170,7 +170,7 @@ Submodule deps/yardlib 9a9474f..3a28305:
 
 `--remote` asks a different question: not *what did we pin?* but *what is the dependency's branch doing now?* It fetches, then checks out the tip.
 
-Which branch is the tip of? For `deps/yardlib`, `.gitmodules` says `branch = main`. For `deps/benchkit` nothing says anything, and `--remote` falls back to the remote's default branch — which is why both moved here.
+Which branch is the tip of? For `deps/yardlib`, `.gitmodules` says `branch = main`. For `deps/benchkit` nothing says anything, and `--remote` falls back to the remote's default branch, which is why both moved here.
 
 The superproject now reports both submodules as modified, because the checkouts no longer match the recorded commits. `git diff --submodule=log` is the readable form of that difference: a range and the commits inside it, rather than a hash swap.
 
@@ -241,9 +241,9 @@ $ git submodule status
 +7811be5b4e91c31edc5b9ec4cd955682d5dc9166 deps/yardlib (heads/sidework)
 ```
 
-Now the other baker's pin move arrives. The superproject fast-forwards — the only thing that branch changed is two gitlinks — and the recorded commits are suddenly different from what is checked out. `git submodule status` has not changed its report, but its meaning has flipped: the `+` now means *behind the pin in one place, ahead of it in another*.
+Now the other baker's pin move arrives. The superproject fast-forwards (the only thing that branch changed is two gitlinks) and the recorded commits are suddenly different from what is checked out. `git submodule status` has not changed its report, but its meaning has flipped: the `+` now means *behind the pin in one place, ahead of it in another*.
 
-A plain `git submodule update` here would check out the recorded commit, detached, and leave `sidework` and `oiling` behind. The commits would not be lost — they are on branches — but the checkout would stop being the thing being worked on, silently.
+A plain `git submodule update` here would check out the recorded commit, detached, and leave `sidework` and `oiling` behind. The commits would not be lost (they are on branches), but the checkout would stop being the thing being worked on, silently.
 
 ```console runnable
 $ GIT_MERGE_AUTOEDIT=no git -c protocol.file.allow=always submodule update --merge deps/yardlib
@@ -282,7 +282,7 @@ $ git -C deps/benchkit status --short --branch
 ## oiling
 ```
 
-`--rebase` answers the same question the other way: replay the local commits on top of the recorded one. One linear history, no merge commit, and the branch still checked out. The trade-offs here are exactly the ones from [[merge-engine]] — a rebase rewrites the local commits, so a branch that has been pushed should be merged, not rebased.
+`--rebase` answers the same question the other way: replay the local commits on top of the recorded one. One linear history, no merge commit, and the branch still checked out. The trade-offs here are exactly the ones from [[merge-engine]]: a rebase rewrites the local commits, so a branch that has been pushed should be merged, not rebased.
 
 ## Writing the policy down
 
@@ -297,7 +297,7 @@ submodule.deps/yardlib.url=/home/learner/lab/submodules-and-vendoring/policies/y
 submodule.deps/yardlib.update=rebase
 ```
 
-`submodule.<name>.update` records which mode a plain `git submodule update` should use for that submodule, so nobody has to remember the flag. In `.git/config` it is local; the same key can be set in `.gitmodules` by whoever maintains the project, where it becomes a suggestion that travels — and Git will not take an arbitrary command from a tracked file, only the named modes.
+`submodule.<name>.update` records which mode a plain `git submodule update` should use for that submodule, so nobody has to remember the flag. In `.git/config` it is local; the same key can be set in `.gitmodules` by whoever maintains the project, where it becomes a suggestion that travels, and Git will not take an arbitrary command from a tracked file, only the named modes.
 
 ```console runnable
 $ git config set --file .gitmodules submodule.deps/benchkit.update none
@@ -356,7 +356,7 @@ $ git submodule status
  3a28305de17a46fc1a44f04e20f849982fd2e8ba deps/yardlib (heads/main)
 ```
 
-`submodule.recurse` turns on the `--recurse-submodules` option for every command that has one — `switch`, `checkout`, `pull`, `reset` and the rest. With it set, moving the superproject to a branch that pins different commits moves the submodules too, with no second command.
+`submodule.recurse` turns on the `--recurse-submodules` option for every command that has one: `switch`, `checkout`, `pull`, `reset` and the rest. With it set, moving the superproject to a branch that pins different commits moves the submodules too, with no second command.
 
 It does not cover `git clone`, which still needs the flag spelled out, and it does not cover `git submodule update` itself. For a project with several dependencies it is close to essential; [[monorepo-operations]] looks at where that stops scaling.
 

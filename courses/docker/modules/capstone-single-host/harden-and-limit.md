@@ -87,14 +87,14 @@ services:
         max-size: 10m
 ```
 
-`mem_limit: 128m` comes out as `mem_limit: "134217728"`, and `depends_on` grows a `required: true` — resolving is also normalizing. The `x-hardening` block is still in the output, further down:
+`mem_limit: 128m` comes out as `mem_limit: "134217728"`, and `depends_on` grows a `required: true`: resolving is also normalizing. The `x-hardening` block is still in the output, further down:
 
 ```console runnable
 $ docker compose config | grep -n x-hardening
 120:x-hardening:
 ```
 
-Compose does not act on `x-` keys, but it does not drop them either: they come back in the resolved file for whatever else reads it. So `config` is not a way to check that an anchor was used — the keys appearing inside each service is.
+Compose does not act on `x-` keys, but it does not drop them either: they come back in the resolved file for whatever else reads it. So `config` is not a way to check that an anchor was used: the keys appearing inside each service is.
 
 The merge is shallow, and this is the part that catches people. Give `web` its own `security_opt` as well as the merged one:
 
@@ -112,7 +112,7 @@ $ docker compose config --format json | jq -c '.services.web.security_opt, .serv
 ["no-new-privileges:true"]
 ```
 
-One list, not two. `web` lost `no-new-privileges:true` by writing a line that looks like it adds to the defaults, and nothing warned about it — the stack comes up, one service quietly less hardened than the rest. A merge key replaces whole values, so any key a service sets itself has to repeat whatever it still wants from the block.
+One list, not two. `web` lost `no-new-privileges:true` by writing a line that looks like it adds to the defaults, and nothing warned about it. The stack comes up, one service quietly less hardened than the rest. A merge key replaces whole values, so any key a service sets itself has to repeat whatever it still wants from the block.
 
 | Setting | Why | Module |
 | --- | --- | --- |
@@ -170,7 +170,7 @@ $ docker run --rm --read-only --cap-drop ALL --security-opt no-new-privileges:tr
 nginx: [emerg] chown("/var/cache/nginx/client_temp", 101) failed (1: Operation not permitted)
 ```
 
-The directory can be created now, but not given away. nginx's master process starts as root, creates its temporary directories, hands them to the `nginx` user (UID 101), then starts workers as that user. That takes exactly three capabilities: `CHOWN` for the directories, `SETUID` and `SETGID` to switch users — and `cap_drop: [ALL]` took all three. Note what is *not* on the list: port 80 needs nothing. A server with no capabilities at all, not running as root, binds it:
+The directory can be created now, but not given away. nginx's master process starts as root, creates its temporary directories, hands them to the `nginx` user (UID 101), then starts workers as that user. That takes exactly three capabilities: `CHOWN` for the directories, `SETUID` and `SETGID` to switch users, and `cap_drop: [ALL]` took all three. Note what is *not* on the list: port 80 needs nothing. A server with no capabilities at all, not running as root, binds it:
 
 ```console runnable
 $ docker run -d --name lowport --cap-drop ALL --user 10001 -p 8112:80 python:3.13-alpine python -m http.server 80
@@ -228,7 +228,7 @@ $ echo $?
 1
 ```
 
-Exit 1, not a crash and not a hang: Redis says what it could not do and gives up. On a volume where a previous run already made that directory the same cause reports differently — `# Opening the temp file for AOF rewrite in rewriteAppendOnlyFile(): Permission denied` — so the message depends on how far it got, and both mean the same thing.
+Exit 1, not a crash and not a hang: Redis says what it could not do and gives up. On a volume where a previous run already made that directory the same cause reports differently: `# Opening the temp file for AOF rewrite in rewriteAppendOnlyFile(): Permission denied`, so the message depends on how far it got, and both mean the same thing.
 
 The `redis` image's entrypoint starts as root, fixes the ownership of `/data`, then switches to the `redis` user, but only when it has the `SETUID` and `SETGID` capabilities. Without them it carries on as root, and root without capabilities has no `DAC_OVERRIDE`: it cannot write into `/data`, which belongs to `redis`. Both halves of that are visible from inside:
 
@@ -336,7 +336,7 @@ wrote
 
 The root filesystem refuses, the named volume accepts, the tmpfs accepts. That is the whole shape of `read_only`: it covers the image's layers, not the mounts you declared on top of them, which is why the setting is compatible with services that have data.
 
-The only root process left in the stack is nginx's master, holding three capabilities; everything that handles requests runs as a normal user. `nginx.conf` ships `worker_processes auto;`, so the number of `nginx: worker process` rows — and `web`'s `PIDS` in `docker stats` — follows the host's CPU count and will differ from this capture on your machine.
+The only root process left in the stack is nginx's master, holding three capabilities; everything that handles requests runs as a normal user. `nginx.conf` ships `worker_processes auto;`, so the number of `nginx: worker process` rows (and `web`'s `PIDS` in `docker stats`) follows the host's CPU count and will differ from this capture on your machine.
 
 The count carried on from `{"hits": 2}` to `{"hits": 3}` across the recreation, which is the other thing worth noticing: `up -d --wait` replaced all three containers because their configuration changed, and said so (`Container capstone-web-1 Recreate`, `Recreated`, `Started`), but `capstone_cache-data` is a named volume and was never in the containers' writable layers. Hardening changed how the processes run; it did not touch the data.
 

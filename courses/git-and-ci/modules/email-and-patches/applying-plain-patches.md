@@ -38,7 +38,7 @@ resources:
 
 Two people who cannot reach each other's repositories can still work together, because a change can be written down. A patch is that writing-down: a text file that says which files changed, where in them, and what the lines were before and after.
 
-Everything in this lesson is about the second half — taking that file and putting the change into a tree. `git apply` is the program for it, and it is deliberately strict. It is not `patch(1)`: it will not guess, it will not apply half of a hunk, and if the file it is looking at is not the file the patch was made from, it stops and says so. That strictness is what makes it safe to run on somebody else's patch.
+Everything in this lesson is about the second half: taking that file and putting the change into a tree. `git apply` is the program for it, and it is deliberately strict. It is not `patch(1)`: it will not guess, it will not apply half of a hunk, and if the file it is looking at is not the file the patch was made from, it stops and says so. That strictness is what makes it safe to run on somebody else's patch.
 
 The patch format itself is worth reading closely, because every field in it does something later.
 
@@ -110,10 +110,10 @@ The change was made, written to a file and then thrown away: the tree is clean a
 
 The patch itself has five parts worth naming:
 
-- `diff --git a/yard.md b/yard.md` — the header Git writes, naming the file before and after with the conventional `a/` and `b/` prefixes.
-- `index a67216e..1ba18c1 100644` — the blob hash before, the blob hash after, and the file mode. This line is what makes a three-way fallback possible later.
-- `--- a/yard.md` and `+++ b/yard.md` — the old and new file names, as `diff -u` writes them.
-- `@@ -1,6 +1,6 @@` — the hunk header: six lines starting at line 1 before, six lines starting at line 1 after.
+- `diff --git a/yard.md b/yard.md`: the header Git writes, naming the file before and after with the conventional `a/` and `b/` prefixes.
+- `index a67216e..1ba18c1 100644`: the blob hash before, the blob hash after, and the file mode. This line is what makes a three-way fallback possible later.
+- `--- a/yard.md` and `+++ b/yard.md`: the old and new file names, as `diff -u` writes them.
+- `@@ -1,6 +1,6 @@`: the hunk header, six lines starting at line 1 before, six lines starting at line 1 after.
 - The hunk body: context lines with a leading space, removals with `-`, additions with `+`.
 
 The three context lines above and below the change are not decoration. They are how `git apply` finds the right place, and how it decides that the file has moved on too far to apply the change at all.
@@ -152,7 +152,7 @@ $ git apply --stat ../supplied/keys.patch
 
 `--check` applies nothing and says nothing when the patch would apply. Silence is the answer. It is the one command to run before any patch from outside.
 
-`--stat`, `--numstat` and `--summary` describe the patch rather than the repository: how many lines, in which files, and what structural changes it makes. The supplied `keys.patch` creates a file that does not exist here, which `--summary` reports as `create mode 100644 keys.md` — `--stat` alone would not have told you that a new file was involved.
+`--stat`, `--numstat` and `--summary` describe the patch rather than the repository: how many lines, in which files, and what structural changes it makes. The supplied `keys.patch` creates a file that does not exist here, which `--summary` reports as `create mode 100644 keys.md`: `--stat` alone would not have told you that a new file was involved.
 
 `-v` adds a line per file as the work happens, which is how to see where a large patch stopped.
 
@@ -178,7 +178,7 @@ $ git status --short
 
 Plain `git apply` writes to the working tree and nothing else: `git status` shows the file modified but not staged. That is the default on purpose, because the normal next step is to look at what arrived before adding it.
 
-The second `--check` is the lesson inside the lesson. The same patch, the same repository, and now it does not apply — because it has already been applied, so the context the patch expects is not what the file says. A patch is a statement about a specific before-state.
+The second `--check` is the lesson inside the lesson. The same patch, the same repository, and now it does not apply, because it has already been applied, so the context the patch expects is not what the file says. A patch is a statement about a specific before-state.
 
 `-R` reverses the patch: every `+` line is removed and every `-` line is put back. It is the clean way to undo an application, and `--check -R` asks whether a patch has already been applied.
 
@@ -210,7 +210,7 @@ Three different jobs, three different flags:
 
 - plain, the working tree only;
 - `--index`, the working tree and the index together, so the change arrives staged and `git status` shows `M ` in the first column;
-- `--cached`, the index only, leaving the file on disk untouched — which is why `git show :yard.md` and the file itself now disagree, and why `git status` shows `MM`.
+- `--cached`, the index only, leaving the file on disk untouched, which is why `git show :yard.md` and the file itself now disagree, and why `git status` shows `MM`.
 
 `--cached` is what a tool uses when it wants to build a commit without disturbing anybody's working tree. `--index` is what a maintainer uses when the next command is `git commit`.
 
@@ -247,7 +247,7 @@ error: patch failed: yard.md:1
 error: yard.md: patch does not apply
 ```
 
-This is the patch a contributor would actually send. They branched at `022193d` and changed one line, so their patch is the difference between the branch point and their work — `main...edits` with three dots, which is the merge base rather than the current tip.
+This is the patch a contributor would actually send. They branched at `022193d` and changed one line, so their patch is the difference between the branch point and their work: `main...edits` with three dots, which is the merge base rather than the current tip.
 
 `main` has changed too, and on a line that the patch carries as context. So the context no longer matches, and `git apply` refuses. Note what it says: `patch failed: yard.md:1` names the line the hunk starts at, and `patch does not apply` is the verdict for the file. Nothing was written.
 
@@ -269,7 +269,7 @@ The market starts at seven.
 $ git reset -q --hard
 ```
 
-`--3way` is the answer, and the reason it works is in the `index` line. The patch names the blob it was made from; Git looks that blob up in its own object database, finds it there — both sides share history — and then does an ordinary three-way merge between the preimage, the patch's result and the current file. Two changes on different lines merge without trouble.
+`--3way` is the answer, and the reason it works is in the `index` line. The patch names the blob it was made from; Git looks that blob up in its own object database, finds it there (both sides share history) and then does an ordinary three-way merge between the preimage, the patch's result and the current file. Two changes on different lines merge without trouble.
 
 Two consequences worth keeping. The result is staged, as the `M ` in the first column shows, because a three-way merge has to go through the index. And a patch from somebody whose history you do not have cannot be merged this way: without the preimage blob, there is nothing to merge against, and `git apply --3way` can only tell you so.
 
@@ -303,7 +303,7 @@ yard.md
 $ git reset -q --hard
 ```
 
-Now both sides have changed the same line, which no merge can resolve on its own. The patch is applied as far as it can be, the file is left with conflict markers, `git status` shows `UU` — unmerged on both sides — and the exit status is not zero.
+Now both sides have changed the same line, which no merge can resolve on its own. The patch is applied as far as it can be, the file is left with conflict markers, `git status` shows `UU` (unmerged on both sides) and the exit status is not zero.
 
 `ours` is what the repository had; `theirs` is what the patch wanted. From here it is ordinary conflict work: edit the file, `git add` it, carry on. The important part is that nothing was silently chosen.
 
@@ -385,7 +385,7 @@ The last sweep is at eight.$
 $ git checkout -q -- yard.md
 ```
 
-The supplied patch adds a line with three trailing spaces. By default `git apply` applies it and warns, naming the line in the patch file. `--whitespace=error` refuses the patch instead, and `--whitespace=fix` applies it with the trailing whitespace removed — the file ends up with the line, trimmed.
+The supplied patch adds a line with three trailing spaces. By default `git apply` applies it and warns, naming the line in the patch file. `--whitespace=error` refuses the patch instead, and `--whitespace=fix` applies it with the trailing whitespace removed: the file ends up with the line, trimmed.
 
 `cat -A` is how to see it: `$` marks the end of each line, so the difference between `eight.   $` and `eight.$` is visible rather than a matter of faith. A repository can set `apply.whitespace` to pick a default for everybody working in it.
 
@@ -437,7 +437,7 @@ $ od -An -c stamp.bin
 
 `git diff` on a binary file says only that the files differ, because there is nothing useful to show line by line. A patch like that is a description, not a change: `git apply` reads it, sees that it has no content to install and no full index line to fall back on, and refuses.
 
-`git diff --binary` writes the real thing. The index line now carries full forty-character hashes instead of abbreviations, and the body is a `GIT binary patch` section with two `literal` blocks in base85 — the forward direction and the reverse, which is what makes `-R` work on a binary patch too. `--stat` has nothing to count, so it prints `Bin`.
+`git diff --binary` writes the real thing. The index line now carries full forty-character hashes instead of abbreviations, and the body is a `GIT binary patch` section with two `literal` blocks in base85: the forward direction and the reverse, which is what makes `-R` work on a binary patch too. `--stat` has nothing to count, so it prints `Bin`.
 
 Applied, the bytes change; reversed, they change back. `od -An -c` is the way to look at a file that is not text.
 
@@ -469,7 +469,7 @@ Steam: 3 seconds
 $ git checkout -q -- oven.md
 ```
 
-The `a/` and `b/` prefixes exist so that a patch can be applied from the top of a tree with one level stripped, which is `-p1`, the default. The supplied `steam.diff` was written with `--no-prefix`, so the paths in it are already relative to the repository root, and stripping one component leaves nothing — which is exactly what the error says.
+The `a/` and `b/` prefixes exist so that a patch can be applied from the top of a tree with one level stripped, which is `-p1`, the default. The supplied `steam.diff` was written with `--no-prefix`, so the paths in it are already relative to the repository root, and stripping one component leaves nothing, which is exactly what the error says.
 
 `-p0` strips nothing and the patch applies. The same flag handles patches made inside a subdirectory or exported from another tool, and `--directory=<dir>` prepends a path when a patch has to land somewhere else entirely.
 
@@ -492,7 +492,7 @@ stamp.patch
 supplied
 ```
 
-The repository is clean, and `main` is three commits long — the newest is the one the conflict demonstration committed. The lab folder holds the patches that were written along the way, including the plain binary diff that could not be applied. Everything in this lesson happened without a remote, a network or a second repository, which is the point of patches: the change travels as a file, by any means at all.
+The repository is clean, and `main` is three commits long: the newest is the one the conflict demonstration committed. The lab folder holds the patches that were written along the way, including the plain binary diff that could not be applied. Everything in this lesson happened without a remote, a network or a second repository, which is the point of patches: the change travels as a file, by any means at all.
 
 The next lesson turns a whole series of commits into numbered patch files with a cover letter, and the one after that applies such a series with `git am`. Hooks that reject a patch's content belong to [[hooks-and-policy]].
 
@@ -597,7 +597,7 @@ title: Apply a patch whose context moved
 goal: |
   The branch `edits` holds one commit that `main` does not, and `main` has moved on since the branch left it.
 
-  Write the patch the contributor would have sent — the difference between the point where the branch left `main` and the branch tip — to `edits.patch` in the lab folder. Confirm for yourself that it no longer applies on its own, then apply it with the three-way fallback so that both changes are in `yard.md` and the result is staged.
+  Write the patch the contributor would have sent (the difference between the point where the branch left `main` and the branch tip) to `edits.patch` in the lab folder. Confirm for yourself that it no longer applies on its own, then apply it with the three-way fallback so that both changes are in `yard.md` and the result is staged.
 hints:
   - 'git merge-base names the commit the branch left from, and git diff has a three-dot form that uses it.'
   - 'git apply --check tells you whether a patch applies without changing anything.'

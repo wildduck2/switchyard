@@ -1,7 +1,7 @@
 ---
 id: unsafe-core
 title: "The unsafe core"
-summary: "The same `Ring<T>`, with `Box<[Option<T>]>` replaced by one call to `alloc` and a `NonNull<T>`. The elements move in and out with `write` and `read`, `Drop` frees what it dropped, `Send` and `Sync` are argued for rather than inherited, and every `unsafe` block carries the part of the invariants that makes it sound. The eleven tests from lesson 1 are not touched, three more arrive, and Miri runs the lot — including once with the `dealloc` taken out, to see what it says."
+summary: "The same `Ring<T>`, with `Box<[Option<T>]>` replaced by one call to `alloc` and a `NonNull<T>`. The elements move in and out with `write` and `read`, `Drop` frees what it dropped, `Send` and `Sync` are argued for rather than inherited, and every `unsafe` block carries the part of the invariants that makes it sound. The eleven tests from lesson 1 are not touched, three more arrive, and Miri runs the lot, including once with the `dealloc` taken out, to see what it says."
 minutes: 70
 objectives:
   - "Replace a safe container with one allocation, a `Layout` and a `NonNull<T>`"
@@ -29,12 +29,12 @@ sources:
 
 ## Four changes, and a list of things that must not change
 
-The ring from the last lesson works. Nothing about it is slow, and nothing about it is wrong. What it is, is honest about a cost: a `Box<[Option<T>]>` spends `size_of::<Option<T>>()` bytes per slot instead of `size_of::<T>()`, and for a `T` with no spare bit pattern — a `u64`, a `usize`, an `f64` — that is an extra eight bytes per element and a branch on every read. A ring of a million `u64`s pays eight megabytes for information the three fields already have.
+The ring from the last lesson works. Nothing about it is slow, and nothing about it is wrong. What it is, is honest about a cost: a `Box<[Option<T>]>` spends `size_of::<Option<T>>()` bytes per slot instead of `size_of::<T>()`, and for a `T` with no spare bit pattern (a `u64`, a `usize`, an `f64`) that is an extra eight bytes per element and a branch on every read. A ring of a million `u64`s pays eight megabytes for information the three fields already have.
 
 So the slots go, and four things change with them:
 
 1. `slots: Box<[Option<T>]>` becomes `ptr: NonNull<T>` and `cap: usize`: one allocation asked for by hand, freed by hand.
-2. Writing a slot becomes `write`, reading one becomes `read` — the raw pointer versions, which neither drop what was there nor mark what is gone.
+2. Writing a slot becomes `write`, reading one becomes `read`: the raw pointer versions, which neither drop what was there nor mark what is gone.
 3. `Drop` has to exist, because nothing else will drop the elements or hand the memory back.
 4. `Send` and `Sync` stop arriving on their own, because a raw pointer is neither, and the right answer has to be written out as an `unsafe impl` with a reason.
 
@@ -44,7 +44,7 @@ And the list of what may not change, which is the whole reason the last lesson e
 - Every public signature, including the panics and the `Err(value)` on a full ring.
 - The eleven tests, the doc test, and `examples/window.rs`, all of them character for character.
 
-That last point is worth being stubborn about. Any of those tests could be made to pass by editing the test. A suite that the implementation is allowed to edit measures nothing, and the only way to keep that honest is to not touch it — so this lesson adds three tests and changes none.
+That last point is worth being stubborn about. Any of those tests could be made to pass by editing the test. A suite that the implementation is allowed to edit measures nothing, and the only way to keep that honest is to not touch it, so this lesson adds three tests and changes none.
 
 ## The crate, with its documentation brought up to date
 
@@ -67,7 +67,7 @@ pub use crate::ring::Ring;
 ```
 
 - Only the prose changed: the crate is still four lines of code and three lints. The first lesson's text said it wrote the ring in safe Rust with `Option<T>` slots, which is now the history rather than the description, so it says that instead.
-- `#![deny(unsafe_op_in_unsafe_fn)]` has nothing to do in this lesson either — it only bites inside an `unsafe fn`, and `Ring` has no public unsafe functions, because none of its methods can be misused. That is the point of the whole exercise: the unsafety is inside, and the API is safe. The lint is there for lesson 6, where `extern "C"` functions that take a pointer from C really are unsafe to call.
+- `#![deny(unsafe_op_in_unsafe_fn)]` has nothing to do in this lesson either: it only bites inside an `unsafe fn`, and `Ring` has no public unsafe functions, because none of its methods can be misused. That is the point of the whole exercise: the unsafety is inside, and the API is safe. The lint is there for lesson 6, where `extern "C"` functions that take a pointer from C really are unsafe to call.
 - `#![warn(clippy::undocumented_unsafe_blocks)]` becomes real work from here on. Every `unsafe` block below has a comment above it that starts with the word SAFETY, and with `-D warnings` on the clippy run, a block without one is a build failure. It is a lint that turns a habit into a rule.
 
 ## A pointer, a capacity, and the same two indices
@@ -127,13 +127,13 @@ pub struct Ring<T> {
 }
 ```
 
-- `ptr: NonNull<T>` is a raw pointer that is never null. Three things make it the right choice over `*mut T`. It documents the invariant that the pointer always points somewhere, so no method has to check. It lets the compiler use the null pattern as a niche, so `Option<Ring<T>>` is the same size as `Ring<T>`. And `NonNull` carries the pointer methods — `add`, `read`, `write`, `as_ref` — which keeps the casts in one place.
+- `ptr: NonNull<T>` is a raw pointer that is never null. Three things make it the right choice over `*mut T`. It documents the invariant that the pointer always points somewhere, so no method has to check. It lets the compiler use the null pattern as a niche, so `Option<Ring<T>>` is the same size as `Ring<T>`. And `NonNull` carries the pointer methods (`add`, `read`, `write`, `as_ref`), which keeps the casts in one place.
 - What `NonNull` does *not* do is make anything safe. Every one of those methods is `unsafe`, for the same reasons the raw pointer version is. It is a promise about one thing, null, and about nothing else.
-- `cap: usize` is a field now, because there is no slice to ask. It is the length of the allocation in elements, and it is the number `Drop` will need to reconstruct the layout — which is the first reason it has to be exactly right.
+- `cap: usize` is a field now, because there is no slice to ask. It is the length of the allocation in elements, and it is the number `Drop` will need to reconstruct the layout, which is the first reason it has to be exactly right.
 - `head` and `len` are unchanged. The three fields that held the structure together in safe code are the same three fields here, which is what made the first lesson's design worth doing carefully.
 - There is no `#[derive(Debug)]` any more. The derive would have printed the pointer's address: a number that differs on every run, tells a reader nothing, and would make a test that prints a ring impossible to write. A hand-written `Debug` comes later in the file.
-- Invariant 4 is the only one whose words changed, and the change is the whole lesson. It used to say that the slots outside the live region hold `None`. Now it says they hold memory nothing may read. The rule is the same shape — the live region is `len` slots from `head`, counting round — and the consequence of breaking it is no longer a surprising `None`: it is reading uninitialised memory, which has no defined behaviour at all.
-- The sentence under the list says what replaces the assertion that used to check invariant 4: a `SAFETY` comment on every unsafe block naming the part of the invariant that block relies on. Those comments are not decoration. They are the proof, written in the only place it can be checked by a human — next to the code it is about.
+- Invariant 4 is the only one whose words changed, and the change is the whole lesson. It used to say that the slots outside the live region hold `None`. Now it says they hold memory nothing may read. The rule is the same shape (the live region is `len` slots from `head`, counting round) and the consequence of breaking it is no longer a surprising `None`: it is reading uninitialised memory, which has no defined behaviour at all.
+- The sentence under the list says what replaces the assertion that used to check invariant 4: a `SAFETY` comment on every unsafe block naming the part of the invariant that block relies on. Those comments are not decoration. They are the proof, written in the only place it can be checked by a human, next to the code it is about.
 
 ## The implementation, with the unsafe parts named
 
@@ -267,26 +267,26 @@ impl<T> Ring<T> {
 
 The constructor is where the allocation is made, and it is four steps:
 
-- `Layout::array::<T>(capacity)` works out how many bytes `capacity` elements of `T` need and what alignment they want. It returns a `Result`, because the multiplication can overflow — a capacity near `usize::MAX` for a type of more than one byte — and `expect` turns that into the panic the documentation promises. Writing the multiplication by hand is the classic way to introduce a soundness bug, so nobody does: `Layout::array` is the one correct answer.
-- `alloc::alloc(layout)` asks the global allocator for the bytes. It is unsafe for exactly one reason — a layout of size zero is forbidden — and the `SAFETY` comment says why this layout cannot be one: the capacity is at least 1 and `T` has a size of at least 1, both of which were asserted two lines above. The assertions are not there to be nice to the caller; they are there to make this line sound.
+- `Layout::array::<T>(capacity)` works out how many bytes `capacity` elements of `T` need and what alignment they want. It returns a `Result`, because the multiplication can overflow (a capacity near `usize::MAX` for a type of more than one byte) and `expect` turns that into the panic the documentation promises. Writing the multiplication by hand is the classic way to introduce a soundness bug, so nobody does: `Layout::array` is the one correct answer.
+- `alloc::alloc(layout)` asks the global allocator for the bytes. It is unsafe for exactly one reason (a layout of size zero is forbidden) and the `SAFETY` comment says why this layout cannot be one: the capacity is at least 1 and `T` has a size of at least 1, both of which were asserted two lines above. The assertions are not there to be nice to the caller; they are there to make this line sound.
 - `alloc` returns a `*mut u8` that is null when the allocator failed. `NonNull::new` turns that into an `Option`, and `handle_alloc_error` is what the standard library's collections do with the `None`: it prints a message and aborts, because there is nothing useful a data structure can do when the machine is out of memory. It returns `!`, which is why it can stand as the body of a `let … else`.
 - The bytes that come back are uninitialised, and that is fine. Nothing reads a slot until `push` has written it, and invariant 4 is the rule that guarantees that.
 
 Then the four questions and the one piece of arithmetic:
 
 - `capacity` reads the field instead of a slice length, and `is_full` compares against it. These two lines are the whole visible difference in the easy half of the API.
-- `slot` is unchanged, and it is now load-bearing in a new way: it is the only thing standing between `push` and a write outside the allocation. A raw pointer has no bounds check, so a `slot` that returned `cap` would not panic — it would write into memory belonging to something else.
+- `slot` is unchanged, and it is now load-bearing in a new way: it is the only thing standing between `push` and a write outside the allocation. A raw pointer has no bounds check, so a `slot` that returned `cap` would not panic. It would write into memory belonging to something else.
 
 `push` and `pop` are the two lines of real unsafe work:
 
-- `self.ptr.add(back)` offsets the pointer by `back` elements, and `write(value)` moves the value into that memory *without reading or dropping what was there*. That is exactly right here, because by invariant 4 there is nothing there — and it is exactly wrong if the slot is live, which is what the `SAFETY` comment has to rule out. In safe code `self.slots[back] = Some(value)` would have dropped the old element; the raw version cannot, because it does not know whether there is one.
-- `read` is the mirror: it copies the element out of the slot and leaves the bytes behind, untouched and now meaningless. Nothing marks that slot as empty — there is no `None` to put there — so the only thing that stops a second read is the two lines underneath, which move `head` on and take one off `len`. If a panic happened between the `read` and those two lines, the ring would still think the element was live and would drop it a second time. Nothing between them can panic, which is a fact worth checking every time you write a pair like this.
+- `self.ptr.add(back)` offsets the pointer by `back` elements, and `write(value)` moves the value into that memory *without reading or dropping what was there*. That is exactly right here, because by invariant 4 there is nothing there, and it is exactly wrong if the slot is live, which is what the `SAFETY` comment has to rule out. In safe code `self.slots[back] = Some(value)` would have dropped the old element; the raw version cannot, because it does not know whether there is one.
+- `read` is the mirror: it copies the element out of the slot and leaves the bytes behind, untouched and now meaningless. Nothing marks that slot as empty (there is no `None` to put there) so the only thing that stops a second read is the two lines underneath, which move `head` on and take one off `len`. If a panic happened between the `read` and those two lines, the ring would still think the element was live and would drop it a second time. Nothing between them can panic, which is a fact worth checking every time you write a pair like this.
 - Both methods still call `check` before returning, and `check` is still cheap.
 
 The two ways to look at the front changed shape:
 
 - `front` needs an explicit `is_empty` test now. In the safe version the head slot held `None` on an empty ring and `as_ref` gave the right answer for free; here an empty ring's head slot holds uninitialised memory, and handing out a `&T` to it would be undefined behaviour of the most quietly destructive kind. The branch is the price of the eight bytes per slot.
-- `NonNull::as_ref` and `NonNull::as_mut` are the unsafe way to turn a pointer into a reference. They promise, on your behalf, that the memory is initialised, that it stays valid for the whole lifetime of the reference, and — for `as_mut` — that no other reference to it exists. The first comes from invariant 4; the second from the borrow of `self`, which keeps the ring, and so the allocation, alive; the third from `&mut self`.
+- `NonNull::as_ref` and `NonNull::as_mut` are the unsafe way to turn a pointer into a reference. They promise, on your behalf, that the memory is initialised, that it stays valid for the whole lifetime of the reference, and, for `as_mut`, that no other reference to it exists. The first comes from invariant 4; the second from the borrow of `self`, which keeps the ring, and so the allocation, alive; the third from `&mut self`.
 - `clear` is untouched, and it is now the only thing that drops elements on purpose, which makes it the half of `Drop` that already existed.
 
 And `check` lost its loop:
@@ -328,11 +328,11 @@ unsafe impl<T: Sync> Sync for Ring<T> {}
 ```
 
 - `Debug` is written by hand because the derive would have printed an address. `debug_struct` with `finish_non_exhaustive` prints the capacity, the length, and two dots for the rest, which is a line a person can read in a log and a line a test can compare against. It also makes a promise worth making: printing a ring never reads an element, so it cannot be the thing that trips over invariant 4.
-- `Drop` is two steps in the only order that works. `clear` drops every live element, through `pop`, which already knows which slots are live. Then the allocation goes back with `dealloc`, using a layout rebuilt from `cap` — and that layout has to be *the same* layout the memory was asked for, or the allocator is being lied to. Freeing with a different size or alignment is undefined behaviour even when the numbers look harmless.
+- `Drop` is two steps in the only order that works. `clear` drops every live element, through `pop`, which already knows which slots are live. Then the allocation goes back with `dealloc`, using a layout rebuilt from `cap`, and that layout has to be *the same* layout the memory was asked for, or the allocator is being lied to. Freeing with a different size or alignment is undefined behaviour even when the numbers look harmless.
 - Rebuilding the layout rather than storing it is the usual choice: a `Layout` is two words, `cap` is one, and the array layout for a given `T` and `cap` is a pure function. The `expect` cannot fire, because a layout this big was already built successfully in the constructor.
 - Note what `Drop` does not do: it does not touch `head` or `len`, and it does not try to drop every slot. A ring of four holding two elements drops two. The two drop tests from lesson 1 are what say whether that is true.
-- `unsafe impl<T: Send> Send for Ring<T> {}` is needed because the compiler stops inferring auto traits once a raw pointer is in the struct — deliberately, since a pointer could be shared with anything. The reason this ring is `Send` when `T` is: it owns its elements, it hands out references only through `&self` and `&mut self`, and moving it to another thread moves the elements with it. That is the whole argument, and the `SAFETY` comment is where it lives.
-- `Sync` follows the same shape with one extra observation: everything that can change an element — `pop`, `front_mut`, `clear`, `push` — takes `&mut self`, so a shared `&Ring<T>` can only read, and sharing a reader across threads is exactly what `T: Sync` permits.
+- `unsafe impl<T: Send> Send for Ring<T> {}` is needed because the compiler stops inferring auto traits once a raw pointer is in the struct, deliberately, since a pointer could be shared with anything. The reason this ring is `Send` when `T` is: it owns its elements, it hands out references only through `&self` and `&mut self`, and moving it to another thread moves the elements with it. That is the whole argument, and the `SAFETY` comment is where it lives.
+- `Sync` follows the same shape with one extra observation: everything that can change an element (`pop`, `front_mut`, `clear`, `push`) takes `&mut self`, so a shared `&Ring<T>` can only read, and sharing a reader across threads is exactly what `T: Sync` permits.
 - Getting these two bounds wrong is one of the easiest ways to write a sound-looking library with a data race in it. `unsafe impl<T> Send for Ring<T> {}`, with no bound, would let a `Ring<Rc<..>>` cross threads and corrupt a reference count that was never meant to be shared. The bound is the proof.
 
 ## Three tests this lesson is allowed to add
@@ -375,7 +375,7 @@ $ sed -n '/fn the_debug_line_says_the_size_and_not_the_address/,$p' src/ring.rs
 ```
 
 - `the_debug_line_says_the_size_and_not_the_address` pins the `Debug` output exactly. It is a test that would have been impossible with the derive, which is itself the argument for the hand-written impl.
-- `a_ring_is_sendable_and_shareable_when_its_elements_are` is a compile-time test: two empty generic functions with a bound, called with `Ring<String>`. If the `unsafe impl`s were missing or wrong, this test would not compile — which means a mistake in the most dangerous two lines in the file is caught by `cargo test` rather than by a user.
+- `a_ring_is_sendable_and_shareable_when_its_elements_are` is a compile-time test: two empty generic functions with a bound, called with `Ring<String>`. If the `unsafe impl`s were missing or wrong, this test would not compile, which means a mistake in the most dangerous two lines in the file is caught by `cargo test` rather than by a user.
 - `a_ring_can_be_drained_on_another_thread` is the runtime half: a ring of three `String`s is moved into a thread, drained there, and the order checked after the join. It is the test that proves the compile-time one is about something real.
 - All three are new. The eleven below them in the file are the eleven from lesson 1, and the next section is what says so.
 
@@ -417,7 +417,7 @@ all doctests ran in 0.44s; merged doctests compilation took 0.43s
 
 - Fourteen tests and one doc test. Eleven of the fourteen are the ones lesson 1 wrote, running against an implementation that shares no code with the one they were written for.
 - The two drop tests are the interesting ones. `the_elements_are_dropped_with_the_ring` passes only because `Drop` exists and drops exactly the live elements; before `Drop` was written it reported one drop instead of four, which is what a leak looks like from inside a test.
-- `a_ring_that_went_round_many_times_keeps_its_order` pushes a thousand elements through four slots. With raw pointers, an off-by-one in `slot` or in the `head` update is no longer a wrong answer — it is a write outside the allocation — and this is the test most likely to catch it.
+- `a_ring_that_went_round_many_times_keeps_its_order` pushes a thousand elements through four slots. With raw pointers, an off-by-one in `slot` or in the `head` update is no longer a wrong answer: it is a write outside the allocation, and this is the test most likely to catch it.
 - The doc test runs the session in the type's documentation, which is unchanged too. The documentation describing a different implementation would have been the subtlest kind of stale.
 
 ```console runnable
@@ -446,7 +446,7 @@ test ring::tests::the_elements_go_round_the_slots ... ok
 test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 12 filtered out; finished in 0.26s
 ```
 
-- `cargo +nightly miri test` builds the test binary for Miri's interpreter and runs it. It needs nightly because Miri ships with the nightly toolchain, and the sandbox already has one with the component installed — the module [[unsafe-rust]] used it to look at aliasing.
+- `cargo +nightly miri test` builds the test binary for Miri's interpreter and runs it. It needs nightly because Miri ships with the nightly toolchain, and the sandbox already has one with the component installed. The module [[unsafe-rust]] used it to look at aliasing.
 - What it checks is the part the compiler cannot: out-of-bounds pointer arithmetic, reads of uninitialised memory, misaligned accesses, double frees, use after free, data races, and leaks. Each of those is a thing this lesson's code could have got wrong and the tests could have missed.
 - Two tests, a quarter of a second. That is not a suite you run once before release; it is a suite you run every time you touch the unsafe code. Lesson 5 runs all fourteen under both of Miri's aliasing models and adds the tests that only exist for unsafe code.
 
@@ -487,9 +487,9 @@ test ring::tests::the_elements_are_dropped_with_the_ring ... ok
 test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 13 filtered out; finished in 0.14s
 ```
 
-- The suite still passes. Every test is about elements and order, and the memory the ring forgot to give back is not something a test can see — the process exits, the operating system takes the pages, and nobody notices. A long-running program that makes rings in a loop notices.
+- The suite still passes. Every test is about elements and order, and the memory the ring forgot to give back is not something a test can see: the process exits, the operating system takes the pages, and nobody notices. A long-running program that makes rings in a loop notices.
 - Miri does. It names the allocation, gives its size and alignment, and points at the line that asked for it, which is the constructor. That is the most useful thing a leak report can say: not where the leak was noticed, but where the memory came from.
-- The note about `-Zmiri-ignore-leaks` is Miri saying this check can be turned off. It is the right flag for a program that leaks on purpose — a global cache, an arena — and the wrong flag for a data structure.
+- The note about `-Zmiri-ignore-leaks` is Miri saying this check can be turned off. It is the right flag for a program that leaks on purpose (a global cache, an arena) and the wrong flag for a data structure.
 - Putting the line back makes the test pass under Miri again, which is the only kind of before-and-after that counts.
 
 ## Clean, and the shape of the file
@@ -514,7 +514,7 @@ $ wc -l src/*.rs examples/*.rs Cargo.toml
 
 The ring now holds its elements in memory it manages. What it does not have is any way to look at more than one of them at a time: `front` is the only way in, and the only way to see the rest is to `pop` them, which takes them out.
 
-That is what lesson 3 is for — `iter`, `iter_mut`, `into_iter`, and the traits that come with them. Every one of those walks the live region without taking anything out of it, which means every one of them is a set of references handed out from raw memory under the rules invariant 4 lays down. The `Option` is gone, so there is nothing to ask whether a slot is live; the iterator will have to carry the same two numbers `check` relies on, and prove the same thing in its own `SAFETY` comments.
+That is what lesson 3 is for: `iter`, `iter_mut`, `into_iter`, and the traits that come with them. Every one of those walks the live region without taking anything out of it, which means every one of them is a set of references handed out from raw memory under the rules invariant 4 lays down. The `Option` is gone, so there is nothing to ask whether a slot is live; the iterator will have to carry the same two numbers `check` relies on, and prove the same thing in its own `SAFETY` comments.
 
 ## Check yourself
 
@@ -522,7 +522,7 @@ That is what lesson 3 is for — `iter`, `iter_mut`, `into_iter`, and the traits
 id: why-nonnull
 question: "The ring holds a `NonNull<T>` rather than a `*mut T`. What does that buy, beyond documentation?"
 options:
-  - text: "The null pointer becomes a niche, so `Option<Ring<T>>` is the same size as `Ring<T>` — and the pointer methods come with it, which keeps the casts in one place"
+  - text: "The null pointer becomes a niche, so `Option<Ring<T>>` is the same size as `Ring<T>`, and the pointer methods come with it, which keeps the casts in one place"
     correct: true
   - text: "`NonNull` checks for null on every use, so the methods are safe to call"
     why: "Every one of them is still `unsafe`. The non-null promise is made once, by whoever built the `NonNull`, and never checked again."
@@ -535,10 +535,10 @@ explain: "`NonNull` is one invariant, stated in the type: never null. It changes
 id: read-then-bookkeep
 question: "`pop` does `read` on the head slot and then moves `head` and `len`. Why does the order of those three lines matter?"
 options:
-  - text: "`read` copies the element out and leaves the bytes behind, so until `head` and `len` move, the ring still believes that slot is live — and would drop the same element a second time"
+  - text: "`read` copies the element out and leaves the bytes behind, so until `head` and `len` move, the ring still believes that slot is live, and would drop the same element a second time"
     correct: true
   - text: "It does not matter, because nothing else can run between them on one thread"
-    why: "A panic can. Nothing between these lines panics, which is a thing to check rather than to assume — and the reason the order is still worth getting right."
+    why: "A panic can. Nothing between these lines panics, which is a thing to check rather than to assume, and the reason the order is still worth getting right."
   - text: "`read` requires the slot to be outside the live region, so the fields have to move first"
     why: "The opposite: `read` requires the slot to be live, so the fields have to move after. Moving them first would make the read itself unsound."
 explain: "There is no `None` to leave behind any more. The two numbers are the only record of which slots hold elements, and the window between the move and the update is exactly where a double drop would come from."
@@ -548,7 +548,7 @@ explain: "There is no `None` to leave behind any more. The two numbers are the o
 id: drop-the-live-ones
 question: "`Drop` calls `clear` before `dealloc`. What would dropping every slot instead of the live ones do?"
 options:
-  - text: "It would run `T`'s destructor on uninitialised memory — undefined behaviour, and for a `T` holding a pointer, a free of whatever bytes happened to be there"
+  - text: "It would run `T`'s destructor on uninitialised memory: undefined behaviour, and for a `T` holding a pointer, a free of whatever bytes happened to be there"
     correct: true
   - text: "It would drop some elements twice, which is wasteful but harmless for most types"
     why: "A double drop is never harmless: a `String` dropped twice frees the same buffer twice. But the slots outside the live region were never initialised at all, which is worse."
@@ -561,7 +561,7 @@ explain: "The live region is the only part of the allocation `Drop` may touch, a
 id: unsafe-send
 question: "Why does `Send` need an `unsafe impl` here at all, when `Box<[Option<T>]>` gave it for nothing in lesson 1?"
 options:
-  - text: "A raw pointer is not `Send`, so the compiler stops inferring the auto traits — it cannot know whether the pointer is owned, shared, or pointing at something thread-bound"
+  - text: "A raw pointer is not `Send`, so the compiler stops inferring the auto traits: it cannot know whether the pointer is owned, shared, or pointing at something thread-bound"
     correct: true
   - text: "`unsafe impl` is needed because the struct contains an `unsafe fn`"
     why: "Nothing about a function's unsafety changes which auto traits a type gets. It is the raw pointer field that stops the inference."
@@ -580,19 +580,19 @@ options:
     why: "The layout is part of the contract. The allocator is allowed to use the size and alignment to decide which pool the memory came from."
   - text: "`T` has to be `Sized` and `Copy`, or the layout cannot be rebuilt"
     why: "`Sized` yes, and every `T` here is. `Copy` has nothing to do with the layout."
-explain: "This is why `cap` never changes after the constructor. It is not only the capacity — it is half of the key the allocation has to be handed back with."
+explain: "This is why `cap` never changes after the constructor. It is not only the capacity; it is half of the key the allocation has to be handed back with."
 ```
 
 ```quiz
 id: miri-vs-tests
 question: "The suite passed with the `dealloc` taken out, and Miri did not. What is the general lesson?"
 options:
-  - text: "Tests check behaviour the program is supposed to have; Miri checks rules the program is supposed to follow — and unsafe code can break the rules while behaving perfectly on the machine in front of you"
+  - text: "Tests check behaviour the program is supposed to have; Miri checks rules the program is supposed to follow, and unsafe code can break the rules while behaving perfectly on the machine in front of you"
     correct: true
   - text: "The tests were not thorough enough, and a test that counted allocations would have caught it"
     why: "You could write one, with a custom global allocator. You cannot write one for misaligned reads, stale pointers or aliasing, which are the other things Miri sees."
   - text: "Miri is a stricter compiler, so code that passes it is guaranteed sound"
-    why: "Miri sees what the program does on the paths it runs. It is evidence, not a proof — which is why lesson 5 cares about which tests exist, not only that Miri is clean."
+    why: "Miri sees what the program does on the paths it runs. It is evidence, not a proof, which is why lesson 5 cares about which tests exist, not only that Miri is clean."
 explain: "A leak, an out-of-bounds read, a double drop and a data race can all pass a test suite on a Tuesday. Running the same suite under an interpreter that knows the rules is the cheapest way to find out whether you have been lucky."
 ```
 
@@ -602,7 +602,7 @@ explain: "A leak, an out-of-bounds read, a double drop and a data race can all p
 id: the-allocation
 title: Ask for the room, and give it back
 goal: |
-  `~/lab/ring` holds this lesson's crate with two holes: the body of `with_capacity` is a `todo!`, and so is the body of `Drop::drop`. Thirteen of the fourteen tests fail — every one that makes a ring. Write both bodies.
+  `~/lab/ring` holds this lesson's crate with two holes: the body of `with_capacity` is a `todo!`, and so is the body of `Drop::drop`. Thirteen of the fourteen tests fail: every one that makes a ring. Write both bodies.
 
   - `with_capacity` refuses a capacity of zero and a `T` with no size, builds the layout for `capacity` elements of `T`, asks the allocator for it, calls `handle_alloc_error` when the allocator says no, and returns a ring whose `head` and `len` are zero.
   - `drop` drops every element the ring still holds and then hands the allocation back with the layout it was made with.
@@ -612,7 +612,7 @@ hints:
   - "`Layout::array::<T>(capacity)` is the layout of `capacity` elements, and it returns a `Result` because the multiplication can overflow."
   - "`alloc::alloc` gives a `*mut u8` that is null when there is no memory left; `NonNull::new(ptr.cast::<T>())` turns that into an `Option`, and `handle_alloc_error(layout)` returns `!`, so it can be the whole `else` of a `let … else`."
   - "The two assertions are not politeness: they are what makes the layout's size non-zero, which is the one thing `alloc` must not be asked for."
-  - "`drop` has `clear` to do the first half, and the layout for the second half can be rebuilt from `self.cap` — which is why that field never changes."
+  - "`drop` has `clear` to do the first half, and the layout for the second half can be rebuilt from `self.cap`, which is why that field never changes."
 folder: /home/learner/lab/ring
 setup: |
   @include shared/ring-unsafe.sh
@@ -690,11 +690,11 @@ goal: |
   The crate is whole again except for the two lines that touch the memory: `push` has its refusal and then a `todo!`, and `pop` has its `None` and then a `todo!`. Write both halves, with the `SAFETY` comment each one needs.
 
   - `push` works out the slot after the last element, moves the value into it without reading or dropping what was there, and then makes the length agree with what it just did.
-  - `pop` moves the oldest element out of the head slot, then moves the head on and takes one off the length — in that order, and with nothing between them that could panic.
+  - `pop` moves the oldest element out of the head slot, then moves the head on and takes one off the length, in that order, and with nothing between them that could panic.
   - `check` is still called by both before they return.
   - `cargo +nightly miri test --lib` passes, and `cargo clippy --all-targets -- -D warnings` is clean, which includes a `SAFETY` comment above each `unsafe` block.
 hints:
-  - "`self.ptr.add(back)` is the slot's address, and `write(value)` moves the value in without touching what was there — which is right only because invariant 4 says that slot is not live."
+  - "`self.ptr.add(back)` is the slot's address, and `write(value)` moves the value in without touching what was there, which is right only because invariant 4 says that slot is not live."
   - "`read` is the other half: it copies the element out and leaves the bytes alone, so nothing marks the slot as empty except the two numbers you update next."
   - "Ask what would happen if the ring were dropped between the `read` and the update to `len`. That is the reason the order is what it is."
   - "The `SAFETY` comment is not decoration: with `-D warnings` and `clippy::undocumented_unsafe_blocks`, a block without one does not build."

@@ -1,7 +1,7 @@
 ---
 id: writing-typed-tests
 title: "Writing typed tests"
-summary: "Because a Vitest test file is TypeScript, every fixture you build and every value you pass to a matcher is type-checked — a cart fixture that is missing a field is a compile error, not a surprise at runtime. This lesson groups tests with `describe`, picks the right matcher for the job (`toBe` for identity, `toEqual` for structure, `toThrow` for errors), builds typed fixtures and table-driven cases with `test.each`, and shares setup with `beforeEach` without leaking state between tests."
+summary: "Because a Vitest test file is TypeScript, every fixture you build and every value you pass to a matcher is type-checked. A cart fixture that is missing a field is a compile error, not a surprise at runtime. This lesson groups tests with `describe`, picks the right matcher for the job (`toBe` for identity, `toEqual` for structure, `toThrow` for errors), builds typed fixtures and table-driven cases with `test.each`, and shares setup with `beforeEach` without leaking state between tests."
 minutes: 28
 objectives:
   - "Group related tests with `describe` and read the nested result path"
@@ -20,16 +20,16 @@ resources:
   - title: "Vitest: setup and teardown hooks"
     url: https://vitest.dev/api/#setup-and-teardown
     kind: reference
-    note: "`beforeEach`, `afterEach`, `beforeAll`, `afterAll` — their order and scope inside and outside a `describe`. The reference for sharing state without leaking it."
+    note: "`beforeEach`, `afterEach`, `beforeAll`, `afterAll`, their order and scope inside and outside a `describe`. The reference for sharing state without leaking it."
   - title: "Vitest: toMatchObject and asymmetric matchers"
     url: https://vitest.dev/api/expect.html#tomatchobject
     kind: reference
-    note: "The partial and asymmetric matchers — `toMatchObject`, `objectContaining` and friends — for asserting on part of a structure. The reference for the looser comparisons this lesson introduces."
+    note: "The partial and asymmetric matchers (`toMatchObject`, `objectContaining` and friends) for asserting on part of a structure. The reference for the looser comparisons this lesson introduces."
 ---
 
 ## The test file is TypeScript
 
-A Vitest test is not a separate dialect bolted onto your code — it is a `.ts` file that imports your real modules and is type-checked against them. That changes what a test can catch. A fixture you hand to a function is checked against that function's parameter type; a value you pass to a matcher is checked against the matcher's signature. A whole class of broken test — the fixture that drifted out of shape when the type changed — stops compiling instead of running green against stale data.
+A Vitest test is not a separate dialect bolted onto your code: it is a `.ts` file that imports your real modules and is type-checked against them. That changes what a test can catch. A fixture you hand to a function is checked against that function's parameter type; a value you pass to a matcher is checked against the matcher's signature. A whole class of broken test (the fixture that drifted out of shape when the type changed) stops compiling instead of running green against stale data.
 
 Start from a small module with an exported type, so the fixtures have a shape to honour:
 
@@ -75,7 +75,7 @@ describe("total", () => {
 EOF
 ```
 
-The `cart` fixture is typed `Item[]`. Leave out `qty` on one item and the file will not compile — the test cannot run against a cart that could never exist. Run it with the verbose reporter so the grouping shows:
+The `cart` fixture is typed `Item[]`. Leave out `qty` on one item and the file will not compile: the test cannot run against a cart that could never exist. Run it with the verbose reporter so the grouping shows:
 
 ```console
 $ vitest run --reporter=verbose
@@ -95,13 +95,13 @@ Each result reads as a path: `cart.test.ts > total > sums price times quantity`.
 
 | Matcher | What it checks | Use it for |
 |---------|----------------|------------|
-| `toBe(x)` | `Object.is` — reference identity | primitives (`number`, `string`, `boolean`), or "the same object" |
+| `toBe(x)` | `Object.is` (reference identity) | primitives (`number`, `string`, `boolean`), or "the same object" |
 | `toEqual(x)` | deep structural equality | objects and arrays by their contents |
 | `toStrictEqual(x)` | deep equality, also checking `undefined` fields and types | when a missing-vs-`undefined` field must differ |
 | `toContain(x)` | membership in an array or substring | "this array includes", "this string contains" |
 | `toThrow(msg?)` | the wrapped function throws | error paths |
 
-The split that trips people up is `toBe` versus `toEqual` on objects. `toBe` compares references, so two objects with identical contents fail it — they are not the *same* object. `toEqual` walks the structure and compares values. A quick demonstration:
+The split that trips people up is `toBe` versus `toEqual` on objects. `toBe` compares references, so two objects with identical contents fail it: they are not the *same* object. `toEqual` walks the structure and compares values. A quick demonstration:
 
 ```console runnable
 $ cat > matchers.test.ts <<'EOF'
@@ -123,7 +123,7 @@ $ vitest run matchers.test.ts 2>&1 | grep -E "Tests "
 
 `.not` inverts any matcher, so `expect(a).not.toBe(b)` asserts the two are *not* the same reference. Reach for `toEqual` whenever you compare objects or arrays by value, and keep `toBe` for primitives and genuine identity checks.
 
-For an error path, wrap the call in a function and use `toThrow` — passing it nothing asserts that it throws at all, or a string to assert the message contains it:
+For an error path, wrap the call in a function and use `toThrow`. Passing it nothing asserts that it throws at all, or a string to assert the message contains it:
 
 ```console runnable
 $ cat > guard.ts <<'EOF'
@@ -146,7 +146,7 @@ $ vitest run guard.test.ts 2>&1 | grep -E "Tests "
       Tests  1 passed (1)
 ```
 
-The argument to `toThrow` is `() => priceOf({})`, not `priceOf({})` — you pass the *function*, so Vitest can call it and catch the throw. Call it yourself and the error escapes before the matcher ever sees it.
+The argument to `toThrow` is `() => priceOf({})`, not `priceOf({})`. You pass the *function*, so Vitest can call it and catch the throw. Call it yourself and the error escapes before the matcher ever sees it.
 
 ```quiz
 id: wtt-tobe-toequal
@@ -154,15 +154,15 @@ question: "You compare two separate objects with identical fields. Which passes?
 options:
   - text: "`toEqual` passes (same contents); `toBe` fails (different references)"
     correct: true
-  - "Both pass — objects compare by value"
-  - "Both fail — objects can never be compared"
+  - "Both pass: objects compare by value"
+  - "Both fail: objects can never be compared"
   - "`toBe` passes; `toEqual` fails"
 explain: "`toBe` is `Object.is`, so two distinct objects fail it even with equal fields. `toEqual` walks the structure and compares values, so it passes. Use `toEqual` for objects and arrays."
 ```
 
 ## Table-driven tests with `test.each`
 
-When the same assertion runs over many inputs, a loop of hand-written tests is noise. `test.each(rows)` runs one test per row, and the row is typed — so a malformed case is a compile error, and the values interpolate into the test name:
+When the same assertion runs over many inputs, a loop of hand-written tests is noise. `test.each(rows)` runs one test per row, and the row is typed, so a malformed case is a compile error, and the values interpolate into the test name:
 
 ```console runnable
 $ cat > grade.ts <<'EOF'
@@ -201,7 +201,7 @@ $ vitest run grade.test.ts --reporter=verbose
       Tests  4 passed (4)
 ```
 
-`cases` is typed `Array<[number, string]>` — a tuple of score and expected grade — so Vitest infers `score: number` and `expected: string` in the callback, and a row like `["95", "A"]` with a string score would fail to compile. The `%i` and `%s` in the name are filled from the row: integer then string. Four rows, four tests, one assertion written once.
+`cases` is typed `Array<[number, string]>` (a tuple of score and expected grade), so Vitest infers `score: number` and `expected: string` in the callback, and a row like `["95", "A"]` with a string score would fail to compile. The `%i` and `%s` in the name are filled from the row: integer then string. Four rows, four tests, one assertion written once.
 
 ## Shared setup with `beforeEach`
 
@@ -234,7 +234,7 @@ $ vitest run basket.test.ts 2>&1 | grep -E "Tests "
       Tests  2 passed (2)
 ```
 
-The first test pushes onto `basket` and sees `550`. The second test still sees `150`, because `beforeEach` rebuilt `basket` from scratch before it ran — the mutation did not leak. That is the discipline: anything a test might change belongs in `beforeEach`, so every test starts from the same known state. `afterEach` runs *after* each test and is for teardown — closing a handle, restoring a global; later lessons in this module use it to reset mocks and to restore real timers.
+The first test pushes onto `basket` and sees `550`. The second test still sees `150`, because `beforeEach` rebuilt `basket` from scratch before it ran. The mutation did not leak. That is the discipline: anything a test might change belongs in `beforeEach`, so every test starts from the same known state. `afterEach` runs *after* each test and is for teardown (closing a handle, restoring a global); later lessons in this module use it to reset mocks and to restore real timers.
 
 ```quiz
 id: wtt-beforeeach
@@ -255,7 +255,7 @@ explain: "A fixture built once is shared; a test that mutates it leaks that chan
 - **Passing a called function to `toThrow`.** `expect(priceOf({})).toThrow(...)` calls `priceOf` first, so the error throws before the matcher runs. Pass a thunk: `expect(() => priceOf({})).toThrow(...)`.
 - **Sharing a mutable fixture across tests.** A fixture built once at the top and mutated by one test changes what later tests see, so results depend on run order. Rebuild it in `beforeEach`.
 - **Looping by hand instead of `test.each`.** A `for` loop of `test(...)` calls loses the per-case name and the typed row. `test.each` names each case from its values and type-checks the table.
-- **Reaching for `toStrictEqual` by reflex.** It also distinguishes a missing field from an explicit `undefined` and checks the prototype — useful sometimes, but stricter than most comparisons need. Default to `toEqual` and upgrade only when that distinction matters.
+- **Reaching for `toStrictEqual` by reflex.** It also distinguishes a missing field from an explicit `undefined` and checks the prototype, useful sometimes, but stricter than most comparisons need. Default to `toEqual` and upgrade only when that distinction matters.
 ```
 
 ## Practice
@@ -267,9 +267,9 @@ goal: |
   Work in `~/lab/testing/matchers`. Create `users.ts` exporting a type `User = { id: number; name: string; roles: string[] }` and a function `makeUser(id: number, name: string): User` that returns a user with `roles` set to `["member"]`.
 
   Write `users.test.ts` with three assertions, each using a different matcher correctly:
-  - `toEqual` — `makeUser(1, "Sam")` deep-equals `{ id: 1, name: "Sam", roles: ["member"] }`.
-  - `toContain` — the returned user's `roles` contains `"member"`.
-  - `toThrow` — calling `makeUser` is fine, but add a guard: make `makeUser` throw `"empty name"` when `name` is `""`, and assert that.
+  - `toEqual`: `makeUser(1, "Sam")` deep-equals `{ id: 1, name: "Sam", roles: ["member"] }`.
+  - `toContain`: the returned user's `roles` contains `"member"`.
+  - `toThrow`: calling `makeUser` is fine, but add a guard. Make `makeUser` throw `"empty name"` when `name` is `""`, and assert that.
 
   `vitest run` must report all three passing.
 setup: |
@@ -319,7 +319,7 @@ solution: |
 id: wtt-each
 title: Drive a table of cases with test.each
 goal: |
-  Work in `~/lab/testing/each`. Create `fizzbuzz.ts` exporting `fizzbuzz(n: number): string` — `"Fizz"` for multiples of 3, `"Buzz"` for multiples of 5, `"FizzBuzz"` for multiples of both, otherwise the number as a string.
+  Work in `~/lab/testing/each`. Create `fizzbuzz.ts` exporting `fizzbuzz(n: number): string`: `"Fizz"` for multiples of 3, `"Buzz"` for multiples of 5, `"FizzBuzz"` for multiples of both, otherwise the number as a string.
 
   Write `fizzbuzz.test.ts` that uses `test.each` over a typed `Array<[number, string]>` of at least these rows: `[1, "1"]`, `[3, "Fizz"]`, `[5, "Buzz"]`, `[15, "FizzBuzz"]`. `vitest run` must report four (or more) passing tests.
 setup: |

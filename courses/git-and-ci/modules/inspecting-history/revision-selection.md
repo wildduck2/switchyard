@@ -135,7 +135,7 @@ $ git log --graph --oneline --all
 
 Read the graph from the bottom. Two commits are shared by everything. Then `evening` leaves at `95ae4ad` and gains two commits of its own, which no other branch has. `weekend` leaves at `05bfd1c`, gains two, and comes back at `e9573d0`, the merge. `main` ends at `20ed8d0`.
 
-Your hashes will differ from the ones printed here — they are computed from the commit's content, which includes the time it was made. Every selector below is written so that you never need to type one.
+Your hashes will differ from the ones printed here. They are computed from the commit's content, which includes the time it was made. Every selector below is written so that you never need to type one.
 
 ## Resolving one name
 
@@ -173,7 +173,7 @@ Six things in that output are worth naming.
 
 `--short` prints the shortest unambiguous prefix, which is seven characters in a repository this small and grows as the object count grows. It is the form the `--oneline` listings use.
 
-`--verify` promises that the argument resolves to exactly one object, and fails loudly when it does not: `fatal: Needed a single revision`. Without `--verify`, `git rev-parse` falls back to treating an unresolvable word as a literal string and prints it back, which is how a typo becomes a silent wrong answer in a script. Note that `--short` already implies `--verify` — a point the next section demonstrates by accident.
+`--verify` promises that the argument resolves to exactly one object, and fails loudly when it does not: `fatal: Needed a single revision`. Without `--verify`, `git rev-parse` falls back to treating an unresolvable word as a literal string and prints it back, which is how a typo becomes a silent wrong answer in a script. Note that `--short` already implies `--verify`, a point the next section demonstrates by accident.
 
 `--verify --quiet` suppresses the message and reports the failure only through the exit status, which is what a script wants: the `|| echo` above runs because `git rev-parse` exited non-zero. This is the standard way to ask does this ref exist.
 
@@ -217,13 +217,13 @@ $ git rev-list --count HEAD
 
 `git log --first-parent` lists exactly the line the tilde walks: six commits, with the two from `weekend` left out because they are reached through the merge's *second* parent. Counting down that listing, `HEAD~1` is the merge and `HEAD~2` is `Note the delivery time`, which is what `git rev-parse` prints.
 
-`git rev-parse` happily takes several revisions at once and prints one full hash per line — but not with `--short`, which implies `--verify`, and `--verify` means exactly one. That is the `fatal: Needed a single revision` above: not a bad selector, a second one. Ask for them one at a time, or drop `--short` and accept full hashes.
+`git rev-parse` happily takes several revisions at once and prints one full hash per line, but not with `--short`, which implies `--verify`, and `--verify` means exactly one. That is the `fatal: Needed a single revision` above: not a bad selector, a second one. Ask for them one at a time, or drop `--short` and accept full hashes.
 
 A caret with nothing after it is the same walk by a different spelling: `HEAD^` is the first parent, `HEAD^^` is the first parent of the first parent, and so `HEAD^^` and `HEAD~2` resolve to the same commit. Use whichever reads better; `~5` beats five carets.
 
-`HEAD^0` looks like it should mean nothing and in fact means *this commit* — it is the peel-to-commit form, covered two sections down. `HEAD~0` resolves the same way.
+`HEAD^0` looks like it should mean nothing and in fact means *this commit*: it is the peel-to-commit form, covered two sections down. `HEAD~0` resolves the same way.
 
-`git rev-list --count HEAD` counts every commit reachable from `HEAD`, which is eight: the six on the first-parent line plus the two from `weekend` that the merge brought in. `git rev-list` is `git log` with the prose stripped out — same traversal, same arguments, bare hashes on standard output — and `--count` prints how many instead of listing them.
+`git rev-list --count HEAD` counts every commit reachable from `HEAD`, which is eight: the six on the first-parent line plus the two from `weekend` that the merge brought in. `git rev-list` is `git log` with the prose stripped out (same traversal, same arguments, bare hashes on standard output) and `--count` prints how many instead of listing them.
 
 ## Choosing which parent
 
@@ -252,11 +252,11 @@ $ git log --oneline -1 'HEAD~1^2~1'
 b2f57b0 Add the weekend specials
 ```
 
-`git show --no-patch --format='%h %p %s'` prints the merge's own short hash, then `%p`, its parents, then its subject. Two parents, in order: `ce66982` first, `23dcfa6` second. `HEAD~1^1` and `HEAD~1^2` resolve to exactly those, which is all `^n` does — index into that list.
+`git show --no-patch --format='%h %p %s'` prints the merge's own short hash, then `%p`, its parents, then its subject. Two parents, in order: `ce66982` first, `23dcfa6` second. `HEAD~1^1` and `HEAD~1^2` resolve to exactly those, which is all `^n` does, index into that list.
 
 Order is not arbitrary. The first parent is where `HEAD` was when you ran `git merge`, here the tip of `main`; the second is what you named on the command line, here the tip of `weekend`. That is why `--first-parent` means along the branch you were on and why `^2` means the work that came in.
 
-Selectors compose left to right. `HEAD~1^2~1` is three steps: one back along the first parent to the merge, across to its second parent, then one more back along *that* commit's first parent — landing on `Add the weekend specials`. Read it as a path, not as an expression to evaluate inside out.
+Selectors compose left to right. `HEAD~1^2~1` is three steps: one back along the first parent to the merge, across to its second parent, then one more back along *that* commit's first parent, landing on `Add the weekend specials`. Read it as a path, not as an expression to evaluate inside out.
 
 ## Peeling to trees, blobs and messages
 
@@ -293,17 +293,17 @@ $ git rev-parse --short 'main^{/sourdough}'
 20ed8d0
 ```
 
-`HEAD^{tree}` is the tree object the commit points at — the directory listing for that snapshot. `git cat-file -t` confirms the type, and in [[git-internals]] these object names are the subject rather than a detail.
+`HEAD^{tree}` is the tree object the commit points at: the directory listing for that snapshot. `git cat-file -t` confirms the type, and in [[git-internals]] these object names are the subject rather than a detail.
 
 `HEAD:recipes.txt` is the file's content *as of that commit*, a blob. `git cat-file -p` prints it: `sourdough 14`, because the last commit raised it from 12. The same form works with any revision, so `HEAD~2:recipes.txt` reads the file two commits ago without touching the working tree. The path is relative to the repository root, not to where you are standing, unless you write it with a leading `./`.
 
 `main^{commit}` asks for the commit a name resolves to, peeling through annotated tags if there are any. For a branch it changes nothing, which is why it looks pointless here; against a tag it is the difference between the tag object and the commit it points at, and [[signing-and-releases]] relies on it.
 
-The last two forms search commit messages instead of counting. `:/olive` means the most recent commit reachable from any ref whose message matches `olive` — a regular expression, not a literal. `main^{/sourdough}` means the same search but starting from `main` and walking back, which is the form to prefer: `:/` searches everything and can land in a branch you did not have in mind. Both are conveniences for finding a commit you remember by what it said.
+The last two forms search commit messages instead of counting. `:/olive` means the most recent commit reachable from any ref whose message matches `olive`, a regular expression, not a literal. `main^{/sourdough}` means the same search but starting from `main` and walking back, which is the form to prefer: `:/` searches everything and can land in a branch you did not have in mind. Both are conveniences for finding a commit you remember by what it said.
 
 ## Where a ref used to point
 
-`@{n}` is not ancestry. It reads the reflog — the local record of what a ref pointed at over time — so `HEAD@{1}` means *where HEAD pointed one move ago*, including moves that were not commits at all.
+`@{n}` is not ancestry. It reads the reflog (the local record of what a ref pointed at over time), so `HEAD@{1}` means *where HEAD pointed one move ago*, including moves that were not commits at all.
 
 ```console runnable
 $ git reflog -6
@@ -335,13 +335,13 @@ $ git rev-parse --short 'main@{2}'
 ce66982
 ```
 
-Each reflog line is one move: the commit the ref held *after* the move, the selector that names it, the kind of move, and a description. `HEAD@{0}` is now. `HEAD@{1}` is one move back, the merge. `HEAD@{3}` is a `checkout` entry — moving from evening to main — which is the point: the reflog counts *moves*, and three moves ago HEAD was somewhere because of a branch switch, not because of a commit. `HEAD@{4}` is on the `evening` branch entirely, a commit that is not an ancestor of today's `HEAD` at all. Ancestry selectors can never reach it; a reflog selector can.
+Each reflog line is one move: the commit the ref held *after* the move, the selector that names it, the kind of move, and a description. `HEAD@{0}` is now. `HEAD@{1}` is one move back, the merge. `HEAD@{3}` is a `checkout` entry, moving from evening to main, which is the point: the reflog counts *moves*, and three moves ago HEAD was somewhere because of a branch switch, not because of a commit. `HEAD@{4}` is on the `evening` branch entirely, a commit that is not an ancestor of today's `HEAD` at all. Ancestry selectors can never reach it; a reflog selector can.
 
-`@{-1}` is the branch you were on before the current one, written without naming it. `--symbolic-full-name` shows it is `refs/heads/evening`, and resolving it gives `a286c0f` — the same commit the `HEAD@{4}` line above holds, because that is where `evening` was left. `git switch -` uses this selector, which is how that shortcut works.
+`@{-1}` is the branch you were on before the current one, written without naming it. `--symbolic-full-name` shows it is `refs/heads/evening`, and resolving it gives `a286c0f`, the same commit the `HEAD@{4}` line above holds, because that is where `evening` was left. `git switch -` uses this selector, which is how that shortcut works.
 
 Branch reflogs are separate from HEAD's. `git reflog main` lists what `main` itself held, so `main@{2}` is two *updates of main* ago, skipping every checkout and every commit made on another branch. That is usually the one you want when asking where this branch pointed before you rewrote it.
 
-Two warnings that matter later. These selectors are local: the reflog lives in `.git/logs` and is never cloned or pushed, so `HEAD@{1}` on your machine and on a colleague's mean different commits. And entries expire — ninety days by default for reachable commits, thirty for unreachable ones — so a reflog selector is a recovery tool for recent mistakes, which is how [[undo-and-recovery]] uses it, not a permanent name.
+Two warnings that matter later. These selectors are local: the reflog lives in `.git/logs` and is never cloned or pushed, so `HEAD@{1}` on your machine and on a colleague's mean different commits. And entries expire (ninety days by default for reachable commits, thirty for unreachable ones) so a reflog selector is a recovery tool for recent mistakes, which is how [[undo-and-recovery]] uses it, not a permanent name.
 
 ## Two dots and three dots
 
@@ -422,13 +422,13 @@ b2f57b0 Add the weekend specials
 
 The first two listings are the baseline: a single revision means everything reachable from it, so `main` lists eight commits and `evening` lists five, and three of those five are shared.
 
-`main..evening` means reachable from `evening`, not reachable from `main`. Two commits: the ones `evening` has and `main` does not. Reverse the ends and you get the opposite question — `evening..main` is five commits, the ones `main` has that `evening` lacks, merge commit included. The two-dot form is subtraction, and subtraction is not symmetric. If you ever write a range and get nothing back, try it the other way round before concluding the history is wrong.
+`main..evening` means reachable from `evening`, not reachable from `main`. Two commits: the ones `evening` has and `main` does not. Reverse the ends and you get the opposite question: `evening..main` is five commits, the ones `main` has that `evening` lacks, merge commit included. The two-dot form is subtraction, and subtraction is not symmetric. If you ever write a range and get nothing back, try it the other way round before concluding the history is wrong.
 
-`^main evening` is the same request spelled out: include `evening`, exclude everything reachable from `main`. The count is the same 2, because `A..B` is defined as `^A B`. Knowing the long form matters because it generalizes — you can exclude two refs, or three, which the two-dot shorthand cannot express.
+`^main evening` is the same request spelled out: include `evening`, exclude everything reachable from `main`. The count is the same 2, because `A..B` is defined as `^A B`. Knowing the long form matters because it generalizes: you can exclude two refs, or three, which the two-dot shorthand cannot express.
 
-`main...evening` with three dots is the symmetric difference: everything reachable from one end or the other but not from both. Seven commits — the five only on `main` plus the two only on `evening` — and the three shared ones are gone. On its own that listing is hard to use, because nothing says which side a commit came from. `--left-right` fixes it: `<` marks commits reachable from the left revision, `>` from the right. That is the reviewer's view of a divergence, and it is exactly what a forge shows as *this branch is 5 ahead, 2 behind*.
+`main...evening` with three dots is the symmetric difference: everything reachable from one end or the other but not from both. Seven commits (the five only on `main` plus the two only on `evening`), and the three shared ones are gone. On its own that listing is hard to use, because nothing says which side a commit came from. `--left-right` fixes it: `<` marks commits reachable from the left revision, `>` from the right. That is the reviewer's view of a divergence, and it is exactly what a forge shows as *this branch is 5 ahead, 2 behind*.
 
-Ranges take any revision on either end, which is where the earlier selectors pay off: `HEAD~3..HEAD` is the last three steps of the first-parent line, and it lists five commits, because the merge at `HEAD~1` drags in the two `weekend` commits that are reachable from it. A range is a set defined by reachability, not a slice of a list — `~3` bounds where the traversal *starts*, not how many commits come back.
+Ranges take any revision on either end, which is where the earlier selectors pay off: `HEAD~3..HEAD` is the last three steps of the first-parent line, and it lists five commits, because the merge at `HEAD~1` drags in the two `weekend` commits that are reachable from it. A range is a set defined by reachability, not a slice of a list: `~3` bounds where the traversal *starts*, not how many commits come back.
 
 Finally, traversal options compose with ranges. `--no-merges` drops the merge commit from `evening..main`, leaving the four commits that each contain a change of their own. The listing options in the next lesson all combine with ranges the same way.
 
@@ -480,11 +480,11 @@ $ git log --oneline -1 weekend --
 
 Three commits touched `recipes.txt`, out of the nine in the repository. That is the everyday use: a file's history rather than the project's.
 
-Quote the pattern. `'*.csv'` is matched by Git against full paths, not by the shell against the current directory — leave it unquoted and zsh expands it to whatever `.csv` files happen to be beside you, which is a different question and usually a failure. The match is on the whole path, so `*.csv` also covers `reports/old.csv`.
+Quote the pattern. `'*.csv'` is matched by Git against full paths, not by the shell against the current directory. Leave it unquoted and zsh expands it to whatever `.csv` files happen to be beside you, which is a different question and usually a failure. The match is on the whole path, so `*.csv` also covers `reports/old.csv`.
 
-`:(exclude)recipes.txt` is the first of the magic pathspecs: everything *but* that path. It is how you ask what else changed, and it has a short spelling, `:!recipes.txt`, which is awkward in an interactive shell because `!` is history expansion — single quotes protect it, but `:(exclude)` is safer to type.
+`:(exclude)recipes.txt` is the first of the magic pathspecs: everything *but* that path. It is how you ask what else changed, and it has a short spelling, `:!recipes.txt`, which is awkward in an interactive shell because `!` is history expansion. Single quotes protect it, but `:(exclude)` is safer to type.
 
-Then the ambiguity. `weekend` was a branch; now it is also a tracked file, and `git log weekend` cannot be answered: `fatal: ambiguous argument 'weekend': both revision and filename`. Git refuses rather than guessing, and the message tells you the fix. A `--` with the name after it means *path* — the one commit that touched the file. A `--` with the name before it means *revision* — the branch's four commits, newest first, here cut to one by `-1`. The separator is not decoration; it is how you say which kind of thing you meant, and it is worth writing even when nothing is ambiguous today, because a file added next year can make it ambiguous without warning.
+Then the ambiguity. `weekend` was a branch; now it is also a tracked file, and `git log weekend` cannot be answered: `fatal: ambiguous argument 'weekend': both revision and filename`. Git refuses rather than guessing, and the message tells you the fix. A `--` with the name after it means *path*: the one commit that touched the file. A `--` with the name before it means *revision*: the branch's four commits, newest first, here cut to one by `-1`. The separator is not decoration; it is how you say which kind of thing you meant, and it is worth writing even when nothing is ambiguous today, because a file added next year can make it ambiguous without warning.
 
 Pathspecs are also relative to where you stand, with one exception.
 
@@ -514,9 +514,9 @@ docs/notes.md
 weekend
 ```
 
-From inside `docs`, the pathspec `.` means this directory, so the log shows the one commit that touched it. A bare `recipes.txt` from here would match nothing, because the file is a directory up. The `:/` prefix anchors a pathspec to the repository root regardless of where you are, which is why `':/recipes.txt'` works from the subdirectory — the same three commits as before.
+From inside `docs`, the pathspec `.` means this directory, so the log shows the one commit that touched it. A bare `recipes.txt` from here would match nothing, because the file is a directory up. The `:/` prefix anchors a pathspec to the repository root regardless of where you are, which is why `':/recipes.txt'` works from the subdirectory: the same three commits as before.
 
-The last command shows the opposite default: `git log` itself is *not* limited to the current directory. Without a pathspec it traverses the whole repository, and `--name-only` lists each commit's changed paths — `docs/notes.md` and `weekend`, written from the root, not from `docs`. Paths in Git's output are always root-relative; only the pathspecs you type are read relative to you.
+The last command shows the opposite default: `git log` itself is *not* limited to the current directory. Without a pathspec it traverses the whole repository, and `--name-only` lists each commit's changed paths: `docs/notes.md` and `weekend`, written from the root, not from `docs`. Paths in Git's output are always root-relative; only the pathspecs you type are read relative to you.
 
 ```quiz
 id: revs-empty-range
@@ -579,7 +579,7 @@ title: Name two commits without typing a hash
 goal: |
   The button below creates `~/lab/inspecting-history/naming`, a repository with the same shape as the lesson's: `main` ends with a merge of `weekend` and one commit after it, and `evening` has two commits of its own that were never merged.
 
-  Create two branches, both from selectors — no hashes anywhere in the commands you type:
+  Create two branches, both from selectors, no hashes anywhere in the commands you type:
 
   - `mainline-two-back`, at the second commit back along the first-parent line from `main`
   - `specials-tip`, at the merge commit's **second** parent
@@ -627,8 +627,8 @@ goal: |
 
   Write two files in the repository's working tree, using ranges rather than reading the graph by eye:
 
-  - `only-evening.txt` — the subjects of the commits `evening` has and `main` does not, **oldest first**, one per line and nothing else
-  - `only-main.txt` — a single line holding the **number** of commits `main` has and `evening` does not
+  - `only-evening.txt`: the subjects of the commits `evening` has and `main` does not, **oldest first**, one per line and nothing else
+  - `only-main.txt`: a single line holding the **number** of commits `main` has and `evening` does not
 
   Do not commit the files.
 setup: |
@@ -672,9 +672,9 @@ goal: |
 
   Write three files in the working tree:
 
-  - `file-history.txt` — the subjects of the commits that touched the **file** `weekend`
-  - `branch-history.txt` — the subjects of the commits reachable from the **branch** `weekend`, newest first
-  - `no-recipes.txt` — the subjects of the commits that touched anything **except** `recipes.txt`, newest first
+  - `file-history.txt`: the subjects of the commits that touched the **file** `weekend`
+  - `branch-history.txt`: the subjects of the commits reachable from the **branch** `weekend`, newest first
+  - `no-recipes.txt`: the subjects of the commits that touched anything **except** `recipes.txt`, newest first
 
   Do not commit the files.
 setup: |
@@ -729,7 +729,7 @@ title: Name a commit by where a ref used to point
 goal: |
   The repository at `~/lab/inspecting-history/reflog` was built by the same sequence of commits, switches and one merge, so its reflogs carry that history.
 
-  Using reflog selectors only — no branch names on the right-hand side, no hashes — produce:
+  Using reflog selectors only (no branch names on the right-hand side, no hashes) produce:
 
   - a branch `back-to-evening` at the tip of the branch that was checked out before `main`
   - a file `main-two-updates-ago.txt` holding the subject of the commit `main` pointed at two updates of `main` ago

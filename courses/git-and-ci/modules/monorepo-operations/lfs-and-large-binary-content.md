@@ -104,7 +104,7 @@ Three things happened there.
 
 `git lfs track "*.bin"` wrote one line into `.gitattributes`:
 
-- `filter=lfs` is the important one. A filter attribute names a pair of commands — a *clean* filter run on the way into the repository, a *smudge* filter run on the way out. Both are `git lfs filter-process` here, which is why the committed blob is a pointer and the working-tree file is not.
+- `filter=lfs` is the important one. A filter attribute names a pair of commands: a *clean* filter run on the way into the repository, a *smudge* filter run on the way out. Both are `git lfs filter-process` here, which is why the committed blob is a pointer and the working-tree file is not.
 - `diff=lfs` makes `git diff` show something useful about a file nobody can read as text.
 - `merge=lfs` does the same for conflicts.
 - `-text` turns off end-of-line conversion. It is a leading hyphen, so it is the unset form: do not treat this as text, do not touch the bytes. The attribute machinery is the subject of [[attributes-and-portability]]; LFS is a heavy user of it rather than a special case in Git.
@@ -141,12 +141,12 @@ $ git ls-files -s photo.bin
 `git cat-file -p HEAD:photo.bin` prints the blob that the commit points at, and the blob is not a photograph. It is three lines:
 
 - `version https://git-lfs.github.com/spec/v1` identifies the pointer format. It is a URL because the specification lives there; nothing fetches it.
-- `oid sha256:33051e8b…` is the content address of the real bytes. LFS hashes with SHA-256 regardless of what Git itself is hashing with, and this is the name the object has everywhere — in your `.git/lfs/objects`, on a server, in the folder store this lab uses.
+- `oid sha256:33051e8b…` is the content address of the real bytes. LFS hashes with SHA-256 regardless of what Git itself is hashing with, and this is the name the object has everywhere: in your `.git/lfs/objects`, on a server, in the folder store this lab uses.
 - `size 99000` is the real length, which lets tools report what a checkout will cost before fetching anything.
 
 `git cat-file -s` confirms the size of the blob Git stored: a hundred and thirty bytes. Every future version of this file will cost another hundred and thirty bytes of history, no matter how large the file gets.
 
-`git ls-files -s` shows the index entry, and it is an ordinary one: mode `100644`, a blob name, stage zero. Nothing in the index says `lfs`. The pointer is a normal file as far as Git is concerned, and that is what makes the scheme work — every command that walks history, packs objects or computes a diff is handling three lines of ASCII.
+`git ls-files -s` shows the index entry, and it is an ordinary one: mode `100644`, a blob name, stage zero. Nothing in the index says `lfs`. The pointer is a normal file as far as Git is concerned, and that is what makes the scheme work: every command that walks history, packs objects or computes a diff is handling three lines of ASCII.
 
 ## Where the bytes went
 
@@ -172,7 +172,7 @@ same bytes
 
 `git lfs ls-files` is the list of files in the current checkout that are LFS pointers. The long form prints the full oid; the `*` between the oid and the name means the object is present locally. A `-` there means Git has the pointer and not the content, which is the state a fresh clone starts in.
 
-The bytes are under `.git/lfs/objects`, in a two-level fan-out by the first four characters of the oid — the same shape as the loose object directories in [[git-internals]], for the same reason: a flat directory of fifty thousand files is slow on most filesystems.
+The bytes are under `.git/lfs/objects`, in a two-level fan-out by the first four characters of the oid, the same shape as the loose object directories in [[git-internals]], for the same reason: a flat directory of fifty thousand files is slow on most filesystems.
 
 `cmp` proves the point: the file under `.git/lfs/objects` is byte-for-byte the working-tree file. LFS did not compress it, encrypt it or chunk it. It copied it and named the copy after its hash.
 
@@ -228,7 +228,7 @@ The protocol is four messages, one JSON object per line on standard input, each 
 - `download` carries an `oid` and expects the reverse: the agent produces a file somewhere and names it in `path`, and LFS moves it into `.git/lfs/objects` after checking its hash.
 - `terminate` means stop.
 
-An error for one object is reported in that object's `complete` event — `{"error": {"code": 2, "message": "not in the yard store"}}` — rather than by exiting, so one missing object does not abandon the rest of the transfer. You will see that message later in this lesson.
+An error for one object is reported in that object's `complete` event (`{"error": {"code": 2, "message": "not in the yard store"}}`) rather than by exiting, so one missing object does not abandon the rest of the transfer. You will see that message later in this lesson.
 
 A real agent for a folder on a shared drive would look very much like this. The published ones add progress events, concurrency and retries; none of that changes the shape.
 
@@ -289,9 +289,9 @@ $ du -sh ../yard.git ../store
 
 The store now holds two files, named by oid, with no extension and no directory structure. That is the whole format.
 
-And the bare repository holds — the pointer. `git cat-file -p main:photo.bin` in `yard.git` prints the same three lines. The push transferred a hundred and thirty-two kilobytes to the store and a few hundred bytes to the repository, which is why `yard.git` is smaller than the two files it nominally contains.
+And the bare repository holds: the pointer. `git cat-file -p main:photo.bin` in `yard.git` prints the same three lines. The push transferred a hundred and thirty-two kilobytes to the store and a few hundred bytes to the repository, which is why `yard.git` is smaller than the two files it nominally contains.
 
-This is the fact to carry away about backups: a backup of `yard.git` — a clone, a bundle of the kind [[bundles-and-backups]] covers, a tarball of the directory — contains the complete history and none of the content. The store is a second thing to back up, with its own schedule and its own verification. A great many teams have discovered this the hard way.
+This is the fact to carry away about backups: a backup of `yard.git` (a clone, a bundle of the kind [[bundles-and-backups]] covers, a tarball of the directory) contains the complete history and none of the content. The store is a second thing to back up, with its own schedule and its own verification. A great many teams have discovered this the hard way.
 
 ## What a fresh clone gets
 
@@ -316,7 +316,7 @@ A hundred and thirty bytes, and `cat` shows the pointer in the working tree rath
 
 This is the single most common confusion about LFS, and it is worth stating plainly: a clone of an LFS repository on a machine where LFS is not installed gives you text files full of oids. Nothing warns you. If a build reads one of those files it will fail in a way that has nothing to do with LFS in the error message.
 
-The fix is to install LFS — globally with `git lfs install`, which is what you would normally do once per machine, or locally as here — and then fetch the content.
+The fix is to install LFS (globally with `git lfs install`, which is what you would normally do once per machine, or locally as here) and then fetch the content.
 
 ## Fetch and checkout are two different things
 
@@ -364,7 +364,7 @@ Git LFS fsck OK
 $ git status --short
 ```
 
-`git lfs checkout` ran the smudge side: it read each pointer in the working tree, found the object locally, and wrote the real bytes over it. `git status --short` is empty afterwards, because as far as Git is concerned nothing changed — the pointer and the content are the same entry in the index, and the filter is what converts between them.
+`git lfs checkout` ran the smudge side: it read each pointer in the working tree, found the object locally, and wrote the real bytes over it. `git status --short` is empty afterwards, because as far as Git is concerned nothing changed. The pointer and the content are the same entry in the index, and the filter is what converts between them.
 
 `git lfs pull` is the two steps together, and is what you will normally type. It is worth knowing them separately because they fail separately: a `pull` that reports a transfer error has failed at the fetch, and your working tree still holds pointers.
 
@@ -372,7 +372,7 @@ $ git status --short
 
 ## Losing an object
 
-Now the interesting case. The store is the only copy of the content outside this machine's clones — so what does a repository look like when the store loses one?
+Now the interesting case. The store is the only copy of the content outside this machine's clones, so what does a repository look like when the store loses one?
 
 ```console runnable
 $ cd .. && mv store/33051e8b4855d3e9588c3f1241a4f90d275a4422b32ccb099ae6caff4fb230b7 backup/
@@ -414,7 +414,7 @@ Git LFS fsck OK
 
 Three things to read here.
 
-`git lfs pull` printed `error transferring … [2] not in the yard store` — that is our agent's own message and code, arriving through LFS unchanged — followed by `Failed to fetch some objects`, and exited with status 2. The other object arrived: `plan.bin` is thirty-three kilobytes and `photo.bin` is still a pointer. A partial failure leaves a partially filled working tree.
+`git lfs pull` printed `error transferring … [2] not in the yard store` (that is our agent's own message and code, arriving through LFS unchanged), followed by `Failed to fetch some objects`, and exited with status 2. The other object arrived: `plan.bin` is thirty-three kilobytes and `photo.bin` is still a pointer. A partial failure leaves a partially filled working tree.
 
 `git lfs fsck` reports `openError: photo.bin (33051e8b…) could not be checked: no such file or directory` and then `repair: moving corrupt objects to …/.git/lfs/bad`. The wording is confusing the first time: nothing was corrupt and nothing was moved, because there was nothing there. `fsck` checks each pointer against the object it names, and it cannot tell "never downloaded" from "downloaded and damaged" by looking at the pointer alone.
 
@@ -434,7 +434,7 @@ $ git lfs fsck
 Git LFS fsck OK
 ```
 
-No clone had to be redone, no history had to be rewritten. The content is addressed by hash, so restoring it from any copy anywhere — a backup, a colleague's `.git/lfs/objects`, the store's own snapshot — is a file copy.
+No clone had to be redone, no history had to be rewritten. The content is addressed by hash, so restoring it from any copy anywhere (a backup, a colleague's `.git/lfs/objects`, the store's own snapshot) is a file copy.
 
 ## Reading the state of an LFS repository
 
@@ -477,13 +477,13 @@ Examining commits: 100% (2/2), done.
 LFS Objects    	132 KB	2/2 files	100%
 ```
 
-`git lfs env` is the first thing to run when something is wrong. `Endpoint` is the server LFS would talk to if it were talking to one — derived from the remote URL, and here a `file://` URL with `auth=none`, which the standalone agent means we never use. `LocalMediaDir` is where objects live. `ConcurrentTransfers` is how many the client will run at once.
+`git lfs env` is the first thing to run when something is wrong. `Endpoint` is the server LFS would talk to if it were talking to one, derived from the remote URL, and here a `file://` URL with `auth=none`, which the standalone agent means we never use. `LocalMediaDir` is where objects live. `ConcurrentTransfers` is how many the client will run at once.
 
 `git lfs status` is `git status` for pointers: objects waiting to be pushed, objects staged, objects modified. All three are empty on a clean tree.
 
-`git lfs prune --dry-run --verbose` reports `2 local objects, 2 retained`. Retention is by reachability and recency — the default keeps anything referenced by the current checkout, plus anything referenced by commits within `lfs.fetchrecentcommitsdays` of a recent branch tip. Pruning deletes local copies only; it never touches the server.
+`git lfs prune --dry-run --verbose` reports `2 local objects, 2 retained`. Retention is by reachability and recency: the default keeps anything referenced by the current checkout, plus anything referenced by commits within `lfs.fetchrecentcommitsdays` of a recent branch tip. Pruning deletes local copies only; it never touches the server.
 
-`git lfs migrate info --everything` walks the history and reports what is in it by extension: here, ninety bytes of Markdown, forty-two bytes of `.gitattributes`, and a hundred and thirty-two kilobytes of LFS objects. On a repository you are considering converting, this is the survey that tells you what moving to LFS would save — and `git lfs migrate import` is the command that rewrites the history to do it, with all the consequences for existing clones that [[migration-and-history-repair]] goes into.
+`git lfs migrate info --everything` walks the history and reports what is in it by extension: here, ninety bytes of Markdown, forty-two bytes of `.gitattributes`, and a hundred and thirty-two kilobytes of LFS objects. On a repository you are considering converting, this is the survey that tells you what moving to LFS would save, and `git lfs migrate import` is the command that rewrites the history to do it, with all the consequences for existing clones that [[migration-and-history-repair]] goes into.
 
 ```console runnable
 $ cd /home/learner/lab/monorepo-operations/lfs && ls
@@ -700,7 +700,7 @@ options:
   - text: "The repository was pushed without running `git lfs push` first"
   - text: "`.gitattributes` is missing from the commit that was checked out"
 explain: |
-  The filter settings live in `.git/config`, and `.git/config` is not cloned — so a machine where `git lfs install` has never run checks out pointers and says nothing about it. Option d describes a real failure too, but it produces the same text for a different reason, which is why `git lfs env` and `git config get filter.lfs.smudge` are the first two things to check.
+  The filter settings live in `.git/config`, and `.git/config` is not cloned, so a machine where `git lfs install` has never run checks out pointers and says nothing about it. Option d describes a real failure too, but it produces the same text for a different reason, which is why `git lfs env` and `git config get filter.lfs.smudge` are the first two things to check.
 ```
 
 ```quiz
@@ -726,5 +726,5 @@ options:
   - text: "The pointers were committed before the objects were uploaded"
   - text: "The restore used a different LFS version and the oids no longer match"
 explain: |
-  A bundle, a clone or a tarball of a bare repository carries commits, trees and pointer blobs — everything Git knows about. The LFS objects are a separate store with a separate backup, and the split between `git lfs fsck --pointers` and `git lfs fsck` is exactly the split between the two. Restoring is then a file copy, because the objects are named by their own hashes.
+  A bundle, a clone or a tarball of a bare repository carries commits, trees and pointer blobs: everything Git knows about. The LFS objects are a separate store with a separate backup, and the split between `git lfs fsck --pointers` and `git lfs fsck` is exactly the split between the two. Restoring is then a file copy, because the objects are named by their own hashes.
 ```

@@ -1,7 +1,7 @@
 ---
 id: the-mapped-type-syntax
 title: "The mapped-type syntax"
-summary: "A mapped type builds a new object type by walking the keys of an existing one, with the syntax `{ [K in keyof T]: ... }` — read it as \"for each key `K` in `T`, give the result a member named `K`.\" It is a loop at the type level, and it is the machinery behind `Partial`, `Readonly` and most of the utility types. This lesson writes the identity mapped type that copies a type unchanged, writes one that rewrites every value to `string`, and reads both back — from the declaration file for the shape, and from a deliberate error for the resolved members."
+summary: "A mapped type builds a new object type by walking the keys of an existing one, with the syntax `{ [K in keyof T]: ... }`. Read it as \"for each key `K` in `T`, give the result a member named `K`.\" It is a loop at the type level, and it is the machinery behind `Partial`, `Readonly` and most of the utility types. This lesson writes the identity mapped type that copies a type unchanged, writes one that rewrites every value to `string`, and reads both back, from the declaration file for the shape, and from a deliberate error for the resolved members."
 minutes: 24
 objectives:
   - "Write a mapped type with `{ [K in keyof T]: T[K] }`"
@@ -35,7 +35,7 @@ You already have `keyof T`, the union of a type's keys, and `T[K]`, the type of 
 { [K in keyof T]: T[K] }
 ```
 
-Read it left to right: *for each key `K` in `keyof T`, give the new type a member named `K` whose type is `T[K]`.* With the value `T[K]` it copies each member unchanged — an **identity** mapped type that produces a type structurally equal to `T`. Emit a declaration file and look at it:
+Read it left to right: *for each key `K` in `keyof T`, give the new type a member named `K` whose type is `T[K]`.* With the value `T[K]` it copies each member unchanged, an **identity** mapped type that produces a type structurally equal to `T`. Emit a declaration file and look at it:
 
 ```console runnable
 $ mkdir -p ~/lab/mapped-types
@@ -63,7 +63,7 @@ type Copy = Identity<User>;
 declare const c: Copy;
 ```
 
-The compiler keeps the mapped type written out as `[K in keyof T]: T[K]` rather than expanding it — that is just how it displays a mapped type, and `Copy` is `Identity<User>` applied, a type with exactly the members `User` has. A mapped type is a type-level loop: one pass over the keys, one member produced per key.
+The compiler keeps the mapped type written out as `[K in keyof T]: T[K]` rather than expanding it. That is just how it displays a mapped type, and `Copy` is `Identity<User>` applied, a type with exactly the members `User` has. A mapped type is a type-level loop: one pass over the keys, one member produced per key.
 
 ```quiz
 id: mt-read-syntax
@@ -101,7 +101,7 @@ type User = {
 type Labels = Stringify<User>;
 ```
 
-`Stringify<User>` keeps the keys `id` and `admin` but makes both values `string`. One line of type code rewrote every member — that is the leverage a mapped type gives you over writing the result out by hand, and it keeps working as `User` grows new keys.
+`Stringify<User>` keeps the keys `id` and `admin` but makes both values `string`. One line of type code rewrote every member. That is the leverage a mapped type gives you over writing the result out by hand, and it keeps working as `User` grows new keys.
 
 ## Reading the resolved members from an error
 
@@ -119,7 +119,7 @@ check.ts(3,32): error TS2322: Type 'number' is not assignable to type 'string'.
 check.ts(3,39): error TS2322: Type 'boolean' is not assignable to type 'string'.
 ```
 
-Both values are rejected: `id` must be a `string` now, not a `number`, and `admin` a `string`, not a `boolean`. The mapped type genuinely transformed each member. And the identity map produces every key as *required* — leave one out and the compiler names it:
+Both values are rejected: `id` must be a `string` now, not a `number`, and `admin` a `string`, not a `boolean`. The mapped type genuinely transformed each member. And the identity map produces every key as *required*. Leave one out and the compiler names it:
 
 ```console runnable
 $ cat > copy.ts <<'EOF'
@@ -132,7 +132,7 @@ $ tsc --noEmit copy.ts
 copy.ts(3,7): error TS2741: Property 'name' is missing in type '{ id: number; }' but required in type 'Identity<User>'.
 ```
 
-`name` is missing because the loop produced it from `keyof User`. The next lesson is about the modifiers — `readonly` and `?` — that change *whether* each produced member is optional or mutable.
+`name` is missing because the loop produced it from `keyof User`. The next lesson is about the modifiers, `readonly` and `?`, that change *whether* each produced member is optional or mutable.
 
 ```mistakes
 - **Forgetting the key source.** `{ [K]: T[K] }` is a syntax error. A mapped type must say what to iterate: `[K in keyof T]`, or `[K in SomeUnion]`. The `in` and the source union are required.
@@ -191,7 +191,7 @@ solution: |
 id: mt-syntax-reveal-missing
 title: Prove the loop produces every key
 goal: |
-  Still in `~/lab/mapped-types`, write `missing.ts` with `type Copy<T> = { [K in keyof T]: T[K] }`, a `type Point = { x: number; y: number }`, and `const p: Copy<Point> = { x: 1 }` — deliberately missing `y`.
+  Still in `~/lab/mapped-types`, write `missing.ts` with `type Copy<T> = { [K in keyof T]: T[K] }`, a `type Point = { x: number; y: number }`, and `const p: Copy<Point> = { x: 1 }`, deliberately missing `y`.
 
   Run `tsc --noEmit missing.ts` and confirm the error names the missing key `y`, proving the mapped type produced a member for every key of `Point`:
 

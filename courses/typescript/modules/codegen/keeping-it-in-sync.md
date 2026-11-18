@@ -1,7 +1,7 @@
 ---
 id: keeping-it-in-sync
 title: "Keeping it in sync"
-summary: "A generator only prevents drift if it actually runs — a generated file that someone forgot to regenerate after a schema change is exactly the stale copy codegen was supposed to eliminate, now with a banner that lies; the fix is to make regeneration part of the build and to add a `--check` mode that re-emits in memory and compares against the committed file, failing when they differ, so continuous integration catches a stale generated file the same way it catches a failing test. This lesson wires the generator into a command, builds that drift check, and shows it both passing and failing."
+summary: "A generator only prevents drift if it actually runs. A generated file that someone forgot to regenerate after a schema change is exactly the stale copy codegen was supposed to eliminate, now with a banner that lies; the fix is to make regeneration part of the build and to add a `--check` mode that re-emits in memory and compares against the committed file, failing when they differ, so continuous integration catches a stale generated file the same way it catches a failing test. This lesson wires the generator into a command, builds that drift check, and shows it both passing and failing."
 minutes: 25
 objectives:
   - "Turn the emitter into a command-line generator that reads the schema and writes the output file"
@@ -24,18 +24,18 @@ resources:
   - title: "Node.js: the fs module (readFileSync / writeFileSync)"
     url: https://nodejs.org/api/fs.html
     kind: reference
-    note: "The generator reads the schema and the existing output, and writes the new output, with the synchronous fs calls — a one-shot CLI has no reason to go async."
+    note: "The generator reads the schema and the existing output, and writes the new output, with the synchronous fs calls. A one-shot CLI has no reason to go async."
 ---
 
 ## A generator that forgets to run is worse than none
 
-Generation removes drift only while the generated file tracks the schema. The failure mode is quiet: someone edits the schema, forgets to regenerate, and commits. Now the generated file carries a `// GENERATED` banner that says it matches the schema when it does not — a stale copy that is harder to spot than a hand-written one, because the banner tells everyone to trust it. The whole value proposition collapses on that one missed step.
+Generation removes drift only while the generated file tracks the schema. The failure mode is quiet: someone edits the schema, forgets to regenerate, and commits. Now the generated file carries a `// GENERATED` banner that says it matches the schema when it does not: a stale copy that is harder to spot than a hand-written one, because the banner tells everyone to trust it. The whole value proposition collapses on that one missed step.
 
-Two habits close the gap. First, make regeneration a single command anyone can run and the build does run, so "regenerate" is never a remembered manual ritual. Second — and this is what actually enforces it — add a *check* mode that re-emits the output in memory and compares it against the committed file, failing when they differ. Run that check in CI and a stale generated file fails the pipeline exactly like a broken test, so a pull request cannot merge with the generated file out of step with the schema.
+Two habits close the gap. First, make regeneration a single command anyone can run and the build does run, so "regenerate" is never a remembered manual ritual. Second, and this is what actually enforces it, add a *check* mode that re-emits the output in memory and compares it against the committed file, failing when they differ. Run that check in CI and a stale generated file fails the pipeline exactly like a broken test, so a pull request cannot merge with the generated file out of step with the schema.
 
 ## The generator and its check mode
 
-The CLI is small: parse the schema, emit the output, and either write it or — with `--check` — compare it to what is already on disk. Build it on the `codegen.ts` from the previous lessons:
+The CLI is small: parse the schema, emit the output, and either write it or, with `--check`, compare it to what is already on disk. Build it on the `codegen.ts` from the previous lessons:
 
 ```console runnable
 $ mkdir -p ~/lab/codegen/in-sync
@@ -185,7 +185,7 @@ process.exit(main(process.argv.slice(2)))
 EOF
 ```
 
-`main` returns a status number and `process.exit` carries it to the shell, so the exit code is the signal a build reads. The default path writes the file and reports what it generated. The `--check` path re-emits into `output`, reads the committed `current` (treating a missing file as empty), and compares the two strings exactly. Equal means up to date, return `0`; different means drift, print where and return `1`. It writes nothing in check mode — its only effect is the exit code and the message.
+`main` returns a status number and `process.exit` carries it to the shell, so the exit code is the signal a build reads. The default path writes the file and reports what it generated. The `--check` path re-emits into `output`, reads the committed `current` (treating a missing file as empty), and compares the two strings exactly. Equal means up to date, return `0`; different means drift, print where and return `1`. It writes nothing in check mode: its only effect is the exit code and the message.
 
 ## Watching it pass, then drift
 
@@ -229,7 +229,7 @@ $ tsx generate.ts
 wrote generated/api.ts (2 types, 3 endpoints)
 ```
 
-Immediately after generating, the check passes — the committed file matches what the schema would emit:
+Immediately after generating, the check passes. The committed file matches what the schema would emit:
 
 ```console
 $ tsx generate.ts --check
@@ -238,7 +238,7 @@ $ echo "exit: $?"
 exit: 0
 ```
 
-Now change the schema the way a real change happens — give `Post` a new `summary` field — without regenerating. The committed `generated/api.ts` is now behind the schema, and the check says so and exits non-zero:
+Now change the schema the way a real change happens: give `Post` a new `summary` field, without regenerating. The committed `generated/api.ts` is now behind the schema, and the check says so and exits non-zero:
 
 ```console
 $ sed -i 's/"published": { "type": "boolean" }/"published": { "type": "boolean" },\n        "summary": { "type": "string" }/' api.schema.json
@@ -249,7 +249,7 @@ $ echo "exit: $?"
 exit: 1
 ```
 
-That non-zero exit is the whole mechanism. Run `tsx generate.ts` to regenerate and the check goes back to `up to date`. In CI, the stale file fails the pipeline before the pull request merges — nobody has to notice the schema changed.
+That non-zero exit is the whole mechanism. Run `tsx generate.ts` to regenerate and the check goes back to `up to date`. In CI, the stale file fails the pipeline before the pull request merges: nobody has to notice the schema changed.
 
 ## Wiring it into the build
 
@@ -270,7 +270,7 @@ A workflow then runs `npm run generate:check` alongside the type-check and tests
 id: sync-check-mode
 question: "What does `generate.ts --check` do differently from the plain generator?"
 options:
-  - text: "It re-emits the output in memory and compares it to the committed file, printing a drift message and exiting non-zero when they differ — without writing anything"
+  - text: "It re-emits the output in memory and compares it to the committed file, printing a drift message and exiting non-zero when they differ: without writing anything"
     correct: true
   - "It regenerates the file and also runs the type-checker over it"
   - "It writes the file only if it does not already exist"
@@ -291,9 +291,9 @@ explain: "The committed generated file is only trustworthy if something guarante
 ```
 
 ```mistakes
-- **Committing the generated file but not checking it.** If the file is in the repo but nothing verifies it matches the schema, you have reintroduced the drift problem with extra steps — now the stale copy wears a trustworthy banner. Commit the file and run the check in CI, or do neither and generate at build time.
+- **Committing the generated file but not checking it.** If the file is in the repo but nothing verifies it matches the schema, you have reintroduced the drift problem with extra steps: now the stale copy wears a trustworthy banner. Commit the file and run the check in CI, or do neither and generate at build time.
 - **Making `--check` write on mismatch.** A check that "helpfully" regenerates when it finds drift turns a read-only CI gate into one that mutates the checkout, hiding the failure instead of reporting it. Check mode compares and reports; it never writes.
-- **Comparing with a loose or trimmed match.** The drift check compares the full file text exactly. Normalize or trim it and a real difference — a reordered field, a changed type — can slip past as "up to date". Compare the strings as emitted, and make the emitter's formatting deterministic so an identical schema always produces identical bytes.
+- **Comparing with a loose or trimmed match.** The drift check compares the full file text exactly. Normalize or trim it and a real difference (a reordered field, a changed type) can slip past as "up to date". Compare the strings as emitted, and make the emitter's formatting deterministic so an identical schema always produces identical bytes.
 - **Relying only on a pre-commit hook.** Hooks run on the developer's machine and can be bypassed with `--no-verify` or a misconfigured environment. Keep the CI check as the backstop; the hook is a convenience, not the guarantee.
 ```
 

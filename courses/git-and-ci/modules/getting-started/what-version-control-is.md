@@ -371,7 +371,7 @@ $ git log --oneline -- style.css
 4756b0d The first version of the site
 ```
 
-`-- style.css` limits the log to commits that changed that file. The stylesheet has been touched once, in the first commit, even though you edited it in the working tree earlier — that edit was never committed, which is a fact about your project that `ls` could never show you. [[inspecting-history]] is built on this kind of question.
+`-- style.css` limits the log to commits that changed that file. The stylesheet has been touched once, in the first commit, even though you edited it in the working tree earlier. That edit was never committed, which is a fact about your project that `ls` could never show you. [[inspecting-history]] is built on this kind of question.
 
 And the change itself, between any two commits:
 
@@ -391,7 +391,7 @@ index d716a5b..ebe2c5f 100644
  </html>
 ```
 
-The same unified format `diff -u` printed, with Git's own header. `HEAD~1` is "one commit before HEAD", so this is the second commit's change. `a/` and `b/` are the before and after sides; `index d716a5b..ebe2c5f 100644` names the file's content before and after, by hash, with its mode. Those two names are not commits — they are the file's content itself, and the next lesson shows that Git stores content under names like these.
+The same unified format `diff -u` printed, with Git's own header. `HEAD~1` is "one commit before HEAD", so this is the second commit's change. `a/` and `b/` are the before and after sides; `index d716a5b..ebe2c5f 100644` names the file's content before and after, by hash, with its mode. Those two names are not commits: they are the file's content itself, and the next lesson shows that Git stores content under names like these.
 
 One last look, at what a commit really holds:
 
@@ -533,7 +533,7 @@ options:
   - Only `git status`
   - Nothing, until the other machine is back
   - "Only commands that do not write, such as `git log`"
-explain: A clone holds the full history and can take new commits. Only commands that must talk to the other repository — fetch, push, pull — need it to be reachable.
+explain: A clone holds the full history and can take new commits. Only commands that must talk to the other repository (fetch, push, pull) need it to be reachable.
 ```
 
 ```mistakes

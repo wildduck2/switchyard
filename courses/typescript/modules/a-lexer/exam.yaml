@@ -2,18 +2,18 @@ id: a-lexer-exam
 title: "Exam: [[a-lexer]]"
 intro: |
   Six lessons on turning source text into a stream of typed tokens by hand.
-  What a lexer does — the first stage of a language pipeline, where raw
+  What a lexer does: the first stage of a language pipeline, where raw
   characters become tokens the parser can read, and why a naive
   `split(/\s+/)` throws away exactly the structure you need. Designing the
-  token types — modelling a token as a discriminated union of kinds plus a
+  token types: modelling a token as a discriminated union of kinds plus a
   `Token` interface carrying text and position, so the compiler can check an
-  exhaustive switch with a `never` default. Scanning characters — walking the
+  exhaustive switch with a `never` default. Scanning characters: walking the
   input with a cursor that peeks and advances, and tracking line and column as
-  it goes. Recognising tokens — maximal munch so `<=` beats `<`, keywords that
+  it goes. Recognising tokens: maximal munch so `<=` beats `<`, keywords that
   match case-insensitively but keep their original text, and single-quoted
-  strings where `''` is an escaped quote. Positions and errors — one-based line
+  strings where `''` is an escaped quote. Positions and errors: one-based line
   and column, a `LexError` that carries where it failed, and narrowing an
-  `unknown` catch with `instanceof`. And testing — a pure tokeniser checked
+  `unknown` catch with `instanceof`. And testing: a pure tokeniser checked
   with `toEqual` on the token stream and `toThrow` on the bad input.
 
   The questions check that you can predict what the scanner produces and why it
@@ -27,16 +27,16 @@ questions:
   - id: al-q-what-tokenize
     question: "What is the job of a lexer (tokeniser)?"
     options:
-      - text: "To turn a flat string of source characters into a sequence of tokens — labelled chunks like a keyword, an identifier or an operator — that a later stage can read"
+      - text: "To turn a flat string of source characters into a sequence of tokens (labelled chunks like a keyword, an identifier or an operator) that a later stage can read"
         correct: true
       - "To check that the program is type-correct"
       - "To execute the program and produce its result"
       - "To format the source code with consistent whitespace"
-    explain: "Lexing is the first stage: it groups raw characters into meaningful units (tokens) and labels each one. It does no type-checking and no evaluation — it only classifies, so the parser can work with words instead of characters."
+    explain: "Lexing is the first stage: it groups raw characters into meaningful units (tokens) and labels each one. It does no type-checking and no evaluation: it only classifies, so the parser can work with words instead of characters."
   - id: al-q-pipeline
     question: "How does the lexer relate to the parser in a language pipeline?"
     options:
-      - text: "The lexer produces the token stream that the parser consumes — the parser reads tokens, never the raw characters"
+      - text: "The lexer produces the token stream that the parser consumes: the parser reads tokens, never the raw characters"
         correct: true
       - "The parser runs first and hands text to the lexer"
       - "They are the same pass with two names"
@@ -50,11 +50,11 @@ questions:
       - "It throws a runtime error on the `>=` characters"
       - "It uppercases the keywords"
       - "It is too slow to run on real input"
-    explain: "Whitespace is not where tokens begin and end. `age>=18` has no spaces, so a whitespace split returns it whole, fusing an identifier, an operator and a number — and it loses the line and column each token came from. A real scanner splits on token boundaries, not spaces."
+    explain: "Whitespace is not where tokens begin and end. `age>=18` has no spaces, so a whitespace split returns it whole, fusing an identifier, an operator and a number, and it loses the line and column each token came from. A real scanner splits on token boundaries, not spaces."
   - id: al-q-token-shape
     question: "In `interface Token { type; text; start; line; column }`, what is the `type` field for?"
     options:
-      - text: "It is the token's kind — a value from a fixed set like `Select`, `Ident` or `Number` — that later stages switch on"
+      - text: "It is the token's kind (a value from a fixed set like `Select`, `Ident` or `Number`) that later stages switch on"
         correct: true
       - "It is the TypeScript type of the token object"
       - "It is the length of the token's text"
@@ -68,7 +68,7 @@ questions:
       - "A union is faster to compare at runtime than a string"
       - "A plain `string` cannot be stored in an object field"
       - "The union turns into an enum in the emitted JavaScript"
-    explain: "A literal union is a closed set the compiler understands. Writing `\"Slect\"` is then a compile error, and an exhaustive switch can be checked for completeness. A plain `string` is open — any typo compiles and no completeness check is possible."
+    explain: "A literal union is a closed set the compiler understands. Writing `\"Slect\"` is then a compile error, and an exhaustive switch can be checked for completeness. A plain `string` is open: any typo compiles and no completeness check is possible."
   - id: al-q-never-check
     question: "A `switch (tok.type)` ends with `default: { const _exhaustive: never = tok.type }`. What does this give you?"
     options:
@@ -77,7 +77,7 @@ questions:
       - "It throws a runtime error for any unknown token kind"
       - "It makes the switch run faster"
       - "It silently ignores token kinds you did not handle"
-    explain: "`never` has no values. When the switch covers the whole union, control can't reach the default and the leftover type is `never`, so the assignment is fine. A newly added kind flows into the default, is not assignable to `never`, and fails the build — a compile-time reminder that points at the gap."
+    explain: "`never` has no values. When the switch covers the whole union, control can't reach the default and the leftover type is `never`, so the assignment is fine. A newly added kind flows into the default, is not assignable to `never`, and fails the build, a compile-time reminder that points at the gap."
   - id: al-q-peek-advance
     question: "In a cursor, what is the difference between `peek()` and `advance()`?"
     options:
@@ -86,7 +86,7 @@ questions:
       - "`peek()` moves forward and `advance()` moves backward"
       - "They are identical; one is an alias for the other"
       - "`peek()` reads the next line and `advance()` reads the next character"
-    explain: "`peek` is a look without consuming — it lets the scanner decide what to do based on the character ahead. `advance` consumes: it hands back the character and steps the cursor on. The pair is what lets you look before you commit."
+    explain: "`peek` is a look without consuming. It lets the scanner decide what to do based on the character ahead. `advance` consumes: it hands back the character and steps the cursor on. The pair is what lets you look before you commit."
   - id: al-q-isatend
     question: "What should `peek()` return when the cursor is already at the end of the input?"
     options:
@@ -108,7 +108,7 @@ questions:
   - id: al-q-maximal-munch
     question: "Scanning `<=`, why must the lexer check for `=` after `<` before emitting a `Lt` token?"
     options:
-      - text: "Maximal munch — an operator should be the longest valid match, so `<=` must be taken as one `LtEq` token rather than `Lt` then `Eq`"
+      - text: "Maximal munch: an operator should be the longest valid match, so `<=` must be taken as one `LtEq` token rather than `Lt` then `Eq`"
         correct: true
       - "Because `<` is not a valid token on its own"
       - "Because `=` must always come before `<` in the stream"
@@ -135,7 +135,7 @@ questions:
   - id: al-q-number-text
     question: "A `Number` token is scanned from `18`. What is in its `text` field?"
     options:
-      - text: "The raw characters `18` — the lexer records the digits as written and leaves converting to an actual number to a later stage"
+      - text: "The raw characters `18`: the lexer records the digits as written and leaves converting to an actual number to a later stage"
         correct: true
       - "The JavaScript number `18`"
       - "The string `\"Number\"`"
@@ -144,11 +144,11 @@ questions:
   - id: al-q-string-escape
     question: "Inside a single-quoted string, the source is `'O''Brien'`. What `text` does the `String` token carry?"
     options:
-      - text: "`O'Brien` — a doubled `''` inside the string is an escaped single quote, collapsed to one, and the surrounding quotes are dropped"
+      - text: "`O'Brien`: a doubled `''` inside the string is an escaped single quote, collapsed to one, and the surrounding quotes are dropped"
         correct: true
-      - "`O''Brien` — the doubled quote is kept as written"
-      - "`'O''Brien'` — the whole literal including the outer quotes"
-      - "`O` — scanning stops at the first inner quote"
+      - "`O''Brien`: the doubled quote is kept as written"
+      - "`'O''Brien'`: the whole literal including the outer quotes"
+      - "`O`: scanning stops at the first inner quote"
     explain: "The outer quotes delimit the literal and are not part of its value. A `''` inside is the SQL escape for one literal quote, so it collapses to a single `'`. The token's text is the decoded content: `O'Brien`."
   - id: al-q-string-unquoted
     question: "For the literal `'users'`, why does the `String` token's `text` hold `users` and not `'users'`?"
@@ -157,12 +157,12 @@ questions:
         correct: true
       - "Single quotes are illegal in token text and are stripped as an error"
       - "The quotes are moved into the `start` field instead"
-      - "It is a bug — the quotes should be kept"
+      - "It is a bug: the quotes should be kept"
     explain: "Delimiters are syntax, not content. The scanner consumes the opening quote to enter string mode and the closing quote to leave it, and records only what lay between. Keeping the quotes would push the delimiter noise onto every later stage."
   - id: al-q-positions-1based
     question: "The lexer reports positions as one-based line and column. What does that mean for the first character of the input?"
     options:
-      - text: "It is at line 1, column 1 — positions count from one so they line up with what an editor shows a human"
+      - text: "It is at line 1, column 1: positions count from one so they line up with what an editor shows a human"
         correct: true
       - "It is at line 0, column 0, matching the array index"
       - "It has no position until the first newline"
@@ -176,11 +176,11 @@ questions:
       - "A plain `Error` cannot be thrown from a function"
       - "Extending `Error` makes the message print faster"
       - "It converts the error into a token in the stream"
-    explain: "A custom error type lets the failure travel with its context — the line and column — and lets a handler tell a lexing error apart from any other with `instanceof LexError`. A plain `Error` would carry only a string, losing the structured position."
+    explain: "A custom error type lets the failure travel with its context (the line and column) and lets a handler tell a lexing error apart from any other with `instanceof LexError`. A plain `Error` would carry only a string, losing the structured position."
   - id: al-q-throw-vs-token
     question: "On hitting a character it cannot start any token with, what does the lexer do here?"
     options:
-      - text: "It throws a `LexError` at that position, stopping the scan — the input is not well-formed, so there is no token to emit"
+      - text: "It throws a `LexError` at that position, stopping the scan: the input is not well-formed, so there is no token to emit"
         correct: true
       - "It emits a special `Error` token and keeps scanning"
       - "It skips the character silently and continues"
@@ -221,7 +221,7 @@ questions:
       - "The arrow function makes the assertion run faster"
       - "`toThrow` only accepts arrow functions as a syntax rule"
       - "`tokenize` cannot be called with a string literal"
-    explain: "To observe a throw, the matcher must control when the call happens, so you hand it a zero-argument function wrapping the call. Writing the call bare evaluates it immediately — it throws during argument evaluation and the assertion is never entered."
+    explain: "To observe a throw, the matcher must control when the call happens, so you hand it a zero-argument function wrapping the call. Writing the call bare evaluates it immediately: it throws during argument evaluation and the assertion is never entered."
 practical:
   intro: |
     Starting resets the sandbox and empties `~/lab`, so each task builds its

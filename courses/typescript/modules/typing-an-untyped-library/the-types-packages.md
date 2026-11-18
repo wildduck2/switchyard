@@ -21,15 +21,15 @@ resources:
     url: https://www.typescriptlang.org/dt/search
     kind: docs
     note: "Search box for the `@types` registry. Type a package name and it tells you whether a community declaration package exists and the exact install command."
-  - title: "TypeScript Handbook: Modules — Reference"
+  - title: "TypeScript Handbook: Modules (Reference)"
     url: https://www.typescriptlang.org/docs/handbook/modules/reference.html
     kind: reference
-    note: "How the compiler resolves a module specifier to a file, and where it looks for a declaration — the mechanism behind `TS7016` and behind `@types` resolution."
+    note: "How the compiler resolves a module specifier to a file, and where it looks for a declaration, the mechanism behind `TS7016` and behind `@types` resolution."
 ---
 
 ## The error an untyped import raises
 
-Most of the npm registry is plain JavaScript. When you import a package that ships no declaration file, the compiler has nothing to read for its shape — so under the default `noImplicitAny`, it refuses rather than silently typing the import as `any`.
+Most of the npm registry is plain JavaScript. When you import a package that ships no declaration file, the compiler has nothing to read for its shape, so under the default `noImplicitAny`, it refuses rather than silently typing the import as `any`.
 
 Set up a tiny local example of exactly that shape: a `.js` module with no types, imported from a `.ts` file.
 
@@ -53,7 +53,7 @@ console.log(money.format(1999))
 EOF
 ```
 
-`money.js` is ordinary JavaScript — a `module.exports` object with one function, no type information anywhere. Now compile `app.ts`:
+`money.js` is ordinary JavaScript: a `module.exports` object with one function, no type information anywhere. Now compile `app.ts`:
 
 ```console
 $ tsc --noEmit app.ts
@@ -81,14 +81,14 @@ $ echo "exit $?"
 exit 0
 ```
 
-`tsc` is silent and exits 0. The `.d.ts` describes `money`'s shape — a `format` that takes a `number` and returns a `string` — and `export =` matches the CommonJS `module.exports` the `.js` uses (the full `export =` story comes in a later lesson of this module). With the declaration in place, `money.format(1999)` type-checks, and the file runs:
+`tsc` is silent and exits 0. The `.d.ts` describes `money`'s shape (a `format` that takes a `number` and returns a `string`) and `export =` matches the CommonJS `module.exports` the `.js` uses (the full `export =` story comes in a later lesson of this module). With the declaration in place, `money.format(1999)` type-checks, and the file runs:
 
 ```console runnable
 $ tsx app.ts
 $19.99
 ```
 
-The declaration changed nothing at runtime — `money.js` is byte-for-byte the same JavaScript. All the `.d.ts` did was tell the compiler the shape it could not otherwise see. That is the whole job of a declaration file, and the rest of this module is about writing them well.
+The declaration changed nothing at runtime: `money.js` is byte-for-byte the same JavaScript. All the `.d.ts` did was tell the compiler the shape it could not otherwise see. That is the whole job of a declaration file, and the rest of this module is about writing them well.
 
 ```quiz
 id: tp-ts7016
@@ -96,15 +96,15 @@ question: "You `import` a plain-JavaScript package that ships no types, and the 
 options:
   - text: "It found the module's code but no declaration file, so under `noImplicitAny` it will not silently type the import as `any`"
     correct: true
-  - "The package is not installed — run `npm install` again"
+  - "The package is not installed: run `npm install` again"
   - "The module has a syntax error in its JavaScript"
   - "The import path is spelled wrong"
-explain: "`TS7016` means resolution succeeded but there is no `.d.ts` describing the module. The default `noImplicitAny` turns the would-be `any` import into an error. The fix is to supply types — a community `@types` package or a local declaration file."
+explain: "`TS7016` means resolution succeeded but there is no `.d.ts` describing the module. The default `noImplicitAny` turns the would-be `any` import into an error. The fix is to supply types: a community `@types` package or a local declaration file."
 ```
 
 ## Where @types packages come from
 
-For a published package, you rarely write the declaration yourself. The community maintains **DefinitelyTyped** — a single enormous GitHub repository of hand-written `.d.ts` files for thousands of untyped libraries. Everything in it is published to npm under the `@types` scope, so the types for `lodash` live in the package `@types/lodash`, the types for `express` in `@types/express`, and so on.
+For a published package, you rarely write the declaration yourself. The community maintains **DefinitelyTyped**: a single enormous GitHub repository of hand-written `.d.ts` files for thousands of untyped libraries. Everything in it is published to npm under the `@types` scope, so the types for `lodash` live in the package `@types/lodash`, the types for `express` in `@types/express`, and so on.
 
 When `TS7016` names a *bare* package rather than a relative path, the compiler even prints the install command to try. Import an untyped package `leftpad` and you get:
 
@@ -119,7 +119,7 @@ So the workflow for an untyped dependency is almost always one line:
 $ npm i --save-dev @types/leftpad
 ```
 
-The `@types` package installs into `node_modules/@types/leftpad`, and the compiler finds it there with no further configuration — `@types` is a resolution root it checks by default. The types are a *dev* dependency (`-D` / `--save-dev`): they are erased at build time and never ship in your output, so they do not belong in regular `dependencies`.
+The `@types` package installs into `node_modules/@types/leftpad`, and the compiler finds it there with no further configuration: `@types` is a resolution root it checks by default. The types are a *dev* dependency (`-D` / `--save-dev`): they are erased at build time and never ship in your output, so they do not belong in regular `dependencies`.
 
 Before writing a declaration by hand, always check whether one already exists. The Type Search box on the TypeScript site queries the `@types` registry directly, and your editor will often suggest the install for you.
 
@@ -137,13 +137,13 @@ explain: "DefinitelyTyped is one large open-source repository of hand-maintained
 
 ## When you do not need @types at all
 
-Many modern packages ship their own declarations, and then `@types` is not just unnecessary — installing it would be wrong. A package bundles its types when its `package.json` has a `"types"` (or `"typings"`) field pointing at a `.d.ts`, or when a `.d.ts` sits beside its entry file. TypeScript libraries almost always do this; so do many newer JavaScript ones.
+Many modern packages ship their own declarations, and then `@types` is not just unnecessary: installing it would be wrong. A package bundles its types when its `package.json` has a `"types"` (or `"typings"`) field pointing at a `.d.ts`, or when a `.d.ts` sits beside its entry file. TypeScript libraries almost always do this; so do many newer JavaScript ones.
 
 The order to check, before reaching for a hand-written declaration:
 
-1. **Does the package ship types?** If importing it type-checks with no error, it does — you are done.
+1. **Does the package ship types?** If importing it type-checks with no error, it does. You are done.
 2. **Does `@types/<name>` exist?** If the import raises `TS7016`, try the install the error suggests.
-3. **Neither?** Write a local declaration yourself — the next lesson — or, for a package you control, ship the types upstream, both covered later in this module.
+3. **Neither?** Write a local declaration yourself (the next lesson) or, for a package you control, ship the types upstream, both covered later in this module.
 
 Installing `@types/<name>` for a package that *already* bundles its own types gives you two competing declarations and confusing errors. Check first; most of the time the type search tells you in seconds which of the three cases you are in.
 
@@ -216,7 +216,7 @@ goal: |
 setup: |
   mkdir -p /home/learner/lab/typing-an-untyped-library/types-packages
 hints:
-  - 'Leave out any `nums.d.ts` — the point is to see the error.'
+  - 'Leave out any `nums.d.ts`: the point is to see the error.'
   - 'Redirect stderr so the grep sees the message: `tsc --noEmit use.ts 2>&1`.'
   - 'The error code is `TS7016` and it names the module `./nums`.'
 checks:

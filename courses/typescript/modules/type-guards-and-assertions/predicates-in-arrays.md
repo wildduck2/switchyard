@@ -1,7 +1,7 @@
 ---
 id: predicates-in-arrays
 title: "Predicates in arrays"
-summary: "Filtering an array of a union type should leave you with the narrower type, and modern TypeScript often arranges that automatically — since 5.5 it infers a type predicate for a simple inline callback, so `filter(x => x !== null)` returns `number[]` from a `(number | null)[]`. This lesson shows where that inference works, where it quietly stops (a named helper typed `: boolean`, and `filter(Boolean)`), the error the un-narrowed element type causes downstream, and the reliable fix: a reusable guard whose return type is an explicit `x is T`."
+summary: "Filtering an array of a union type should leave you with the narrower type, and modern TypeScript often arranges that automatically. Since 5.5 it infers a type predicate for a simple inline callback, so `filter(x => x !== null)` returns `number[]` from a `(number | null)[]`. This lesson shows where that inference works, where it quietly stops (a named helper typed `: boolean`, and `filter(Boolean)`), the error the un-narrowed element type causes downstream, and the reliable fix: a reusable guard whose return type is an explicit `x is T`."
 minutes: 25
 objectives:
   - "Narrow an array through `filter` and keep the resulting element type"
@@ -29,7 +29,7 @@ resources:
 
 ## The filter narrowing problem
 
-You have a `(number | null)[]` and you filter out the nulls. At runtime you clearly end up with only numbers — but historically the *type* did not follow. `filter`'s callback returned a plain `boolean`, which carries no narrowing, so the result stayed `(number | null)[]` and every element still had to be checked for null again. The whole point of filtering was lost at the type level.
+You have a `(number | null)[]` and you filter out the nulls. At runtime you clearly end up with only numbers, but historically the *type* did not follow. `filter`'s callback returned a plain `boolean`, which carries no narrowing, so the result stayed `(number | null)[]` and every element still had to be checked for null again. The whole point of filtering was lost at the type level.
 
 Modern TypeScript fixes the common case on its own. Since version 5.5, the compiler **infers a type predicate** for a simple callback whose body obviously tests the parameter. So a plain inline arrow narrows now:
 
@@ -54,7 +54,7 @@ declare const kept: number[];
 
 ## Where inference stops
 
-The inference only fires when the compiler can follow a simple function. Move the same check into a **named helper typed `: boolean`**, and it stops — the explicit `boolean` return type is taken at face value, and nothing narrows:
+The inference only fires when the compiler can follow a simple function. Move the same check into a **named helper typed `: boolean`**, and it stops. The explicit `boolean` return type is taken at face value, and nothing narrows:
 
 ```console runnable
 $ cat > helper.ts <<'EOF'
@@ -75,7 +75,7 @@ declare const kept: (number | null)[];
 
 `kept` is back to `(number | null)[]`. The helper's body is the same check, but the moment you write `: boolean` as the return type you have told the compiler "this is just a boolean," and it believes you. Inference happens for anonymous callbacks it can analyse, not for a function that already declares a non-predicate return type.
 
-This is not cosmetic — the un-narrowed element type breaks the next operation. Try to sum the kept values and each element is still possibly null:
+This is not cosmetic: the un-narrowed element type breaks the next operation. Try to sum the kept values and each element is still possibly null:
 
 ```console runnable
 $ cat > sum.ts <<'EOF'
@@ -93,15 +93,15 @@ sum.ts(6,37): error TS18047: 'a' is possibly 'null'.
 sum.ts(6,41): error TS18047: 'b' is possibly 'null'.
 ```
 
-`TS18047` on both operands — `kept` is `(number | null)[]`, so `a` and `b` in the reduce are `number | null`, and `a + b` is rejected. The filter removed the nulls at runtime, but the type never learned that, so the compiler still guards against them. The fix is to make the helper narrow.
+`TS18047` on both operands: `kept` is `(number | null)[]`, so `a` and `b` in the reduce are `number | null`, and `a + b` is rejected. The filter removed the nulls at runtime, but the type never learned that, so the compiler still guards against them. The fix is to make the helper narrow.
 
 ```quiz
 id: pia-helper-boolean
 question: "`const kept = arr.filter(isPresent)` where `isPresent(x: number | null): boolean`. What is the type of `kept`?"
 options:
-  - text: "`(number | null)[]` — a helper with an explicit `boolean` return type does not narrow the array"
+  - text: "`(number | null)[]`: a helper with an explicit `boolean` return type does not narrow the array"
     correct: true
-  - "`number[]` — the compiler always infers the predicate"
+  - "`number[]`: the compiler always infers the predicate"
   - "`boolean[]`"
   - "`unknown[]`"
 explain: "Inferred type predicates apply to simple callbacks the compiler analyses, not to a named function that already declares a `boolean` return type. To narrow through such a helper, give it a `x is T` predicate."
@@ -109,7 +109,7 @@ explain: "Inferred type predicates apply to simple callbacks the compiler analys
 
 ## The reliable fix: an explicit predicate
 
-Whenever you want narrowing you can count on — across TypeScript versions, and through named helpers — give the predicate explicitly. For a one-off, annotate the inline callback:
+Whenever you want narrowing you can count on (across TypeScript versions, and through named helpers), give the predicate explicitly. For a one-off, annotate the inline callback:
 
 ```console runnable
 $ cat > predicate.ts <<'EOF'
@@ -124,7 +124,7 @@ $ node predicate.ts
 6
 ```
 
-The `(x): x is number` return annotation makes the narrowing explicit; `kept` is `number[]`, so the reduce is allowed and the program prints the filtered array and its sum. For a check you use in more than one place, lift it into a reusable **generic guard** — one function that narrows any `T | null` array:
+The `(x): x is number` return annotation makes the narrowing explicit; `kept` is `number[]`, so the reduce is allowed and the program prints the filtered array and its sum. For a check you use in more than one place, lift it into a reusable **generic guard**, one function that narrows any `T | null` array:
 
 ```console runnable
 $ cat > compact.ts <<'EOF'
@@ -140,7 +140,7 @@ $ node compact.ts
 6
 ```
 
-`isPresent<T>(x: T | null): x is T` narrows a `(number | null)[]` to `number[]`, a `(string | null)[]` to `string[]`, and so on — because the predicate is explicit, the helper narrows where the `: boolean` version did not. This little guard is worth keeping in a project's utilities; it is the type-safe `compact`. The generic machinery behind `<T>` is the subject of the [[generics]] module.
+`isPresent<T>(x: T | null): x is T` narrows a `(number | null)[]` to `number[]`, a `(string | null)[]` to `string[]`, and so on. Because the predicate is explicit, the helper narrows where the `: boolean` version did not. This little guard is worth keeping in a project's utilities; it is the type-safe `compact`. The generic machinery behind `<T>` is the subject of the [[generics]] module.
 
 ## One more that does not narrow
 
@@ -159,7 +159,7 @@ declare const words: (string | null)[];
 declare const kept: (string | null)[];
 ```
 
-`kept` stays `(string | null)[]`. `filter(Boolean)` is convenient but gives you nothing at the type level — reach for an explicit predicate or the generic guard when you want the narrow type, which is most of the time.
+`kept` stays `(string | null)[]`. `filter(Boolean)` is convenient but gives you nothing at the type level. Reach for an explicit predicate or the generic guard when you want the narrow type, which is most of the time.
 
 ```quiz
 id: pia-explicit
@@ -176,7 +176,7 @@ explain: "An explicit `x is T` return type carries the narrowing through `filter
 ```mistakes
 - **Assuming a named `: boolean` helper narrows a filter.** It does not; the result keeps the union element type. Annotate the helper's return as `x is T`.
 - **Relying on `filter(Boolean)` for the narrow type.** It filters at runtime but leaves the element type as the union. Use an explicit predicate when you need the type.
-- **Casting the result with `as number[]`.** That is an unchecked assertion — if the filter is wrong the lie ships. The predicate makes the compiler verify the narrowing through `filter`'s typing.
+- **Casting the result with `as number[]`.** That is an unchecked assertion: if the filter is wrong the lie ships. The predicate makes the compiler verify the narrowing through `filter`'s typing.
 - **Writing the predicate but forgetting it only narrows what the body proves.** `(x): x is number => x !== null` is honest; `(x): x is number => true` would compile and mislead. Keep body and predicate in step, as with any guard.
 ```
 
@@ -197,7 +197,7 @@ setup: |
   mkdir -p /home/learner/lab/type-guards-and-assertions/predicates-in-arrays
 hints:
   - 'The guard is generic: `function isPresent<T>(x: T | null): x is T`.'
-  - 'Filter with `nums.filter(isPresent)` — the predicate narrows the element type.'
+  - 'Filter with `nums.filter(isPresent)`: the predicate narrows the element type.'
   - 'Sum with `kept.reduce((a, b) => a + b, 0)`; this compiles only if `kept` is `number[]`.'
 checks:
   - name: The file type-checks under strict
@@ -226,7 +226,7 @@ solution: |
 id: pia-object-predicate
 title: Filter objects by a property and keep the narrow type
 goal: |
-  Still in `~/lab/type-guards-and-assertions/predicates-in-arrays`, write `reach.ts`. Define `type Account = { name: string; email: string | null }` and a guard `hasEmail(a: Account): a is Account & { email: string }` returning `a.email !== null`. Filter an array of two accounts — one with an email, one with `null` — and print the uppercased email of each kept account.
+  Still in `~/lab/type-guards-and-assertions/predicates-in-arrays`, write `reach.ts`. Define `type Account = { name: string; email: string | null }` and a guard `hasEmail(a: Account): a is Account & { email: string }` returning `a.email !== null`. Filter an array of two accounts (one with an email, one with `null`) and print the uppercased email of each kept account.
 
   Because the guard narrows `email` to `string`, `a.email.toUpperCase()` must type-check with no `!` or extra check. The output must be exactly:
 

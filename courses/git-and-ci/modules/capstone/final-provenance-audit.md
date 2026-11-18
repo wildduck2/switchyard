@@ -1,7 +1,7 @@
 ---
 id: final-provenance-audit
 title: "Final provenance audit"
-summary: "The project is finished, released and deployed, and this lesson believes none of it on anybody's word. It starts at the digest production is serving and works backwards — the image's own labels, the page the image serves, the release note, the signature on the merge, the signature on the tag and the fingerprint behind it, the review and the evidence, the origin's accept line — recomputing every claim instead of reading it. Then it makes the origin refuse four pushes it should refuse, proves nothing moved, and rehearses the rollback and the roll forward."
+summary: "The project is finished, released and deployed, and this lesson believes none of it on anybody's word. It starts at the digest production is serving and works backwards (the image's own labels, the page the image serves, the release note, the signature on the merge, the signature on the tag and the fingerprint behind it, the review and the evidence, the origin's accept line), recomputing every claim instead of reading it. Then it makes the origin refuse four pushes it should refuse, proves nothing moved, and rehearses the rollback and the roll forward."
 minutes: 120
 objectives:
   - "Turn what an environment serves into a digest you can name and look up"
@@ -161,7 +161,7 @@ $ git notes --ref=pipeline show main | grep "build:"
       "note": "build: app:54ffda4cd413 is sha256:32ec6904cf95913dd4e75ec36b2a51e2fea73ea80e57f23736bd2e0f108cf25d"
 ```
 
-The config digest names the image's configuration blob — the environment, the entrypoint, the labels and the history. The build note records a third number again, and that one is the local image id `docker build` printed on the machine that ran it, which is the config digest of the image as the local daemon stored it, not of anything in the registry.
+The config digest names the image's configuration blob: the environment, the entrypoint, the labels and the history. The build note records a third number again, and that one is the local image id `docker build` printed on the machine that ran it, which is the config digest of the image as the local daemon stored it, not of anything in the registry.
 
 Three numbers, three different objects, and only the first one answers "what is production serving". Say which one you mean every single time. [[delivery]] is where the publishing side of this distinction lives; the audit side is that a report naming a digest without saying which kind of digest it is has not named anything.
 
@@ -185,9 +185,9 @@ $ git rev-parse --short=12 main
 54ffda4cd413
 ```
 
-Four lines come back, and only the first two are labels. The other two are the image's build history, where the `LABEL` instructions themselves are recorded — same text, different meaning, and a careless grep would count them as confirmation of each other. The first match is the label, and its value is a commit id that matches `main` in the clone.
+Four lines come back, and only the first two are labels. The other two are the image's build history, where the `LABEL` instructions themselves are recorded: same text, different meaning, and a careless grep would count them as confirmation of each other. The first match is the label, and its value is a commit id that matches `main` in the clone.
 
-That match is the single most useful link in the chain. It is also the weakest claim in the chain, and it is worth being precise about why: a label is a string that whoever ran the build chose to write. It proves the build said it came from that commit. It does not prove it did. What makes the label worth reading is that it is now inside a signed, immutable object — the digest is content-addressed, the digest is in a note, and the note is on a commit that a signed tag names — so the string cannot be changed after the fact without breaking everything downstream of it.
+That match is the single most useful link in the chain. It is also the weakest claim in the chain, and it is worth being precise about why: a label is a string that whoever ran the build chose to write. It proves the build said it came from that commit. It does not prove it did. What makes the label worth reading is that it is now inside a signed, immutable object (the digest is content-addressed, the digest is in a note, and the note is on a commit that a signed tag names), so the string cannot be changed after the fact without breaking everything downstream of it.
 
 ## What the image actually serves
 
@@ -234,7 +234,7 @@ sha256:20c2f24465e955cd8e47489b192ce96d5f3a6e8676b0ef58b39448d7d8894dac
 
 Five fields, written by the release workflow in [[github-actions]] and attached to the released commit as a note on `refs/notes/releases`. The digest matches the one the registry serves under `production`. The commit matches `main` and matches the label. The tag field matches the tag the note hangs under, which is what `released.sh` checks before it will answer at all.
 
-Notice where the note lives: on the commit, not on the tag. The tag is one object away and could be deleted and rewritten; the note travels with the commit it describes, and [[refs-and-storage]] is why that namespace is a ref like any other and can be pushed, fetched and — as the previous lesson found — pruned.
+Notice where the note lives: on the commit, not on the tag. The tag is one object away and could be deleted and rewritten; the note travels with the commit it describes, and [[refs-and-storage]] is why that namespace is a ref like any other and can be pushed, fetched and, as the previous lesson found, pruned.
 
 ## Who signed what
 
@@ -266,7 +266,7 @@ N 360c15b merge: revert the page-shape merge and call it 0.1.1
 
 The `%G?` format answers that in one column: `G` is a good signature, `N` is no signature at all, and the ones worth knowing about are `B` for bad, `U` for good-but-untrusted and `X` for good-but-expired. One merge is signed. The five before it are not, and the two commits that merge brought in are not either.
 
-Say that plainly in a report, because it is the honest version of what the signature proves: `v0.1.2` is a signed merge by the maintainer, and the history under it is unsigned. The signature covers the merge commit's own content, which includes the ids of both its parents and therefore the whole tree reachable from them — so it does pin the content — but it says nothing about who wrote the commits that content came from. That is what the review record is for, and it is why this project's rules ask for both.
+Say that plainly in a report, because it is the honest version of what the signature proves: `v0.1.2` is a signed merge by the maintainer, and the history under it is unsigned. The signature covers the merge commit's own content, which includes the ids of both its parents and therefore the whole tree reachable from them (so it does pin the content) but it says nothing about who wrote the commits that content came from. That is what the review record is for, and it is why this project's rules ask for both.
 
 `git verify-commit` on an unsigned commit is silent and exits 1, which is why the survey format is the better first tool: it tells you the shape of the history before you start asking about individual objects. [[inspecting-history]] has the rest of the format's vocabulary.
 
@@ -305,7 +305,7 @@ $ echo $fpr | grep -xf ../origin.git/release-keys/authorized
 
 Three separate questions get answered there, and they are not the same question.
 
-The first is whether the signature is good, which `git verify-tag` answers against whatever keyring it is pointed at. Pointing it at the origin's own `release-keys` is deliberate: that is the keyring the hook uses, and verifying against the clone's keyring would only prove the clone trusts itself. The warning in the output is correct and expected — that keyring holds public keys and no trust at all, which is precisely what makes it a neutral witness.
+The first is whether the signature is good, which `git verify-tag` answers against whatever keyring it is pointed at. Pointing it at the origin's own `release-keys` is deliberate: that is the keyring the hook uses, and verifying against the clone's keyring would only prove the clone trusts itself. The warning in the output is correct and expected: that keyring holds public keys and no trust at all, which is precisely what makes it a neutral witness.
 
 The second is which key signed it, in the only form worth comparing: a full fingerprint, taken from the machine-readable `VALIDSIG` line rather than from the human-readable text.
 
@@ -338,7 +338,7 @@ $ grep "accept refs/heads/main" ../origin.git/policy.log | tail -1
 
 The review is a note on the contribution's tip, written by the reviewer in their own clone and pushed to `refs/notes/reviews`. It says who approved it. The commit's author says who wrote it. They are different people, which is what the rule asks for.
 
-They are not, however, the two people you might expect: the reviewer here is the maintainer, who also performed the merge. The policy permits that — it requires only that the reviewer not be the author — and this is a finding for the report rather than a violation. A project that wants the integrator and the approver to be different people has to say so in the hook, because an audit can only check the rule that was written.
+They are not, however, the two people you might expect: the reviewer here is the maintainer, who also performed the merge. The policy permits that (it requires only that the reviewer not be the author) and this is a finding for the report rather than a violation. A project that wants the integrator and the approver to be different people has to say so in the hook, because an audit can only check the rule that was written.
 
 The last line is the origin's own record: an accept line naming the merge it allowed, the contribution tip it integrated and the approval it found. That line was written by the hook at push time, on the origin, by a process the pusher does not control. Of every record in this lesson, it is the one with the best claim to being evidence rather than assertion. [[hooks-and-policy]] is where it comes from.
 
@@ -394,7 +394,7 @@ $ git reset -q --hard origin/main
 
 Refused: `main` advances by merging a contribution, and that commit is not a merge. Nothing about the content was examined; the shape was wrong and the shape is checked first.
 
-The second is subtler, and it is the one worth rehearsing. A real contribution branch, with a valid proposal, a real change, a real commit — merged into `main` with the maintainer's signature on the merge — and pushed.
+The second is subtler, and it is the one worth rehearsing. A real contribution branch, with a valid proposal, a real change, a real commit (merged into `main` with the maintainer's signature on the merge) and pushed.
 
 ```console runnable
 $ sh tools/propose.sh quick-fix "a quick one"
@@ -443,7 +443,7 @@ $ git reset -q --hard origin/main
 $ git branch -q -D contrib/day/quick-fix
 ```
 
-No accept line names it, no evidence has been published for it and nobody has read it. One unapproved sha, three independent reasons to refuse it — and the first of the three needs nothing but the origin's own history of what it has allowed.
+No accept line names it, no evidence has been published for it and nobody has read it. One unapproved sha, three independent reasons to refuse it, and the first of the three needs nothing but the origin's own history of what it has allowed.
 
 The third refusal is a release signed by the wrong key. The keyring holds two secret keys, and only one of them is a key this project releases with.
 
@@ -484,7 +484,7 @@ $ git tag -d v0.1.3
 Deleted tag 'v0.1.3' (was 99da450)
 ```
 
-The signature is good. `git tag -v` says so, in this clone, with no warnings, because the clone trusts both keys — they were both generated here. The origin disagrees, not about the mathematics but about the fingerprint, and the refusal names it. Good signature, wrong signer: the distinction the authorized list exists to make.
+The signature is good. `git tag -v` says so, in this clone, with no warnings, because the clone trusts both keys: they were both generated here. The origin disagrees, not about the mathematics but about the fingerprint, and the refusal names it. Good signature, wrong signer: the distinction the authorized list exists to make.
 
 The fourth is an attempt to make a notes ref forget something.
 
@@ -506,7 +506,7 @@ error: failed to push some refs to '/home/learner/lab/capstone/auditing/origin.g
 $ git update-ref refs/notes/reviews $old
 ```
 
-Refused: what this origin has been told stays told. A notes ref moves forward only, which is what makes the review and evidence records usable as evidence at all. A record that can be quietly rolled back is a record nobody can audit — and [[remotes-and-collaboration]] is where force-pushing is normally somebody's prerogative, which is exactly the prerogative a policed origin takes away.
+Refused: what this origin has been told stays told. A notes ref moves forward only, which is what makes the review and evidence records usable as evidence at all. A record that can be quietly rolled back is a record nobody can audit, and [[remotes-and-collaboration]] is where force-pushing is normally somebody's prerogative, which is exactly the prerogative a policed origin takes away.
 
 ## Nothing moved
 
@@ -555,7 +555,7 @@ this image says nothing about where it came from
 
 `promote.sh` reads `v0.1.1`'s note for its digest, retags that digest as `production`, and then checks the registry agrees. Production and staging are both on `v0.1.1` now, which is the state to leave behind for ten seconds and then undo.
 
-The last command there is the honest part of this rehearsal. The `v0.1.1` image carries no provenance labels at all, because the change that added them is in `v0.1.2`. Roll back past the release that added your labels and you roll back past your own ability to read the image's provenance from the image. The release note is the only link left — which is why the note is attached to the commit and lives in the origin, and not in the image.
+The last command there is the honest part of this rehearsal. The `v0.1.1` image carries no provenance labels at all, because the change that added them is in `v0.1.2`. Roll back past the release that added your labels and you roll back past your own ability to read the image's provenance from the image. The release note is the only link left, which is why the note is attached to the commit and lives in the origin, and not in the image.
 
 Roll forward again, and then try two things that should not work.
 
@@ -600,7 +600,7 @@ approved by day@yard.example
 whose author was ash@yard.example
 ```
 
-Five lines, and every value in them was recomputed in this lesson rather than read out of a summary: the digest from the registry, the commit from the image, the key from the signature, the approver from somebody else's note, the author from the commit itself. The file is worth writing down precisely because it is boring — an audit's output is a set of facts that can be re-derived by anybody who distrusts the auditor.
+Five lines, and every value in them was recomputed in this lesson rather than read out of a summary: the digest from the registry, the commit from the image, the key from the signature, the approver from somebody else's note, the author from the commit itself. The file is worth writing down precisely because it is boring: an audit's output is a set of facts that can be re-derived by anybody who distrusts the auditor.
 
 ```console runnable
 $ git log --format="%G? %h %s" --first-parent -2
@@ -627,7 +627,7 @@ Every one of those is fixable, and the fixes are the reason the industry's prove
 
 That is the last lesson. The capstone started with an empty directory and a rule, and it ends with a project whose deployment can be traced back to a signed commit by somebody who was not there when any of it was built.
 
-Nothing in the capstone needed a hosted forge, a cloud, a secret or a service. The policy is a shell script in `hooks`, the evidence is a notes ref, the pipeline ran on a laptop, the registry is a container, and the whole audit above is git plumbing and one registry client. The point was never the tooling. It was that an origin can state its rules in a form that applies them, every claim can have a place it is recorded, and anybody with a clone can check the lot — which is what the rest of the course was teaching you to read.
+Nothing in the capstone needed a hosted forge, a cloud, a secret or a service. The policy is a shell script in `hooks`, the evidence is a notes ref, the pipeline ran on a laptop, the registry is a container, and the whole audit above is git plumbing and one registry client. The point was never the tooling. It was that an origin can state its rules in a form that applies them, every claim can have a place it is recorded, and anybody with a clone can check the lot, which is what the rest of the course was teaching you to read.
 ## Tasks
 
 ```task
@@ -641,7 +641,7 @@ goal: |
   Push nothing. Change nothing in the clones. An audit that modifies the thing it audits has nothing to report.
 hints:
   - 'The keys are in the lab, not in your account. `export GNUPGHOME=<lab>/keyring` before anything that signs or verifies, and name the origin''s own keyring on the command when the question is what the origin would believe.'
-  - '`crane config --platform linux/arm64 <image>@<digest>` prints the configuration blob, labels and all. It is one long line, so `tr , "\n"` makes it greppable — and the label names appear twice, once as a label and once in the build history.'
+  - '`crane config --platform linux/arm64 <image>@<digest>` prints the configuration blob, labels and all. It is one long line, so `tr , "\n"` makes it greppable, and the label names appear twice, once as a label and once in the build history.'
   - '`crane export <image>@<digest> - | tar -xO <path>` writes one file out of the image without running it. The page is at `usr/share/nginx/html/index.html`.'
   - 'The survey format is `%G?`, which prints `G`, `N`, `B`, `U` or `X` per commit. `git log --format="%G? %h %ae %s" --first-parent -6`'
   - 'The release note is attached to the commit, not to the tag. `git notes --ref=releases show main`'
@@ -712,14 +712,14 @@ title: Make the origin refuse four pushes
 goal: |
   `~/lab/capstone/refusing` is the same finished project. The rules are claims like any other, so test them: from the maintainer's own clone, with the signing key in the keyring, make the origin refuse four pushes and save what it said in a `refusals` directory in the lab.
 
-  `refusals/not-a-merge.txt` is what happens when a plain commit is pushed onto `main`. `refusals/never-accepted.txt` is what happens when a well-formed, signed merge brings in a contribution this origin has never been offered — build the branch properly, with a proposal and a real change, so that the only thing wrong with it is that nobody has seen it. `refusals/wrong-key.txt` is what happens when a release tag is signed by the other secret key in the keyring, the one the project has never authorized. `refusals/notes-backwards.txt` is what happens when `refs/notes/reviews` is moved back one commit and force-pushed.
+  `refusals/not-a-merge.txt` is what happens when a plain commit is pushed onto `main`. `refusals/never-accepted.txt` is what happens when a well-formed, signed merge brings in a contribution this origin has never been offered: build the branch properly, with a proposal and a real change, so that the only thing wrong with it is that nobody has seen it. `refusals/wrong-key.txt` is what happens when a release tag is signed by the other secret key in the keyring, the one the project has never authorized. `refusals/notes-backwards.txt` is what happens when `refs/notes/reviews` is moved back one commit and force-pushed.
 
-  Leave both clones exactly as you found them when you are done — no extra branch, no extra tag, the notes ref back where it was, nothing uncommitted — and leave the origin with four more lines in its log and nothing else changed.
+  Leave both clones exactly as you found them when you are done (no extra branch, no extra tag, the notes ref back where it was, nothing uncommitted) and leave the origin with four more lines in its log and nothing else changed.
 hints:
   - 'Each refusal goes to a file with both streams, because the policy sentence arrives on stderr. `git push origin main > ../refusals/not-a-merge.txt 2>&1`'
   - '`tools/propose.sh <topic> "<title>"` starts a contribution branch with a valid proposal on it. Commit a real change too, then merge it with `git merge --no-ff -S`, which signs the merge.'
   - 'The second key is in the keyring beside the maintainer''s. `gpg --list-secret-keys` shows both, and `git tag -s -u robot@yard.example` signs with it.'
-  - 'A rewind needs `--force` to leave the client at all, and the refusal is the origin''s. Save the old tip first — `old=$(git rev-parse refs/notes/reviews)` — and put it back with `git update-ref` afterwards.'
+  - 'A rewind needs `--force` to leave the client at all, and the refusal is the origin''s. Save the old tip first (`old=$(git rev-parse refs/notes/reviews)`) and put it back with `git update-ref` afterwards.'
   - '`git reset --hard origin/main` undoes a local merge or commit; `git branch -D` and `git tag -d` remove what is left over.'
 checks:
   - name: A plain commit on main was refused for its shape
@@ -799,7 +799,7 @@ title: Rehearse the rollback and roll forward
 goal: |
   `~/lab/capstone/rehearsing` is the finished project with `production` on `v0.1.2` and `staging` a release behind. Rehearse the rollback, and record it in a `rollback` directory in the lab.
 
-  Write the digest `v0.1.1` published to `rollback/v0.1.1-digest`, taken from what the project recorded rather than from the registry. Roll `production` back to that release and save the tool's own output to `rollback/promoted.txt`, then ask the environment what it is serving and save that to `rollback/served.txt`. While it is rolled back, try to read the provenance labels out of the image `production` now serves and put whatever you get — including nothing — in `rollback/labels.txt`.
+  Write the digest `v0.1.1` published to `rollback/v0.1.1-digest`, taken from what the project recorded rather than from the registry. Roll `production` back to that release and save the tool's own output to `rollback/promoted.txt`, then ask the environment what it is serving and save that to `rollback/served.txt`. While it is rolled back, try to read the provenance labels out of the image `production` now serves and put whatever you get, including nothing, in `rollback/labels.txt`.
 
   Then roll forward. Save the promotion and the question that follows it to `rollback/rolled-forward.txt`, both in the same file. Finish by proving two things the deployment tool will not do: `rollback/refused-unreleased.txt` is its answer when asked to deploy `v0.1.3`, which was never published, and `rollback/refused-environment.txt` is its answer when asked to deploy to an environment called `preprod`. Leave `staging` alone, push nothing, and release nothing.
 hints:
@@ -870,7 +870,7 @@ title: Write the report from a clone of your own
 goal: |
   `~/lab/capstone/reporting` is the finished project one last time. Everything you have derived so far came out of the maintainer's clone, which is the clone with the most reasons to agree with itself. Do the whole audit again from a clone that holds nothing but what the origin gave it.
 
-  Clone the origin into `audit` in the lab, teach it to fetch the notes refs as well as the branches, and fetch. Then write `report.md` in that clone — five lines, no more — naming the digest `production` serves, the commit the running image declares it was built from, the release tag and the full fingerprint of the key that signed it, the address of whoever approved the change, and the address of whoever wrote it. Derive every one of those in the new clone, and verify the signature on `main` there too, against the origin's keyring rather than your own.
+  Clone the origin into `audit` in the lab, teach it to fetch the notes refs as well as the branches, and fetch. Then write `report.md` in that clone (five lines, no more) naming the digest `production` serves, the commit the running image declares it was built from, the release tag and the full fingerprint of the key that signed it, the address of whoever approved the change, and the address of whoever wrote it. Derive every one of those in the new clone, and verify the signature on `main` there too, against the origin's keyring rather than your own.
 
   Push nothing from it. The point of the clone is that somebody who distrusts you entirely could make the same one and get the same five lines.
 hints:
@@ -953,16 +953,16 @@ question: "Three sha256 values turned up for one release: the one `production` r
 options:
   - text: "It names the local image id, which identifies the configuration blob as that one daemon stored it and is not what anybody can fetch from the registry"
     correct: true
-  - text: "Nothing — all three are digests of the same image, so any of them identifies the release"
+  - text: "Nothing: all three are digests of the same image, so any of them identifies the release"
     correct: false
   - text: "It names a digest that changes every time the image is pulled, because pulling recompresses the layers"
     correct: false
   - text: "It is wrong only if the image is multi-platform; for a single-platform build the three values are equal"
     correct: false
 explain: |
-  A digest is the hash of a specific document. The tag `production` resolves to an index — the list of per-platform manifests — and that index digest is what the release note records, what `promote.sh` retags and what an auditor can fetch by digest and get the same bytes. The platform manifest's `config.digest` names a different document, the configuration blob, which is one level further in. The build note's value is the id the local daemon gave the image it built, which is a config digest of its own and belongs to a machine, not to a registry.
+  A digest is the hash of a specific document. The tag `production` resolves to an index (the list of per-platform manifests) and that index digest is what the release note records, what `promote.sh` retags and what an auditor can fetch by digest and get the same bytes. The platform manifest's `config.digest` names a different document, the configuration blob, which is one level further in. The build note's value is the id the local daemon gave the image it built, which is a config digest of its own and belongs to a machine, not to a registry.
 
-  B is the answer to avoid, because it is nearly true and useless: they are digests of different documents about the same image, and only one of them can be looked up as the thing being served. C invents a property git and OCI both go to some length to avoid; content addresses do not change on transfer. D is wrong too — the index exists for a single-platform build as well, which this lesson's output shows: one arm64 manifest and one attestation under it.
+  B is the answer to avoid, because it is nearly true and useless: they are digests of different documents about the same image, and only one of them can be looked up as the thing being served. C invents a property git and OCI both go to some length to avoid; content addresses do not change on transfer. D is wrong too. The index exists for a single-platform build as well, which this lesson's output shows: one arm64 manifest and one attestation under it.
 ```
 
 ```quiz
@@ -978,9 +978,9 @@ options:
   - text: "The tag was lightweight rather than annotated, which is what the hook actually objected to"
     correct: false
 explain: |
-  The clone trusts both secret keys because both were generated in it, so gpg answers the only question it is asked — do these bytes carry a good signature from a key I hold — with a yes. The origin asks a second question that gpg has no opinion about: is this fingerprint one this project releases with. That answer is a line in a file, and the refusal quotes the fingerprint it would not accept.
+  The clone trusts both secret keys because both were generated in it, so gpg answers the only question it is asked (do these bytes carry a good signature from a key I hold) with a yes. The origin asks a second question that gpg has no opinion about: is this fingerprint one this project releases with. That answer is a line in a file, and the refusal quotes the fingerprint it would not accept.
 
-  B inverts the situation; both verifications succeed, and they succeed against different keyrings. C is specifically wrong here and worth knowing: the robot's public key *is* in the origin's release keyring, which is why the hook could extract a fingerprint to complain about — a key it could not verify at all produces the earlier refusal about carrying no signature this origin can verify. D is a different rule, checked before this one, and the tag was annotated and signed.
+  B inverts the situation; both verifications succeed, and they succeed against different keyrings. C is specifically wrong here and worth knowing: the robot's public key *is* in the origin's release keyring, which is why the hook could extract a fingerprint to complain about. A key it could not verify at all produces the earlier refusal about carrying no signature this origin can verify. D is a different rule, checked before this one, and the tag was annotated and signed.
 ```
 
 ```quiz
@@ -996,7 +996,7 @@ options:
   - text: "From the proposal file, which the hook re-validates for every push to `main`"
     correct: false
 explain: |
-  The rule is a line of shell: grep the log for an accept line whose ref is a contribution branch and whose sha is this merge's second parent. The origin is not reasoning about the content at all — it is consulting its own record of what it has previously allowed through the contribution gate, which is why a sha that was never offered cannot be merged no matter how well formed the merge is or who signed it.
+  The rule is a line of shell: grep the log for an accept line whose ref is a contribution branch and whose sha is this merge's second parent. The origin is not reasoning about the content at all. It is consulting its own record of what it has previously allowed through the contribution gate, which is why a sha that was never offered cannot be merged no matter how well formed the merge is or who signed it.
 
   B is wrong on the mechanics: the signature covers the merge commit, which names both parents, so it pins the sha rather than failing to mention it. C is a plausible-sounding rule that this origin does not have, and a brittle one, since branches get deleted after merge in most projects. D would be a reasonable extra check and is not the one the message came from; the proposal is validated when the contribution branch is pushed, and the log line is what that validation leaves behind.
 ```

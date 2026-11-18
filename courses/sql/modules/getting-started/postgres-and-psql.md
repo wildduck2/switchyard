@@ -47,7 +47,7 @@ $ pg_isready
 /var/run/postgresql:5432 - accepting connections
 ```
 
-`pg_isready` makes a connection attempt and nothing else: it does not log in, run a query or need an account. The answer names **`/var/run/postgresql`**, the directory holding the socket file it tried, **`5432`**, the port, and the verdict, **`accepting connections`**. Its exit status is the part a script uses — 0 when accepting, 1 when the server rejects the connection, 2 when there is nothing there at all — and that is why a container health check or a CI step waits on this command rather than on `psql`.
+`pg_isready` makes a connection attempt and nothing else: it does not log in, run a query or need an account. The answer names **`/var/run/postgresql`**, the directory holding the socket file it tried, **`5432`**, the port, and the verdict, **`accepting connections`**. Its exit status is the part a script uses (0 when accepting, 1 when the server rejects the connection, 2 when there is nothing there at all), and that is why a container health check or a CI step waits on this command rather than on `psql`.
 
 This machine runs Ubuntu's packaging of PostgreSQL, which arranges servers as numbered **clusters**: one data directory, one port, one configuration file, one set of databases inside. Ubuntu's tools list them:
 
@@ -94,7 +94,7 @@ explain: "`pg_isready` attempts a connection and exits 0, 1 or 2. It needs no cr
 
 ## psql, and where you are
 
-`psql` is PostgreSQL's command-line client — the equivalent of the `sqlite3` shell, with its own set of commands spelled with a backslash. Started with no arguments it connects over the local socket, as your operating system user, to a database with the same name:
+`psql` is PostgreSQL's command-line client, the equivalent of the `sqlite3` shell, with its own set of commands spelled with a backslash. Started with no arguments it connects over the local socket, as your operating system user, to a database with the same name:
 
 ```console runnable
 $ psql --version
@@ -161,7 +161,7 @@ learner=# \l
 
 `\l` lists databases. There are four on a new cluster, and all four are worth knowing: **`learner`** is yours, created by this sandbox and owned by you; **`postgres`** is a database that exists so that tools have somewhere to connect when they do not care which database they are in; **`template1`** is the pattern every new database is copied from, so an extension or table installed there appears in every database made afterwards; **`template0`** is a pristine copy of `template1` that nobody is allowed to connect to, kept so there is always a known-good original.
 
-The columns: **`Encoding`** is how text is stored, `UTF8`; **`Locale Provider`** is which library decides sorting and character classification, `libc` here, with `icu` the alternative; **`Collate`** and **`Ctype`** are the locales for sorting and for classifying characters, `C.UTF-8` meaning byte order with UTF-8 awareness; **`Locale`** and **`ICU Rules`** are empty because this cluster uses the libc provider; **`Access privileges`** is empty for the two ordinary databases, meaning default rights, while the templates carry explicit grants. The `+` at the end of a line means *this value continues on the next line* — psql's way of printing a multi-line value. All of this is the subject of [[localization]] and [[databases-and-tablespaces]].
+The columns: **`Encoding`** is how text is stored, `UTF8`; **`Locale Provider`** is which library decides sorting and character classification, `libc` here, with `icu` the alternative; **`Collate`** and **`Ctype`** are the locales for sorting and for classifying characters, `C.UTF-8` meaning byte order with UTF-8 awareness; **`Locale`** and **`ICU Rules`** are empty because this cluster uses the libc provider; **`Access privileges`** is empty for the two ordinary databases, meaning default rights, while the templates carry explicit grants. The `+` at the end of a line means *this value continues on the next line*, psql's way of printing a multi-line value. All of this is the subject of [[localization]] and [[databases-and-tablespaces]].
 
 ```console
 learner=# \dt
@@ -206,7 +206,7 @@ learner=# \q
 
 **`CREATE TABLE`** is the server's acknowledgement: statements that change things answer with their own name, and `INSERT`, `UPDATE` and `DELETE` add counts to theirs. The type is `text`, PostgreSQL's ordinary string type, with no length to choose; [[data-types]] explains why `varchar(50)` is usually a worse answer than `text`.
 
-**`\dt`** now shows one row: the schema it is in, its name, its type — `table`, as against a view or a sequence — and its owner.
+**`\dt`** now shows one row: the schema it is in, its name, its type (`table`, as against a view or a sequence) and its owner.
 
 **`\d cities`** describes one table, and three things in it were never typed by you. The **`Nullable`** column says `not null` for `name` as well as `country`, because a primary key cannot be null. The **`Indexes`** section lists `cities_pkey`, a unique btree index the server created to enforce that key: a primary key is a constraint, and the index is how it is enforced, which is why [[indexes]] and [[constraints]] keep meeting. **`Default`** and **`Collation`** are empty for both columns.
 
@@ -241,10 +241,10 @@ Query buffer reset (cleared).
 learner=# \q
 ```
 
-- **`learner=#`** — ready for a new statement.
-- **`learner-#`** — the statement is unfinished, because no semicolon has arrived. Exactly like SQLite's `...>`, and the same cure.
-- **`learner'#`** — you are inside a single-quoted string. Everything typed, including semicolons and newlines, is part of that string until a closing `'`. The result shows what that did: the value is `oops` followed by a newline, and psql marks the wrapped line with `+`.
-- **`\r`** — not a prompt but the way out: it throws away whatever has been typed so far. The `\r` command works at any of these prompts, and `Ctrl-C` does the same.
+- **`learner=#`**: ready for a new statement.
+- **`learner-#`**: the statement is unfinished, because no semicolon has arrived. Exactly like SQLite's `...>`, and the same cure.
+- **`learner'#`**: you are inside a single-quoted string. Everything typed, including semicolons and newlines, is part of that string until a closing `'`. The result shows what that did: the value is `oops` followed by a newline, and psql marks the wrapped line with `+`.
+- **`\r`** is not a prompt but the way out: it throws away whatever has been typed so far. The `\r` command works at any of these prompts, and `Ctrl-C` does the same.
 
 A fourth form, **`learner(#`**, appears when a parenthesis is open, and **`learner"#`** when a double-quoted name is. The letter before the `=` is always the database, which is how you avoid running a statement against the wrong one.
 
@@ -275,7 +275,7 @@ $ psql -tAc "SELECT current_user"
 learner
 ```
 
-**`-c`** runs one statement and exits, printing the result in the same aligned format the interactive session uses. **`-t`** turns off the header and the row count, and **`-A`** turns off alignment, so `-tAc` gives you one bare value with no padding — the form to use when a shell variable or a check is going to read it. The `version()` string is worth reading once: upstream version, distribution build, the machine's architecture, and the compiler the package was built with.
+**`-c`** runs one statement and exits, printing the result in the same aligned format the interactive session uses. **`-t`** turns off the header and the row count, and **`-A`** turns off alignment, so `-tAc` gives you one bare value with no padding, the form to use when a shell variable or a check is going to read it. The `version()` string is worth reading once: upstream version, distribution build, the machine's architecture, and the compiler the package was built with.
 
 ```console runnable
 $ psql -c "\dt"
@@ -368,7 +368,7 @@ options:
     correct: true
   - PostgreSQL only asks for a password when the database is not your own
   - The first connection used a cached password from an earlier session
-explain: "`pg_hba.conf` matches a connection by its type — local socket or host — and applies that line's method. The local line here uses peer, which trusts the kernel's answer about the connecting user; the host line asks for a password, which psql had none of. Nothing was cached and nothing was encrypted."
+explain: "`pg_hba.conf` matches a connection by its type (local socket or host) and applies that line's method. The local line here uses peer, which trusts the kernel's answer about the connecting user; the host line asks for a password, which psql had none of. Nothing was cached and nothing was encrypted."
 ```
 
 ```mistakes
@@ -427,7 +427,7 @@ title: Make a table and describe it
 goal: |
   In your `learner` database, create a table named `airports` with three columns: `code` as `text`, the primary key; `city` as `text`, not null; and `elevation` as `integer`, which may be null. Insert at least three rows.
 
-  Then save the description psql gives for that table — the output of `\d airports` — to `airports.txt` in this lesson's directory.
+  Then save the description psql gives for that table (the output of `\d airports`) to `airports.txt` in this lesson's directory.
 setup: |
   mkdir -p /home/learner/lab/getting-started/postgres-and-psql
 hints:

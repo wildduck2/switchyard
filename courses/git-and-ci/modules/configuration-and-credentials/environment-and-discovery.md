@@ -36,7 +36,7 @@ resources:
 
 ## Four questions before anything happens
 
-Type `git status` and Git answers four questions before it looks at a single file. Which repository is this? Where is its working tree? Which index file records what is staged? And whose configuration applies? The answers normally come from the obvious places — the `.git` directory found by walking up from where you are standing, the directory holding it, the index inside it, and your home directory — and each of them can be replaced by an environment variable.
+Type `git status` and Git answers four questions before it looks at a single file. Which repository is this? Where is its working tree? Which index file records what is staged? And whose configuration applies? The answers normally come from the obvious places: the `.git` directory found by walking up from where you are standing, the directory holding it, the index inside it, and your home directory. Each of them can be replaced by an environment variable.
 
 That is not a trick. It is how hooks, scripts, build systems and editors drive Git from somewhere other than a checkout.
 
@@ -101,7 +101,7 @@ From a subdirectory, `--git-dir` is still found, because Git walks up from the c
 
 Note that `--git-dir` prints a relative path when you are at the top and an absolute one from a subdirectory. That inconsistency is old and is not going to change; `--absolute-git-dir` is the option to use when the answer goes into a variable.
 
-Inside `.git` itself the answers swap: you are in the git directory and not in a working tree. And in a directory that is not under any repository, Git walks up to the root, finds nothing, and says so. That message — `not a git repository (or any of the parent directories)` — is the end of the search, not a broken repository.
+Inside `.git` itself the answers swap: you are in the git directory and not in a working tree. And in a directory that is not under any repository, Git walks up to the root, finds nothing, and says so. That message (`not a git repository (or any of the parent directories)`) is the end of the search, not a broken repository.
 
 ## Stopping the search
 
@@ -155,7 +155,7 @@ $ git -C ~/lab/configuration-and-credentials/environment/book status --short
 
 Nothing is wrong. Git is doing exactly what it was told. Adding `GIT_WORK_TREE` points it at the right directory and the output goes quiet again.
 
-The last two commands do the same job without environment variables. `--git-dir` and `--work-tree` are the command-line equivalents, and `-C <path>` simply runs as if Git had been started in that directory — which is almost always the one you want, and the one to reach for unless a repository really is separated from its working tree.
+The last two commands do the same job without environment variables. `--git-dir` and `--work-tree` are the command-line equivalents, and `-C <path>` simply runs as if Git had been started in that directory, which is almost always the one you want, and the one to reach for unless a repository really is separated from its working tree.
 
 ## A repository with no working tree
 
@@ -209,7 +209,7 @@ $ rm -f ../scratch.index stalls.md
 
 `GIT_INDEX_FILE` replaces `.git/index` for one command. Staging into it builds a completely separate picture of what the next commit would hold: the scratch index knows about `stalls.md` and nothing else, the real index still holds the two committed files, and `git status` run normally still calls `stalls.md` untracked.
 
-`git write-tree` turns whichever index is in force into a tree object, and the hash it prints is a real object in the repository, readable with `cat-file`. This pair is how scripts build a commit that does not match the working tree — `git stash` does it, and so does every tool that commits part of a file. [[index-and-tree-plumbing]] uses the pair properly; here it is only evidence that the index really has moved.
+`git write-tree` turns whichever index is in force into a tree object, and the hash it prints is a real object in the repository, readable with `cat-file`. This pair is how scripts build a commit that does not match the working tree: `git stash` does it, and so does every tool that commits part of a file. [[index-and-tree-plumbing]] uses the pair properly; here it is only evidence that the index really has moved.
 
 The scratch index is an ordinary file. Deleting it throws away everything staged into it, with no effect on the repository.
 
@@ -247,7 +247,7 @@ command	core.pager=cat
 
 Three variables replace the files from this module's first lesson. `GIT_CONFIG_GLOBAL` stands in for `~/.gitconfig`, `GIT_CONFIG_SYSTEM` for `/etc/gitconfig`, and `GIT_CONFIG_NOSYSTEM` set to anything true drops the system file altogether. Pointing `GIT_CONFIG_GLOBAL` at `/dev/null` is the usual way to run a command as if the account had no configuration at all, which is exactly what a test suite wants.
 
-The last one is different in kind. `GIT_CONFIG_COUNT` says how many settings follow, and each is given as a numbered pair of `GIT_CONFIG_KEY_n` and `GIT_CONFIG_VALUE_n`, starting at zero. They land in the `command` scope, above every file — the same place `git -c` puts them, which is what they are for: `git -c` only reaches the one command you type, while these reach every Git command a script or a hook runs underneath it.
+The last one is different in kind. `GIT_CONFIG_COUNT` says how many settings follow, and each is given as a numbered pair of `GIT_CONFIG_KEY_n` and `GIT_CONFIG_VALUE_n`, starting at zero. They land in the `command` scope, above every file, the same place `git -c` puts them, which is what they are for: `git -c` only reaches the one command you type, while these reach every Git command a script or a hook runs underneath it.
 
 ## What Git computed
 
@@ -333,7 +333,7 @@ elsewhere
 store.git
 ```
 
-Three commits, a clean working tree, and a repository that no longer has any of these variables set — every one of them lasted exactly as long as the command it was given to.
+Three commits, a clean working tree, and a repository that no longer has any of these variables set: every one of them lasted exactly as long as the command it was given to.
 
 That is the habit worth keeping. These variables are powerful enough to make Git operate on the wrong repository with the wrong index and the wrong identity, and a stray `export GIT_DIR=...` in a shell will do exactly that to every command afterwards. Set them in front of the command that needs them. When something behaves as though it is in the wrong repository, `git rev-parse --absolute-git-dir --show-toplevel` and a look at the environment answer it in one line. [[environments-and-editors]] returns to these variables from the other side, as the settings an editor or a tool gives Git.
 
@@ -401,7 +401,7 @@ explain: "git config answers what the files say; git var answers what Git will a
 id: env-where-am-i
 title: Ask Git where it thinks it is
 goal: |
-  Standing in `book/notes` inside the lab folder, write `../../answers.txt` — that is, a file called `answers.txt` beside `book` — holding four lines, in this order, each from `git rev-parse` and nothing else:
+  Standing in `book/notes` inside the lab folder, write `../../answers.txt` (that is, a file called `answers.txt` beside `book`) holding four lines, in this order, each from `git rev-parse` and nothing else:
 
   1. the absolute path of the repository directory,
   2. the top of the working tree,
@@ -436,7 +436,7 @@ goal: |
 
   Write `../../found.txt` with the top of the working tree as `git rev-parse` normally reports it.
 
-  Then write `../../blocked.txt` with everything the same command says — ordinary output and complaints alike — when the search is forbidden to climb past the repository's own directory.
+  Then write `../../blocked.txt` with everything the same command says (ordinary output and complaints alike) when the search is forbidden to climb past the repository's own directory.
 hints:
   - 'The variable takes a colon-separated list of directories and is read when Git starts.'
   - 'The ceiling is compared against the directories above you, so naming the repository itself is what stops it.'
@@ -465,7 +465,7 @@ solution: |
 id: env-scratch-index
 title: Stage into an index nobody will commit
 goal: |
-  In the lab's `book`, create a file `cart.md` holding the single line `Cart 1: apples`, and stage it into a throwaway index at `../scratch.index` — without the repository's own index learning anything about it.
+  In the lab's `book`, create a file `cart.md` holding the single line `Cart 1: apples`, and stage it into a throwaway index at `../scratch.index`, without the repository's own index learning anything about it.
 
   Then write `../staged.txt` with the file names that throwaway index holds, and `../tree.txt` with the hash of the tree built from it.
 hints:
@@ -511,11 +511,11 @@ goal: |
 
   Then, from inside `book`, write three files beside it, each the output of asking Git for every value of `user.email` it can see:
 
-  `../with.txt` — while that file stands in for the account's global configuration.
+  `../with.txt`: while that file stands in for the account's global configuration.
 
-  `../without.txt` — while the account has no global configuration at all.
+  `../without.txt`: while the account has no global configuration at all.
 
-  `../injected.txt` — with no global configuration, and `env@yard.example` supplied through the environment variables that act like a command-line override.
+  `../injected.txt`: with no global configuration, and `env@yard.example` supplied through the environment variables that act like a command-line override.
 hints:
   - '`git config set --file <path>` writes a configuration file anywhere you like.'
   - 'Three variables stand in for the three files; `/dev/null` is a configuration file with nothing in it.'

@@ -20,25 +20,25 @@ resources:
   - title: "TSConfig reference: emitDeclarationOnly"
     url: https://www.typescriptlang.org/tsconfig/#emitDeclarationOnly
     kind: reference
-    note: "Emit the `.d.ts` files without the `.js` — exactly what you want when a bundler builds your JavaScript and you only need the compiler for types."
+    note: "Emit the `.d.ts` files without the `.js`, exactly what you want when a bundler builds your JavaScript and you only need the compiler for types."
   - title: "npm docs: package.json"
     url: https://docs.npmjs.com/cli/v10/configuring-npm/package-json
     kind: docs
-    note: "The manifest fields that matter for shipping types — `types`/`typings`, `main`, `exports` — and how a published package declares where its declarations live."
+    note: "The manifest fields that matter for shipping types (`types`/`typings`, `main`, `exports`) and how a published package declares where its declarations live."
 ---
 
 ## Two ways to give consumers types
 
 There are two durable fixes for an untyped dependency, both better than a local `.d.ts` that only you benefit from:
 
-- **Bundle the types in the package** — when you author it, or can send a pull request. The package ships its own `.d.ts` and declares where it is, so every consumer gets types with no extra install.
-- **Contribute to DefinitelyTyped** — when it is someone else's package and bundling is not an option. You add a declaration to the DefinitelyTyped repository, and it is published as `@types/<name>` for everyone.
+- **Bundle the types in the package**: when you author it, or can send a pull request. The package ships its own `.d.ts` and declares where it is, so every consumer gets types with no extra install.
+- **Contribute to DefinitelyTyped**: when it is someone else's package and bundling is not an option. You add a declaration to the DefinitelyTyped repository, and it is published as `@types/<name>` for everyone.
 
 The first is the modern default and the one to prefer. The second is how the enormous back catalogue of untyped npm packages got typed.
 
 ## Generating the declaration from source
 
-If your package is written in TypeScript, you do not hand-write its `.d.ts` — the compiler generates it. `--declaration` turns on declaration emit, and `--emitDeclarationOnly` writes just the `.d.ts`, leaving the `.js` to your bundler or a separate build:
+If your package is written in TypeScript, you do not hand-write its `.d.ts`. The compiler generates it. `--declaration` turns on declaration emit, and `--emitDeclarationOnly` writes just the `.d.ts`, leaving the `.js` to your bundler or a separate build:
 
 ```console runnable
 $ mkdir -p ~/lab/typing-an-untyped-library/shipping
@@ -57,13 +57,13 @@ $ cat shape.d.ts
 export declare function area(r: number): number;
 ```
 
-The generated `shape.d.ts` is the public signature with the body stripped — `export declare function area(r: number): number;`. It stays in lockstep with the source because it *is* the source, minus implementation. This is the whole advantage of authoring in TypeScript: the types ship for free and can never drift from the code, unlike a hand-written declaration you must remember to update.
+The generated `shape.d.ts` is the public signature with the body stripped: `export declare function area(r: number): number;`. It stays in lockstep with the source because it *is* the source, minus implementation. This is the whole advantage of authoring in TypeScript: the types ship for free and can never drift from the code, unlike a hand-written declaration you must remember to update.
 
 ```quiz
 id: stu-emit
 question: "You author a library in TypeScript and want to ship its declarations. What produces them?"
 options:
-  - text: "The compiler, with `--declaration` — it emits a `.d.ts` from your source so the types cannot drift from the code"
+  - text: "The compiler, with `--declaration`: it emits a `.d.ts` from your source so the types cannot drift from the code"
     correct: true
   - "You hand-write a `.d.ts` to match the source and keep it in sync manually"
   - "You copy the `.ts` files into the package and let consumers compile them"
@@ -120,7 +120,7 @@ $ tsx consumer.ts
 Hello, Ada
 ```
 
-Modern packages increasingly use the `exports` field instead, with a `"types"` condition per entry point, which lets the types differ between a package's ESM and CommonJS builds. The mechanics of that — and of publishing the package to npm — are the subject of [[publishing-a-package]]. The principle is the same: a resolvable `types` entry is what turns a `TS7016` for your consumers into types that just work.
+Modern packages increasingly use the `exports` field instead, with a `"types"` condition per entry point, which lets the types differ between a package's ESM and CommonJS builds. The mechanics of that (and of publishing the package to npm) are the subject of [[publishing-a-package]]. The principle is the same: a resolvable `types` entry is what turns a `TS7016` for your consumers into types that just work.
 
 ```quiz
 id: stu-types-field
@@ -147,7 +147,7 @@ types/
     package.json        the @types package metadata and version
 ```
 
-The `index.d.ts` is the declaration you would otherwise keep locally. The `*-tests.ts` file is not a runtime test — it is TypeScript code that *uses* the types the way a consumer would, and it must type-check, which is how a reviewer confirms the declarations are usable and catches regressions. You open a pull request adding the folder; once it merges, a bot publishes the folder to npm as `@types/<name>` and keeps it updated. The payoff is exactly the `npm i -D @types/<name>` workflow from [[declaration-files]] — you are adding the package that command installs.
+The `index.d.ts` is the declaration you would otherwise keep locally. The `*-tests.ts` file is not a runtime test: it is TypeScript code that *uses* the types the way a consumer would, and it must type-check, which is how a reviewer confirms the declarations are usable and catches regressions. You open a pull request adding the folder; once it merges, a bot publishes the folder to npm as `@types/<name>` and keeps it updated. The payoff is exactly the `npm i -D @types/<name>` workflow from [[declaration-files]]: you are adding the package that command installs.
 
 The choice between the two routes:
 

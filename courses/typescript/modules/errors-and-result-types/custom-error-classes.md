@@ -1,7 +1,7 @@
 ---
 id: custom-error-classes
 title: "Custom error classes"
-summary: "Subclassing `Error` gives you a named error type that carries its own data and that `instanceof` can pick out of a catch block. This lesson builds a custom error — calling `super(message)`, setting `this.name` so the class name is not lost, and adding a field like `key` or `statusCode` — shows why the `name` assignment matters by comparing a subclass that sets it against one that does not, and uses `instanceof` to route two different custom errors to two different handlers."
+summary: "Subclassing `Error` gives you a named error type that carries its own data and that `instanceof` can pick out of a catch block. This lesson builds a custom error (calling `super(message)`, setting `this.name` so the class name is not lost, and adding a field like `key` or `statusCode`), shows why the `name` assignment matters by comparing a subclass that sets it against one that does not, and uses `instanceof` to route two different custom errors to two different handlers."
 minutes: 25
 objectives:
   - "Subclass `Error` and pass a message to `super`"
@@ -10,7 +10,7 @@ objectives:
   - "Confirm a custom error is still an `Error` via `instanceof`"
   - "Route different custom errors with `instanceof` in a catch"
 sources:
-  - title: "MDN: Error — custom error types"
+  - title: "MDN: Error (custom error types)"
     url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Error#custom_error_types
   - title: "MDN: Error.prototype.name"
     url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Error/name
@@ -20,11 +20,11 @@ resources:
   - title: "MDN: extends"
     url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Classes/extends
     kind: docs
-    note: "The class-inheritance mechanics behind `class NotFoundError extends Error` — what `super` does and why it must be called first."
+    note: "The class-inheritance mechanics behind `class NotFoundError extends Error`, what `super` does and why it must be called first."
   - title: "MDN: Object.setPrototypeOf"
     url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Object/setPrototypeOf
     kind: reference
-    note: "The manual prototype fix you needed when compiling `extends Error` down to ES5. TypeScript 7 cannot target ES5, so modern output makes `instanceof` work without it — but you will see this line in older code."
+    note: "The manual prototype fix you needed when compiling `extends Error` down to ES5. TypeScript 7 cannot target ES5, so modern output makes `instanceof` work without it, but you will see this line in older code."
 ---
 
 ## A named error that carries data
@@ -76,7 +76,7 @@ message: not found: grace
 is Error: true
 ```
 
-`lookup("ada")` succeeds; `lookup("grace")` throws a `NotFoundError`. The catch narrows with `instanceof NotFoundError` and then has the full typed error: `err.key` is the structured field, `err.message` is the string passed to `super`, `err.name` is what we set, and `err instanceof Error` is `true` — a `NotFoundError` *is* an `Error`, so every generic `Error` handler still catches it. Note the field is declared and assigned explicitly (`this.key = key`), not with a `constructor(public key: string)` parameter property: a parameter property is non-erasable syntax that `node` cannot run, as the [[classes]] module showed.
+`lookup("ada")` succeeds; `lookup("grace")` throws a `NotFoundError`. The catch narrows with `instanceof NotFoundError` and then has the full typed error: `err.key` is the structured field, `err.message` is the string passed to `super`, `err.name` is what we set, and `err instanceof Error` is `true`. A `NotFoundError` *is* an `Error`, so every generic `Error` handler still catches it. Note the field is declared and assigned explicitly (`this.key = key`), not with a `constructor(public key: string)` parameter property: a parameter property is non-erasable syntax that `node` cannot run, as the [[classes]] module showed.
 
 ## Why set this.name
 
@@ -109,17 +109,17 @@ TaggedError
 TaggedError: bad input
 ```
 
-`ValidationError` never sets `name`, so it inherits `"Error"` from the base — `a.name` is `Error`, and `String(a)` (which is what a logger or an uncaught-exception printout uses) reads `Error: bad input`. The class name has vanished from the output. `TaggedError` sets `this.name = "TaggedError"`, so both its `name` and its string form announce the real type. The stack trace is printed the same way, so without `this.name` your logs label every custom error `Error`. Set it, always, to the class's own name.
+`ValidationError` never sets `name`, so it inherits `"Error"` from the base. `a.name` is `Error`, and `String(a)` (which is what a logger or an uncaught-exception printout uses) reads `Error: bad input`. The class name has vanished from the output. `TaggedError` sets `this.name = "TaggedError"`, so both its `name` and its string form announce the real type. The stack trace is printed the same way, so without `this.name` your logs label every custom error `Error`. Set it, always, to the class's own name.
 
 ```quiz
 id: cec-set-name
 question: "You subclass `Error` as `class TimeoutError extends Error {}` but never set `this.name`. What is `new TimeoutError(\"slow\").name`?"
 options:
-  - text: "`\"Error\"` — `name` is inherited from the base and must be set in the constructor to read `\"TimeoutError\"`"
+  - text: "`\"Error\"`: `name` is inherited from the base and must be set in the constructor to read `\"TimeoutError\"`"
     correct: true
-  - "`\"TimeoutError\"` — the class name is used automatically"
+  - "`\"TimeoutError\"`: the class name is used automatically"
   - "`undefined`"
-  - "`\"\"` — an empty string"
+  - "`\"\"`: an empty string"
 explain: "`name` defaults to `\"Error\"` on the prototype. Subclassing does not change it; you assign `this.name = \"TimeoutError\"` in the constructor so logs and stack traces show the real type."
 ```
 
@@ -169,7 +169,7 @@ missing: user 7
 other: something else
 ```
 
-Each error lands in its own branch: the `ValidationError` exposes its `field`, the `NotFoundError` its message, and a plain `Error` the generic fallback. Order matters — the specific subclasses come before the `instanceof Error` catch-all, because a `ValidationError` passes *both* tests and you want the first, more precise one to win.
+Each error lands in its own branch: the `ValidationError` exposes its `field`, the `NotFoundError` its message, and a plain `Error` the generic fallback. Order matters: the specific subclasses come before the `instanceof Error` catch-all, because a `ValidationError` passes *both* tests and you want the first, more precise one to win.
 
 ```quiz
 id: cec-instanceof-order
@@ -263,7 +263,7 @@ setup: |
 hints:
   - 'A subclass instance answers `instanceof` for its own class and for `Error`.'
   - 'Print `e instanceof ConfigError` then `e instanceof Error`.'
-  - 'Both are `true` — that is what makes a generic `Error` handler still catch it.'
+  - 'Both are `true`: that is what makes a generic `Error` handler still catch it.'
 checks:
   - name: The custom error is both a ConfigError and an Error
     run: cd /home/learner/lab/errors-and-result-types/custom && node iserror.ts

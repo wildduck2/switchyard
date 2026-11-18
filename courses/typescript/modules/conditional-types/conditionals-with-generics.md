@@ -1,7 +1,7 @@
 ---
 id: conditionals-with-generics
 title: "Conditionals with generics"
-summary: "A conditional type earns its keep inside a generic function or helper, where the result type depends on the argument type the caller supplies. `wrap<T>(x: T): T extends unknown[] ? T : T[]` returns the array untouched when you pass an array and wraps a lone value in one otherwise — and the compiler computes which branch applies per call, so `wrap(5)` is typed `number[]` and `wrap([\"a\"])` is typed `string[]`. This lesson writes a generic with a conditional return type, reads the per-call result in a declaration file, meets the one implementation wrinkle conditional returns always have, and sees the built-in `ReturnType` as the same pattern."
+summary: "A conditional type earns its keep inside a generic function or helper, where the result type depends on the argument type the caller supplies. `wrap<T>(x: T): T extends unknown[] ? T : T[]` returns the array untouched when you pass an array and wraps a lone value in one otherwise, and the compiler computes which branch applies per call, so `wrap(5)` is typed `number[]` and `wrap([\"a\"])` is typed `string[]`. This lesson writes a generic with a conditional return type, reads the per-call result in a declaration file, meets the one implementation wrinkle conditional returns always have, and sees the built-in `ReturnType` as the same pattern."
 minutes: 26
 objectives:
   - "Write a generic function whose return type is a conditional"
@@ -29,7 +29,7 @@ resources:
 
 Conditionals come alive inside generics. When a function is generic over `T` and its **return type** is a conditional on `T`, each call resolves the conditional against the argument the caller actually passed. The function does one thing; its type does different things per call.
 
-Here is `wrap`: hand it an array and it returns the array unchanged; hand it a lone value and it wraps it in a single-element array. The return type says exactly that — `T extends unknown[] ? T : T[]`:
+Here is `wrap`: hand it an array and it returns the array unchanged; hand it a lone value and it wraps it in a single-element array. The return type says exactly that (`T extends unknown[] ? T : T[]`):
 
 ```console runnable
 $ mkdir -p ~/lab/conditional-types
@@ -69,25 +69,25 @@ declare const a: number[];
 declare const b: string[];
 ```
 
-The function signature keeps the conditional unresolved — it is still generic. But `a` is pinned to `number[]` and `b` to `string[]`: the compiler computed `wrap(5)` through the false branch (`number` is not an array, so `T[]` = `number[]`) and `wrap(["a", "b"])` through the true branch (`string[]` is an array, so `T` = `string[]`). One signature, a precise answer per call.
+The function signature keeps the conditional unresolved: it is still generic. But `a` is pinned to `number[]` and `b` to `string[]`: the compiler computed `wrap(5)` through the false branch (`number` is not an array, so `T[]` = `number[]`) and `wrap(["a", "b"])` through the true branch (`string[]` is an array, so `T` = `string[]`). One signature, a precise answer per call.
 
 ```quiz
 id: cg-percall
 question: "With `function wrap<T>(x: T): T extends unknown[] ? T : T[]`, what is the type of `wrap(5)`?"
 options:
-  - text: "`number[]` — `5` is not an array, so the false branch `T[]` applies with `T = number`"
+  - text: "`number[]`: `5` is not an array, so the false branch `T[]` applies with `T = number`"
     correct: true
-  - "`number` — the argument type unchanged"
-  - "`number | number[]` — both branches"
+  - "`number`: the argument type unchanged"
+  - "`number | number[]`: both branches"
   - "`any`"
 explain: "The conditional is resolved per call against the argument. `5` has type `number`, which is not assignable to `unknown[]`, so the false branch `T[]` is chosen, giving `number[]`."
 ```
 
 ## Why the body needs an assertion
 
-Look again at the body: `return (Array.isArray(x) ? x : [x]) as never`. The `as never` is not decoration — it is required. Inside the function, `T` is still an unknown type parameter, so the return type `T extends unknown[] ? T : T[]` is an **unresolved conditional**. The compiler cannot check that the value you are returning fits a type it has not resolved yet, so it refuses the return unless you assert. `as never` works because `never` is assignable to every type, including the unresolved conditional.
+Look again at the body: `return (Array.isArray(x) ? x : [x]) as never`. The `as never` is not decoration. It is required. Inside the function, `T` is still an unknown type parameter, so the return type `T extends unknown[] ? T : T[]` is an **unresolved conditional**. The compiler cannot check that the value you are returning fits a type it has not resolved yet, so it refuses the return unless you assert. `as never` works because `never` is assignable to every type, including the unresolved conditional.
 
-This is the standard wrinkle with conditional return types: the caller gets precise, checked types, but the implementation pays with one assertion the compiler cannot verify. Keep that assertion small and the logic right beneath it simple, because the type system is no longer watching that one spot — you are. It is a deliberate trade: move the uncertainty into one asserted line so every call site stays honest.
+This is the standard wrinkle with conditional return types: the caller gets precise, checked types, but the implementation pays with one assertion the compiler cannot verify. Keep that assertion small and the logic right beneath it simple, because the type system is no longer watching that one spot: you are. It is a deliberate trade: move the uncertainty into one asserted line so every call site stays honest.
 
 ## ReturnType is this pattern
 
@@ -106,13 +106,13 @@ $ tsc --noEmit apireturn.ts
 apireturn.ts(5,7): error TS2322: Type 'string' is not assignable to type '{ name: string; id: number; }'.
 ```
 
-`ReturnType<typeof makeUser>` resolved to `{ name: string; id: number; }` — the exact object `makeUser` returns — so storing `"no"` in it is rejected. Its definition in the standard library is a single generic conditional, `T extends (...args: any) => infer R ? R : any`. The `infer R` keyword is how it captures the return type, and that is the whole subject of [[infer-and-inference]]. For now, notice the shape: a type parameter, a conditional, a result that depends on what you pass. You have been using conditional generics all along.
+`ReturnType<typeof makeUser>` resolved to `{ name: string; id: number; }` (the exact object `makeUser` returns), so storing `"no"` in it is rejected. Its definition in the standard library is a single generic conditional, `T extends (...args: any) => infer R ? R : any`. The `infer R` keyword is how it captures the return type, and that is the whole subject of [[infer-and-inference]]. For now, notice the shape: a type parameter, a conditional, a result that depends on what you pass. You have been using conditional generics all along.
 
 ```mistakes
 - **Expecting a conditional return to type-check without an assertion.** Inside the function `T` is unresolved, so the compiler cannot verify the return. `as never` (or a precise assertion) is required.
 - **Reading `wrap(5)` as `number`.** The return type is a conditional, resolved per call. `5` takes the false branch, so the result is `number[]`, not `number`.
 - **Thinking the signature resolves the conditional.** The declared function keeps the conditional generic; only each call site resolves it. The `.d.ts` shows the resolved type on the `const`, not on the function.
-- **Trusting the body's asserted line like the rest of the code.** The assertion silences the checker there. Keep that line trivially correct — the types no longer guard it.
+- **Trusting the body's asserted line like the rest of the code.** The assertion silences the checker there. Keep that line trivially correct: the types no longer guard it.
 ```
 
 ## Practice

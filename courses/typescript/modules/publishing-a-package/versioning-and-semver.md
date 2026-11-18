@@ -20,7 +20,7 @@ resources:
   - title: "npm docs: semver calculator and ranges"
     url: https://docs.npmjs.com/cli/v10/configuring-npm/package-json#dependencies
     kind: reference
-    note: "How the version you publish is matched by the `^`/`~` ranges in consumers' dependency lists — the reason a wrong bump reaches them automatically."
+    note: "How the version you publish is matched by the `^`/`~` ranges in consumers' dependency lists, the reason a wrong bump reaches them automatically."
   - title: "TypeScript Handbook: everyday types"
     url: https://www.typescriptlang.org/docs/handbook/2/everyday-types.html
     kind: docs
@@ -33,9 +33,9 @@ Semver gives a release three numbers, `MAJOR.MINOR.PATCH`, and each is a promise
 
 - **patch** (`1.2.3 → 1.2.4`): bug fixes only, no API change. Safe to take automatically.
 - **minor** (`1.2.3 → 1.3.0`): new features, but everything that worked still works. Also safe to take automatically.
-- **major** (`1.2.3 → 2.0.0`): a breaking change — something that used to compile or run no longer does. Consumers must read the changelog and update their code.
+- **major** (`1.2.3 → 2.0.0`): a breaking change, something that used to compile or run no longer does. Consumers must read the changelog and update their code.
 
-The promise matters because consumers depend on you with *ranges*, not exact versions. A dependency of `"^1.2.3"` silently accepts any `1.x` on the next install. Publish a breaking change as a minor and you have not just mis-labelled it — you have pushed a break into every consumer's next `npm install` without them asking. The whole system runs on publishers bumping honestly.
+The promise matters because consumers depend on you with *ranges*, not exact versions. A dependency of `"^1.2.3"` silently accepts any `1.x` on the next install. Publish a breaking change as a minor and you have not just mis-labelled it: you have pushed a break into every consumer's next `npm install` without them asking. The whole system runs on publishers bumping honestly.
 
 ## npm version does the arithmetic
 
@@ -58,15 +58,15 @@ $ npm version major --no-git-tag-version
 v2.0.0
 ```
 
-`patch` touched the last number, `minor` bumped the middle and reset the last, `major` bumped the first and reset the rest — the semver rules, applied for you, writing the result straight into `package.json`.
+`patch` touched the last number, `minor` bumped the middle and reset the last, `major` bumped the first and reset the rest, which is the semver rules, applied for you, writing the result straight into `package.json`.
 
-By default — without that flag, and inside a git repository — `npm version` does two more things: it makes a commit with the new version as the message, and it creates a git tag like `v2.0.0`. That is usually what you want for a release, so the version in `package.json`, the commit, and the tag all agree. It requires a clean working tree, which is why `--no-git-tag-version` exists for the times you only want the number changed.
+By default (without that flag, and inside a git repository) `npm version` does two more things: it makes a commit with the new version as the message, and it creates a git tag like `v2.0.0`. That is usually what you want for a release, so the version in `package.json`, the commit, and the tag all agree. It requires a clean working tree, which is why `--no-git-tag-version` exists for the times you only want the number changed.
 
 ```quiz
 id: vas-range-break
 question: "A consumer depends on your package with `\"^1.4.0\"`. You publish a breaking change as `1.5.0`. What happens on their next install?"
 options:
-  - text: "`^1.4.0` accepts any `1.x`, so they get `1.5.0` automatically — and the break lands in their project without them choosing to upgrade"
+  - text: "`^1.4.0` accepts any `1.x`, so they get `1.5.0` automatically, and the break lands in their project without them choosing to upgrade"
     correct: true
   - "Nothing; `^` only accepts patch releases"
   - "npm refuses to install because the change is breaking"
@@ -76,7 +76,7 @@ explain: "`^1.4.0` means '>=1.4.0 <2.0.0', so any `1.x` matches and installs aut
 
 ## A type is part of your public API
 
-Here is the part specific to a typed package. Your public API is not only the runtime behaviour — it is the **types** consumers compile against. Change a signature and you can break a consumer's build while the JavaScript runs exactly as before. Watch it happen. A package `finder` ships `find(): string`, and a consumer calls `.toUpperCase()` on the result:
+Here is the part specific to a typed package. Your public API is not only the runtime behaviour: it is the **types** consumers compile against. Change a signature and you can break a consumer's build while the JavaScript runs exactly as before. Watch it happen. A package `finder` ships `find(): string`, and a consumer calls `.toUpperCase()` on the result:
 
 ```console runnable
 $ mkdir -p ~/lab/publishing-a-package/semver/lib/src ~/lab/publishing-a-package/semver/app/src
@@ -131,7 +131,7 @@ $ tsc -p . && echo compiles
 compiles
 ```
 
-The consumer compiles: `find` returns `string`, so `.toUpperCase()` is valid. Now the package author decides to be more honest — a missing key returns `undefined`, so the type should say so — and changes the return to `string | undefined`. The runtime is arguably *more* correct. But the consumer's build, unchanged, now fails:
+The consumer compiles: `find` returns `string`, so `.toUpperCase()` is valid. Now the package author decides to be more honest (a missing key returns `undefined`, so the type should say so) and changes the return to `string | undefined`. The runtime is arguably *more* correct. But the consumer's build, unchanged, now fails:
 
 ```console
 $ cat > src/index.ts <<'EOF'
@@ -150,7 +150,7 @@ $ tsc -p .
 src/main.ts(3,13): error TS18048: 'name' is possibly 'undefined'.
 ```
 
-Nothing in the consumer's code changed, and the JavaScript `finder` runs is the same. Yet the consumer no longer compiles, because `name` might be `undefined` and you cannot call `.toUpperCase()` on `undefined`. **That is a breaking change** — it must be a major bump, `2.0.0`, with a changelog entry telling consumers to handle the `undefined`. Shipping it as a minor or patch would drop a red build into every `^1` consumer's next install.
+Nothing in the consumer's code changed, and the JavaScript `finder` runs is the same. Yet the consumer no longer compiles, because `name` might be `undefined` and you cannot call `.toUpperCase()` on `undefined`. **That is a breaking change**: it must be a major bump, `2.0.0`, with a changelog entry telling consumers to handle the `undefined`. Shipping it as a minor or patch would drop a red build into every `^1` consumer's next install.
 
 ## Which type changes break
 
@@ -158,18 +158,18 @@ The rule of thumb is about whether existing consumer code still type-checks. Wid
 
 - **Patch / minor (safe):**
   - Add a new optional parameter, a new exported function, a new optional field.
-  - Widen a parameter type (accept more than before — old callers still fit).
-  - Narrow a return type (`string | undefined → string` — old code handling the wider type still works).
+  - Widen a parameter type (accept more than before; old callers still fit).
+  - Narrow a return type (`string | undefined → string`; old code handling the wider type still works).
 - **Major (breaking):**
-  - Narrow a parameter type (accept less — some old callers no longer fit).
-  - Widen a return type (`string → string | undefined` — old code trusting the narrower type breaks, as above).
+  - Narrow a parameter type (accept less; some old callers no longer fit).
+  - Widen a return type (`string → string | undefined`; old code trusting the narrower type breaks, as above).
   - Add a required parameter, remove or rename an export, change a field's type.
 
-`strict` consumers feel these most sharply, and most of the ecosystem is `strict`. When unsure whether a change is breaking, pack it and type-check a real consumer against it — the technique in [[building-and-bundling]] and the one this module's last lesson automates.
+`strict` consumers feel these most sharply, and most of the ecosystem is `strict`. When unsure whether a change is breaking, pack it and type-check a real consumer against it, the technique in [[building-and-bundling]] and the one this module's last lesson automates.
 
 ## 0.x and prerelease versions
 
-Two cases bend the rules deliberately. While a package is `0.x`, it is pre-stable: semver lets a **minor** (`0.3.0 → 0.4.0`) carry breaking changes, and only patch is "safe". Consumers pinning `"^0.3.1"` get `>=0.3.1 <0.4.0` — the caret locks to the minor, because that is where breaks live before 1.0.
+Two cases bend the rules deliberately. While a package is `0.x`, it is pre-stable: semver lets a **minor** (`0.3.0 → 0.4.0`) carry breaking changes, and only patch is "safe". Consumers pinning `"^0.3.1"` get `>=0.3.1 <0.4.0`: the caret locks to the minor, because that is where breaks live before 1.0.
 
 For previews, use a **prerelease** version with a tag so it never installs as the default. `npm version prerelease --preid beta` turns `2.0.0` into `2.0.1-beta.0`:
 
@@ -196,12 +196,12 @@ A `-beta.0` version is "less than" its release (`2.0.1-beta.0 < 2.0.1`) and is e
 id: vas-correct-bump
 title: Bump to the version the change deserves
 goal: |
-  Work in `~/lab/publishing-a-package/bump`, where `package.json` starts at version `3.2.1`. The change you are releasing **narrows a parameter type** — a function that accepted `string | number` now accepts only `string`. That is a breaking change. Bump the version correctly with `npm version` (use `--no-git-tag-version`), landing on `4.0.0`.
+  Work in `~/lab/publishing-a-package/bump`, where `package.json` starts at version `3.2.1`. The change you are releasing **narrows a parameter type**: a function that accepted `string | number` now accepts only `string`. That is a breaking change. Bump the version correctly with `npm version` (use `--no-git-tag-version`), landing on `4.0.0`.
 setup: |
   mkdir -p /home/learner/lab/publishing-a-package/bump
   printf '{\n  "name": "api",\n  "version": "3.2.1",\n  "license": "MIT"\n}\n' > /home/learner/lab/publishing-a-package/bump/package.json
 hints:
-  - 'Narrowing a parameter type rejects some old callers, so it is breaking — a major bump.'
+  - 'Narrowing a parameter type rejects some old callers, so it is breaking, a major bump.'
   - 'A major bump from `3.2.1` is `4.0.0`.'
   - 'Run `npm version major --no-git-tag-version`.'
 checks:

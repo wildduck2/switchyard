@@ -3,9 +3,9 @@ title: "Exam: [[mapped-types]]"
 intro: |
   Six lessons about building a new object type by looping over the keys of an
   existing one. The core syntax `{ [K in keyof T]: ... }` and how to read it
-  as a loop that produces one member per key. The four modifier moves —
+  as a loop that produces one member per key. The four modifier moves:
   `readonly` and `?` to add immutability and optionality, `-readonly` and `-?`
-  to strip them — and the `Object.freeze` whose return type is a `Readonly`
+  to strip them, and the `Object.freeze` whose return type is a `Readonly`
   map. The `as` clause that renames a key with a template literal or drops it
   by remapping to `never`. Transforming each value with an expression built
   from `T[K]`. Mapping over a literal key union, which is what `Record` does,
@@ -33,7 +33,7 @@ questions:
   - id: e-mt-value-transform
     question: "What is each value's type in `{ [K in keyof T]: T[K][] }`?"
     options:
-      - text: "An array of the original value type — `number` becomes `number[]`"
+      - text: "An array of the original value type: `number` becomes `number[]`"
         correct: true
       - "The original value, unchanged"
       - "`any[]`"
@@ -42,10 +42,10 @@ questions:
   - id: e-mt-stringify
     question: "`type Stringify<T> = { [K in keyof T]: string }` applied to `{ id: number; ok: boolean }` gives what?"
     options:
-      - text: "`{ id: string; ok: string }` — the keys stay, every value becomes `string`"
+      - text: "`{ id: string; ok: string }`: the keys stay, every value becomes `string`"
         correct: true
-      - "`{ id: number; ok: boolean }` — unchanged"
-      - "`string` — a single string type"
+      - "`{ id: number; ok: boolean }`: unchanged"
+      - "`string`: a single string type"
       - "`{ id: \"id\"; ok: \"ok\" }`"
     explain: "The value part is hard-coded to `string`, so every member's value type is replaced with `string` while the keys are preserved."
   - id: e-mt-readonly-position
@@ -78,12 +78,12 @@ questions:
   - id: e-mt-required
     question: "Which mapped type is `Required<T>`?"
     options:
-      - text: "`{ [K in keyof T]-?: T[K] }` — strips the optional modifier"
+      - text: "`{ [K in keyof T]-?: T[K] }`: strips the optional modifier"
         correct: true
       - "`{ [K in keyof T]?: T[K] }`"
       - "`{ readonly [K in keyof T]: T[K] }`"
       - "`{ -readonly [K in keyof T]: T[K] }`"
-    explain: "`Required<T>` removes `?` from every member with `-?`, making each one mandatory — the mirror image of `Partial<T>`."
+    explain: "`Required<T>` removes `?` from every member with `-?`, making each one mandatory, the mirror image of `Partial<T>`."
   - id: e-mt-as-rename
     question: "What does `[K in keyof T as `on${Capitalize<string & K>}`]` do to a key `click`?"
     options:
@@ -110,11 +110,11 @@ questions:
       - "Makes the key optional"
       - "Sets the key's value to `never`"
       - "Throws a compile error"
-    explain: "A key remapped to `never` is dropped. Combined with a conditional — `extends X ? never : K` — this filters a type down to a subset of its keys."
+    explain: "A key remapped to `never` is dropped. Combined with a conditional (`extends X ? never : K`), this filters a type down to a subset of its keys."
   - id: e-mt-filter-direction
     question: "`{ [K in keyof T as T[K] extends Function ? never : K]: T[K] }` keeps which members?"
     options:
-      - text: "The non-function members — function-valued keys are remapped to `never` and dropped"
+      - text: "The non-function members: function-valued keys are remapped to `never` and dropped"
         correct: true
       - "Only the function members"
       - "All members, unchanged"
@@ -123,16 +123,16 @@ questions:
   - id: e-mt-record
     question: "What is `{ [K in \"a\" | \"b\"]: number }` equivalent to?"
     options:
-      - text: "`Record<\"a\" | \"b\", number>` — keys `a` and `b`, each `number`"
+      - text: "`Record<\"a\" | \"b\", number>`: keys `a` and `b`, each `number`"
         correct: true
       - "`number[]`"
       - "`\"a\" | \"b\"`"
       - "`{ a: \"a\"; b: \"b\" }`"
-    explain: "Mapping over a literal union of keys produces one member per literal with the given value type — exactly the definition of `Record<Keys, Value>`."
+    explain: "Mapping over a literal union of keys produces one member per literal with the given value type, exactly the definition of `Record<Keys, Value>`."
   - id: e-mt-distribute
     question: "A homomorphic `Partialize<T> = { [K in keyof T]?: T[K] }` applied to `A | B` produces what?"
     options:
-      - text: "`Partialize<A> | Partialize<B>` — it distributes over the union"
+      - text: "`Partialize<A> | Partialize<B>`: it distributes over the union"
         correct: true
       - "One object with every key of `A` and `B`, all optional"
       - "`never`"
@@ -168,18 +168,18 @@ questions:
   - id: e-mt-freeze
     question: "What type does the library give `Object.freeze(x)`?"
     options:
-      - text: "`Readonly<typeof x>` — a `Readonly` mapped type over the value's type"
+      - text: "`Readonly<typeof x>`: a `Readonly` mapped type over the value's type"
         correct: true
       - "`typeof x`, unchanged"
       - "`void`"
       - "`Partial<typeof x>`"
-    explain: "`Object.freeze` is typed to return `Readonly<T>`, so the compiler knows the result is immutable — the `Readonly` map meeting runtime immutability."
+    explain: "`Object.freeze` is typed to return `Readonly<T>`, so the compiler knows the result is immutable, the `Readonly` map meeting runtime immutability."
   - id: e-mt-readonly-shallow
     question: "A `readonly` mapped type is applied to `{ user: { name: string } }`. Can you still write `obj.user.name = \"x\"`?"
     options:
-      - text: "Yes — `readonly` is shallow; it locks the top-level members, not nested ones"
+      - text: "Yes: `readonly` is shallow; it locks the top-level members, not nested ones"
         correct: true
-      - "No — `readonly` is always deep"
+      - "No: `readonly` is always deep"
       - "Only under `--strict`"
       - "No, but only at runtime"
     explain: "A `readonly` map locks the top level. The nested object is still mutable through the readonly reference; deep immutability needs a recursive mapped type."
@@ -191,7 +191,7 @@ questions:
       - "Because `T[K]` is not allowed as a value"
       - "Because the key must be `P`, not `K`"
       - "It is valid; there is no error"
-    explain: "The `in` and a source union are required — `[K in keyof T]` or `[K in SomeUnion]`. Without `in`, there is nothing to iterate."
+    explain: "The `in` and a source union are required. `[K in keyof T]` or `[K in SomeUnion]`. Without `in`, there is nothing to iterate."
   - id: e-mt-pick-shallow
     question: "`Pick<T, K>` selects which members?"
     options:
@@ -204,9 +204,9 @@ questions:
   - id: e-mt-plus-default
     question: "What does a bare `readonly` (without a `+`) mean in a mapped type?"
     options:
-      - text: "`+readonly` — adding the modifier; the `+` is the implied default"
+      - text: "`+readonly`: adding the modifier; the `+` is the implied default"
         correct: true
-      - "`-readonly` — removing it"
+      - "`-readonly`: removing it"
       - "Nothing; it is ignored"
       - "It toggles the modifier"
     explain: "A bare `readonly` or `?` is the `+` form, which adds the modifier. You write `+` only to pair it visibly with a `-` elsewhere; the meaningful case is the `-` form, which removes."

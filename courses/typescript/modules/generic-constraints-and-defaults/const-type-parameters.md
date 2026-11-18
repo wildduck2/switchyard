@@ -1,7 +1,7 @@
 ---
 id: const-type-parameters
 title: "const type parameters"
-summary: "By default, inference widens: pass `{ path: \"/home\" }` to a generic and the compiler infers `{ path: string }`, throwing away the literal. A `const` type parameter — written `<const T>`, a TypeScript 5.0 feature — tells inference to keep the narrowest type instead, exactly as if the caller had written `as const` at the call site. This lesson contrasts the widened and `const` inferences in a declaration file, shows a `const` parameter deriving a precise string-literal union from an array, and marks where the feature helps and where it does nothing."
+summary: "By default, inference widens: pass `{ path: \"/home\" }` to a generic and the compiler infers `{ path: string }`, throwing away the literal. A `const` type parameter (written `<const T>`, a TypeScript 5.0 feature) tells inference to keep the narrowest type instead, exactly as if the caller had written `as const` at the call site. This lesson contrasts the widened and `const` inferences in a declaration file, shows a `const` parameter deriving a precise string-literal union from an array, and marks where the feature helps and where it does nothing."
 minutes: 24
 objectives:
   - "Explain that inference widens literals by default"
@@ -27,7 +27,7 @@ resources:
 
 ## Inference widens by default
 
-When a generic function infers a type parameter from an argument, it widens: a string literal becomes `string`, a specific array becomes `string[]`, an object's literal fields become their wide types. That is usually what you want — but when you are capturing a configuration or a fixed list, the widening erases exactly the precision you need. Watch it happen:
+When a generic function infers a type parameter from an argument, it widens: a string literal becomes `string`, a specific array becomes `string[]`, an object's literal fields become their wide types. That is usually what you want, but when you are capturing a configuration or a fixed list, the widening erases exactly the precision you need. Watch it happen:
 
 ```console runnable
 $ mkdir -p ~/lab/generic-constraints-and-defaults/const-params
@@ -47,11 +47,11 @@ declare const r: {
 declare const names: string[];
 ```
 
-`r` is `{ path: string; method: string }` — the literals `"/home"` and `"GET"` are gone. `names` is `string[]` — not a tuple, and not the literals `"ada"` and `"grace"`. The function returned `T`, and `T` was inferred wide. If you wanted to use `r.method` as a discriminant, or treat `names` as a fixed list of allowed values, this type is too loose to help.
+`r` is `{ path: string; method: string }`. The literals `"/home"` and `"GET"` are gone. `names` is `string[]`, not a tuple, and not the literals `"ada"` and `"grace"`. The function returned `T`, and `T` was inferred wide. If you wanted to use `r.method` as a discriminant, or treat `names` as a fixed list of allowed values, this type is too loose to help.
 
 ## const keeps the narrowest type
 
-A **`const` type parameter** fixes this. Write `const` before the parameter name — `<const T>` — and inference keeps the narrowest type it can, precisely as if every caller had added `as const` to their argument. Same calls, one keyword added:
+A **`const` type parameter** fixes this. Write `const` before the parameter name (`<const T>`) and inference keeps the narrowest type it can, precisely as if every caller had added `as const` to their argument. Same calls, one keyword added:
 
 ```console runnable
 $ cat > narrow.ts <<'EOF'
@@ -69,7 +69,7 @@ declare const r: {
 declare const names: readonly ["ada", "grace"];
 ```
 
-Now `r` is `{ readonly path: "/home"; readonly method: "GET" }` — literal types, and `readonly`. `names` is `readonly ["ada", "grace"]` — a readonly tuple of literals, not `string[]`. The single word `const` on the parameter did what `route({ path: "/home" } as const)` would do at every call, once, in the signature. The caller writes nothing extra and still gets the precise type.
+Now `r` is `{ readonly path: "/home"; readonly method: "GET" }`: literal types, and `readonly`. `names` is `readonly ["ada", "grace"]`, a readonly tuple of literals, not `string[]`. The single word `const` on the parameter did what `route({ path: "/home" } as const)` would do at every call, once, in the signature. The caller writes nothing extra and still gets the precise type.
 
 ```quiz
 id: gc-const-effect
@@ -98,23 +98,23 @@ declare function states<const T extends readonly string[]>(list: T): T[number];
 declare const one: "done" | "idle" | "running";
 ```
 
-`one` is `"done" | "idle" | "running"` — a union of the three literals the caller passed. Two pieces combine here: `const` keeps the array elements literal instead of widening to `string`, and the indexed access `T[number]` reads out the union of a tuple's element types. Without `const`, `T` would be `string[]`, `T[number]` would be `string`, and the union would be lost. This pattern — pass a list, get back a type-level union of its members — is the backbone of libraries that define a fixed set of options from a single array.
+`one` is `"done" | "idle" | "running"`, a union of the three literals the caller passed. Two pieces combine here: `const` keeps the array elements literal instead of widening to `string`, and the indexed access `T[number]` reads out the union of a tuple's element types. Without `const`, `T` would be `string[]`, `T[number]` would be `string`, and the union would be lost. This pattern (pass a list, get back a type-level union of its members) is the backbone of libraries that define a fixed set of options from a single array.
 
 ```quiz
 id: gc-const-union
 question: "`declare function states<const T extends readonly string[]>(list: T): T[number]`. What is the type of `states([\"a\", \"b\"])`?"
 options:
-  - text: "`\"a\" | \"b\"` — the union of the literal elements"
+  - text: "`\"a\" | \"b\"`: the union of the literal elements"
     correct: true
-  - "`string` — the elements are widened"
-  - "`string[]` — the whole array type"
-  - "`readonly [\"a\", \"b\"]` — the tuple itself"
+  - "`string`: the elements are widened"
+  - "`string[]`: the whole array type"
+  - "`readonly [\"a\", \"b\"]`: the tuple itself"
 explain: "`const` keeps the elements as literals in a readonly tuple, and `T[number]` indexes that tuple by number to produce the union of its element types: `\"a\" | \"b\"`."
 ```
 
 ## What const does not do
 
-A `const` type parameter is a compile-time instruction to the inference engine. It emits no code, and it does not call `Object.freeze` — the `readonly` it produces is a type-level guarantee, not a runtime one. It also does nothing when there is no literal to preserve: inferring `const T` from a value already typed `string` still gives `string`, because there was never a narrower type to keep. And it does not override an explicit type argument — if a caller writes `route<{ path: string }>(...)`, that wins. Reach for `const` when a caller passes a literal you want to keep precise and would otherwise have to annotate with `as const` themselves.
+A `const` type parameter is a compile-time instruction to the inference engine. It emits no code, and it does not call `Object.freeze`. The `readonly` it produces is a type-level guarantee, not a runtime one. It also does nothing when there is no literal to preserve: inferring `const T` from a value already typed `string` still gives `string`, because there was never a narrower type to keep. And it does not override an explicit type argument: if a caller writes `route<{ path: string }>(...)`, that wins. Reach for `const` when a caller passes a literal you want to keep precise and would otherwise have to annotate with `as const` themselves.
 
 ```mistakes
 - **Expecting a runtime freeze.** `<const T>` produces `readonly` *types*, not frozen objects. Mutating the value at runtime still works; use `Object.freeze` if you need the runtime guard.

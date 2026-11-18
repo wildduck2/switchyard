@@ -85,7 +85,7 @@ $ psql -tAc "select trunc(1234.5678::numeric, 2), trunc(-1234.5678::numeric, 2),
 1234.56|-1234.56|1200
 ```
 
-A negative scale rounds to the left of the point — to hundreds, here. And there is no two-argument form for floats at all:
+A negative scale rounds to the left of the point, to hundreds, here. And there is no two-argument form for floats at all:
 
 ```console runnable
 $ psql -tAc "select round(1234.5678::double precision, 2)"
@@ -95,7 +95,7 @@ LINE 1: select round(1234.5678::double precision, 2)
 HINT:  No function matches the given name and argument types. You might need to add explicit type casts.
 ```
 
-The usual response to that error is a cast to `numeric`, which is the right answer — but note what it admits. If rounding a value to two places matters, the value should have been `numeric` all along.
+The usual response to that error is a cast to `numeric`, which is the right answer, but note what it admits. If rounding a value to two places matters, the value should have been `numeric` all along.
 
 Three small functions report and adjust the scale a `numeric` is carrying, which is a property of the value and not only of its display:
 
@@ -108,7 +108,7 @@ $ psql -tAc "select scale(1.2300::numeric), min_scale(1.2300::numeric), trim_sca
 
 ## Dividing
 
-Division between two integers is integer division, and it truncates — the fraction is gone before you see it:
+Division between two integers is integer division, and it truncates. The fraction is gone before you see it:
 
 ```console runnable
 $ psql -tAc "select 7 / 2 as int_div, 7 % 2 as modulo, 7.0 / 2 as numeric_div, div(7::numeric, 2::numeric) as div_fn, mod(-7, 2) as neg_mod, mod(7, -2) as neg_divisor"
@@ -143,7 +143,7 @@ $ psql -tAc "select power(2, 10), sqrt(2), cbrt(27), exp(1), ln(exp(1)), log(100
 1024|1.4142135623730951|3.0000000000000004|2.718281828459045|1|2|10.0000000000000000
 ```
 
-`cbrt(27)` is 3.0000000000000004, which is what floating point does to a cube root; `cbrt` has no `numeric` version. `log` with one argument is base ten, not base *e* — `ln` is the natural one, and getting these two the wrong way round is a quiet mistake because both return plausible numbers:
+`cbrt(27)` is 3.0000000000000004, which is what floating point does to a cube root; `cbrt` has no `numeric` version. `log` with one argument is base ten, not base *e*. `ln` is the natural one, and getting these two the wrong way round is a quiet mistake because both return plausible numbers:
 
 ```console runnable
 $ psql -tAc "select log(1000::numeric), log10(1000::numeric)"
@@ -173,7 +173,7 @@ $ psql -tAc "select factorial(30)"
 265252859812191058636308480000000
 ```
 
-The trigonometric functions come in two sets, one taking radians and one — with a `d` on the end — taking degrees, which saves a conversion and a rounding error:
+The trigonometric functions come in two sets, one taking radians and one (with a `d` on the end) taking degrees, which saves a conversion and a rounding error:
 
 ```console runnable
 $ psql -tAc "select round(sin(pi()/2)::numeric, 6), round(cos(0)::numeric, 6), sind(90), cosd(0), degrees(pi()), round(radians(180)::numeric, 6)"
@@ -192,7 +192,7 @@ $ psql -tAc "select 5 & 3, 5 | 3, 5 # 3, ~5, 1 << 4, 256 >> 4"
 1|7|6|-6|16|16
 ```
 
-`#` is exclusive or — not a comment, as it is in some other databases — and `~` is bitwise negation.
+`#` is exclusive or (not a comment, as it is in some other databases) and `~` is bitwise negation.
 
 ## Buckets
 
@@ -236,7 +236,7 @@ $ psql -tAc "select current_setting('extra_float_digits'), 1::double precision /
 1|0.3333333333333333
 ```
 
-None of this is a reason to avoid `double precision`. It is fast, it is fixed width, and for a measurement — a temperature, a duration, a coordinate — the last bit is below the noise anyway. It is a reason never to put money, quantities or anything that gets summed and compared for equality into it. `numeric` is exact decimal arithmetic at the cost of being stored as digits and computed in software.
+None of this is a reason to avoid `double precision`. It is fast, it is fixed width, and for a measurement (a temperature, a duration, a coordinate) the last bit is below the noise anyway. It is a reason never to put money, quantities or anything that gets summed and compared for equality into it. `numeric` is exact decimal arithmetic at the cost of being stored as digits and computed in software.
 
 A `numeric` with a declared precision and scale rounds on the way in, by the away-from-zero rule, and refuses a value whose integer part does not fit:
 
@@ -279,7 +279,7 @@ $ psql -tAc "select 1.0::double precision / 0"
 ERROR:  division by zero
 ```
 
-The IEEE special values exist as values, and can be written as strings, but no arithmetic produces them — an overflow is an error too:
+The IEEE special values exist as values, and can be written as strings, but no arithmetic produces them. An overflow is an error too:
 
 ```console runnable
 $ psql -tAc "select 'NaN'::double precision, 'Infinity'::double precision, '-Infinity'::double precision, 'NaN'::numeric"
@@ -378,7 +378,7 @@ random|min numeric, max numeric
 random_normal|mean double precision DEFAULT 0, stddev double precision DEFAULT 1
 ```
 
-Both bounds are inclusive, and the `numeric` form takes its scale from the bounds you give it — so `random(0, 1)` on `numeric` arguments of scale zero returns 0 or 1 and nothing between:
+Both bounds are inclusive, and the `numeric` form takes its scale from the bounds you give it, so `random(0, 1)` on `numeric` arguments of scale zero returns 0 or 1 and nothing between:
 
 ```console runnable
 $ psql -c "select setseed(0.42); select random(0::numeric, 1::numeric) as zero_scale, random(0.00::numeric, 1.00::numeric) as two_places, random(1, 6) as die"
@@ -410,7 +410,7 @@ $ psql -c "select setseed(0.5); select string_agg(g::text, ',' order by g) from 
 (1 row)
 ```
 
-That sorts every row to take five, so on a large table it is a way to read the whole thing. For a quick sample of a big table, `TABLESAMPLE` reads only some of the blocks — which [[large-tables]] takes up.
+That sorts every row to take five, so on a large table it is a way to read the whole thing. For a quick sample of a big table, `TABLESAMPLE` reads only some of the blocks, which [[large-tables]] takes up.
 
 ## The other two engines
 
@@ -426,7 +426,7 @@ $ sqlite3 ":memory:" "select sqrt(2), pow(2,10), ln(exp(1)), log10(1000), pi(), 
 1.4142135623731|1024.0|1.0|3.0|3.14159265358979|2
 ```
 
-SQLite's `random()` is a signed 64-bit integer rather than a fraction, and there is no seed for it — a repeatable sample has to be built another way:
+SQLite's `random()` is a signed 64-bit integer rather than a fraction, and there is no seed for it. A repeatable sample has to be built another way:
 
 ```console runnable
 $ sqlite3 ":memory:" "select typeof(random()), random() between -9223372036854775808 and 9223372036854775807;"
@@ -475,7 +475,7 @@ options:
   - text: "The division produced a numeric and the display rounded it"
   - text: "PostgreSQL rounds the result of an integer division to the nearest integer"
   - text: "The result is double precision and lost precision in printing"
-explain: "Dividing an integer by an integer gives an integer, truncated towards zero — 7 / 2 is 3. Write 100.0, or cast one side, or divide by numeric '100'. This is the most common arithmetic bug in SQL and it produces plausible-looking numbers."
+explain: "Dividing an integer by an integer gives an integer, truncated towards zero (7 / 2 is 3). Write 100.0, or cast one side, or divide by numeric '100'. This is the most common arithmetic bug in SQL and it produces plausible-looking numbers."
 ```
 
 ```quiz
@@ -494,12 +494,12 @@ explain: "PostgreSQL's mod follows the sign of the dividend, so mod(-7, 2) is -1
 id: math-float-money
 question: "A sum over a double precision amount column is off by a fraction of a penny, and the amount it is off by changes between runs. Why does it change?"
 options:
-  - text: "Each addition rounds, so the accumulated error depends on the order the rows were added — and the plan can change that order"
+  - text: "Each addition rounds, so the accumulated error depends on the order the rows were added, and the plan can change that order"
     correct: true
   - text: "The column is being re-read from disk with a different precision each time"
   - text: "PostgreSQL rounds the printed result differently depending on the number of rows"
   - text: "Parallel workers use a lower precision than the leader"
-explain: "A tenth is not representable in binary, so every addition introduces a small error and the total depends on the sequence of additions. A different plan — a different join order, a parallel scan, an index scan instead of a sequential one — adds in a different order and gives a different answer. numeric is exact and order-independent."
+explain: "A tenth is not representable in binary, so every addition introduces a small error and the total depends on the sequence of additions. A different plan (a different join order, a parallel scan, an index scan instead of a sequential one) adds in a different order and gives a different answer. numeric is exact and order-independent."
 ```
 
 ```quiz
@@ -535,11 +535,11 @@ options:
   - text: "Cast the divisor to double precision, which returns Infinity instead of raising"
   - text: "Wrap the division in coalesce, which turns the error into a zero"
   - text: "Set a parameter so PostgreSQL returns null for a division by zero, as MySQL does"
-explain: "MySQL returns NULL for a division by zero; PostgreSQL raises an error for every numeric type, and float division by zero raises too rather than giving Infinity. nullif(d, 0) makes the divisor null when it is zero, and anything divided by null is null — the same result, but written down where a reader can see it. coalesce cannot help: the error happens before it is reached."
+explain: "MySQL returns NULL for a division by zero; PostgreSQL raises an error for every numeric type, and float division by zero raises too rather than giving Infinity. nullif(d, 0) makes the divisor null when it is zero, and anything divided by null is null, the same result, but written down where a reader can see it. coalesce cannot help: the error happens before it is reached."
 ```
 
 ```mistakes
-- **Dividing two integers and expecting a fraction.** `7 / 2` is 3. Make one side `numeric` or a decimal literal — `7 / 2.0` — and check every `/` in a report that shows suspiciously round numbers.
+- **Dividing two integers and expecting a fraction.** `7 / 2` is 3. Make one side `numeric` or a decimal literal (`7 / 2.0`) and check every `/` in a report that shows suspiciously round numbers.
 - **Rounding a `double precision` to two places and believing the result.** `round(x::numeric, 2)` works, but the float that went in was already not the number you meant. Money belongs in `numeric` from the column definition onward.
 - **Assuming `round` breaks ties the same way everywhere.** `numeric` goes away from zero, `double precision` goes to even. A test fixture full of halves will pass on one type and fail on the other.
 - **Using `mod` for a ring index without guarding the sign.** A negative dividend gives a negative result. `mod(mod(x, n) + n, n)` is the wrapped form.
@@ -560,7 +560,7 @@ goal: |
   In `/home/learner/lab/functions-and-operators/rounding`, record what the rounding functions do.
 
   1. Write `halves.txt`: one line per value in 2.5, 3.5, -2.5, 0.5, in that order, as
-     `value|numeric|float` — the value, `round` of it as `numeric`, and `round` of it as
+     `value|numeric|float`: the value, `round` of it as `numeric`, and `round` of it as
      `double precision`. Print the value with no trailing zeroes.
   2. Write `scales.txt`: one line, `a|b|c|d`, holding `round(1234.5678, 2)`,
      `round(1234.5678, -2)`, `trunc(1234.5678, 2)` and `trunc(-1234.5678, 2)`, all on `numeric`.
@@ -653,7 +653,7 @@ goal: |
   2. Write `again.txt` the same way, from a second run of the same two statements.
   3. Write `sample.txt`: after `setseed(0.5)`, the five values that `generate_series(1,20)` yields
      under `order by random() limit 5`, joined with commas in ascending order.
-  4. Write `bounds.txt`: one line, `a|b|c`, each either `t` or `f` — whether five hundred draws of
+  4. Write `bounds.txt`: one line, `a|b|c`, each either `t` or `f`, whether five hundred draws of
      `random(1, 6)` all land between 1 and 6, whether a draw of `random(0.00, 1.00)` on `numeric`
      has scale 2, and whether `random_normal(10, 0)` is exactly 10.
 folder: /home/learner/lab/functions-and-operators/random

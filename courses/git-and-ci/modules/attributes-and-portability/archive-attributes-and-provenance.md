@@ -71,7 +71,7 @@ release.txt: export-ignore: unspecified
 release.txt: export-subst: unspecified
 ```
 
-Three kinds of file sit in that repository. `yard.md` belongs in a release. `tests/` and `notes/` do not: one is the workshop, the other is nobody's business. And `release.txt` is a file whose contents are deliberately wrong at rest — the `$Format:...$` markers in it are ordinary text that Git fills in only when it builds an archive. The last command confirms the starting point: neither of the two attributes this lesson is about is set on anything.
+Three kinds of file sit in that repository. `yard.md` belongs in a release. `tests/` and `notes/` do not: one is the workshop, the other is nobody's business. And `release.txt` is a file whose contents are deliberately wrong at rest. The `$Format:...$` markers in it are ordinary text that Git fills in only when it builds an archive. The last command confirms the starting point: neither of the two attributes this lesson is about is set on anything.
 
 ## Every file, by default
 
@@ -94,7 +94,7 @@ yard.md
 
 `git archive --list` names the formats this Git can write. `tar` and `zip` are built in; `tgz` and `tar.gz` are the same tar run through gzip, and you can add your own, which comes up at the end of the lesson.
 
-The archive itself is built from a tree-ish — a commit, a tag, a branch, or a tree. Here it is `HEAD`, and the result holds everything in that commit, including the directories themselves as entries. Nothing in the archive comes from the working tree: uncommitted edits, untracked files and ignored files are all invisible to it. An archive is a picture of a commit, not of your folder.
+The archive itself is built from a tree-ish: a commit, a tag, a branch, or a tree. Here it is `HEAD`, and the result holds everything in that commit, including the directories themselves as entries. Nothing in the archive comes from the working tree: uncommitted edits, untracked files and ignored files are all invisible to it. An archive is a picture of a commit, not of your folder.
 
 ## A prefix, so it unpacks into one directory
 
@@ -116,7 +116,7 @@ drwxrwxr-x root/root         0 2026-09-20 07:00 yard-1.0/tests/
 
 The trailing slash matters: `--prefix` is glued to the front of each path with no separator added, so `--prefix=yard-1.0` without the slash would produce `yard-1.0release.txt`.
 
-The long listing is worth reading. Every entry is owned by `root/root`, because an archive has no idea who will unpack it, and every modification time is `2026-09-20 07:00` — the committer date of the commit being archived. Git does not stamp archives with the time you built them. That is what makes the next-to-last section of this lesson possible.
+The long listing is worth reading. Every entry is owned by `root/root`, because an archive has no idea who will unpack it, and every modification time is `2026-09-20 07:00`, the committer date of the commit being archived. Git does not stamp archives with the time you built them. That is what makes the next-to-last section of this lesson possible.
 
 Note also `v1.0` rather than `HEAD`. Releases are built from tags, and the whole point of a tag is that the same command a year from now produces the same bytes.
 
@@ -238,7 +238,7 @@ built:  $Format:%cI$
 tag:    $Format:%(describe:tags)$
 ```
 
-Neither the file on disk nor the file in the commit has changed — only the copy that went into the archive. This is the opposite of a smudge filter: nothing is expanded on checkout, so there is no keyword to collapse again on the way back in, and no chance of committing a stale version string. The markers are inert everywhere except in the archive.
+Neither the file on disk nor the file in the commit has changed: only the copy that went into the archive. This is the opposite of a smudge filter: nothing is expanded on checkout, so there is no keyword to collapse again on the way back in, and no chance of committing a stale version string. The markers are inert everywhere except in the archive.
 
 ```quiz
 id: archive-subst-scope
@@ -272,7 +272,7 @@ bogus:    %zz
 describe: v1.1-1-gc8ef664
 ```
 
-Two things to notice. `%zz` is not a placeholder Git knows, so it is left as it stands — but the `$Format:` and the closing `$` around it are gone, because Git consumed the wrapper before deciding it could not expand the inside. An unknown placeholder therefore fails quietly and leaves something that looks almost right, which is a good reason to unpack a release archive once and read the stamped file.
+Two things to notice. `%zz` is not a placeholder Git knows, so it is left as it stands, but the `$Format:` and the closing `$` around it are gone, because Git consumed the wrapper before deciding it could not expand the inside. An unknown placeholder therefore fails quietly and leaves something that looks almost right, which is a good reason to unpack a release archive once and read the stamped file.
 
 And `%(describe)` ran `git describe` against a commit that is one past the tag, so it answered `v1.1-1-g` and a short hash rather than a clean tag name. The lesson for a release script is the same as before: archive the tag, not `HEAD`.
 
@@ -319,7 +319,7 @@ bba9e3342c4181e5c92ca616d9015fc24b27ca28
 
 Passing `-o` with a name ending in `.tar.gz` picks the format from the extension, so `--format` can be left out. The listing shows what compression buys on a repository this small: ten kilobytes of tar becomes four hundred bytes, because most of a small tar file is padding.
 
-`git get-tar-commit-id` then fails, and its message is honest about why — it tried to read a tar header and found compressed bytes instead. It does not decompress. Piping the archive through `gunzip -c` first gives it what it expects.
+`git get-tar-commit-id` then fails, and its message is honest about why: it tried to read a tar header and found compressed bytes instead. It does not decompress. Piping the archive through `gunzip -c` first gives it what it expects.
 
 ## The same bytes every time
 
@@ -371,7 +371,7 @@ release.txt
 yard.md
 ```
 
-`--add-file` takes an existing file and puts it in the archive under the last `--prefix` given before it, using the basename only. `--add-virtual-file` takes the contents on the command line instead, and the manual is explicit that `--prefix` does not apply to it, because you give the whole path yourself — which is why `STAMP` landed at the top of the archive and `BUILT.txt` did not.
+`--add-file` takes an existing file and puts it in the archive under the last `--prefix` given before it, using the basename only. `--add-virtual-file` takes the contents on the command line instead, and the manual is explicit that `--prefix` does not apply to it, because you give the whole path yourself, which is why `STAMP` landed at the top of the archive and `BUILT.txt` did not.
 
 The last command is a different trick: `--remote` asks another repository for the archive instead of building it locally. The other repository runs `git upload-archive` and streams the result back, so this works over SSH against a server you cannot clone quickly, and the attributes that apply are the ones in *its* commit.
 

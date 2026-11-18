@@ -1,7 +1,7 @@
 ---
 id: namespace-and-value-merging
 title: "Namespace and value merging"
-summary: "A namespace can merge with a function, a class, or an enum of the same name, which lets you hang extra members off a value — `greet.prefix`, `Point.origin`, `Color.hex` — the way the standard library gives `Array` both a callable form and static members. This lesson merges a namespace onto each of the three value kinds, runs the result, and explains why these files need `tsx` or a compile step rather than Node's bare type-stripping, which refuses a namespace outright."
+summary: "A namespace can merge with a function, a class, or an enum of the same name, which lets you hang extra members off a value (`greet.prefix`, `Point.origin`, `Color.hex`), the way the standard library gives `Array` both a callable form and static members. This lesson merges a namespace onto each of the three value kinds, runs the result, and explains why these files need `tsx` or a compile step rather than Node's bare type-stripping, which refuses a namespace outright."
 minutes: 26
 objectives:
   - "Merge a namespace with a function to add properties to the function value"
@@ -10,7 +10,7 @@ objectives:
   - "Explain that a namespace emits runtime code, unlike an interface"
   - "Run a namespace file with `tsx`, and know why `node file.ts` rejects it"
 sources:
-  - title: "TypeScript Handbook: Declaration Merging — Merging Namespaces with Classes, Functions, and Enums"
+  - title: "TypeScript Handbook: Declaration Merging (Merging Namespaces with Classes, Functions, and Enums)"
     url: https://www.typescriptlang.org/docs/handbook/declaration-merging.html#merging-namespaces-with-classes-functions-and-enums
   - title: "TypeScript Handbook: Namespaces"
     url: https://www.typescriptlang.org/docs/handbook/namespaces.html
@@ -21,15 +21,15 @@ resources:
     url: https://www.typescriptlang.org/docs/handbook/declaration-merging.html
     kind: docs
     note: "The merge table in this chapter lists exactly which pairs merge. Namespace-with-value is the row this lesson works through; the full module on namespaces is [[namespaces]]."
-  - title: "Node.js: Modules — TypeScript"
+  - title: "Node.js: Modules (TypeScript)"
     url: https://nodejs.org/api/typescript.html
     kind: reference
-    note: "Why `node file.ts` strips types rather than compiling them, and the list of constructs — namespaces and enums among them — that stripping cannot handle because they emit real code."
+    note: "Why `node file.ts` strips types rather than compiling them, and the list of constructs (namespaces and enums among them) that stripping cannot handle because they emit real code."
 ---
 
 ## A value and a namespace, merged
 
-Interface merging combines two *types*. A namespace is different — it is a **value** as well as a type, a container of real runtime members. When a namespace shares its name with a function, a class, or an enum, the two merge: the members you put in the namespace become properties hanging off that value. Start with a function and a namespace both named `greet`:
+Interface merging combines two *types*. A namespace is different. It is a **value** as well as a type, a container of real runtime members. When a namespace shares its name with a function, a class, or an enum, the two merge: the members you put in the namespace become properties hanging off that value. Start with a function and a namespace both named `greet`:
 
 ```console runnable
 $ mkdir -p ~/lab/declaration-merging-and-augmentation/ns
@@ -52,11 +52,11 @@ Hello, Ada
 Hello
 ```
 
-`greet` is callable — `greet("Ada")` — *and* it carries a property, `greet.prefix`, contributed by the namespace. The function body even reads its own `greet.prefix`. This is how a function gains namespaced extras without a separate object: the standard library's `Array` works the same way, callable as `Array(3)` and also holding `Array.isArray`. Only `export`ed namespace members become visible properties; anything unexported stays private to the namespace.
+`greet` is callable (`greet("Ada")`) *and* it carries a property, `greet.prefix`, contributed by the namespace. The function body even reads its own `greet.prefix`. This is how a function gains namespaced extras without a separate object: the standard library's `Array` works the same way, callable as `Array(3)` and also holding `Array.isArray`. Only `export`ed namespace members become visible properties; anything unexported stays private to the namespace.
 
 ## Why this file needs tsx
 
-Notice the command was `tsx`, not `node`. That is not a style choice. An interface erases to nothing, but a namespace **emits real JavaScript** — an object and assignments to build up its members. Node's built-in TypeScript support only *strips* type syntax; it cannot emit the code a namespace needs, so it refuses the file:
+Notice the command was `tsx`, not `node`. That is not a style choice. An interface erases to nothing, but a namespace **emits real JavaScript**: an object and assignments to build up its members. Node's built-in TypeScript support only *strips* type syntax; it cannot emit the code a namespace needs, so it refuses the file:
 
 ```console runnable
 $ node greet.ts
@@ -65,7 +65,7 @@ $ node greet.ts
 SyntaxError [ERR_UNSUPPORTED_TYPESCRIPT_SYNTAX]: TypeScript namespace declaration is not supported in strip-only mode
 ```
 
-`ERR_UNSUPPORTED_TYPESCRIPT_SYNTAX` is Node telling you the file contains a construct — here a namespace — that type-stripping cannot handle, because the construct turns into runtime code rather than vanishing. The two ways around it are `tsx` (which actually compiles, used above) or a real `tsc` build followed by running the emitted `.js`. Reach for `tsx` whenever a file uses a namespace, an enum, or other code-emitting TypeScript syntax.
+`ERR_UNSUPPORTED_TYPESCRIPT_SYNTAX` is Node telling you the file contains a construct (here a namespace) that type-stripping cannot handle, because the construct turns into runtime code rather than vanishing. The two ways around it are `tsx` (which actually compiles, used above) or a real `tsc` build followed by running the emitted `.js`. Reach for `tsx` whenever a file uses a namespace, an enum, or other code-emitting TypeScript syntax.
 
 ```quiz
 id: nv-why-tsx
@@ -76,7 +76,7 @@ options:
   - "Node cannot read `.ts` files at all"
   - "The namespace has a syntax error"
   - "Namespaces were removed from TypeScript"
-explain: "Node's type-stripping removes annotations but emits nothing, so a construct that compiles to runtime code — a namespace, an enum — is unsupported. `tsx` or a `tsc` build compiles it properly."
+explain: "Node's type-stripping removes annotations but emits nothing, so a construct that compiles to runtime code (a namespace, an enum) is unsupported. `tsx` or a `tsc` build compiles it properly."
 ```
 
 ## Merging onto a class and an enum
@@ -107,7 +107,7 @@ $ tsx shape.ts
 5
 ```
 
-`Point` is both a constructor (`new Point(3, 4)`) and a container of `Point.origin` and `Point.distance`. The distance from `(3, 4)` to the origin is `5`. An enum merges the same way — attach helpers that operate on the enum's members:
+`Point` is both a constructor (`new Point(3, 4)`) and a container of `Point.origin` and `Point.distance`. The distance from `(3, 4)` to the origin is `5`. An enum merges the same way. Attach helpers that operate on the enum's members:
 
 ```console runnable
 $ cat > color.ts <<'EOF'
@@ -139,7 +139,7 @@ options:
     correct: true
   - "Instance members available as `p.origin`"
   - "A separate, unrelated object also called `Point`"
-  - "A compile error — a class and a namespace cannot share a name"
+  - "A compile error: a class and a namespace cannot share a name"
 explain: "A namespace merges with a class of the same name, and its exported members attach to the class value as static-style members. Instance members come from the class body, not the namespace."
 ```
 

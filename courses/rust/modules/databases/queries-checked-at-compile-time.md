@@ -29,7 +29,7 @@ resources:
   - title: "dotenvy"
     url: https://docs.rs/dotenvy/0.15.7/dotenvy/
     kind: docs
-    note: "The crate that reads a `.env` file — the same format the macros read at build time, for programs that want it at run time."
+    note: "The crate that reads a `.env` file, the same format the macros read at build time, for programs that want it at run time."
   - title: "SQLite, Result and error codes"
     url: https://www.sqlite.org/rescode.html
     kind: reference
@@ -40,7 +40,7 @@ resources:
 
 The queries in the last lesson were strings. Rust has nothing to say about what is in a string, so a column name with a letter missing compiled, shipped, and failed on the night it ran. The test suite from [[testing]] can catch some of that, but only for the queries a test happens to run, and only against a database the test happens to set up.
 
-sqlx offers a second way to write the same queries. `sqlx::query!` is a macro, and macros run while the crate is compiling — the chapter on [[procedural-macros]] is what it is built out of. What this one does with its turn is unusual: it opens a connection to a real database, hands it the statement, asks it to describe what that statement selects and what it needs, and generates Rust from the answer. The checking is not sqlx reimplementing SQL. It is the database itself, answering at build time.
+sqlx offers a second way to write the same queries. `sqlx::query!` is a macro, and macros run while the crate is compiling. The chapter on [[procedural-macros]] is what it is built out of. What this one does with its turn is unusual: it opens a connection to a real database, hands it the statement, asks it to describe what that statement selects and what it needs, and generates Rust from the answer. The checking is not sqlx reimplementing SQL. It is the database itself, answering at build time.
 
 The database it asks is the one named by `DATABASE_URL`, taken from the environment or from a `.env` file beside `Cargo.toml`:
 
@@ -70,7 +70,7 @@ $ cargo run -q 2>&1
 1 warn disk is filling up
 ```
 
-There are no parentheses around the parameter and no `.bind` call. The macro takes the statement first and then one Rust expression per placeholder, which it binds for you, in order. What comes back from `fetch_one` is not a `Row` with a `get` method on it — it is a struct the macro wrote, with one field per selected column, named after the column. `row.id` and `row.message` are ordinary field accesses, so a field that does not exist is an ordinary compile error, caught by the same machinery that catches every other typo in the file.
+There are no parentheses around the parameter and no `.bind` call. The macro takes the statement first and then one Rust expression per placeholder, which it binds for you, in order. What comes back from `fetch_one` is not a `Row` with a `get` method on it: it is a struct the macro wrote, with one field per selected column, named after the column. `row.id` and `row.message` are ordinary field accesses, so a field that does not exist is an ordinary compile error, caught by the same machinery that catches every other typo in the file.
 
 ## The types are the database's answer
 
@@ -111,7 +111,7 @@ error[E0308]: mismatched types
 For more information about this error, try `rustc --explain E0308`.
 ```
 
-`id` is an `i64` and `level` is a `String`, and neither is wrapped in anything. The macro asked SQLite what `event` holds: INTEGER became `i64`, TEXT became `String`, and the NOT NULL on both columns is why there is no `Option` around either. Each driver has its own table of these — the lesson on other drivers at the end of this module is where the rest of them live.
+`id` is an `i64` and `level` is a `String`, and neither is wrapped in anything. The macro asked SQLite what `event` holds: INTEGER became `i64`, TEXT became `String`, and the NOT NULL on both columns is why there is no `Option` around either. Each driver has its own table of these: the lesson on other drivers at the end of this module is where the rest of them live.
 
 ## Four mistakes that stop the build
 
@@ -165,7 +165,7 @@ error: expected 2 parameters, got 1
   = note: this error originates in the macro `$crate::sqlx_macros::expand_query` which comes from the expansion of the macro `sqlx::query` (in Nightly builds, run with -Z macro-backtrace for more info)
 ```
 
-Two placeholders and one expression is a build failure, and so is the opposite. The third mistake is a struct field the query does not fill, and the fourth is a type you insist on that the column does not have — both are further down this lesson, where the structs are.
+Two placeholders and one expression is a build failure, and so is the opposite. The third mistake is a struct field the query does not fill, and the fourth is a type you insist on that the column does not have. Both are further down this lesson, where the structs are.
 
 Now the one that does not stop the build:
 
@@ -215,7 +215,7 @@ error: error returned from database: (code: 1) no such column: message
 5 |     let row = sqlx::query!("SELECT id, message FROM event WHERE id = ?", 1i64)
 ```
 
-The column went away, the program still built, and only touching the source made the error appear. Cargo rebuilds a crate when the crate's own inputs change, and a table in a file on disk is not one of them. After a change to the schema, the build that matters is the one that recompiles — `cargo clean -p` on the crate, or any edit to the file. Putting the column back and building again is enough to undo it:
+The column went away, the program still built, and only touching the source made the error appear. Cargo rebuilds a crate when the crate's own inputs change, and a table in a file on disk is not one of them. After a change to the schema, the build that matters is the one that recompiles: `cargo clean -p` on the crate, or any edit to the file. Putting the column back and building again is enough to undo it:
 
 ```console runnable
 $ sqlite3 store.db "ALTER TABLE event ADD COLUMN message TEXT NOT NULL DEFAULT 'disk is filling up'"
@@ -225,7 +225,7 @@ $ cargo run -q
 1 disk is filling up
 ```
 
-The other half of the same idea: the database the macros read is not the database the program will open. `store` connects to `sqlite:store.db?mode=rwc` wherever it is run, and the macros read whatever `DATABASE_URL` pointed at while it compiled. They happen to be one file here because that is the simplest thing to set up, but all that has to match is the shape — the tables, the columns, the types. A team's development database, a database built fresh by the migrations in the next lesson, or the cached answers at the end of this one all serve equally well.
+The other half of the same idea: the database the macros read is not the database the program will open. `store` connects to `sqlite:store.db?mode=rwc` wherever it is run, and the macros read whatever `DATABASE_URL` pointed at while it compiled. They happen to be one file here because that is the simplest thing to set up, but all that has to match is the shape: the tables, the columns, the types. A team's development database, a database built fresh by the migrations in the next lesson, or the cached answers at the end of this one all serve equally well.
 
 ## One column, and structs of your own
 
@@ -311,7 +311,7 @@ error[E0063]: missing field `message` in initializer of `Event`
 For more information about this error, try `rustc --explain E0063`.
 ```
 
-That is the third of the four mistakes, and it is E0063 — the same error as any other struct literal with a field missing, because that is what the macro wrote. The struct needs no `FromRow` derive, and the fields must be visible where the macro is used.
+That is the third of the four mistakes, and it is E0063, the same error as any other struct literal with a field missing, because that is what the macro wrote. The struct needs no `FromRow` derive, and the fields must be visible where the macro is used.
 
 ## NULL, and the names a column does not have
 
@@ -338,7 +338,7 @@ Some(2) 2
 2
 ```
 
-`max(id)` over an empty table is NULL, so the macro made it an `Option<i64>` and the value printed as a `Some`. `count(*)` over an empty table is zero rather than NULL, so that one is a plain `i64`. When the macro is being careful and you know better, an alias ending in an exclamation mark says the value is never NULL and takes the `Option` away — the third line of that run is the same `max(id)`, forced.
+`max(id)` over an empty table is NULL, so the macro made it an `Option<i64>` and the value printed as a `Some`. `count(*)` over an empty table is zero rather than NULL, so that one is a plain `i64`. When the macro is being careful and you know better, an alias ending in an exclamation mark says the value is never NULL and takes the `Option` away: the third line of that run is the same `max(id)`, forced.
 
 The alias carries one more thing. After the exclamation mark, a colon and a type name tell the macro what Rust type to use instead of the one it would have chosen, which is how a computed column lands in a struct field whose type is yours to decide:
 
@@ -438,7 +438,7 @@ $ cd /var/tmp/copy && SQLX_OFFLINE=true cargo build 2>&1 | tail -2
     Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.87s
 ```
 
-The copy has no database and no `.env`, and it built. The cache is ordinary source — it belongs in the commit next to the query it describes, and it goes stale the same way a comment does. A query the cache has never seen is an error rather than a connection attempt:
+The copy has no database and no `.env`, and it built. The cache is ordinary source: it belongs in the commit next to the query it describes, and it goes stale the same way a comment does. A query the cache has never seen is an error rather than a connection attempt:
 
 ```console runnable
 $ sed -i "s/id, level/id, message/; s/row.level/row.message/" src/main.rs
@@ -457,7 +457,7 @@ So `cargo sqlx prepare` is a step you re-run whenever a query or the schema chan
 
 ## The program so far
 
-Here is `store` with every one of its queries read by the compiler — the two commands from the last lesson and the count you added, rewritten as macros:
+Here is `store` with every one of its queries read by the compiler (the two commands from the last lesson and the count you added, rewritten as macros):
 
 ```console runnable
 $ cat src/main.rs
@@ -550,7 +550,7 @@ options:
     correct: false
   - text: "A running sqlx-cli, which answers the macro's questions on the database's behalf"
     correct: false
-explain: "The macro opens a connection during compilation and asks the database to describe each statement. Any database with the same schema will do — the one the program opens at run time is a separate decision, and `DATABASE_URL` may come from the environment as easily as from a `.env` file. CI's two ways out are a database service in the job, or the checked-in `.sqlx` cache and `SQLX_OFFLINE`."
+explain: "The macro opens a connection during compilation and asks the database to describe each statement. Any database with the same schema will do. The one the program opens at run time is a separate decision, and `DATABASE_URL` may come from the environment as easily as from a `.env` file. CI's two ways out are a database service in the job, or the checked-in `.sqlx` cache and `SQLX_OFFLINE`."
 ```
 
 ```quiz
@@ -567,7 +567,7 @@ options:
     correct: false
   - text: "Reading a field the statement does not select"
     correct: false
-explain: "The other four are build failures: the database's own error for the unknown column, the macro's parameter count, E0063 for the missing field, and an ordinary unknown-field error for the last. The bind type is the gap, and it is SQLite's doing — type affinity means any value may be stored in any column, so comparing a number with text is a legal query that is always false. The same query against PostgreSQL fails while it compiles."
+explain: "The other four are build failures: the database's own error for the unknown column, the macro's parameter count, E0063 for the missing field, and an ordinary unknown-field error for the last. The bind type is the gap, and it is SQLite's doing: type affinity means any value may be stored in any column, so comparing a number with text is a legal query that is always false. The same query against PostgreSQL fails while it compiles."
 ```
 
 ```quiz
@@ -582,14 +582,14 @@ options:
     correct: false
   - text: "It connects to `DATABASE_URL` as a fallback, and fails only if that is also missing"
     correct: false
-explain: "Each file in `.sqlx` is named after a hash of one query's text, and offline mode is a lookup by that hash — there is no schema in there to reason from and no fallback to a connection. Changing a query means re-running `cargo sqlx prepare` against a real database, which is why the cache is checked in and reviewed like source."
+explain: "Each file in `.sqlx` is named after a hash of one query's text, and offline mode is a lookup by that hash. There is no schema in there to reason from and no fallback to a connection. Changing a query means re-running `cargo sqlx prepare` against a real database, which is why the cache is checked in and reviewed like source."
 ```
 
 ```quiz
 id: schema-change-no-rebuild
 question: "A column the program queries is dropped from the database and `cargo build` says it is finished without compiling anything. Why, and what makes the error appear?"
 options:
-  - text: "A table in a file on disk is not one of the crate's inputs, so cargo saw nothing to redo — touching the source, or a clean build, is what makes the macro ask again"
+  - text: "A table in a file on disk is not one of the crate's inputs, so cargo saw nothing to redo: touching the source, or a clean build, is what makes the macro ask again"
     correct: true
   - text: "sqlx caches the schema in the target folder and refreshes it hourly"
     correct: false
@@ -619,7 +619,7 @@ explain: "The macro reasons about the expression rather than reading a schema. W
 id: query-as-is-a-struct-literal
 question: "`query_as!` is given a type whose fields the query does not all fill. What error comes out, and what does it tell you about the macro?"
 options:
-  - text: "E0063, missing field in a struct literal — because that is exactly what the macro expands to, which is also why the columns may be selected in any order and the type needs no `FromRow`"
+  - text: "E0063, missing field in a struct literal, because that is exactly what the macro expands to, which is also why the columns may be selected in any order and the type needs no `FromRow`"
     correct: true
   - text: "A sqlx error about a column that was not found, at run time"
     correct: false
@@ -634,7 +634,7 @@ explain: "Mapping by name falls out of the expansion: each field is set from the
 id: levels-checked
 title: A tally the compiler has read
 goal: |
-  Give `store` a fourth command, `store levels`, that prints one line for each level in the table — the level, a space, and how many events have it — in alphabetical order by level, and nothing at all when the table is empty.
+  Give `store` a fourth command, `store levels`, that prints one line for each level in the table (the level, a space, and how many events have it) in alphabetical order by level, and nothing at all when the table is empty.
 
   The counting belongs in SQL, as it did when you wrote `store count` in the last lesson, and this time the query must be a macro: `query_as!` filling a struct of your own, over a statement that groups by level. The folder already has the `.env` and the database the macros read.
 hints:
@@ -764,7 +764,7 @@ goal: |
 
   Nothing in `src/main.rs` needs to change. The command that does it is part of `sqlx-cli`, which is installed in this machine, and it is run from the crate's folder with `DATABASE_URL` still pointing at a database it can read.
 hints:
-  - "`cargo sqlx prepare` — it builds the crate once with the macros recording what they asked."
+  - "`cargo sqlx prepare`: it builds the crate once with the macros recording what they asked."
   - "It writes a folder named `.sqlx` beside `Cargo.toml`, one JSON file per query."
   - "Check your own work the way the grader does: copy the crate somewhere without the database and build it with `SQLX_OFFLINE=true`."
 folder: /home/learner/lab/store

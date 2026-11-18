@@ -1,7 +1,7 @@
 ---
 id: secrets-in-pipelines
 title: "Secrets in pipelines"
-summary: "A pipeline needs values it is not allowed to print, and a runner's answer is masking: every secret it was given is replaced with three asterisks everywhere it appears in the log. This lesson watches that work — through the environment, inside an echoed command, through a shell trace, for a value computed mid-job — and then watches it not work, because masking is text substitution over a log and a pipeline has more exits than its log. The quietest failure is not a leak at all: a secret nobody provided is the empty string, and the job carries on."
+summary: "A pipeline needs values it is not allowed to print, and a runner's answer is masking: every secret it was given is replaced with three asterisks everywhere it appears in the log. This lesson watches that work (through the environment, inside an echoed command, through a shell trace, for a value computed mid-job) and then watches it not work, because masking is text substitution over a log and a pipeline has more exits than its log. The quietest failure is not a leak at all: a secret nobody provided is the empty string, and the job carries on."
 minutes: 110
 objectives:
   - "Supply secrets to a local run from a file and from the command line, and say why the file belongs outside the repository or inside `.gitignore`"
@@ -61,7 +61,7 @@ $ act push --job byenv --secret-file ../secrets.env 2>/dev/null | grep -E "\| |J
 
 A run cannot invent a secret, and a workflow does not contain one. Something outside has to supply it: on GitHub that is the repository's or the organisation's secret store, and locally it is a file of `name=value` lines handed over with `--secret-file`.
 
-Two details about that file before anything else. It lives **outside the clone** here — in the lab directory, next to it — because a file of credentials inside a working tree is one `git add -A` away from being in history forever, and history is the one place you cannot quietly delete something from — the storage side of that problem is [[configuration-and-credentials]]'s subject. The values in it are `labtoken` and `labpass`, which are not credentials at all; a lab that teaches you to handle secrets with a real one has taught you the wrong habit.
+Two details about that file before anything else. It lives **outside the clone** here (in the lab directory, next to it) because a file of credentials inside a working tree is one `git add -A` away from being in history forever, and history is the one place you cannot quietly delete something from. The storage side of that problem is [[configuration-and-credentials]]'s subject. The values in it are `labtoken` and `labpass`, which are not credentials at all; a lab that teaches you to handle secrets with a real one has taught you the wrong habit.
 
 The job reads the secret the way a job should: an `env:` block binds `secrets.LAB_TOKEN` to a name, and the script uses that name. The output is `length 8` and `value ***`. Eight characters arrived, and the runner refuses to tell the log which eight.
 
@@ -88,11 +88,11 @@ $ act push --job byenv 2>/dev/null | grep -E "\| |Job "
 [keys/byenv] 🏁  Job succeeded
 ```
 
-`--secret-file` has a default, and the default is `.secrets` in the directory you run from. Copy the file there and the flag becomes unnecessary — the second run takes the same secrets with no options at all.
+`--secret-file` has a default, and the default is `.secrets` in the directory you run from. Copy the file there and the flag becomes unnecessary: the second run takes the same secrets with no options at all.
 
-Which makes the next two commands the important ones. `git status --short` prints **nothing**, even though a file of secrets was just created inside the repository, and `git check-ignore -v` says why: line 2 of `.gitignore` is `.secrets`. That entry is not a convenience, it is the whole safety of the arrangement, and it is worth checking with `check-ignore` rather than trusting, because the rule that ignores a path is not always the rule you think it is — [[everyday-git]] is where that argument lives.
+Which makes the next two commands the important ones. `git status --short` prints **nothing**, even though a file of secrets was just created inside the repository, and `git check-ignore -v` says why: line 2 of `.gitignore` is `.secrets`. That entry is not a convenience, it is the whole safety of the arrangement, and it is worth checking with `check-ignore` rather than trusting, because the rule that ignores a path is not always the rule you think it is. [[everyday-git]] is where that argument lives.
 
-Then delete the file and run again. `length 0`, and an empty value — and the job still succeeds. Nothing anywhere said "you forgot the secrets file". Hold on to that; the last third of this lesson is about it.
+Then delete the file and run again. `length 0`, and an empty value, and the job still succeeds. Nothing anywhere said "you forgot the secrets file". Hold on to that; the last third of this lesson is about it.
 
 ## What masking covers
 
@@ -110,11 +110,11 @@ $ act push --job traced --secret-file ../secrets.env 2>/dev/null | grep -E "\| |
 
 Masking is not a property of the `env:` block. It is applied to the log, and it applies everywhere.
 
-The `inline` job interpolates the secret straight into its script: `echo "value ${{ secrets.LAB_TOKEN }}"`. Look at what act echoes as the step's name — `echo "value ***"`. The command act is about to run contains the real value, and the line printed about that command does not. Then the output is masked too.
+The `inline` job interpolates the secret straight into its script: `echo "value ${{ secrets.LAB_TOKEN }}"`. Look at what act echoes as the step's name: `echo "value ***"`. The command act is about to run contains the real value, and the line printed about that command does not. Then the output is masked too.
 
-The `traced` job turns on `set -x`, which makes the shell print every command it runs with its arguments expanded — the classic way a secret ends up in a log by accident. `+ printf '%s\n' ***`. The trace goes through the same filter as everything else, because the filter sits between the step's output and the log, not inside the shell.
+The `traced` job turns on `set -x`, which makes the shell print every command it runs with its arguments expanded, the classic way a secret ends up in a log by accident. `+ printf '%s\n' ***`. The trace goes through the same filter as everything else, because the filter sits between the step's output and the log, not inside the shell.
 
-So interpolating a secret into a script is not immediately a disclosure. It is still the wrong habit, for two reasons that have nothing to do with the log. The value becomes part of the command text, so a value containing a quote, a semicolon or a backtick changes what the shell parses rather than what it receives — the same substitution problem that makes untrusted workflow input dangerous, which [[github-actions]] takes up as a security matter. And a value in the command text is visible to anything that can see the process list or the step script on disk, neither of which the mask reaches. Bind it to `env:` and use `"$VAR"`; the quoting then belongs to you and the value never becomes code.
+So interpolating a secret into a script is not immediately a disclosure. It is still the wrong habit, for two reasons that have nothing to do with the log. The value becomes part of the command text, so a value containing a quote, a semicolon or a backtick changes what the shell parses rather than what it receives, the same substitution problem that makes untrusted workflow input dangerous, which [[github-actions]] takes up as a security matter. And a value in the command text is visible to anything that can see the process list or the step script on disk, neither of which the mask reaches. Bind it to `env:` and use `"$VAR"`; the quoting then belongs to you and the value never becomes code.
 
 ## And what it is doing
 
@@ -128,7 +128,7 @@ Here is the mask being exactly as clever as it is: `labpass` is a secret, so `/s
 
 Neither of those lines was trying to print a secret. Masking is **text substitution over the log stream**: every registered value is searched for as a substring and replaced. That has three consequences worth holding together.
 
-Unrelated output gets mangled, which is why a short or dictionary-word secret makes logs unreadable and arguments unresolvable. Something that merely *contains* a secret is caught, which is occasionally a help. And a value that has been changed on the way out — split, encoded, reversed, sliced into pieces — is no longer the string the runner is searching for, so it is printed. Masking is a seatbelt against accidents, not a control against intent, and the published hardening guidance says so in as many words: do not rely on it, and do not put structured data in a secret, because the runner can only mask the exact strings it was handed.
+Unrelated output gets mangled, which is why a short or dictionary-word secret makes logs unreadable and arguments unresolvable. Something that merely *contains* a secret is caught, which is occasionally a help. And a value that has been changed on the way out (split, encoded, reversed, sliced into pieces) is no longer the string the runner is searching for, so it is printed. Masking is a seatbelt against accidents, not a control against intent, and the published hardening guidance says so in as many words: do not rely on it, and do not put structured data in a secret, because the runner can only mask the exact strings it was handed.
 
 ## When the mask is switched off
 
@@ -141,7 +141,7 @@ $ act push --job inline --secret-file ../secrets.env --insecure-secrets 2>/dev/n
 
 act has a flag for printing secrets in the clear, and act's own help calls it `NOT RECOMMENDED!`. With it, the same job shows the echoed command as `echo "value labtoken"` and the output as `value labtoken`.
 
-It exists because masking hides your mistakes along with your secrets: when a value is wrong — the trailing newline a copy-and-paste added, the key from the other environment — `***` tells you nothing, and the only way to see what the job actually received is to ask for it. That is a legitimate thing to need and a dangerous thing to leave on. Use it in a terminal you can see, with a value that is not real, on a run whose log goes nowhere. The habit worth building is that a log is a published document the moment it leaves your machine.
+It exists because masking hides your mistakes along with your secrets: when a value is wrong (the trailing newline a copy-and-paste added, the key from the other environment), `***` tells you nothing, and the only way to see what the job actually received is to ask for it. That is a legitimate thing to need and a dangerous thing to leave on. Use it in a terminal you can see, with a value that is not real, on a run whose log goes nowhere. The habit worth building is that a log is a published document the moment it leaves your machine.
 
 ## A value nobody declared
 
@@ -154,7 +154,7 @@ $ act push --job computed --secret-file ../secrets.env 2>/dev/null | grep -E "\|
 
 Not everything secret arrives as a secret. A job that asks a service for a short-lived token, derives a password, or reads a value out of a file it just fetched is holding something that ought to be masked and that the runner has never heard of.
 
-`::add-mask::` is how you tell it. The step prints `before the mask: northwind`, registers the value, and prints the same variable again as `after the mask: ***`. Both lines are true and the order is the lesson: masking applies from the moment of registration onwards, and anything already printed stays printed. So the mask goes immediately after the value exists and before anything that might show it — including the command that produced it, if that command echoes.
+`::add-mask::` is how you tell it. The step prints `before the mask: northwind`, registers the value, and prints the same variable again as `after the mask: ***`. Both lines are true and the order is the lesson: masking applies from the moment of registration onwards, and anything already printed stays printed. So the mask goes immediately after the value exists and before anything that might show it, including the command that produced it, if that command echoes.
 
 ## A secret that was never provided
 
@@ -188,7 +188,7 @@ act exited 1
 
 The `missing` job asks for `secrets.NOT_SET`, which the run was not given. The value is the empty string, the step runs, and the **job succeeds**.
 
-That is the quiet failure mode of every pipeline that uses secrets, and it is much more common than a leak. An expression for a secret that does not exist is not an error; it is empty. So the deploy step runs with an empty token and gets a `401` that reads like the service is down, or the signing step signs with nothing, or the upload goes to the default endpoint instead of yours. The run is green or red for the wrong reason, and the real cause — a name typed `LAB_TOKEN` in one place and `LAB-TOKEN` in another, a secret that exists in one environment and not the other, a forgotten `--secret-file` — is three logs away.
+That is the quiet failure mode of every pipeline that uses secrets, and it is much more common than a leak. An expression for a secret that does not exist is not an error; it is empty. So the deploy step runs with an empty token and gets a `401` that reads like the service is down, or the signing step signs with nothing, or the upload goes to the default endpoint instead of yours. The run is green or red for the wrong reason, and the real cause (a name typed `LAB_TOKEN` in one place and `LAB-TOKEN` in another, a secret that exists in one environment and not the other, a forgotten `--secret-file`) is three logs away.
 
 The `guard` job is the entire remedy, and it is four lines: if the value is empty, say which name is empty and exit non-zero. The step fails with `NOT_SET is empty: this run was not given it`, act marks the job failed, and act's own exit status is 1. Put that check in front of anything that uses a secret, and name the secret in the message. A pipeline that cannot run should say so in its first ten seconds, in words that name the missing thing.
 
@@ -206,7 +206,7 @@ $ act push --job byvar --secret-file ../secrets.env --var-file ../vars.env 2>/de
 
 The other file holds `LAB_REGION=north`, and act takes it with `--var-file`. The job prints `region is north`, and the echoed command shows `echo "region is north"`. No asterisks anywhere, and that is correct.
 
-The two contexts exist to be different. `secrets.*` is for values whose disclosure is the problem; `vars.*` is for configuration whose disclosure is not — a region, a bucket name, a feature flag, a version. Putting configuration in the secret store is a common and expensive habit: it masks your region out of every log you will ever need to read, as the substring section showed, and it tells the next person that this value is dangerous when it is not. Putting a credential in the variable store is the same mistake with the consequences reversed. The question is never "is this important?" — it is "what happens if this appears in a log that is public?"
+The two contexts exist to be different. `secrets.*` is for values whose disclosure is the problem; `vars.*` is for configuration whose disclosure is not: a region, a bucket name, a feature flag, a version. Putting configuration in the secret store is a common and expensive habit: it masks your region out of every log you will ever need to read, as the substring section showed, and it tells the next person that this value is dangerous when it is not. Putting a credential in the variable store is the same mistake with the consequences reversed. The question is never "is this important?" It is "what happens if this appears in a log that is public?"
 
 ## The leak the mask cannot see
 
@@ -223,13 +223,13 @@ $ cat ../artifacts/1/conf/app.conf
 token = labtoken
 ```
 
-The `leak` job does what thousands of real pipelines do: it writes a configuration file containing the token, which is the normal way to hand a credential to a program. Its log says `wrote 17 bytes, and the log says nothing`, and that is accurate — there is no secret in the log at all. Then a second step uploads the file as an artifact, using the three requests from the last lesson.
+The `leak` job does what thousands of real pipelines do: it writes a configuration file containing the token, which is the normal way to hand a credential to a program. Its log says `wrote 17 bytes, and the log says nothing`, and that is accurate: there is no secret in the log at all. Then a second step uploads the file as an artifact, using the three requests from the last lesson.
 
 And here is the artifact, on disk, outside any job: `token = labtoken`.
 
-Masking covers the log. It does not cover the filesystem, and it does not cover anything the job deliberately sends somewhere else. An artifact is the clearest case because it is designed to outlive the run and to be downloadable by anyone who can see the run — on GitHub that can be the whole internet for a public repository, for as long as the retention period lasts. The same hole exists in a cache entry, a test report, a coverage upload, a core dump, a `docker build` that bakes the file into a layer, and a build log the job writes as a file and then uploads.
+Masking covers the log. It does not cover the filesystem, and it does not cover anything the job deliberately sends somewhere else. An artifact is the clearest case because it is designed to outlive the run and to be downloadable by anyone who can see the run. On GitHub that can be the whole internet for a public repository, for as long as the retention period lasts. The same hole exists in a cache entry, a test report, a coverage upload, a core dump, a `docker build` that bakes the file into a layer, and a build log the job writes as a file and then uploads.
 
-So the rule has two halves, and the second is the one people forget. Do not print a secret — the runner helps with that. Do not let a secret into anything the job keeps or sends — the runner cannot help with that at all. Write credentials to a path outside the workspace, or to a file you delete in the same step, and when you upload something, know what is in it.
+So the rule has two halves, and the second is the one people forget. Do not print a secret. The runner helps with that. Do not let a secret into anything the job keeps or sends. The runner cannot help with that at all. Write credentials to a path outside the workspace, or to a file you delete in the same step, and when you upload something, know what is in it.
 
 ## What the tools refuse
 
@@ -250,7 +250,7 @@ $ grep -n "secrets\." .github/workflows/keys.yml
 
 That is not a defect. A linter sees `${{ secrets.LAB_TOKEN }}` as a well-formed expression naming a context it knows about, used in a place where expressions are allowed. Nothing in the text says whether the resulting string is a credential, where it ends up, or who can read it afterwards. `grep -n "secrets\."` finds all six uses in a second, and that is the real tool: a list of every place a secret enters a workflow, read by someone asking what happens to the value after it arrives.
 
-Tooling does exist for the parts that are mechanical — pinning actions to commits, narrowing a job's token permissions, rejecting untrusted interpolation — and the next module's securing-workflows lesson is where those belong. None of it answers this lesson's question, which is where a value goes after a step receives it.
+Tooling does exist for the parts that are mechanical (pinning actions to commits, narrowing a job's token permissions, rejecting untrusted interpolation), and the next module's securing-workflows lesson is where those belong. None of it answers this lesson's question, which is where a value goes after a step receives it.
 
 ## What the options say
 
@@ -265,7 +265,7 @@ $ act --help | grep -E "^  -s, --secret |--secret-file|--insecure-secrets|--var 
 
 Five options, and between them the local shape of the whole subject.
 
-`-s, --secret` takes `name=value`, or just `name` — in which case act reads the value from its own environment, which is how a secret gets into a run without being written down anywhere.
+`-s, --secret` takes `name=value`, or just `name`, in which case act reads the value from its own environment, which is how a secret gets into a run without being written down anywhere.
 
 `--secret-file` is the list, defaulting to `.secrets`, which is the file that has to be ignored.
 
@@ -273,7 +273,7 @@ Five options, and between them the local shape of the whole subject.
 
 `--insecure-secrets` is the one act shouts about.
 
-On a hosted runner the supply side looks completely different — a store with access rules, environments with approvals, short-lived tokens minted per run — and none of it changes what this lesson showed, because all of that only governs how a value reaches the step. Once it is in the step, it is a string in a shell, and what happens to it is written in your workflow. The next lesson goes after the other thing a run needs in order to be trustworthy: not the secrets it was given, but the certainty that it is the same run you had before, down to the commit and the event that triggered it.
+On a hosted runner the supply side looks completely different (a store with access rules, environments with approvals, short-lived tokens minted per run), and none of it changes what this lesson showed, because all of that only governs how a value reaches the step. Once it is in the step, it is a string in a shell, and what happens to it is written in your workflow. The next lesson goes after the other thing a run needs in order to be trustworthy: not the secrets it was given, but the certainty that it is the same run you had before, down to the commit and the event that triggered it.
 
 ```task
 id: keys-masked-and-not
@@ -281,7 +281,7 @@ title: Watch a secret be masked, then ask for it in the clear
 goal: |
   `~/lab/ci-fundamentals/masked` holds the lab: `work`, a clone whose workflow has a `byenv` job that reports a secret's length and prints it, and an `inline` job that interpolates the same secret into its command. The secrets live in `secrets.env`, beside the clone.
 
-  Run `byenv` with those secrets, then run `inline` twice — once as it is, and once with the option act labels `NOT RECOMMENDED!`. Write four files in the lab directory, not in the clone:
+  Run `byenv` with those secrets, then run `inline` twice: once as it is, and once with the option act labels `NOT RECOMMENDED!`. Write four files in the lab directory, not in the clone:
 
   - `length.txt`: the length the first job reported, as digits only;
   - `value.txt`: what it printed after the word `value`;
@@ -463,7 +463,7 @@ options:
   - text: "A step registered the wrong value with a masking command, which can be undone by registering the correct one"
   - text: "The log viewer is redacting on display only, and the raw log still holds the original text"
 explain: |
-  Masking is text substitution over the log stream: the runner searches every line for each value it was given and replaces it, with no idea whether that occurrence was a credential or a coincidence. A short secret, or one that is a dictionary word or a common path component, therefore rewrites unrelated output and makes logs unreadable and arguments unresolvable — a good reason to prefer long random values even when a short one would authenticate fine. The same mechanism explains the limit in the other direction: a value transformed on its way out, split in half, encoded or sliced, is no longer the string being searched for and is printed in full. Masking is a seatbelt against accidents, not a control against intent, and the published hardening guidance says exactly that.
+  Masking is text substitution over the log stream: the runner searches every line for each value it was given and replaces it, with no idea whether that occurrence was a credential or a coincidence. A short secret, or one that is a dictionary word or a common path component, therefore rewrites unrelated output and makes logs unreadable and arguments unresolvable, a good reason to prefer long random values even when a short one would authenticate fine. The same mechanism explains the limit in the other direction: a value transformed on its way out, split in half, encoded or sliced, is no longer the string being searched for and is printed in full. Masking is a seatbelt against accidents, not a control against intent, and the published hardening guidance says exactly that.
 ```
 
 ```quiz
@@ -476,7 +476,7 @@ options:
   - text: "Nothing: the runner refuses to start a job that references a secret it was not given"
   - text: "The value from the default environment, since an unset secret falls back to the repository's settings"
 explain: |
-  An expression naming a secret that does not exist evaluates to the empty string, and that is not an error — the step runs, the variable is empty, and the job is free to succeed. This is far more common than a leak and much harder to read, because the symptom appears somewhere else: an authentication failure that looks like an outage, a signature made over nothing, an upload that went to a default endpoint. The causes are mundane — a name spelled differently in two places, a secret that exists in one environment and not another, a local run with no secrets file. The remedy is four lines at the top of the job: if the value is empty, print which name is empty and exit non-zero. A pipeline that cannot possibly succeed should say so in its first few seconds, naming the missing thing.
+  An expression naming a secret that does not exist evaluates to the empty string, and that is not an error: the step runs, the variable is empty, and the job is free to succeed. This is far more common than a leak and much harder to read, because the symptom appears somewhere else: an authentication failure that looks like an outage, a signature made over nothing, an upload that went to a default endpoint. The causes are mundane: a name spelled differently in two places, a secret that exists in one environment and not another, a local run with no secrets file. The remedy is four lines at the top of the job: if the value is empty, print which name is empty and exit non-zero. A pipeline that cannot possibly succeed should say so in its first few seconds, naming the missing thing.
 ```
 
 ```quiz
@@ -489,7 +489,7 @@ options:
   - text: "No, as long as the file is deleted at the end of the job, since the artifact is only an index of paths"
   - text: "Only if the repository is public, because private-repository artifacts are encrypted with the run's own key"
 explain: |
-  The mask sits between a step's output and the log. A file is not output: it is a filesystem, and the upload is a deliberate HTTP transfer of bytes the runner never inspects. So the artifact holds the credential verbatim, it outlives the run by the retention period, and anyone who can see the run can download it — for a public repository, that is everyone. The same hole exists in a cache entry, a test report, a coverage upload, a core dump, an image layer built from the file, and a log the job writes to disk and then uploads. Two habits close it: write credentials outside the directory that gets uploaded, or delete the file in the same step that created it, and know what is inside anything you upload. The runner helps you not print a secret; it cannot help you not ship one.
+  The mask sits between a step's output and the log. A file is not output: it is a filesystem, and the upload is a deliberate HTTP transfer of bytes the runner never inspects. So the artifact holds the credential verbatim, it outlives the run by the retention period, and anyone who can see the run can download it. For a public repository, that is everyone. The same hole exists in a cache entry, a test report, a coverage upload, a core dump, an image layer built from the file, and a log the job writes to disk and then uploads. Two habits close it: write credentials outside the directory that gets uploaded, or delete the file in the same step that created it, and know what is inside anything you upload. The runner helps you not print a secret; it cannot help you not ship one.
 ```
 
 ```quiz
@@ -502,5 +502,5 @@ options:
   - text: "The region can no longer be used in an `if` condition, since secrets are not available to expressions"
   - text: "The runner refuses to pass masked values to actions, so every step that needs the region has to re-derive it"
 explain: |
-  The two stores exist to mark a difference, and the test is not importance but consequence: what happens if this value appears in a log that anyone can read? A region, a bucket name, a feature flag or a version number has no such consequence, and putting it among secrets buys nothing while rewriting it out of every log line that would have helped you debug — the substring behaviour of masking working exactly as designed, against you. It also misleads the next person about what is dangerous, which is how real credentials end up handled casually. The reverse mistake is the same error with the consequences inverted: a credential in the variable store is printed in full, in every log, forever.
+  The two stores exist to mark a difference, and the test is not importance but consequence: what happens if this value appears in a log that anyone can read? A region, a bucket name, a feature flag or a version number has no such consequence, and putting it among secrets buys nothing while rewriting it out of every log line that would have helped you debug, the substring behaviour of masking working exactly as designed, against you. It also misleads the next person about what is dangerous, which is how real credentials end up handled casually. The reverse mistake is the same error with the consequences inverted: a credential in the variable store is printed in full, in every log, forever.
 ```

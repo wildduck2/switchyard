@@ -2,22 +2,22 @@ id: ambient-and-global-types-exam
 title: "Exam: [[ambient-and-global-types]]"
 intro: |
   Six lessons on the names that live outside modules and the options that decide
-  which of them a file can see. Global declarations — a file with no `import` or
+  which of them a file can see. Global declarations: a file with no `import` or
   `export` is a script whose top-level names are global, an ambient `.d.ts`
   declares script globals, and `declare global` reaches the global scope from
   inside a module, with `TS2304` when a name has no declaration at all. The `lib`
-  option — the built-in type libraries, the default set (DOM plus a recent ES
+  option: the built-in type libraries, the default set (DOM plus a recent ES
   version), how naming `lib` explicitly replaces that set, how `target` implies a
   default `lib`, and the `TS2550`/`TS2584` errors a too-small library produces.
-  Triple-slash directives — the `path`, `types`, and `lib` forms of
+  Triple-slash directives: the `path`, `types`, and `lib` forms of
   `/// <reference />`, the rule that they sit at the very top of a file, and
   their status as a legacy tool kept alive by declaration files. `types` and
-  `typeRoots` — that `types` defaults to `[]` so ambient type packages are opt-in,
+  `typeRoots`: that `types` defaults to `[]` so ambient type packages are opt-in,
   that listing a name no package provides is `TS2688`, that `typeRoots` changes
   which folders are searched, and that `types` gates globals rather than imports.
-  Augmenting built-ins — adding a typed property to `globalThis`, a method to a
+  Augmenting built-ins: adding a typed property to `globalThis`, a method to a
   built-in like `Array`, or a field to `ProcessEnv`, through `declare global` and
-  interface merging. And the pitfalls — the leaked global that collides as
+  interface merging. And the pitfalls: the leaked global that collides as
   `TS2451`, the two incompatible declarations that clash as `TS2403`, the name
   that shadows a built-in, and the declared global that compiles and then throws.
 
@@ -33,21 +33,21 @@ questions:
   - id: e-ag-script-global
     question: "A `.ts` file has no `import` and no `export`. Where do its top-level `const` and `function` declarations live?"
     options:
-      - text: "In the global scope — a file with no import or export is a script, and its top-level names are global"
+      - text: "In the global scope: a file with no import or export is a script, and its top-level names are global"
         correct: true
       - "In a private scope local to that file"
       - "Nowhere until the file is imported"
       - "In a namespace named after the file"
     explain: "The script-versus-module rule decides this. A file with at least one import or export is a module and keeps its top-level names to itself; a file with neither is a script, and everything it declares at the top level is global."
   - id: e-ag-ts2304
-    question: "You use the name `REGION` but nothing — no variable, no declaration, no library — ever introduces it. What error do you get?"
+    question: "You use the name `REGION` but nothing (no variable, no declaration, no library) ever introduces it. What error do you get?"
     options:
       - text: "`TS2304: Cannot find name 'REGION'`"
         correct: true
       - "`TS2307: Cannot find module`"
       - "`TS2322: Type is not assignable`"
       - "`TS7016: Could not find a declaration file`"
-    explain: "`TS2304` is the 'this name does not exist' error. A declaration — a real binding, an ambient `declare`, or a library — is what turns an unknown name into a known one. `TS2307` and `TS7016` are about imports, not bare names."
+    explain: "`TS2304` is the 'this name does not exist' error. A declaration (a real binding, an ambient `declare`, or a library) is what turns an unknown name into a known one. `TS2307` and `TS7016` are about imports, not bare names."
   - id: e-ag-ambient-dts
     question: "A script `globals.d.ts` contains `declare const BUILD: string` and `declare function track(e: string): void`. What does loading it do?"
     options:
@@ -78,7 +78,7 @@ questions:
   - id: e-ag-lib-default
     question: "You compile a file without setting `lib` or `target`. Which type libraries are available by default?"
     options:
-      - text: "A recent ECMAScript library plus the DOM — so both `Array` methods and `document` are known"
+      - text: "A recent ECMAScript library plus the DOM, so both `Array` methods and `document` are known"
         correct: true
       - "Only `es5`, with nothing else"
       - "No libraries at all; you must always set `lib`"
@@ -87,12 +87,12 @@ questions:
   - id: e-ag-lib-drops-dom
     question: "You set `\"lib\": [\"es2023\"]` explicitly. What happens to `document` and `console`?"
     options:
-      - text: "They stop resolving — naming `lib` replaces the default set, and `es2023` alone has no DOM"
+      - text: "They stop resolving: naming `lib` replaces the default set, and `es2023` alone has no DOM"
         correct: true
       - "They still work; `lib` only adds to the default"
       - "Only `document` breaks; `console` is part of `es2023`"
       - "Nothing changes until you also set `target`"
-    explain: "The `lib` option is a replacement, not an addition. Listing `es2023` by itself drops the DOM that the default included, so `document` — and the DOM's `console` — are no longer declared. You would add `\"dom\"` back to keep them."
+    explain: "The `lib` option is a replacement, not an addition. Listing `es2023` by itself drops the DOM that the default included, so `document` (and the DOM's `console`) are no longer declared. You would add `\"dom\"` back to keep them."
   - id: e-ag-lib-esnext
     question: "Your code calls `Array.fromAsync(...)` and the compiler reports it does not exist on `ArrayConstructor`. Which `lib` entry provides it?"
     options:
@@ -132,16 +132,16 @@ questions:
   - id: e-ag-tsd-lib
     question: "What does `/// <reference lib=\"esnext\" />` add?"
     options:
-      - text: "One of the compiler's own built-in libraries — the same names the `lib` option takes — into this file's compilation"
+      - text: "One of the compiler's own built-in libraries (the same names the `lib` option takes) into this file's compilation"
         correct: true
       - "A third-party package named `esnext`"
       - "A local file `esnext.d.ts`"
       - "Nothing, because `lib` is not a valid reference kind"
-    explain: "A `lib` directive pulls in a built-in library from inside a file, exactly as the `lib` option does project-wide. The built-in libraries themselves compose this way — each year's library references the one before it."
+    explain: "A `lib` directive pulls in a built-in library from inside a file, exactly as the `lib` option does project-wide. The built-in libraries themselves compose this way: each year's library references the one before it."
   - id: e-ag-tsd-placement
     question: "Where must a triple-slash directive appear to take effect?"
     options:
-      - text: "At the very top of the file, before any statement — only comments and whitespace may precede it"
+      - text: "At the very top of the file, before any statement: only comments and whitespace may precede it"
         correct: true
       - "Anywhere in the file, like a normal comment"
       - "At the bottom, after the code it affects"
@@ -159,7 +159,7 @@ questions:
   - id: e-ag-types-default
     question: "From TypeScript 6.0, what does the `types` compiler option default to, and what does that mean for `@types` packages?"
     options:
-      - text: "It defaults to `[]`, so ambient type packages are opt-in — none load globally unless you list them"
+      - text: "It defaults to `[]`, so ambient type packages are opt-in: none load globally unless you list them"
         correct: true
       - "It defaults to every `@types` package in `node_modules`, all loaded automatically"
       - "It has no default and must always be set"
@@ -173,7 +173,7 @@ questions:
       - "`TS2304: Cannot find name 'ghost'`"
       - "`TS2307: Cannot find module 'ghost'`"
       - "Nothing; a missing name in `types` is ignored"
-    explain: "Every entry in `types` must resolve to an installed type package. A name with no matching `@types` package is `TS2688` — the option is a strict allow-list, not a set of optional hints."
+    explain: "Every entry in `types` must resolve to an installed type package. A name with no matching `@types` package is `TS2688`: the option is a strict allow-list, not a set of optional hints."
   - id: e-ag-typeroots
     question: "What does the `typeRoots` option control?"
     options:
@@ -186,7 +186,7 @@ questions:
   - id: e-ag-types-gates-globals
     question: "With `\"types\": []`, you still write `import { readFile } from \"node:fs\"`. Does the empty `types` list block that import?"
     options:
-      - text: "No — `types` gates which packages' *global* declarations load; an explicit `import` resolves on its own"
+      - text: "No: `types` gates which packages' *global* declarations load; an explicit `import` resolves on its own"
         correct: true
       - "Yes; `types: []` disables all `@types`, including imported ones"
       - "Only if `typeRoots` is also empty"
@@ -204,7 +204,7 @@ questions:
   - id: e-ag-augment-array
     question: "To make a `truncate` method available on every array value, what do you augment?"
     options:
-      - text: "The `Array<T>` interface — declaration merging adds the method to the existing built-in type"
+      - text: "The `Array<T>` interface: declaration merging adds the method to the existing built-in type"
         correct: true
       - "The `ArrayConstructor` interface, which types `Array` itself"
       - "The `globalThis` variable"
@@ -213,12 +213,12 @@ questions:
   - id: e-ag-ts2451-leak
     question: "Two unrelated script files each declare a top-level `const REGION = ...`, and compiling them together fails. What error, and why?"
     options:
-      - text: "`TS2451: Cannot redeclare block-scoped variable 'REGION'` — both files are scripts, so both `REGION`s are the same global"
+      - text: "`TS2451: Cannot redeclare block-scoped variable 'REGION'`: both files are scripts, so both `REGION`s are the same global"
         correct: true
       - "`TS2300: Duplicate identifier`, because the files import each other"
       - "`TS2403`, because the two types differ"
       - "No error; each file has its own `REGION`"
-    explain: "Script files share the global scope, so two top-level `REGION` constants collide as one redeclared global. Making each file a module — any `import` or `export`, such as `export {}` — scopes the names locally and ends the clash."
+    explain: "Script files share the global scope, so two top-level `REGION` constants collide as one redeclared global. Making each file a module (any `import` or `export`, such as `export {}`) scopes the names locally and ends the clash."
   - id: e-ag-ts2403-clash
     question: "Two declaration files declare the same global as `declare var PORT: string` and `declare var PORT: number`. What error do you get?"
     options:
@@ -236,7 +236,7 @@ questions:
       - "`name` is a reserved keyword in TypeScript"
       - "A `declare const` always needs an initializer"
       - "`number` is not a valid type for a global"
-    explain: "The ambient library already declares many globals — `name`, `origin`, `top`, `length`, `status`. Declaring your own with one of those names collides with the built-in. A distinctive name like `appName` avoids it entirely."
+    explain: "The ambient library already declares many globals (`name`, `origin`, `top`, `length`, `status`). Declaring your own with one of those names collides with the built-in. A distinctive name like `appName` avoids it entirely."
   - id: e-ag-unkept-promise
     question: "You write `declare global { var TOKEN: string }`, use `TOKEN`, but nothing ever assigns it. What happens?"
     options:
@@ -245,7 +245,7 @@ questions:
       - "The compiler errors because `TOKEN` has no value"
       - "`TOKEN` defaults to an empty string"
       - "The program silently skips every use of `TOKEN`"
-    explain: "A global declaration contributes a type and no value. If nothing provides the value at runtime, the compiler is satisfied and the program is not — the crash you avoided at compile time simply moves to runtime."
+    explain: "A global declaration contributes a type and no value. If nothing provides the value at runtime, the compiler is satisfied and the program is not: the crash you avoided at compile time simply moves to runtime."
 practical:
   intro: |
     Starting resets the sandbox and empties `~/lab`, so each task builds its
@@ -294,7 +294,7 @@ practical:
       title: Widen the lib option for a newer API
       goal: |
         Still in `~/lab/exam-ambient-global`, a `pipe.ts` calls
-        `Array.fromAsync`, and a `tsconfig.json` sets `"lib": ["es2023"]` — which
+        `Array.fromAsync`, and a `tsconfig.json` sets `"lib": ["es2023"]`, which
         does not include that method, so `tsc -p tsconfig.json` fails with
         `TS2550`. Add `"esnext"` to the `lib` array so `Array.fromAsync` resolves
         and the project type-checks.

@@ -35,7 +35,7 @@ resources:
 
 ## A series, and somewhere for it to go
 
-`git format-patch` writes files. `git am` reads mail. `git send-email` is the piece in between: it takes the files, turns each one into a mail message, opens a connection to an SMTP server and hands them over. Everything a maintainer eventually sees — who the mail is from, who is copied, which message is a reply to which — is decided here, in the step between the two.
+`git format-patch` writes files. `git am` reads mail. `git send-email` is the piece in between: it takes the files, turns each one into a mail message, opens a connection to an SMTP server and hands them over. Everything a maintainer eventually sees (who the mail is from, who is copied, which message is a reply to which) is decided here, in the step between the two.
 
 The difficulty with practising it is that sending mail usually means sending it somewhere. This lab does not. It comes with `sink.py`, an SMTP server small enough to read in one sitting, which binds to `127.0.0.1`, accepts whatever is offered to it, and writes each message to a file. Nothing leaves the machine, and the messages are ordinary files afterwards, which means the rest of the module's tools can be pointed at them.
 
@@ -76,7 +76,7 @@ The cheese stall needs a corner, and the opening time moves with it.
 
 `branch.series.description` is the branch description, set for you. `git format-patch --cover-letter` uses it, which saves writing a cover letter by hand in a lesson about sending rather than about writing.
 
-`sink.py` is ninety-two lines of Python with no imports beyond `os`, `socket` and `sys`. It listens on a port you give it, answers `EHLO`, `MAIL FROM`, `RCPT TO` and `DATA`, writes every message it is given to `NNNN.eml` in a directory you give it, appends a line per message to `envelope.log`, and prints what it accepted. It is not a mail server in any useful sense — it has no queue, no delivery and no accounts — but it is enough for `git send-email` to talk to, and everything it catches stays on disk where you can read it.
+`sink.py` is ninety-two lines of Python with no imports beyond `os`, `socket` and `sys`. It listens on a port you give it, answers `EHLO`, `MAIL FROM`, `RCPT TO` and `DATA`, writes every message it is given to `NNNN.eml` in a directory you give it, appends a line per message to `envelope.log`, and prints what it accepted. It is not a mail server in any useful sense (it has no queue, no delivery and no accounts) but it is enough for `git send-email` to talk to, and everything it catches stays on disk where you can read it.
 
 ## The cover letter git refuses to send
 
@@ -117,7 +117,7 @@ Date: Tue, 20 Oct 2026 08:42:38 +0000
 Subject: [PATCH 0/3] Lay out the market stalls
 ```
 
-`--cover-from-description=auto` takes the subject from the first line of the branch description, as the last lesson showed. Any way of getting a real subject into the file will do — an editor, `--compose`, `--cover-from-description` — and `git send-email` only cares that the placeholder is gone.
+`--cover-from-description=auto` takes the subject from the first line of the branch description, as the last lesson showed. Any way of getting a real subject into the file will do (an editor, `--compose`, `--cover-from-description`) and `git send-email` only cares that the placeholder is gone.
 
 ## What the dry run shows
 
@@ -146,7 +146,7 @@ Content-Transfer-Encoding: 8bit
 
 The first four lines are the files, in the order they will be sent. Then, for each message, git prints the conversation it would hold with the server and the headers it would write:
 
-`Server`, `MAIL FROM` and `RCPT TO` are the SMTP envelope — who the server is told the mail is from, and who it is told to deliver it to. There is one `RCPT TO` per recipient, and the envelope is not the same thing as the headers: a recipient can appear in the envelope without appearing in `To:` or `Cc:`, which is how `--bcc` works.
+`Server`, `MAIL FROM` and `RCPT TO` are the SMTP envelope: who the server is told the mail is from, and who it is told to deliver it to. There is one `RCPT TO` per recipient, and the envelope is not the same thing as the headers: a recipient can appear in the envelope without appearing in `To:` or `Cc:`, which is how `--bcc` works.
 
 `From`, `To`, `Cc`, `Subject` and `Date` are the headers of the message itself. `Message-ID` is generated per message. `X-Mailer` records which program sent it. `Content-Transfer-Encoding: 8bit` is the default; `--transfer-encoding` changes it when a server needs something else.
 
@@ -207,7 +207,7 @@ $ cat ../sink.log
 sink listening on 127.0.0.1:8025, writing to ../inbox
 ```
 
-The sink runs in the background with its output going to a file, and `$SINK` holds its process id so it can be stopped later. The `until` loop is not decoration: the sink takes a moment to bind its port, and a send that starts before it is listening fails with a connection refused. Waiting for the line it prints is the readiness check — a fixed `sleep` would be a guess about how slow the machine is today.
+The sink runs in the background with its output going to a file, and `$SINK` holds its process id so it can be stopped later. The `until` loop is not decoration: the sink takes a moment to bind its port, and a send that starts before it is listening fails with a connection refused. Waiting for the line it prints is the readiness check: a fixed `sleep` would be a guess about how slow the machine is today.
 
 `../inbox` does not exist yet. The sink makes it.
 
@@ -243,7 +243,7 @@ $ cat ../inbox/envelope.log
 
 `--quiet` reduces each message to one `Sent` line. The sink's log is the other half of the picture: four messages accepted, with the envelope for each. The third one went to Night Baker as well as the maintainer, which is the `Cc` rule from two sections ago doing its work.
 
-The files are numbered in the order they arrived, so `0001.eml` is the cover letter — `[PATCH 0/3]` — and the three patches are `0002` to `0004`. The numbering of the mailbox and the numbering of the series are one apart for the rest of this lesson, which is normal: a mail store numbers what it receives, and knows nothing about patch series.
+The files are numbered in the order they arrived, so `0001.eml` is the cover letter (`[PATCH 0/3]`) and the three patches are `0002` to `0004`. The numbering of the mailbox and the numbering of the series are one apart for the rest of this lesson, which is normal: a mail store numbers what it receives, and knows nothing about patch series.
 
 `envelope.log` records what the SMTP conversation said, which is not the same as what the headers say. Keep both: when mail goes to the wrong person, the envelope is usually where the answer is.
 
@@ -281,9 +281,9 @@ $ grep "^Subject:" ../inbox/*.eml
 
 The headers are what the dry run promised. Below the blank line that ends them, the first line of the body is `From: Night Baker <night@yard.example>`.
 
-This is the in-body `From` line, and it is how authorship survives a transport that insists the sender signs the mail. The header `From:` says who sent it; the first line of the body says who wrote it. `git mailinfo` — and so `git am` — prefers the in-body one when both are there, which is exactly what the last lesson showed when it pulled a message apart by hand.
+This is the in-body `From` line, and it is how authorship survives a transport that insists the sender signs the mail. The header `From:` says who sent it; the first line of the body says who wrote it. `git mailinfo` (and so `git am`) prefers the in-body one when both are there, which is exactly what the last lesson showed when it pulled a message apart by hand.
 
-`cat -A` prints a `$` at the end of each line and nothing else, which is the check worth doing on anything a mail program wrote. SMTP ends every line with a carriage return and a line feed; this sink strips the carriage returns as it writes, so the files on disk have Unix line endings and `git am` can read them without complaint. A sink that kept them would still work — git copes — but every `grep` for a line ending would need to allow for the extra byte.
+`cat -A` prints a `$` at the end of each line and nothing else, which is the check worth doing on anything a mail program wrote. SMTP ends every line with a carriage return and a line feed; this sink strips the carriage returns as it writes, so the files on disk have Unix line endings and `git am` can read them without complaint. A sink that kept them would still work (git copes) but every `grep` for a line ending would need to allow for the extra byte.
 
 ## Applying what the sink caught
 
@@ -326,11 +326,11 @@ $ git rev-parse series^{tree} review^{tree}
 $ git switch -q series
 ```
 
-The cover letter is mail, not a patch: it has a diffstat and a shortlog but no diff, so `git am` stops with `Patch is empty.` and leaves a session open for you to decide what to do. `git am --abort` is the decision here — a cover letter is not meant to become a commit.
+The cover letter is mail, not a patch: it has a diffstat and a shortlog but no diff, so `git am` stops with `Patch is empty.` and leaves a session open for you to decide what to do. `git am --abort` is the decision here. A cover letter is not meant to become a commit.
 
 The three patches apply in one run. The authors are right: Night Baker wrote the cheese stall and kept it through `format-patch`, the SMTP conversation, the sink and `git am`. The dates are not: all three now say the day the mail was sent, because that is what the `Date` header said and that is what `git am` believed.
 
-The trees are the proof that nothing else changed. `git diff --stat series review` prints nothing, and the two tree object names are the same forty characters. The commits are different objects — different committer dates make different commits — but the content they describe is identical. That is the whole guarantee of the patch workflow: what the maintainer builds is what the contributor had.
+The trees are the proof that nothing else changed. `git diff --stat series review` prints nothing, and the two tree object names are the same forty characters. The commits are different objects (different committer dates make different commits) but the content they describe is identical. That is the whole guarantee of the patch workflow: what the maintainer builds is what the contributor had.
 
 ## Putting the flags in the configuration
 
@@ -374,7 +374,7 @@ Result: 250
 
 `git config list --local` shows the keys in lower case because configuration names are case-insensitive except for the middle section; `sendemail.smtpServer` and `sendemail.smtpserver` are the same key. Writing them in camel case is the convention and makes them readable.
 
-With those four set, `git send-email <file>` is the whole command. Without `--quiet` you get the full log per message, and the last line is the server's own reply — `Result: 250`, the SMTP code for "accepted". Anything other than a 250 there means the message did not arrive, and the line is the first place to look.
+With those four set, `git send-email <file>` is the whole command. Without `--quiet` you get the full log per message, and the last line is the server's own reply: `Result: 250`, the SMTP code for "accepted". Anything other than a 250 there means the message did not arrive, and the line is the first place to look.
 
 `sendemail.confirm` is worth understanding rather than just setting to `never`. Its default is `auto`, which stops and asks before sending whenever git has added a recipient you did not name, on the grounds that a surprise `Cc` to a mailing list is hard to take back. `never` is right here because nothing leaves the machine. On a real project, leave it alone. More of this kind of key, and where they come from, is in [[configuration-and-credentials]].
 
@@ -415,7 +415,7 @@ MIME-Version: 1.0
 
 By default every message after the first in a run is sent as a reply to the first, which is what the `In-Reply-To` and `References` headers in the captured series said. That makes a series one thread in a mail reader.
 
-A second round is a different run, so git has no idea the first one happened. `--in-reply-to` tells it: give it the message id of the thread you are answering, and the new patch arrives under the old discussion instead of starting its own. The id comes out of the message itself — there is nowhere else to get it — which is one reason to keep the mail you send.
+A second round is a different run, so git has no idea the first one happened. `--in-reply-to` tells it: give it the message id of the thread you are answering, and the new patch arrives under the old discussion instead of starting its own. The id comes out of the message itself (there is nowhere else to get it), which is one reason to keep the mail you send.
 
 `--no-thread` turns the chaining off and sends each message on its own. Some projects prefer it; mail readers that sort by subject do not need the headers, and readers that sort by thread will show a flat list. The captured message has no `In-Reply-To` at all.
 
@@ -436,7 +436,7 @@ diff --git a/yard.md b/yard.md
 
 `--annotate` opens each message in your editor before it is sent. Here the editor is a one-line `sed` command that inserts a line after the `---`, which is the only safe place to write in a formatted patch: everything below the three dashes and above the `diff --git` line is a comment area, carried by the mail and thrown away by `git am`.
 
-That is where review notes belong — "this needs the gate timer first", "v3 only, do not take this on the stable branch" — because they inform the maintainer without becoming part of the commit message. Writing them anywhere else either changes the commit or breaks the patch.
+That is where review notes belong ("this needs the gate timer first", "v3 only, do not take this on the stable branch") because they inform the maintainer without becoming part of the commit message. Writing them anywhere else either changes the commit or breaks the patch.
 
 `--compose` is the related flag: it opens an editor on a cover letter it generates for the run, instead of on each patch.
 
@@ -472,7 +472,7 @@ Sent [PATCH] Hold a stall for later
 $ git reset -q --hard HEAD~1
 ```
 
-`git send-email` runs the `sendemail-validate` hook on every patch before it opens the connection, unless `--no-validate` is given. The hook gets the patch file as its first argument; a non-zero exit refuses the whole run. Nothing was sent — not even the patches that would have passed — which is deliberate: a series is sent whole or not at all.
+`git send-email` runs the `sendemail-validate` hook on every patch before it opens the connection, unless `--no-validate` is given. The hook gets the patch file as its first argument; a non-zero exit refuses the whole run. Nothing was sent (not even the patches that would have passed), which is deliberate: a series is sent whole or not at all.
 
 A four-line hook is enough to stop the mistakes a project keeps making: a debugging line left in, a patch that touches a file nobody is allowed to touch, a subject without a prefix. The exit code from the refusal is 25, and `warning: no patches were sent` is the line to look for in a script. Hooks in general, and what else they can police, are [[hooks-and-policy]].
 
@@ -577,7 +577,7 @@ explain: "Validation runs over the patches before the connection is opened, and 
 id: send-check-before-sending
 title: Check a series without sending it
 goal: |
-  In the lab's `book`, format the three commits of `series` into `../ready` with a cover letter whose subject is the first line of the branch description, then ask `git send-email` what it would do with that directory — addressed to `maintainer@yard.example`, through `127.0.0.1` port `8025` — without sending anything and without being asked to confirm.
+  In the lab's `book`, format the three commits of `series` into `../ready` with a cover letter whose subject is the first line of the branch description, then ask `git send-email` what it would do with that directory (addressed to `maintainer@yard.example`, through `127.0.0.1` port `8025`) without sending anything and without being asked to confirm.
 
   Write the whole of that answer to `../dryrun.txt`.
 hints:

@@ -141,7 +141,7 @@ The other forms answer a different question about the same search:
 - `-l` prints only the names of files that matched. This is the form to pipe into another command.
 - `-L` inverts it: the tracked files that did **not** match, `.gitattributes` among them, which is a reminder that `git grep` searches every tracked file and not only the source.
 - `-i` ignores case, which is how `discounted` joins a search for `DISCOUNT`.
-- `-w` requires the match to be a whole word. `-w total` finds the parameter and the expression that use `total` on its own, and does **not** find `loaf_total` — the underscore is a word character, so `loaf_total` is one word, not two. `-w DISCOUNT` is unaffected because nothing in the file glues anything to it.
+- `-w` requires the match to be a whole word. `-w total` finds the parameter and the expression that use `total` on its own, and does **not** find `loaf_total`: the underscore is a word character, so `loaf_total` is one word, not two. `-w DISCOUNT` is unaffected because nothing in the file glues anything to it.
 
 Those matches came from the files on disk, but only the tracked ones. Which snapshot `git grep` reads is the next question, and it has three answers.
 
@@ -184,7 +184,7 @@ Three scopes, exactly like `git diff` in the previous lesson, and for the same r
 - `--cached` searches the **index**: the content that `git commit` would write. `SURCHARGE` is there because it was staged; `REFUND` is not, so that search prints nothing and exits **1**.
 - A revision before `--` searches that **commit's tree**. Neither term is committed yet, so `HEAD` gives nothing and exits 1 as well.
 
-The `delivery` searches show the other boundary. By default an untracked file is invisible: `scratch.md` contains the word and does not appear. `--untracked` adds untracked files to the search, which is what you want when you are looking for something you may not have added yet; pair it with `--exclude-standard` to keep ignored files out. `--no-index` goes further and ignores Git altogether, searching the files in the directory the way `grep -r` would — useful on a directory that is not a repository at all, and the one mode where an ignored file can turn up.
+The `delivery` searches show the other boundary. By default an untracked file is invisible: `scratch.md` contains the word and does not appear. `--untracked` adds untracked files to the search, which is what you want when you are looking for something you may not have added yet; pair it with `--exclude-standard` to keep ignored files out. `--no-index` goes further and ignores Git altogether, searching the files in the directory the way `grep -r` would, useful on a directory that is not a repository at all, and the one mode where an ignored file can turn up.
 
 ## Searching a commit instead of a checkout
 
@@ -217,7 +217,7 @@ $ git grep -n total_loaves $(git rev-parse HEAD~1) --
 
 The working tree has no `total_loaves` and `git grep` says so with silence and a status of 1. Name the earlier commit, though, and the matches come back with a prefix: the revision **exactly as you wrote it**, then the path, then the line. `HEAD~1:kitchen/oven.py:1` is one field more than the two-field output above, which is worth remembering before piping this into `cut`.
 
-Several revisions can be searched in one command, and each match is labelled with the revision it came from. A revision with no match contributes nothing at all — no header, no blank line — so `git grep total_loaves HEAD HEAD~1 --` and `git grep total_loaves HEAD~1 --` print the same three lines. The last run shows where the prefix comes from: give it a full hash and you get the full hash back, because Git echoes the name you used rather than canonicalizing it.
+Several revisions can be searched in one command, and each match is labelled with the revision it came from. A revision with no match contributes nothing at all (no header, no blank line), so `git grep total_loaves HEAD HEAD~1 --` and `git grep total_loaves HEAD~1 --` print the same three lines. The last run shows where the prefix comes from: give it a full hash and you get the full hash back, because Git echoes the name you used rather than canonicalizing it.
 
 Type the `--`. Without it, a revision and a path are told apart by guessing, and the guess fails in exactly the confusing case: a file and a branch with the same name, which the revisions lesson covered.
 
@@ -260,11 +260,11 @@ orders.py:4:def loaf_total(orders):
 orders.py:8:def discounted(total):
 ```
 
-`-e` introduces a pattern explicitly. It is required for a pattern that begins with a dash, and it is how you give more than one — several `-e` patterns are an **or**, which `--or` spells out for a reader.
+`-e` introduces a pattern explicitly. It is required for a pattern that begins with a dash, and it is how you give more than one: several `-e` patterns are an **or**, which `--or` spells out for a reader.
 
 `--and` and `--not` build the other two combinations, and they work **per line**: `-e leaves --and -e evening` keeps the one line that has both words, and `--not -e morning` throws away the line that mentions the morning. Parentheses group, and the shell needs them escaped: `-e def --and \( -e loaf -e discounted \)` means *a line with `def` on it that also mentions either name*.
 
-`--all-match` changes the unit from the line to the **file**: every pattern must match somewhere in the file, and then every matching line is printed. `DISCOUNT` and `def` both appear in `orders.py`, so all four of its matching lines come out. `DISCOUNT` and `preheat` never share a file — one is in `orders.py`, the other in `kitchen/oven.py` — so the same command prints nothing and exits 1.
+`--all-match` changes the unit from the line to the **file**: every pattern must match somewhere in the file, and then every matching line is printed. `DISCOUNT` and `def` both appear in `orders.py`, so all four of its matching lines come out. `DISCOUNT` and `preheat` never share a file (one is in `orders.py`, the other in `kitchen/oven.py`), so the same command prints nothing and exits 1.
 
 ## Which regular expression you are writing
 
@@ -301,7 +301,7 @@ orders.py:10:SURCHARGE = 0.05
 $ git config unset grep.patternType
 ```
 
-The default dialect is a basic regular expression, and the price list shows why that matters. `3.20` is not the price `3.20`: the dot matches any character, so the search also finds `3920`, a real typo in the spelt row. `-F` treats the pattern as a fixed string and finds only the price. When you are searching for a literal — a path, a version number, an identifier with dots in it — `-F` is both faster and correct.
+The default dialect is a basic regular expression, and the price list shows why that matters. `3.20` is not the price `3.20`: the dot matches any character, so the search also finds `3920`, a real typo in the spelt row. `-F` treats the pattern as a fixed string and finds only the price. When you are searching for a literal (a path, a version number, an identifier with dots in it), `-F` is both faster and correct.
 
 The rest of the dialects:
 
@@ -309,7 +309,7 @@ The rest of the dialects:
 - `-E` is extended, where they do not: `loaf_(total|count)`. The two runs above prove they are the same search written twice.
 - `-P` is Perl-compatible, which buys the shorthands people actually remember: `\b` for a word boundary and `\d` for a digit. It needs a Git built with PCRE, which this one is.
 
-`grep.patternType` sets the dialect for every search — `perl` here, so a pattern with `\d` works with no flag at all. The values are `basic`, `extended`, `fixed`, `perl` and `default`, and `git config unset` puts the default back. Setting it globally is a real choice: scripts in the repository that assume basic expressions will change meaning, so prefer the flag in anything you commit.
+`grep.patternType` sets the dialect for every search: `perl` here, so a pattern with `\d` works with no flag at all. The values are `basic`, `extended`, `fixed`, `perl` and `default`, and `git config unset` puts the default back. Setting it globally is a real choice: scripts in the repository that assume basic expressions will change meaning, so prefer the flag in anything you commit.
 
 ## Lines around the match, and the function around it
 
@@ -354,7 +354,7 @@ orders.py-11-REFUND = 0.0
 
 `-p` (`--show-function`) answers *which function is this in?* instead of *what is nearby?* It prints the line that starts the enclosing function, marked with `=` rather than `-` or `:`. The first match is at the top of the file and has no enclosing function, so nothing is added; the second gets `orders.py=8=def discounted(total):`.
 
-`-W` (`--function-context`) prints the whole function instead of a fixed number of lines, which is usually what a reviewer wants. Both options depend on Git knowing where a function starts, and that knowledge comes from the `*.py diff=python` line in `.gitattributes`: the built-in `python` driver carries the pattern. Without an attribute, Git falls back to a generic guess that is wrong for most languages, which makes a one-line `.gitattributes` one of the cheapest improvements available to a repository — the subject of [[attributes-and-portability]].
+`-W` (`--function-context`) prints the whole function instead of a fixed number of lines, which is usually what a reviewer wants. Both options depend on Git knowing where a function starts, and that knowledge comes from the `*.py diff=python` line in `.gitattributes`: the built-in `python` driver carries the pattern. Without an attribute, Git falls back to a generic guess that is wrong for most languages, which makes a one-line `.gitattributes` one of the cheapest improvements available to a repository, the subject of [[attributes-and-portability]].
 
 ## Output a person can read, and output a script can read
 
@@ -395,7 +395,7 @@ $ git config unset grep.lineNumber
 
 `--heading --break` is the layout people reach for interactively: the filename on its own line, the matches under it, a blank line between files. Nothing else about the search changes.
 
-`--column` inserts the column of the first match on the line, giving `path:line:column:content` — four fields, for an editor that wants to put the cursor in the right place. `-h` goes the other way and drops the filename entirely, which is only ever right when the output is going into something that does not care where the lines came from; `-H` forces the filename back on.
+`--column` inserts the column of the first match on the line, giving `path:line:column:content`: four fields, for an editor that wants to put the cursor in the right place. `-h` goes the other way and drops the filename entirely, which is only ever right when the output is going into something that does not care where the lines came from; `-H` forces the filename back on.
 
 A pathspec after `--` limits the search, and every pathspec form works: `'*.py'` keeps the Python files, `':(exclude)kitchen'` drops a directory. Quote them, so Git expands the pattern against the whole repository rather than the shell expanding it against the current directory.
 
@@ -431,9 +431,9 @@ status 1
 
 This surprises people once and then never again. `git grep` searches **from the current directory down**, not from the root of the repository. Inside `kitchen`, the same pattern finds two matches instead of three, and the definition in `orders.py` is simply out of scope.
 
-Two ways out. `-- :/` is the pathspec that means *the root of the repository*, so the search covers everything — but the paths are still printed relative to where you stand, which is why `../orders.py` appears. `--full-name` prints every path from the repository root instead, which is the form to use in anything saved or shared, and `grep.fullName` makes it the default.
+Two ways out. `-- :/` is the pathspec that means *the root of the repository*, so the search covers everything, but the paths are still printed relative to where you stand, which is why `../orders.py` appears. `--full-name` prints every path from the repository root instead, which is the form to use in anything saved or shared, and `grep.fullName` makes it the default.
 
-Finally, `-q` is the form for a script: no output, and the answer in the exit status — 0 when something matched, 1 when nothing did. The same status comes back without `-q`, so remember that a search for something that is not there is a *failure* as far as the shell is concerned, and a bare `git grep` in a script running under `set -e` will stop it. Write `git grep -q <pattern> || echo absent`, or test the status explicitly.
+Finally, `-q` is the form for a script: no output, and the answer in the exit status (0 when something matched, 1 when nothing did). The same status comes back without `-q`, so remember that a search for something that is not there is a *failure* as far as the shell is concerned, and a bare `git grep` in a script running under `set -e` will stop it. Write `git grep -q <pattern> || echo absent`, or test the status explicitly.
 
 ```quiz
 id: grep-w-underscore
@@ -526,9 +526,9 @@ goal: |
 
   Write three files, none of them committed:
 
-  - `staged.txt` — the match for `SURCHARGE` in the content the next commit would contain, with the line number
-  - `untracked.txt` — the paths that contain `delivery` when files Git is not tracking are included, paths only
-  - `status.txt` — one line: the exit status a search of the `HEAD` tree for `SURCHARGE` returns
+  - `staged.txt`: the match for `SURCHARGE` in the content the next commit would contain, with the line number
+  - `untracked.txt`: the paths that contain `delivery` when files Git is not tracking are included, paths only
+  - `status.txt`, one line: the exit status a search of the `HEAD` tree for `SURCHARGE` returns
 
   Search each scope rather than reading the files.
 setup: |
@@ -578,8 +578,8 @@ goal: |
 
   Write two files:
 
-  - `old.txt` — every match for `total_loaves` in the commit before the rename, with line numbers, exactly as Git prints them, prefix and all. Name the commit with a selector rather than a pasted hash.
-  - `files.txt` — the same search reduced to the names of the files that matched
+  - `old.txt`: every match for `total_loaves` in the commit before the rename, with line numbers, exactly as Git prints them, prefix and all. Name the commit with a selector rather than a pasted hash.
+  - `files.txt`: the same search reduced to the names of the files that matched
 
   Do not commit anything, and do not edit any tracked file.
 setup: |
@@ -621,10 +621,10 @@ title: Combine patterns, and stop a dot from matching
 goal: |
   In `~/lab/inspecting-history/search-combine`, write four files:
 
-  - `evening.txt` — the line that mentions leaving and does not mention the morning, with its line number
-  - `defs.txt` — the lines that define something and mention either `loaf` or `discounted`, with line numbers, found with one grouped expression
-  - `regex.txt` — the rows of `prices.csv` that a search for `3.20` finds when the pattern is a regular expression, with line numbers
-  - `fixed.txt` — the rows the same pattern finds when it is a fixed string, with line numbers
+  - `evening.txt`: the line that mentions leaving and does not mention the morning, with its line number
+  - `defs.txt`: the lines that define something and mention either `loaf` or `discounted`, with line numbers, found with one grouped expression
+  - `regex.txt`: the rows of `prices.csv` that a search for `3.20` finds when the pattern is a regular expression, with line numbers
+  - `fixed.txt`: the rows the same pattern finds when it is a fixed string, with line numbers
 
   Do not commit anything.
 setup: |
@@ -677,9 +677,9 @@ title: Bring the function along, and the full path with it
 goal: |
   In `~/lab/inspecting-history/search-context`, write three files:
 
-  - `function.txt` — the search for `DISCOUNT` in `orders.py` with line numbers and the whole enclosing function rather than a fixed number of context lines
-  - `grouped.txt` — the search for `loaf_total` with line numbers, laid out with the filename as a heading and a blank line between files
-  - `fullname.txt` — the same `loaf_total` search run **from inside the `kitchen` directory**, covering the whole repository, with line numbers and every path written from the root of the repository
+  - `function.txt`: the search for `DISCOUNT` in `orders.py` with line numbers and the whole enclosing function rather than a fixed number of context lines
+  - `grouped.txt`: the search for `loaf_total` with line numbers, laid out with the filename as a heading and a blank line between files
+  - `fullname.txt`: the same `loaf_total` search run **from inside the `kitchen` directory**, covering the whole repository, with line numbers and every path written from the root of the repository
 
   Write each file in the repository root, and do not commit anything.
 setup: |

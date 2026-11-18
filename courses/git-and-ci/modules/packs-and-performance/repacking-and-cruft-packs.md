@@ -1,7 +1,7 @@
 ---
 id: repacking-and-cruft-packs
 title: "Repacking and cruft packs"
-summary: "A repack has to decide what to do with objects no ref reaches. The three answers — drop them, write them out loose, or put them in a cruft pack with their timestamps — behave very differently, and this lesson runs all three over copies of the same repository, then adds a reachability bitmap to the survivor."
+summary: "A repack has to decide what to do with objects no ref reaches. The three answers (drop them, write them out loose, or put them in a cruft pack with their timestamps) behave very differently, and this lesson runs all three over copies of the same repository, then adds a reachability bitmap to the survivor."
 minutes: 90
 objectives:
   - "Find unreachable objects with `git fsck --unreachable` and count them against the reachable set"
@@ -34,7 +34,7 @@ resources:
 
 ## A repository with something to lose
 
-The fixture for this lesson has history and leftovers. Five commits on `main`, then a `draft` branch with two commits of its own, then an amended commit — and the whole lot was packed while every object was still reachable, before the branch was deleted and the reflogs cleared.
+The fixture for this lesson has history and leftovers. Five commits on `main`, then a `draft` branch with two commits of its own, then an amended commit, and the whole lot was packed while every object was still reachable, before the branch was deleted and the reflogs cleared.
 
 ```console runnable
 $ git log --oneline
@@ -165,9 +165,9 @@ $ find .git/objects/?? -type f -newermt "-2 minutes" | wc -l
 9
 ```
 
-`-A` differs from `-a` in exactly one way: unreachable objects are not dropped but written out as loose files. The count tells the story — eighteen packed, nine loose, every one of the nine still readable and still listed by `git fsck`.
+`-A` differs from `-a` in exactly one way: unreachable objects are not dropped but written out as loose files. The count tells the story: eighteen packed, nine loose, every one of the nine still readable and still listed by `git fsck`.
 
-That is the safe answer, and it was the only safe answer for years, but it has two costs. The obvious one is disk and inodes: nine loose objects take thirty-six kibibytes where the whole pack takes two, and a repository with a million unreachable objects produces a million files. The subtle one is age. Every one of those files was written just now, which is what the `find` shows, so their modification times all say today — and `git prune`, which is the command that eventually removes them, decides what to delete by modification time. Exploding an unreachable object loose therefore restarts its two-week clock, every time you repack.
+That is the safe answer, and it was the only safe answer for years, but it has two costs. The obvious one is disk and inodes: nine loose objects take thirty-six kibibytes where the whole pack takes two, and a repository with a million unreachable objects produces a million files. The subtle one is age. Every one of those files was written just now, which is what the `find` shows, so their modification times all say today, and `git prune`, which is the command that eventually removes them, decides what to delete by modification time. Exploding an unreachable object loose therefore restarts its two-week clock, every time you repack.
 
 ## Answer three: a cruft pack
 
@@ -215,7 +215,7 @@ $ git show-index < ${M%.mtimes}.idx | cut -d" " -f2 | git cat-file --batch-check
 3 tree
 ```
 
-The `.mtimes` file is what makes a cruft pack a cruft pack. Eighty-eight bytes here to record nine timestamps: a short header, a four-byte epoch second for every object in the pack, and trailing checksums. That is the age information a loose file carries in its own metadata and a pack normally throws away, and keeping it is the whole point — unreachable objects can now live in a pack, cheaply, without their clock being reset every time maintenance runs.
+The `.mtimes` file is what makes a cruft pack a cruft pack. Eighty-eight bytes here to record nine timestamps: a short header, a four-byte epoch second for every object in the pack, and trailing checksums. That is the age information a loose file carries in its own metadata and a pack normally throws away, and keeping it is the whole point: unreachable objects can now live in a pack, cheaply, without their clock being reset every time maintenance runs.
 
 The cruft pack holds exactly the nine objects `git fsck` named, in their original three-and-three-and-three proportions.
 
@@ -242,7 +242,7 @@ status 128
 
 `--cruft-expiration` sets the cutoff. Anything older than the given moment is not carried into the new cruft pack, and `now` means everything, so this one command does what `git gc --prune=now` does: the nine objects go, the repository drops to eighteen, and the cruft pack is deleted rather than rewritten empty.
 
-This is the modern default. The `git gc` manual states plainly that `--cruft` is on by default, so an ordinary `git gc` — the scheduled maintenance of [[maintenance-and-integrity]] — already behaves this way: reachable objects into the main pack, unreachable ones into a cruft pack with their timestamps, and anything older than `gc.pruneExpire` — two weeks unless you change it — dropped on the way.
+This is the modern default. The `git gc` manual states plainly that `--cruft` is on by default, so an ordinary `git gc` (the scheduled maintenance of [[maintenance-and-integrity]]) already behaves this way: reachable objects into the main pack, unreachable ones into a cruft pack with their timestamps, and anything older than `gc.pruneExpire` (two weeks unless you change it) dropped on the way.
 
 ## A bitmap for the survivor
 
@@ -273,9 +273,9 @@ $ git rev-list --count --objects --all
 
 `-b`, spelled out as `--write-bitmap-index`, writes a `.bitmap` file beside the pack. For a selection of commits, it stores the complete set of objects reachable from each one as a bit per object in the pack, so answering *which objects does this commit need* becomes a bitmap lookup and some OR and AND-NOT operations instead of a walk through every commit and tree.
 
-`git rev-list --test-bitmap` prints its whole report on standard error: six commits have an entry in this bitmap, `HEAD` is one of them, its bitmap is sixty-four bits wide — eighteen objects rounded up to a word — and verifying every entry against a real traversal gives `OK!`.
+`git rev-list --test-bitmap` prints its whole report on standard error: six commits have an entry in this bitmap, `HEAD` is one of them, its bitmap is sixty-four bits wide (eighteen objects rounded up to a word) and verifying every entry against a real traversal gives `OK!`.
 
-On eighteen objects none of this saves measurable time; the traversal it replaces takes microseconds. It matters where the same traversal is run constantly over millions of objects: a server computing what to send for every clone and fetch, which is the case bitmaps were written for. The cost is in writing them — the bitmap is built by doing the traversals once, at repack time — and in the requirement that the objects be in one pack, which is the restriction the multi-pack index lifts two lessons from now.
+On eighteen objects none of this saves measurable time; the traversal it replaces takes microseconds. It matters where the same traversal is run constantly over millions of objects: a server computing what to send for every clone and fetch, which is the case bitmaps were written for. The cost is in writing them (the bitmap is built by doing the traversals once, at repack time) and in the requirement that the objects be in one pack, which is the restriction the multi-pack index lifts two lessons from now.
 
 ## Side by side
 
@@ -303,13 +303,13 @@ goal: |
 
   Before you repack, record what is there. Then run `git repack -adq` and record what is left. Write four files in the directory above the yard:
 
-  - `../before.txt`: three lines — the number of objects reachable from all refs, the number of objects in the store, and the number of lines `git fsck --unreachable` prints;
+  - `../before.txt`: three lines, the number of objects reachable from all refs, the number of objects in the store, and the number of lines `git fsck --unreachable` prints;
   - `../after.txt`: the `count:`, `in-pack:` and `packs:` lines of `git count-objects -v` afterwards, in that order;
   - `../gone.txt`: the exit status of `git cat-file -t` on the first unreachable commit, run after the repack;
   - `../fsck.txt`: the number of lines `git fsck --unreachable` prints afterwards.
 hints:
   - '`git rev-list --objects --all` lists the reachable ones; `git cat-file --batch-all-objects --batch-check` lists every one.'
-  - 'Capture the unreachable commit''s name in a variable before you repack — afterwards there is no way to find it.'
+  - 'Capture the unreachable commit''s name in a variable before you repack: afterwards there is no way to find it.'
   - '`git fsck --unreachable | grep commit | head -1 | cut -d" " -f3` is that name.'
 checks:
   - name: Nine objects nothing reaches
@@ -516,7 +516,7 @@ explain: |
 id: repack-loose-mtime
 question: "Why does exploding unreachable objects into loose files complicate pruning them?"
 options:
-  - text: "Each file is written fresh, so its modification time — the only age `git prune` has — resets to now"
+  - text: "Each file is written fresh, so its modification time (the only age `git prune` has) resets to now"
     correct: true
   - text: "Loose objects are not visible to `git prune` until the next `git gc`"
   - text: "`git prune` cannot remove an object that `git fsck` reports as unreachable"
@@ -535,7 +535,7 @@ options:
   - text: "A `.cruft` marker file written beside the index"
   - text: "The absence of a `.rev` reverse index"
 explain: |
-  A cruft pack is an ordinary pack plus a `.mtimes` file recording when each of its objects was last seen, which is what lets the expiry window survive repacking. A `.keep` file means something else entirely — leave this pack alone — and a `.rev` is written for both kinds.
+  A cruft pack is an ordinary pack plus a `.mtimes` file recording when each of its objects was last seen, which is what lets the expiry window survive repacking. A `.keep` file means something else entirely (leave this pack alone) and a `.rev` is written for both kinds.
 ```
 
 ```quiz
@@ -548,5 +548,5 @@ options:
   - text: "Resolving a delta chain, by storing the base of each delta"
   - text: "Looking up an object by name, replacing the `.idx` binary search"
 explain: |
-  The bitmap stores, for selected commits, the whole set of reachable objects as one bit per object in the pack, so reachability questions become bit operations rather than a walk over commits and trees. Reading an object is already fast — that is the index's job — and nothing about the bitmap changes how deltas work. It pays off on servers answering the same reachability question for every clone.
+  The bitmap stores, for selected commits, the whole set of reachable objects as one bit per object in the pack, so reachability questions become bit operations rather than a walk over commits and trees. Reading an object is already fast (that is the index's job) and nothing about the bitmap changes how deltas work. It pays off on servers answering the same reachability question for every clone.
 ```

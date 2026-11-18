@@ -45,7 +45,7 @@ $ find .git/refs -type f | wc -l
 3
 ```
 
-Thirty-one loose objects, three refs, and nothing to say. `--full` checks every object in the store rather than only those reachable from refs, and `--strict` tightens the rules that decide whether an object is well-formed — a few things that are warnings by default become errors. On a healthy repository both are silent and the status is 0.
+Thirty-one loose objects, three refs, and nothing to say. `--full` checks every object in the store rather than only those reachable from refs, and `--strict` tightens the rules that decide whether an object is well-formed: a few things that are warnings by default become errors. On a healthy repository both are silent and the status is 0.
 
 The rest of this lesson breaks things, each on its own copy.
 
@@ -75,7 +75,7 @@ fatal: bad object HEAD:ledger.md
 status 128
 ```
 
-One line: `missing blob`, with the name of the object that should have been there. The history is still fully browsable — `git log` prints all ten commits, because commits and trees are intact and the only casualty is one file's content. Ask for that content and the answer is a fatal error with status 128.
+One line: `missing blob`, with the name of the object that should have been there. The history is still fully browsable: `git log` prints all ten commits, because commits and trees are intact and the only casualty is one file's content. Ask for that content and the answer is a fatal error with status 128.
 
 `--connectivity-only` gives the same answer here, because the question it asks is exactly the one that fails: can every object referenced by a reachable object be found? And the exit status is 2, which is the status `fsck` uses for missing objects.
 
@@ -106,9 +106,9 @@ fatal: Not a valid object name 28e49a6ad1f12c5fa9c0568887c141a6c9643834
 status 128
 ```
 
-Four bytes overwritten in the middle of a loose object file, and the report changes shape. Three error lines come first: zlib cannot inflate the stream, so the header cannot be unpacked, so the object is reported as corrupt or missing — and then the familiar `missing blob` line, because from the connectivity check's point of view an unreadable object is an absent one. The status is 3.
+Four bytes overwritten in the middle of a loose object file, and the report changes shape. Three error lines come first: zlib cannot inflate the stream, so the header cannot be unpacked, so the object is reported as corrupt or missing, and then the familiar `missing blob` line, because from the connectivity check's point of view an unreadable object is an absent one. The status is 3.
 
-Now the interesting one: `--connectivity-only` returns 0. It never decompressed anything. It walked the graph, found a file with the right name in the right place, and was satisfied. That is the trade `--connectivity-only` makes — it is fast because it does not read object contents, so it cannot see rot inside them. A clean connectivity check on a repository you suspect is damaged means nothing at all.
+Now the interesting one: `--connectivity-only` returns 0. It never decompressed anything. It walked the graph, found a file with the right name in the right place, and was satisfied. That is the trade `--connectivity-only` makes: it is fast because it does not read object contents, so it cannot see rot inside them. A clean connectivity check on a repository you suspect is damaged means nothing at all.
 
 ## An object Git would never have written
 
@@ -137,7 +137,7 @@ $ git fsck --connectivity-only; print "status $?"
 status 0
 ```
 
-This object decompresses perfectly and hashes to its own name. What it does not do is parse: a commit must have an `author` line, and this one has only a `committer`. `git hash-object --literally` is the deliberate way to make such a thing — it skips the format check that the normal path applies — and real ones arrive from importers, conversion scripts and other implementations of the format.
+This object decompresses perfectly and hashes to its own name. What it does not do is parse: a commit must have an `author` line, and this one has only a `committer`. `git hash-object --literally` is the deliberate way to make such a thing (it skips the format check that the normal path applies) and real ones arrive from importers, conversion scripts and other implementations of the format.
 
 `git fsck` names the rule it broke, `missingAuthor`, and the status is 1. Every rule has an identifier like that, and each can be downgraded to a warning or ignored through `fsck.<rule>` configuration, which is how a repository imported with a known quirk stays checkable. And once again `--connectivity-only` says 0: the object exists, so the graph walk is happy.
 
@@ -214,7 +214,7 @@ $ ls ../depot.git/objects | grep tmp_objdir | wc -l
 
 `receive.fsckObjects` runs the same checks on every object arriving in a push, and the malformed commit is caught: the same `missingAuthor` message, this time prefixed with `remote:`, then a fatal error in the unpacker and a rejected ref.
 
-Three things to notice. The hook never ran — the check happens while the objects are being unpacked into the quarantine, before any hook is given a chance. The depot still has thirty-four objects and its three original refs, so the rejection cost it nothing. And there is no leftover `tmp_objdir` directory: the quarantine was removed with everything in it.
+Three things to notice. The hook never ran: the check happens while the objects are being unpacked into the quarantine, before any hook is given a chance. The depot still has thirty-four objects and its three original refs, so the rejection cost it nothing. And there is no leftover `tmp_objdir` directory: the quarantine was removed with everything in it.
 
 ## What a depot without the check keeps
 
@@ -238,7 +238,7 @@ error in commit 3acc16cf0446e0093c658cff97e914c41d616ad6: missingAuthor: invalid
 status 1
 ```
 
-Turn the check off and the same push is accepted. The hook runs, one object goes through the quarantine, the branch is created, and the depot now stores a commit that it will report as broken for the rest of its life — `git fsck` in the depot says so, with status 1.
+Turn the check off and the same push is accepted. The hook runs, one object goes through the quarantine, the branch is created, and the depot now stores a commit that it will report as broken for the rest of its life: `git fsck` in the depot says so, with status 1.
 
 That is the argument for the setting. It costs a full object check on every push, which on a busy depot is real CPU, and it buys the guarantee that nothing in the store has ever failed a check. Hosting providers turn it on; the default is off because the cost falls on whoever receives, and because a repository that already contains an old quirk would suddenly be unable to accept pushes.
 
@@ -441,7 +441,7 @@ solution: |
 id: fsck-connectivity-blind-spot
 question: "`git fsck --connectivity-only` exits 0 on a repository where a plain `git fsck` exits 3. What does that tell you?"
 options:
-  - text: "An object is present but unreadable — the fast check never decompresses anything, so it cannot see damage inside a file"
+  - text: "An object is present but unreadable: the fast check never decompresses anything, so it cannot see damage inside a file"
     correct: true
   - text: "The damage was repaired between the two runs"
   - text: "The unreadable object is unreachable, so only the full check looks at it"
@@ -480,10 +480,10 @@ explain: |
 id: fsck-receive-order
 question: "With `receive.fsckObjects` on, a malformed object is pushed and the `pre-receive` hook produces no output at all. Is the hook broken?"
 options:
-  - text: "No — the check runs while the objects are being unpacked, before any hook is called, so the push is refused first"
+  - text: "No: the check runs while the objects are being unpacked, before any hook is called, so the push is refused first"
     correct: true
   - text: "Yes: a rejected push still runs `pre-receive`, so silence means the hook failed to execute"
-  - text: "No — hooks are skipped whenever `receive.fsckObjects` is set"
+  - text: "No: hooks are skipped whenever `receive.fsckObjects` is set"
   - text: "Yes: the hook must exit non-zero to produce output on a rejection"
 explain: |
   Unpacking into the quarantine comes first, and that is where the object check happens. A failure there aborts the push with an unpacker error before `pre-receive` is run, which is also why the quarantine directory is removed with its contents and the depot is left byte for byte as it was. Hooks only see pushes whose objects are already known to be well-formed.

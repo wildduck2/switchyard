@@ -1,7 +1,7 @@
 ---
 id: delegation-and-cleanup
 title: Delegation and cleanup
-summary: "Two techniques turn a pile of listeners into something maintainable. Delegation uses the bubble phase to handle many children with one listener on their parent, narrowing `event.target` to find which child was hit — fewer listeners, and new children work with no extra wiring. Cleanup is the other half: a listener you cannot remove is a memory leak, and removing one needs the exact same function reference you added, which rules out an inline arrow. This lesson writes a typed delegated handler, removes a listener by its named reference, and ties a group of listeners to an `AbortController` so one `abort()` clears them all."
+summary: "Two techniques turn a pile of listeners into something maintainable. Delegation uses the bubble phase to handle many children with one listener on their parent, narrowing `event.target` to find which child was hit: fewer listeners, and new children work with no extra wiring. Cleanup is the other half: a listener you cannot remove is a memory leak, and removing one needs the exact same function reference you added, which rules out an inline arrow. This lesson writes a typed delegated handler, removes a listener by its named reference, and ties a group of listeners to an `AbortController` so one `abort()` clears them all."
 minutes: 25
 objectives:
   - "Handle many child elements with one delegated listener on their parent"
@@ -20,7 +20,7 @@ resources:
   - title: "MDN: Element.closest()"
     url: https://developer.mozilla.org/en-US/docs/Web/API/Element/closest
     kind: reference
-    note: "Walks up from an element to the nearest ancestor matching a selector, typed by the tag — how a delegated handler finds the item that was clicked from the element the event started on."
+    note: "Walks up from an element to the nearest ancestor matching a selector, typed by the tag, which is how a delegated handler finds the item that was clicked from the element the event started on."
   - title: "MDN: AbortSignal"
     url: https://developer.mozilla.org/en-US/docs/Web/API/AbortSignal
     kind: reference
@@ -29,7 +29,7 @@ resources:
 
 ## One listener for many children
 
-Say you have a list of a hundred items, and each should respond to a click. You could attach a hundred listeners — or you could attach one, to the `<ul>` that contains them, and let the bubble phase bring every item's click up to it. That is **event delegation**, and it works because, as the event-model lesson showed, a click on a child bubbles up through its ancestors. The one listener reads `event.target` to find out which child was actually clicked:
+Say you have a list of a hundred items, and each should respond to a click. You could attach a hundred listeners, or you could attach one, to the `<ul>` that contains them, and let the bubble phase bring every item's click up to it. That is **event delegation**, and it works because, as the event-model lesson showed, a click on a child bubbles up through its ancestors. The one listener reads `event.target` to find out which child was actually clicked:
 
 ```console runnable
 $ mkdir -p ~/lab/typed-forms-and-events/cleanup
@@ -55,7 +55,7 @@ $ echo "exit $?"
 exit 0
 ```
 
-Trace the types. `clickEvent.target` is `EventTarget | null`, so the handler narrows it with `instanceof HTMLElement` — now `clicked` is an `HTMLElement`. But the click might have landed on something *inside* an `<li>` (a `<span>`, say), so `clicked.closest("li")` walks up to the nearest enclosing `<li>`. `closest("li")` is typed by the tag: it returns `HTMLLIElement | null`, so the `if (item)` check is needed before `item.dataset.id` is reachable. The result is one typed handler that covers every item — and items added later need no new listener, because their clicks bubble to the same place. This is the payoff of the three-phase model: delegation is bubbling put to work.
+Trace the types. `clickEvent.target` is `EventTarget | null`, so the handler narrows it with `instanceof HTMLElement`. Now `clicked` is an `HTMLElement`. But the click might have landed on something *inside* an `<li>` (a `<span>`, say), so `clicked.closest("li")` walks up to the nearest enclosing `<li>`. `closest("li")` is typed by the tag: it returns `HTMLLIElement | null`, so the `if (item)` check is needed before `item.dataset.id` is reachable. The result is one typed handler that covers every item, and items added later need no new listener, because their clicks bubble to the same place. This is the payoff of the three-phase model: delegation is bubbling put to work.
 
 ```quiz
 id: dc-delegation
@@ -71,7 +71,7 @@ explain: "Delegation relies on the bubble phase: the event travels up from the c
 
 ## Removing a listener needs the same reference
 
-A listener that outlives the thing it was watching keeps that thing — and everything it closes over — alive in memory. So listeners must be removable, and `removeEventListener` has one strict rule: it only removes a listener you pass the **exact same function reference** that you added. That means the handler has to be a named function you hold a reference to, not an inline arrow:
+A listener that outlives the thing it was watching keeps that thing, and everything it closes over, alive in memory. So listeners must be removable, and `removeEventListener` has one strict rule: it only removes a listener you pass the **exact same function reference** that you added. That means the handler has to be a named function you hold a reference to, not an inline arrow:
 
 ```console runnable
 $ cat > remove.ts <<'EOF'
@@ -95,7 +95,7 @@ $ node remove.ts
 count: 1
 ```
 
-The count is `1`, not `2`. The first dispatch ran `onPing` and incremented the count; then `removeEventListener("ping", onPing)` removed it by its reference, so the second dispatch found no listener and did nothing. This only worked because `onPing` is a named function passed to both `add` and `remove`. Had the handler been an inline `() => count++`, there would be no reference to pass to `removeEventListener`, and passing a *fresh* `() => count++` would remove nothing — a different function object, even with identical code. An un-removable listener is the classic DOM memory leak.
+The count is `1`, not `2`. The first dispatch ran `onPing` and incremented the count; then `removeEventListener("ping", onPing)` removed it by its reference, so the second dispatch found no listener and did nothing. This only worked because `onPing` is a named function passed to both `add` and `remove`. Had the handler been an inline `() => count++`, there would be no reference to pass to `removeEventListener`, and passing a *fresh* `() => count++` would remove nothing: a different function object, even with identical code. An un-removable listener is the classic DOM memory leak.
 
 ```quiz
 id: dc-remove-reference
@@ -104,9 +104,9 @@ options:
   - text: "The exact same function reference that was passed to `addEventListener`"
     correct: true
   - "Any function with the same body"
-  - "Just the event name — the handler is found automatically"
+  - "Just the event name: the handler is found automatically"
   - "A call to `preventDefault` inside the handler"
-explain: "Removal is by reference identity. A named function held in a variable can be passed to both add and remove. A fresh arrow with the same code is a different object and removes nothing — which is why inline arrow handlers cannot be removed."
+explain: "Removal is by reference identity. A named function held in a variable can be passed to both add and remove. A fresh arrow with the same code is a different object and removes nothing, which is why inline arrow handlers cannot be removed."
 ```
 
 ## AbortController: cleanup in bulk
@@ -134,7 +134,7 @@ $ echo "exit $?"
 exit 0
 ```
 
-It type-checks: `{ signal: controller.signal }` is a valid listener option, the same options object that carries `capture` and `once`. Both listeners are tied to the one signal, so the single `controller.abort()` removes both — no need to hold a reference to each handler or match event names. This is the pattern to reach for in a component that adds several listeners and must tear them all down together: make one controller when you set up, call `abort()` when you tear down. It also composes with `fetch` and anything else that takes an `AbortSignal`, so one controller can cancel a whole unit of work.
+It type-checks: `{ signal: controller.signal }` is a valid listener option, the same options object that carries `capture` and `once`. Both listeners are tied to the one signal, so the single `controller.abort()` removes both, no need to hold a reference to each handler or match event names. This is the pattern to reach for in a component that adds several listeners and must tear them all down together: make one controller when you set up, call `abort()` when you tear down. It also composes with `fetch` and anything else that takes an `AbortSignal`, so one controller can cancel a whole unit of work.
 
 ```mistakes
 - **Using an inline arrow as a handler you later remove.** `addEventListener("click", () => ...)` gives you no reference to pass to `removeEventListener`. Use a named function, or tie it to an `AbortController`.
@@ -149,7 +149,7 @@ It type-checks: `{ signal: controller.signal }` is a valid listener option, the 
 id: dc-delegate
 title: Write a typed delegated handler
 goal: |
-  Work in `~/lab/typed-forms-and-events/cleanup`. Write `menu.ts` that selects a `<ul>`, attaches one `click` listener, narrows `event.target` to `HTMLElement`, finds the enclosing `<li>` with `closest("li")`, and — inside the null check — logs `item.dataset.action`. It must type-check with `tsc --noEmit menu.ts`.
+  Work in `~/lab/typed-forms-and-events/cleanup`. Write `menu.ts` that selects a `<ul>`, attaches one `click` listener, narrows `event.target` to `HTMLElement`, finds the enclosing `<li>` with `closest("li")`, and, inside the null check, logs `item.dataset.action`. It must type-check with `tsc --noEmit menu.ts`.
 setup: |
   mkdir -p /home/learner/lab/typed-forms-and-events/cleanup
 hints:

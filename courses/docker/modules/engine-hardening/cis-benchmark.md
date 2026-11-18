@@ -334,7 +334,7 @@ $ docker network inspect bridge -f '{{index .Options "com.docker.network.bridge.
 false
 ```
 
-All three flipped, and `bridge` picked up `enable_icc=false` even though the network already existed — the daemon applies the setting when it builds the default bridge at startup. Now the section reads differently:
+All three flipped, and `bridge` picked up `enable_icc=false` even though the network already existed: the daemon applies the setting when it builds the default bridge at startup. Now the section reads differently:
 
 ```console
 $ sudo bash docker-bench-security.sh -b -c check_2_2,check_2_14,check_2_15,check_2_16
@@ -395,7 +395,7 @@ $ sudo bash docker-bench-security.sh -b -c container_runtime,check_4_1 -i web
 
 Twenty lines for ten checks: each one states the rule and then names the container that broke it, which is what makes the output usable on a host running more than one thing. The `-i web` restricted it to this container.
 
-Two readings before the table. **5.26 is not in that list**, although this container asked for nothing: it passes because `"no-new-privileges": true` went into `daemon.json` in the section above. A hardened daemon makes a container check pass without the container's cooperation, and that is the single most useful thing section 2 buys you — every container on the host inherits it. **5.2, 5.3 and 5.9** are the three that no flag below fixes: AppArmor is not loaded in this sandbox, SELinux is not in use, and 5.9 warns about every published port by design.
+Two readings before the table. **5.26 is not in that list**, although this container asked for nothing: it passes because `"no-new-privileges": true` went into `daemon.json` in the section above. A hardened daemon makes a container check pass without the container's cooperation, and that is the single most useful thing section 2 buys you: every container on the host inherits it. **5.2, 5.3 and 5.9** are the three that no flag below fixes: AppArmor is not loaded in this sandbox, SELinux is not in use, and 5.9 warns about every published port by design.
 
 The other seven, and 4.1, are each a flag from earlier modules:
 
@@ -447,7 +447,7 @@ $ sudo bash docker-bench-security.sh -b -c container_runtime,check_4_1 -i hard
 [WARN]      * Port in use: 8080 in hard
 ```
 
-Ten warning checks down to two, and both survivors are the ones named above as unfixable by a flag. Note what happened to **5.3**: it warned `No SecurityOptions Found` on the plain container and passes here, although nothing about SELinux changed — `--security-opt no-new-privileges` is a security option, and that is all the check looks for. A PASS on 5.3 means "something is set", not "SELinux is set". This is the clearest case in the whole benchmark of a check being weaker than its title, and the reason to read `tests/` before believing a line.
+Ten warning checks down to two, and both survivors are the ones named above as unfixable by a flag. Note what happened to **5.3**: it warned `No SecurityOptions Found` on the plain container and passes here, although nothing about SELinux changed. `--security-opt no-new-privileges` is a security option, and that is all the check looks for. A PASS on 5.3 means "something is set", not "SELinux is set". This is the clearest case in the whole benchmark of a check being weaker than its title, and the reason to read `tests/` before believing a line.
 
 A health check in Compose satisfies 5.27, the running container; 4.6 still warns until the image itself has a `HEALTHCHECK`. `-i` is how you keep the output to the one container you are working on.
 
@@ -474,7 +474,7 @@ Some warnings are decisions rather than mistakes, and a run full of known warnin
   Status: Downloaded newer image for alpine:3.22
   ```
 
-  The flag survives as a deprecation notice and the environment variable is simply ignored — a pull with `DOCKER_CONTENT_TRUST=1` says nothing about trust and verifies nothing. One trap if you are detecting this in a script: `docker trust --help` exits **0** while `docker trust` exits 1, because the CLI answers `--help` before it resolves the command. Test the command, not its help. Verify images with Sigstore's cosign or the Notary Project's Notation instead.
+  The flag survives as a deprecation notice and the environment variable is simply ignored: a pull with `DOCKER_CONTENT_TRUST=1` says nothing about trust and verifies nothing. One trap if you are detecting this in a script: `docker trust --help` exits **0** while `docker trust` exits 1, because the CLI answers `--help` before it resolves the command. Test the command, not its help. Verify images with Sigstore's cosign or the Notary Project's Notation instead.
 - **5.9, published ports.** It warns about every published port. Once you have confirmed each one, it only repeats itself.
 
 `-l` writes a JSON copy of the report, which a pipeline can read:
@@ -495,7 +495,7 @@ false
 exit=1
 ```
 
-`false` on stdout and exit 1, with 2.13 the only warning left — the gate does not care which, only that one is there. Point it at the hardened container's report and it still fails, on 5.2 and 5.9, which is exactly why those two belong behind `-e` once you have written down why: a gate that is always red is a gate nobody reads.
+`false` on stdout and exit 1, with 2.13 the only warning left: the gate does not care which, only that one is there. Point it at the hardened container's report and it still fails, on 5.2 and 5.9, which is exactly why those two belong behind `-e` once you have written down why: a gate that is always red is a gate nobody reads.
 
 ```command
 id: runtime-without-ports
@@ -511,7 +511,7 @@ pattern: '^sudo bash (\./)?docker-bench-security\.sh (-b )?(-c container_runtime
 - **Running the script from another folder.** It reads its checks from `./tests`; `cd` into its folder first.
 - **Running it with a `sh` that is not bash.** Some checks misread their input; use `bash`.
 - **Trusting a PASS before the restart.** 2.2, 2.14 and 2.16 read `daemon.json`; check `docker info` after `sudo sandbox-dockerd restart`.
-- **Reading a PASS as proof.** 5.3 passes for any security option — `no-new-privileges` alone flips it, with no SELinux anywhere — and 2.13 for any log driver but `json-file`; read the function in `tests/`.
+- **Reading a PASS as proof.** 5.3 passes for any security option (`no-new-privileges` alone flips it, with no SELinux anywhere) and 2.13 for any log driver but `json-file`; read the function in `tests/`.
 - **Reading a container WARN as the container's fault.** 5.26 passes for a container that asked for nothing, because the daemon sets `no-new-privileges`. Fix section 2 first and section 5 gets shorter on its own.
 - **Chasing a score.** Leave out the exceptions you have written down with `-e`, and look for new warnings instead.
 - **Following 4.5's remedy in 2026.** Docker Content Trust is being retired; sign and verify with cosign or Notation.

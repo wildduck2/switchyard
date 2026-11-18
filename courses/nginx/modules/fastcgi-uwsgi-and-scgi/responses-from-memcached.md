@@ -32,7 +32,7 @@ The docs are blunt about the division of labour: "The key is set in the `$memcac
 
 | Syntax | Default | Context |
 | --- | --- | --- |
-| `memcached_pass address;` | — | `location`, `if in location` |
+| `memcached_pass address;` | n/a | `location`, `if in location` |
 
 [`memcached_pass`](https://nginx.org/en/docs/http/ngx_http_memcached_module.html#memcached_pass) sets the memcached server, a host and port, a `unix:` socket, or a server group, as the other `_pass` directives do. The key comes from `$memcached_key`, which you set yourself, usually from the URI.
 
@@ -143,7 +143,7 @@ memcached stores a small integer of **flags** beside each value, for the applica
 
 | Syntax | Default | Context |
 | --- | --- | --- |
-| `memcached_gzip_flag flag;` | — | `http`, `server`, `location` |
+| `memcached_gzip_flag flag;` | n/a | `http`, `server`, `location` |
 
 [`memcached_gzip_flag`](https://nginx.org/en/docs/http/ngx_http_memcached_module.html#memcached_gzip_flag) (since 1.3.6) "Enables the test for the flag presence in the memcached server response and sets the `Content-Encoding` response header field to `gzip` if the flag is set." The stored `/gz/report` has flag `2` and holds already-gzipped bytes; set `memcached_gzip_flag 2;` and nginx labels the response `Content-Encoding: gzip`:
 
@@ -167,7 +167,7 @@ The memcached module keeps only the directives its narrow job needs. It has no r
 | Syntax | Default | Context |
 | --- | --- | --- |
 | `memcached_next_upstream error \| timeout \| invalid_response \| not_found \| off ...;` | `error timeout` | `http`, `server`, `location` |
-| `memcached_bind address [transparent] \| off;` | — | `http`, `server`, `location` |
+| `memcached_bind address [transparent] \| off;` | n/a | `http`, `server`, `location` |
 
 [`memcached_next_upstream`](https://nginx.org/en/docs/http/ngx_http_memcached_module.html#memcached_next_upstream) decides when to try the next server of a group, with its own list, not the proxy one: `error`, `timeout`, `invalid_response`, `not_found` and `off`. The docs' key line: "`error`, `timeout` and `invalid_response` are always considered unsuccessful attempts, even if they are not specified in the directive. `not_found` is never considered an unsuccessful attempt." So a miss on one memcached node does not mark it down, which is right: a value simply is not there, and asking another node will not change that. [`memcached_bind`](https://nginx.org/en/docs/http/ngx_http_memcached_module.html#memcached_bind) is the usual source-address twin.
 

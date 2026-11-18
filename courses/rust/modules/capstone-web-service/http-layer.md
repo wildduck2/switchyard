@@ -215,17 +215,17 @@ $ cargo build 2>&1 | tail -2
     Finished `dev` profile [unoptimized + debuginfo] target(s) in 4.72s
 ```
 
-`App` is a struct with one field today and room for more — a configuration, a clock, a second pool. It derives `Clone` because axum clones the state for every request, which is why the field inside it is a `SqlitePool`: a pool is itself a handle whose clone points at the same connections, so cloning `App` costs an atomic increment and nothing else. Putting a `Vec<Event>` in there instead would copy the whole vector per request, and putting a `Mutex<Vec<Event>>` would make every handler wait on every other one — which is the pattern the earlier module built on purpose, and the pattern a database replaces.
+`App` is a struct with one field today and room for more: a configuration, a clock, a second pool. It derives `Clone` because axum clones the state for every request, which is why the field inside it is a `SqlitePool`: a pool is itself a handle whose clone points at the same connections, so cloning `App` costs an atomic increment and nothing else. Putting a `Vec<Event>` in there instead would copy the whole vector per request, and putting a `Mutex<Vec<Event>>` would make every handler wait on every other one, which is the pattern the earlier module built on purpose, and the pattern a database replaces.
 
-`router` now takes the pool and ends with `.with_state(App { pool })`. Everything above that line is routes, and the type of the whole thing is `Router` with no state parameter left over — a router that still wants state does not compile into a service, and the error says so by complaining that `Router<App>` is not `Router<()>`.
+`router` now takes the pool and ends with `.with_state(App { pool })`. Everything above that line is routes, and the type of the whole thing is `Router` with no state parameter left over: a router that still wants state does not compile into a service, and the error says so by complaining that `Router<App>` is not `Router<()>`.
 
 ## Three handlers, and what each one takes
 
-`create` takes two extractors: `State(app)` for the pool and `Json(new)` for the body. The order matters in exactly one way — the body extractor consumes the request, so it has to be last. `Json<NewEvent>` is where the shape of the JSON meets the type: serde reads the object into a `NewEvent`, applying the `#[serde(default)]` on `bytes` and leaving `at` as `None` when it is absent, and the handler never sees a half-filled value. The answer is a tuple: `(StatusCode::CREATED, Json(json!({ "id": id })))`, which is a 201 with the id the insert produced.
+`create` takes two extractors: `State(app)` for the pool and `Json(new)` for the body. The order matters in exactly one way. The body extractor consumes the request, so it has to be last. `Json<NewEvent>` is where the shape of the JSON meets the type: serde reads the object into a `NewEvent`, applying the `#[serde(default)]` on `bytes` and leaving `at` as `None` when it is absent, and the handler never sees a half-filled value. The answer is a tuple: `(StatusCode::CREATED, Json(json!({ "id": id })))`, which is a 201 with the id the insert produced.
 
 `list` takes `Query(q): Query<ListQuery>`, and `ListQuery` is a struct with one field and a default. `#[serde(default = "twenty")]` names a function that supplies the value when the parameter is absent, which is how `/events` and `/events?limit=1` can both be right. A plain `#[serde(default)]` would give zero, and a list of at most zero events is not a useful answer.
 
-`one_event` takes `Path(id): Path<i64>`, which is the `{id}` out of the route, parsed. The body is one line and worth reading slowly: `store::one(…).await?` gives `Option<Event>`, `.map(Json)` wraps the some side, and `.ok_or(Error::NotFound)` turns the none side into the service's own refusal. The question mark is on the database call, not on the option — a missing row is not an error in sqlx, it is a `None`, and deciding that a missing row is a 404 is the service's job.
+`one_event` takes `Path(id): Path<i64>`, which is the `{id}` out of the route, parsed. The body is one line and worth reading slowly: `store::one(…).await?` gives `Option<Event>`, `.map(Json)` wraps the some side, and `.ok_or(Error::NotFound)` turns the none side into the service's own refusal. The question mark is on the database call, not on the option: a missing row is not an error in sqlx, it is a `None`, and deciding that a missing row is a 404 is the service's job.
 
 ## The error that is nobody's business
 
@@ -252,7 +252,7 @@ $ curl -s http://127.0.0.1:3000/events/2; echo
 {"id":2,"at":"2026-10-17T06:03:41Z","level":"warn","service":"db","message":"slow query","bytes":0}
 ```
 
-Two events in, each answered with the id it got. `GET /events` gives them back newest first as a JSON array — which is `Serialize` on `Event` and `Json<Vec<Event>>` in the handler, nothing more. The second event had no `bytes` field, and it comes back as zero; neither had an id, and both have one. `limit=1` takes the first. `/events/2` is the same row on its own, not wrapped in an array, because a request for one thing that answers an array of one is a shape every client has to unwrap for no reason.
+Two events in, each answered with the id it got. `GET /events` gives them back newest first as a JSON array, which is `Serialize` on `Event` and `Json<Vec<Event>>` in the handler, nothing more. The second event had no `bytes` field, and it comes back as zero; neither had an id, and both have one. `limit=1` takes the first. `/events/2` is the same row on its own, not wrapped in an array, because a request for one thing that answers an array of one is a shape every client has to unwrap for no reason.
 
 ## Five refusals the service never wrote
 
@@ -305,13 +305,13 @@ Every one of these happened before a handler ran, and each is axum refusing to c
 
 A path that cannot be a number is a 400 saying so in plain text: `Path<i64>` tried, failed, and that failure is the answer. An event id that is not a number is not a missing event, so a 404 would be the wrong answer, and the extractor is where the difference is decided.
 
-A body that is JSON but not the right JSON is a 422, naming the field that was missing and where in the input it got to. A body that is not JSON at all is a 400 with the parser's own complaint. The two cases come from different places — one is serde failing to fill a struct, the other is serde_json failing to read a token — and axum keeps them apart.
+A body that is JSON but not the right JSON is a 422, naming the field that was missing and where in the input it got to. A body that is not JSON at all is a 400 with the parser's own complaint. The two cases come from different places (one is serde failing to fill a struct, the other is serde_json failing to read a token) and axum keeps them apart.
 
 A body sent without the content type is a 415 before anything is read: `Json<T>` as an extractor requires the header, which is how a service avoids guessing what a body is.
 
 A method the route does not have is a 405, and the interesting part is the `allow` header. The router knows that `/events/{id}` was built with `get(one_event)` and nothing else, so it can list what the path does take. That header is free, and it comes from `get(…)` rather than from anything you wrote.
 
-Now the uncomfortable part: none of those five answers has an `error` field in it. Four are plain text and one is empty. The service's one shape covers what the handlers refuse, and the extractors refuse in their own words, and a client has to be written for both. There are two ways out — a wrapper extractor that turns every rejection into the service's shape, which the earlier module built, or deciding that extractor rejections are a developer's problem and clients only ever meet them while being written. This service takes the second, and the thing that makes that a decision rather than an oversight is knowing the five.
+Now the uncomfortable part: none of those five answers has an `error` field in it. Four are plain text and one is empty. The service's one shape covers what the handlers refuse, and the extractors refuse in their own words, and a client has to be written for both. There are two ways out: a wrapper extractor that turns every rejection into the service's shape, which the earlier module built, or deciding that extractor rejections are a developer's problem and clients only ever meet them while being written. This service takes the second, and the thing that makes that a decision rather than an oversight is knowing the five.
 
 ```quiz
 id: why-app-is-clone
@@ -325,7 +325,7 @@ options:
     why: "The pool closes when the last handle drops, and the router keeps one for the life of the service."
   - text: "`Clone` makes the state thread-safe"
     why: "`Send` and `Sync` are what make it safe to move between threads; `Clone` is only about making another one."
-explain: "Anything expensive to clone — a `String` per request is already a waste, a `Vec` much worse — belongs behind an `Arc` or a handle type like the pool."
+explain: "Anything expensive to clone (a `String` per request is already a waste, a `Vec` much worse) belongs behind an `Arc` or a handle type like the pool."
 ```
 
 ```quiz
@@ -337,7 +337,7 @@ options:
   - text: "In `store::one`, which returned an error for the unparseable id"
     why: "The store never saw it. The extractor refused first."
   - text: "In the fallback, because `/events/abc` matched no route"
-    why: "It matched `/events/{id}` — matching is by shape, and the parsing happens after."
+    why: "It matched `/events/{id}`. Matching is by shape, and the parsing happens after."
   - text: "In `Error::BadRequest`, which the handler returned"
     why: "The handler was never called, and the body of this answer is axum's wording, not the service's."
 explain: "A path that cannot be an id is a malformed request. Only a well-formed id that matches no row is a 404, and that answer comes from the handler."
@@ -369,7 +369,7 @@ options:
   - text: "The body would be too large for a 500 response"
     why: "Size is not the issue; what the text says is."
   - text: "Serde cannot serialize a `sqlx::Error`"
-    why: "True, and beside the point — the log uses `Display`, and so could a body. The reason not to is who reads it."
+    why: "True, and beside the point. The log uses `Display`, and so could a body. The reason not to is who reads it."
 explain: "Same event, two audiences. The status tells the client what to do about it, and the detail stays where it can be read by the people on call."
 ```
 
@@ -539,7 +539,7 @@ solution: |
 id: where-to-find-it
 title: Where the new event can be found
 goal: |
-  A 201 is supposed to say where the thing it created now lives. Add a `location` header to the answer from `POST /events`, holding the path of the new event — `/events/3` for the event that was given id 3.
+  A 201 is supposed to say where the thing it created now lives. Add a `location` header to the answer from `POST /events`, holding the path of the new event: `/events/3` for the event that was given id 3.
 
   - The body and the status stay as they are: 201, with the id in it.
   - The header is built from the id the insert gave back, not from anything the sender said.

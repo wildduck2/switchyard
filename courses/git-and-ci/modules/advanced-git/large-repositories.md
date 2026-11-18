@@ -1,7 +1,7 @@
 ---
 id: large-repositories
 title: Large repositories
-summary: "A repository can be too big in three different ways — too many files to check out, too many objects to download, too much history to care about — and Git has a separate answer for each. Sparse-checkout writes fewer files to disk, a partial clone downloads fewer objects and fetches the rest on demand, and a shallow clone takes only the recent commits. Git LFS is the fourth answer and the only one that is not Git: it keeps big files outside the history and leaves a pointer behind."
+summary: "A repository can be too big in three different ways (too many files to check out, too many objects to download, too much history to care about) and Git has a separate answer for each. Sparse-checkout writes fewer files to disk, a partial clone downloads fewer objects and fetches the rest on demand, and a shallow clone takes only the recent commits. Git LFS is the fourth answer and the only one that is not Git: it keeps big files outside the history and leaves a pointer behind."
 minutes: 55
 objectives:
   - "Restrict a working tree with git sparse-checkout set and read the skip-worktree marks in git ls-files -v"
@@ -31,7 +31,7 @@ A repository gets uncomfortable in three separate ways, and it is worth keeping 
 
 There can be **too many files**: the checkout is enormous, but you only ever touch one corner of it. There can be **too many objects**: every version of every file ever committed has to come down the wire before you can start. And there can be **too much history**: thousands of commits you will never look at.
 
-Sparse-checkout fixes the first, a partial clone the second, a shallow clone the third, and they combine. Git LFS is a different kind of answer for a different kind of problem — big binary files — and it is the only one here that changes what gets committed.
+Sparse-checkout fixes the first, a partial clone the second, a shallow clone the third, and they combine. Git LFS is a different kind of answer for a different kind of problem (big binary files) and it is the only one here that changes what gets committed.
 
 ```console runnable
 $ mkdir -p ~/lab/advanced-git/big
@@ -94,7 +94,7 @@ $ git clone -q --bare yard shared.git
 $ git -C shared.git config set uploadpack.allowFilter true
 ```
 
-Three commits, a couple of directories, and one file of a hundred and twenty thousand bytes to stand in for something genuinely big. `git cat-file --batch-all-objects` counts what is in the object store: six blobs, three commits, seven trees. The bare copy beside it has `uploadpack.allowFilter` turned on, which a repository has to do before it will serve a partial clone — that will matter further down.
+Three commits, a couple of directories, and one file of a hundred and twenty thousand bytes to stand in for something genuinely big. `git cat-file --batch-all-objects` counts what is in the object store: six blobs, three commits, seven trees. The bare copy beside it has `uploadpack.allowFilter` turned on, which a repository has to do before it will serve a partial clone. That will matter further down.
 
 ## Fewer files: sparse-checkout
 
@@ -148,7 +148,7 @@ $ git show HEAD:photos/poster.txt | wc -c
 
 `git sparse-checkout set recipes` left `recipes` and the files at the top of the tree, and took the other directories off the disk.
 
-Nothing was lost. `git ls-files` still lists every path, because the index is complete — and that is the key to the whole feature. `git ls-files -v` shows how: the paths that are not checked out are marked `S`, for the `skip-worktree` bit, which tells Git "this entry is in the index, do not expect it on disk, and do not report it as deleted". That is why `git status` is clean with three quarters of the tree missing.
+Nothing was lost. `git ls-files` still lists every path, because the index is complete, and that is the key to the whole feature. `git ls-files -v` shows how: the paths that are not checked out are marked `S`, for the `skip-worktree` bit, which tells Git "this entry is in the index, do not expect it on disk, and do not report it as deleted". That is why `git status` is clean with three quarters of the tree missing.
 
 Everything else still works on the full tree. `git log` sees all the commits, and `git show HEAD:photos/poster.txt` reads a file that is not checked out at all, because the object is right there in the repository.
 
@@ -184,7 +184,7 @@ H yard.md
 $ cd ..
 ```
 
-`git sparse-checkout add` extends the set, and `git sparse-checkout disable` turns the whole thing off and brings everything back. The patterns live in `.git/info/sparse-checkout`, which is per-clone and not tracked — nobody else gets your choice of corner.
+`git sparse-checkout add` extends the set, and `git sparse-checkout disable` turns the whole thing off and brings everything back. The patterns live in `.git/info/sparse-checkout`, which is per-clone and not tracked: nobody else gets your choice of corner.
 
 ## Patterns instead of directories
 
@@ -218,7 +218,7 @@ $ cat .git/info/sparse-checkout
 $ cd ..
 ```
 
-`git clone --sparse` starts a clone at the smallest possible cone — the files at the top of the tree and nothing else — which is the right way to clone something enormous before you know which corner you want.
+`git clone --sparse` starts a clone at the smallest possible cone (the files at the top of the tree and nothing else), which is the right way to clone something enormous before you know which corner you want.
 
 `--no-cone` takes `.gitignore`-style patterns instead, so you can say "everything except the photos". It is more expressive and slower, and cone mode is what you should reach for unless the thing you want cannot be written as a set of directories.
 
@@ -259,11 +259,11 @@ $ git rev-list --objects --all --missing=print | grep -c '^?'
 $ cd ..
 ```
 
-The first attempt shows something worth knowing: cloning a path on the same machine takes a shortcut — it hard-links or copies the object store wholesale — so `--filter` has nothing to do and Git says so in a warning. A `file://` URL asks for the real protocol, with a server process on the other end, which is the only way to filter.
+The first attempt shows something worth knowing: cloning a path on the same machine takes a shortcut (it hard-links or copies the object store wholesale) so `--filter` has nothing to do and Git says so in a warning. A `file://` URL asks for the real protocol, with a server process on the other end, which is the only way to filter.
 
 With the filter, the clone has every commit and every tree, and only the blobs it needed for the checkout. `remote.origin.promisor=true` records that this remote is allowed to be asked for missing objects later, and `remote.origin.partialclonefilter` remembers the filter so later fetches use it too.
 
-`git rev-list --objects --all --missing=print` lists what is absent, marked with a `?`: here, exactly one blob — the old version of `recipes/rye.md`, the only object no commit's checkout needed.
+`git rev-list --objects --all --missing=print` lists what is absent, marked with a `?`: here, exactly one blob, the old version of `recipes/rye.md`, the only object no commit's checkout needed.
 
 Then `git show HEAD~2:recipes/rye.md` asks for it, and Git fetches that one object from the promisor remote without being told to. Afterwards nothing is missing. That is the bargain: a small clone, and a network round trip the first time anybody looks at an old version. The common filters are `blob:none`, `blob:limit=1m` for "no blob over a megabyte", and `tree:0` for the most aggressive form, which fetches trees on demand too.
 
@@ -322,7 +322,7 @@ $ git rev-list --objects --all --missing=print | grep -c '^?'
 $ cd ..
 ```
 
-A partial clone and a sparse checkout are the standard pair for a genuinely large repository: `--filter=blob:none --sparse` downloads commits and trees but almost no file content, and checks out only the top level until you ask for more. Three blobs are still missing here — the ones outside the corner we chose — and they will arrive the moment anything needs them.
+A partial clone and a sparse checkout are the standard pair for a genuinely large repository: `--filter=blob:none --sparse` downloads commits and trees but almost no file content, and checks out only the top level until you ask for more. Three blobs are still missing here (the ones outside the corner we chose) and they will arrive the moment anything needs them.
 
 ## Big files: Git LFS
 
@@ -384,7 +384,7 @@ post-merge
 pre-push
 ```
 
-`git lfs install --local` writes the configuration into this repository: a `clean` filter and a `smudge` filter, plus four hooks of its own. `git lfs track "*.png"` writes a line in `.gitattributes` saying that `*.png` goes through those filters — and `.gitattributes` is tracked, so everyone who clones gets the rule.
+`git lfs install --local` writes the configuration into this repository: a `clean` filter and a `smudge` filter, plus four hooks of its own. `git lfs track "*.png"` writes a line in `.gitattributes` saying that `*.png` goes through those filters, and `.gitattributes` is tracked, so everyone who clones gets the rule.
 
 Then look at what was committed. `git cat-file -p HEAD:poster.png` is not an image: it is a three-line text file naming a version, a SHA-256 of the content, and a size. That is the pointer, 131 bytes of it, and that is what the history holds. The real hundred and twenty thousand bytes are in the working tree, and a copy is kept in `.git/lfs/objects`, filed under its own hash.
 
@@ -423,9 +423,9 @@ $ git -C posters-copy lfs ls-files
 83d9b8a94b * poster.png
 ```
 
-The push sends the commits to Git and the LFS object by its own route — here, into an `lfs` directory inside the bare repository, because the remote is a path on this machine. Against a hosting service it would be an HTTP API, which is why LFS needs support on the server side and a plain Git remote is not always enough.
+The push sends the commits to Git and the LFS object by its own route: here, into an `lfs` directory inside the bare repository, because the remote is a path on this machine. Against a hosting service it would be an HTTP API, which is why LFS needs support on the server side and a plain Git remote is not always enough.
 
-A clone gets both halves and reassembles them: the pointer comes from Git, the object from the LFS store, and the working tree holds the real bytes. Without `git-lfs` installed, that same clone would check out the pointer text itself — which is the surprise that makes people think the files are corrupted.
+A clone gets both halves and reassembles them: the pointer comes from Git, the object from the LFS store, and the working tree holds the real bytes. Without `git-lfs` installed, that same clone would check out the pointer text itself, which is the surprise that makes people think the files are corrupted.
 
 ```console runnable
 $ ls ~/lab/advanced-git/big
@@ -465,7 +465,7 @@ A shallow clone makes the **history** shorter: `git clone --depth N`, cut points
 
 Git LFS changes **what is committed**: `git lfs track` puts a filter rule in `.gitattributes`, and the history gets a small pointer while the bytes travel separately. It is the only one of the four that the people cloning have to have installed.
 
-The deeper versions of all this — what the filters cost the server, how the promisor machinery behaves when the remote is unreachable, and how to go sparse in a repository with millions of paths — are [[sparse-and-partial]] and [[monorepo-operations]]. What the objects weigh and how Git packs them is [[packs-and-performance]].
+The deeper versions of all this (what the filters cost the server, how the promisor machinery behaves when the remote is unreachable, and how to go sparse in a repository with millions of paths) are [[sparse-and-partial]] and [[monorepo-operations]]. What the objects weigh and how Git packs them is [[packs-and-performance]].
 
 ```quiz
 id: big-sparse-index
@@ -521,7 +521,7 @@ title: Check out one corner of the tree
 goal: |
   `~/lab/advanced-git/corner/` holds `yard`, whose working tree has `recipes`, `signs` and `photos` in it.
 
-  Beside it, make a clone called `yard-recipes` whose working tree holds only the `recipes` directory and the files at the top of the tree — without deleting anything, and with the clone still knowing about every path in the repository.
+  Beside it, make a clone called `yard-recipes` whose working tree holds only the `recipes` directory and the files at the top of the tree, without deleting anything, and with the clone still knowing about every path in the repository.
 setup: |
   BIG_DIR=/home/learner/lab/advanced-git/corner
   @include shared/big-start.sh
@@ -567,7 +567,7 @@ goal: |
 
   Beside them, make a clone called `yard-lean` that takes every commit and tree but no file contents except the ones the checkout needs, fetching anything else on demand. Clone from `shared.git`, and remember that a clone from a plain local path ignores the filter.
 
-  Leave it with its one missing object still missing — do not go looking at old versions of files afterwards.
+  Leave it with its one missing object still missing. Do not go looking at old versions of files afterwards.
 setup: |
   BIG_DIR=/home/learner/lab/advanced-git/lean
   @include shared/big-start.sh

@@ -36,7 +36,7 @@ resources:
 
 ## Two readings of one filter
 
-`level = error or level = warn and bytes > 500` can mean two things. Either it keeps every error, plus the big warnings — or it keeps the big errors and the big warnings. The words are the same; what differs is which operator takes its neighbours first, and that is entirely the parser's decision.
+`level = error or level = warn and bytes > 500` can mean two things. Either it keeps every error, plus the big warnings, or it keeps the big errors and the big warnings. The words are the same; what differs is which operator takes its neighbours first, and that is entirely the parser's decision.
 
 Everybody has an opinion about this one already: `and` binds tighter than `or`, the same way multiplication binds tighter than addition. That opinion is what the word precedence means, and a parser has to have it written into its shape, because there is nowhere else to put it.
 
@@ -117,7 +117,7 @@ level = error or level = warn and bytes = 900
   (and (or level=error level=warn) bytes=900)
 ```
 
-The first two are right because there is only one operator in them. The third is wrong: it read `or` first and then handed the result to `and`, giving `(and (or level=error level=warn) bytes=900)` — the big errors and the big warnings, which is not what anybody who wrote that line meant.
+The first two are right because there is only one operator in them. The third is wrong: it read `or` first and then handed the result to `and`, giving `(and (or level=error level=warn) bytes=900)`, the big errors and the big warnings, which is not what anybody who wrote that line meant.
 
 Note what the tree is made of. `Expr::And` holds two `Box<Expr>` rather than two `Expr`, because a type cannot contain itself: the size of an `Expr` would have to include the size of an `Expr`. `Box` makes that a pointer, which has a size, and [[smart-pointers]] is where that story is told in full.
 
@@ -241,7 +241,7 @@ level = error or level = warn or level = info
 
 That is the whole technique, and every reading in the output follows from it. The looser operator is further out in the tree, because its function is further out in the call stack. The brackets escape the order entirely: `primary` starts again at the top, which is why `( level = error or level = warn ) and bytes = 900` gives the tree the one-level parser gave by accident.
 
-The last two lines are associativity, and it is worth seeing where it comes from. `a and b and c` gives `(and (and a b) c)` — left associative — because the function loops: it keeps the tree it has built so far in `left` and hangs each new right-hand side off it. Writing the same rule as recursion on the right instead of a loop would give `(and a (and b c))`, which for `and` and `or` makes no difference to the answer, and for an operator like subtraction makes all the difference in the world.
+The last two lines are associativity, and it is worth seeing where it comes from. `a and b and c` gives `(and (and a b) c)`, left associative, because the function loops: it keeps the tree it has built so far in `left` and hangs each new right-hand side off it. Writing the same rule as recursion on the right instead of a loop would give `(and a (and b c))`, which for `and` and `or` makes no difference to the answer, and for an operator like subtraction makes all the difference in the world.
 
 ## The grammar a book writes
 
@@ -310,7 +310,7 @@ Aborted
 exit 134
 ```
 
-The compiler sees it coming — `function cannot return without recursing`, a warning that exists for exactly this mistake — and running it does what the warning says: the first thing `or` does is call `or`, which calls `or`, until the stack runs out and the process is killed.
+The compiler sees it coming (`function cannot return without recursing`, a warning that exists for exactly this mistake) and running it does what the warning says: the first thing `or` does is call `or`, which calls `or`, until the stack runs out and the process is killed.
 
 This is left recursion, and it is the one thing a recursive-descent parser cannot have. The rule is mechanical: a rule whose first step is itself has to be rewritten as a loop, which is what the layered parser above already is. `or := and ("or" and)*` is the same language as `or := or "or" and | and`, and it is the one that runs.
 
@@ -381,7 +381,7 @@ Aborted
 exit 134
 ```
 
-A thousand brackets is fine. A hundred thousand is a stack overflow — the same abort as before, from a parser with nothing wrong with it, because `primary` calls `or` calls `and` calls `primary` and each round is a few hundred bytes of stack.
+A thousand brackets is fine. A hundred thousand is a stack overflow: the same abort as before, from a parser with nothing wrong with it, because `primary` calls `or` calls `and` calls `primary` and each round is a few hundred bytes of stack.
 
 For a filter typed by a person this will never happen. For a filter arriving over a network it is a denial of service in one line of input, which is why every real parser counts its depth and refuses past some limit: rustc has a recursion limit, serde_json has one, and the message they print is a sentence rather than a crash. That is this lesson's second task.
 
@@ -493,7 +493,7 @@ level = error or level = warn or level = info
   (or (or level=error level=warn) level=info)
 ```
 
-`power` says how tightly each operator holds on. `expr(min)` parses something, then keeps taking operators as long as they hold at least as tightly as `min`, and recurses with `p + 1` for the right-hand side — which is what makes it left associative, because an operator of the same power is refused on the way down and picked up by the loop instead. Recursing with `p` rather than `p + 1` makes the same parser right associative, and that single character is the whole of the difference.
+`power` says how tightly each operator holds on. `expr(min)` parses something, then keeps taking operators as long as they hold at least as tightly as `min`, and recurses with `p + 1` for the right-hand side, which is what makes it left associative, because an operator of the same power is refused on the way down and picked up by the loop instead. Recursing with `p` rather than `p + 1` makes the same parser right associative, and that single character is the whole of the difference.
 
 This is Pratt parsing, and the trees it produces here are identical to the layered parser's. What it buys is the table: a new operator is a row, with no new function and no editing of the ones that already work. It is how rust-analyzer, rustc and most hand-written expression parsers do it.
 
@@ -703,7 +703,7 @@ options:
     correct: false
   - text: "Nowhere: the tree is flat and precedence is applied when it is evaluated"
     correct: false
-explain: "The grammar's shape is the precedence table. A level that calls another level is looser than it, which is why adding a level means adding a function between two others — and why a parser with one level has no precedence at all."
+explain: "The grammar's shape is the precedence table. A level that calls another level is looser than it, which is why adding a level means adding a function between two others, and why a parser with one level has no precedence at all."
 ```
 
 ```quiz
@@ -748,7 +748,7 @@ options:
     correct: false
   - text: "The need to share subtrees between branches"
     correct: false
-explain: "Every tree in Rust meets this on its first node. The alternatives are the same idea with a different pointer — `Rc` when the subtree is shared, an index into a vector when the whole tree lives in one allocation."
+explain: "Every tree in Rust meets this on its first node. The alternatives are the same idea with a different pointer: `Rc` when the subtree is shared, an index into a vector when the whole tree lives in one allocation."
 ```
 
 ```quiz
@@ -770,7 +770,7 @@ explain: "A right-associative operator is the same function written with recursi
 id: pratt-table
 question: "An expression language grows to twelve precedence levels. What does the Pratt shape give that a function per level does not?"
 options:
-  - text: "A table: each operator is a row saying how tightly it holds, so a new one is a row rather than a new function and an edit to two existing ones — and the trees are identical"
+  - text: "A table: each operator is a row saying how tightly it holds, so a new one is a row rather than a new function and an edit to two existing ones, and the trees are identical"
     correct: true
   - text: "Faster parsing, because there are fewer function calls"
     correct: false

@@ -1,35 +1,35 @@
 ---
 id: dependency-injection
 title: "Dependency injection"
-summary: "Code that builds its own dependencies — calls `Date.now()`, opens a real mailer, constructs a database client — cannot be tested or swapped without reaching into its guts, so you invert it: name the dependency as a small interface, the *port*, and pass an implementation in through a function parameter or a constructor. This lesson injects a clock and a mailer, proves the type checker rejects a wrong-shaped dependency, swaps a real implementation for a fake with no change to the code under test, and shows that in TypeScript dependency injection is nothing more exotic than passing a well-typed argument."
+summary: "Code that builds its own dependencies (calls `Date.now()`, opens a real mailer, constructs a database client) cannot be tested or swapped without reaching into its guts, so you invert it: name the dependency as a small interface, the *port*, and pass an implementation in through a function parameter or a constructor. This lesson injects a clock and a mailer, proves the type checker rejects a wrong-shaped dependency, swaps a real implementation for a fake with no change to the code under test, and shows that in TypeScript dependency injection is nothing more exotic than passing a well-typed argument."
 minutes: 24
 objectives:
   - "Explain why self-constructed dependencies make code rigid and untestable"
-  - "Define a dependency as a port — a small interface — and inject it by parameter or constructor"
+  - "Define a dependency as a port (a small interface) and inject it by parameter or constructor"
   - "Swap a real implementation for a fake without touching the code that uses it"
   - "Rely on the type checker to reject an injected value of the wrong shape"
-  - "See that DI in TypeScript needs no framework or container — it is a typed argument"
+  - "See that DI in TypeScript needs no framework or container: it is a typed argument"
 sources:
-  - title: "TypeScript Handbook: Classes — parameter properties"
+  - title: "TypeScript Handbook: Classes (parameter properties)"
     url: https://www.typescriptlang.org/docs/handbook/2/classes.html#parameter-properties
   - title: "TypeScript Handbook: More on Functions"
     url: https://www.typescriptlang.org/docs/handbook/2/functions.html
   - title: "TypeScript Handbook: Object Types"
     url: https://www.typescriptlang.org/docs/handbook/2/objects.html
 resources:
-  - title: "TypeScript Handbook: Classes — member visibility"
+  - title: "TypeScript Handbook: Classes (member visibility)"
     url: https://www.typescriptlang.org/docs/handbook/2/classes.html#member-visibility
     kind: reference
     note: "The `private`/`public`/`readonly` rules that parameter properties use, so an injected collaborator can be stored on the instance in one line."
   - title: "MDN: Date.now()"
     url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Date/now
     kind: docs
-    note: "The real clock most code reaches for directly — the exact call that dependency injection replaces with an injected port so time becomes controllable in a test."
+    note: "The real clock most code reaches for directly, the exact call that dependency injection replaces with an injected port so time becomes controllable in a test."
 ---
 
 ## The dependency that will not hold still
 
-Some values are easy to depend on: a number, a config object. Others reach outside the program — the current time, the network, the filesystem, a database. When a function *constructs* one of those itself, it welds the awkward thing into place:
+Some values are easy to depend on: a number, a config object. Others reach outside the program: the current time, the network, the filesystem, a database. When a function *constructs* one of those itself, it welds the awkward thing into place:
 
 ```console
 $ cat bad.ts
@@ -38,13 +38,13 @@ function greet(name: string): string {
 }
 ```
 
-`greet` works, but it has a hidden dependency on the real clock. You cannot test what it returns, because `Date.now()` is different every millisecond. You cannot make it use a different time source. The dependency is *inside* the function, and the only way to control it is to control the global clock — which is exactly the kind of action-at-a-distance that makes tests flaky and code hard to reason about. The same problem, worse, applies to a function that constructs a real mailer or opens a real database connection: now the test sends email or needs a database.
+`greet` works, but it has a hidden dependency on the real clock. You cannot test what it returns, because `Date.now()` is different every millisecond. You cannot make it use a different time source. The dependency is *inside* the function, and the only way to control it is to control the global clock, which is exactly the kind of action-at-a-distance that makes tests flaky and code hard to reason about. The same problem, worse, applies to a function that constructs a real mailer or opens a real database connection: now the test sends email or needs a database.
 
 **Dependency injection** is the fix, and the name is grander than the idea. Instead of building the dependency inside, you name its shape and accept it as an argument. The caller decides what to pass.
 
 ## Injecting through a parameter
 
-Name the dependency as a small interface — a **port** — and take it as a parameter:
+Name the dependency as a small interface (a **port**) and take it as a parameter:
 
 ```console runnable
 $ mkdir -p ~/lab/design/di
@@ -72,9 +72,9 @@ hi ada at 1000
 hi linus at 1000
 ```
 
-`greet` no longer knows where the time comes from. It depends on `Clock`, an interface with a single method, and the caller supplies the implementation. In production you pass `systemClock`, which wraps the real `Date.now()`. In a test you pass `fakeClock`, which returns a fixed `1000`, and now `greet(fakeClock, "ada")` is a pure function of its inputs — the output is exactly `hi ada at 1000`, every run, which is why both lines are predictable. Nothing inside `greet` changed between the two uses; only the argument did. That is the whole mechanism.
+`greet` no longer knows where the time comes from. It depends on `Clock`, an interface with a single method, and the caller supplies the implementation. In production you pass `systemClock`, which wraps the real `Date.now()`. In a test you pass `fakeClock`, which returns a fixed `1000`, and now `greet(fakeClock, "ada")` is a pure function of its inputs: the output is exactly `hi ada at 1000`, every run, which is why both lines are predictable. Nothing inside `greet` changed between the two uses; only the argument did. That is the whole mechanism.
 
-The port is deliberately tiny. `Clock` describes just the slice of "the clock" that `greet` needs — one `now()` — not the entire `Date` API. A narrow port is easy to implement for a test and documents exactly which capability the code reaches for. This is the boundary idea from `[[interfaces-and-boundaries]]`, applied to a dependency.
+The port is deliberately tiny. `Clock` describes just the slice of "the clock" that `greet` needs (one `now()`), not the entire `Date` API. A narrow port is easy to implement for a test and documents exactly which capability the code reaches for. This is the boundary idea from `[[interfaces-and-boundaries]]`, applied to a dependency.
 
 ## The type checker guards the seam
 
@@ -95,7 +95,7 @@ $ tsc --noEmit di-wrong.ts
 di-wrong.ts(7,9): error TS2353: Object literal may only specify known properties, and 'tick' does not exist in type 'Clock'.
 ```
 
-The object `{ tick: () => 1 }` is not a `Clock` — it has a `tick`, not a `now` — and `tsc` reports **TS2353** at the call site. The seam between a component and its dependency is a place where a wrong wiring could otherwise slip through silently; the port's type turns that wiring into a checked contract. Swap in anything that really has `now(): number` and it compiles; swap in anything else and it does not.
+The object `{ tick: () => 1 }` is not a `Clock` (it has a `tick`, not a `now`) and `tsc` reports **TS2353** at the call site. The seam between a component and its dependency is a place where a wrong wiring could otherwise slip through silently; the port's type turns that wiring into a checked contract. Swap in anything that really has `now(): number` and it compiles; swap in anything else and it does not.
 
 ```quiz
 id: di-why
@@ -111,7 +111,7 @@ explain: "The point is control at the seam: `greet` depends on the `Clock` inter
 
 ## Injecting through a constructor
 
-For an object that holds a dependency across many calls, inject it once in the constructor and store it. TypeScript's **parameter properties** make that a single line — a `private` (or `readonly`) modifier on a constructor parameter both declares the field and assigns it:
+For an object that holds a dependency across many calls, inject it once in the constructor and store it. TypeScript's **parameter properties** make that a single line. A `private` (or `readonly`) modifier on a constructor parameter both declares the field and assigns it:
 
 ```console runnable
 $ cat > ctor.ts <<'EOF'
@@ -143,7 +143,7 @@ Function injection and constructor injection are the same idea at different gran
 
 ## Swapping a real collaborator for a fake
 
-The payoff is clearest with a dependency you never want a test to actually exercise — one that sends email, writes a file, charges a card. Inject it, and the test substitutes a fake that records what it was asked to do instead of doing it:
+The payoff is clearest with a dependency you never want a test to actually exercise: one that sends email, writes a file, charges a card. Inject it, and the test substitutes a fake that records what it was asked to do instead of doing it:
 
 ```console runnable
 $ cat > send.ts <<'EOF'
@@ -166,18 +166,18 @@ $ tsx send.ts
 1 ada@example.com: your report is ready
 ```
 
-`notify` depends on the `Mailer` port. The real implementation would open an SMTP connection; the `fakeMailer` here pushes the message into an array, so the test can assert that `notify` asked to send exactly one message, to the right address, with the right body — `sent.length` is `1` and `sent[0]` is the recorded call — without a byte leaving the machine. That recording fake is a **spy**, and swapping real collaborators for spies and stubs is a core testing move; `[[testing]]` covers building them properly, including the matchers that assert on recorded calls.
+`notify` depends on the `Mailer` port. The real implementation would open an SMTP connection; the `fakeMailer` here pushes the message into an array, so the test can assert that `notify` asked to send exactly one message, to the right address, with the right body (`sent.length` is `1` and `sent[0]` is the recorded call), without a byte leaving the machine. That recording fake is a **spy**, and swapping real collaborators for spies and stubs is a core testing move; `[[testing]]` covers building them properly, including the matchers that assert on recorded calls.
 
 ## No framework required
 
-In some ecosystems "dependency injection" means a container, decorators, and a configuration graph that wires everything at startup. In TypeScript you do not need any of that to get the benefit. A port is an interface, an injected dependency is an argument, and the wiring is the ordinary code that constructs your objects near the program's entry point — the **composition root**. A container can help once a graph gets large, but it is an optimisation, not the mechanism. The mechanism is: depend on an interface, accept it as a parameter, and let the caller decide. Everything in this lesson is plain functions, classes and object literals.
+In some ecosystems "dependency injection" means a container, decorators, and a configuration graph that wires everything at startup. In TypeScript you do not need any of that to get the benefit. A port is an interface, an injected dependency is an argument, and the wiring is the ordinary code that constructs your objects near the program's entry point, the **composition root**. A container can help once a graph gets large, but it is an optimisation, not the mechanism. The mechanism is: depend on an interface, accept it as a parameter, and let the caller decide. Everything in this lesson is plain functions, classes and object literals.
 
 ## Mistakes
 
 ```mistakes
 - **Constructing the dependency inside the unit.** The moment a function calls `new DbClient()` or `Date.now()` itself, it has baked in a choice the caller can no longer change. Accept the collaborator as a parameter instead.
 - **Making the port too wide.** Injecting the whole `Date` object, or a full database client interface, when the code uses one method forces every fake to implement surface it never calls. Depend on the narrowest interface that covers what you use.
-- **Injecting concretions, not interfaces.** Typing the parameter as the real `SmtpMailer` class instead of a `Mailer` interface re-couples you to the implementation. Depend on the shape, so any implementation — real or fake — fits.
+- **Injecting concretions, not interfaces.** Typing the parameter as the real `SmtpMailer` class instead of a `Mailer` interface re-couples you to the implementation. Depend on the shape, so any implementation (real or fake) fits.
 - **Reaching for a DI framework first.** A container is useful for a large wiring graph, not for making code testable. Start with plain parameters and constructor injection; add a container only if the wiring itself becomes the problem.
 - **Wiring dependencies deep in the call tree.** Construct the real implementations once, near `main`, and pass them down. Scattering `new` calls through the layers recreates the rigidity injection was meant to remove.
 ```
@@ -194,7 +194,7 @@ goal: |
 setup: |
   mkdir -p /home/learner/lab/design/task-di
 hints:
-  - 'The clock is a parameter, not something `ticket` constructs — `ticket` must never call `Date.now()` itself.'
+  - 'The clock is a parameter, not something `ticket` constructs: `ticket` must never call `Date.now()` itself.'
   - 'A fake clock is just `{ now: () => 42 }` typed as `Clock`.'
   - 'Build the string with `id + "@" + clock.now()`.'
 checks:

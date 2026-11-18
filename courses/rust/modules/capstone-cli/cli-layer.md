@@ -499,7 +499,7 @@ explain: "The number comes from `enumerate` plus 1, because the spec counts line
 id: cli-main
 title: The command line
 goal: |
-  `~/lab/logq` has the finished library — `Level`, `Record::parse`, `Filter::matches` and `render` — and `src/main.rs` only prints the version. Add clap and write the binary the spec describes:
+  `~/lab/logq` has the finished library (`Level`, `Record::parse`, `Filter::matches` and `render`) and `src/main.rs` only prints the version. Add clap and write the binary the spec describes:
 
   - Every option in the spec: `-l/--level`, `-w/--where FIELD=VALUE` as many times as given, `--since`, `--until`, `-f/--format` with the three values, `LOGQ_FORMAT` as its default, and the `FILE`s.
   - A bad `--level` or a `--where` without an `=` is a usage error, with the library's own message inside clap's.

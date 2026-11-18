@@ -1,7 +1,7 @@
 ---
 id: the-repl-and-the-playground
 title: The REPL and the Playground
-summary: "Two scratchpads for trying things out, and the sharp difference between them. The Node REPL is a JavaScript prompt — it runs expressions and shows their values, but it does not understand a single type annotation. The TypeScript Playground is the opposite: a browser editor that type-checks as you type, shows you the type it infers for any value when you hover, and shows the JavaScript it would emit. Knowing which one answers which question saves you a lot of guessing."
+summary: "Two scratchpads for trying things out, and the sharp difference between them. The Node REPL is a JavaScript prompt: it runs expressions and shows their values, but it does not understand a single type annotation. The TypeScript Playground is the opposite: a browser editor that type-checks as you type, shows you the type it infers for any value when you hover, and shows the JavaScript it would emit. Knowing which one answers which question saves you a lot of guessing."
 minutes: 20
 objectives:
   - Start the Node REPL and evaluate expressions interactively
@@ -24,12 +24,12 @@ resources:
   - title: "TypeScript Playground examples"
     url: https://www.typescriptlang.org/play#example/hello-world
     kind: reference
-    note: "The in-browser compiler's Examples menu — runnable tours of language features. It is the fastest way to test a snippet without touching your project."
+    note: "The in-browser compiler's Examples menu, runnable tours of language features. It is the fastest way to test a snippet without touching your project."
 ---
 
 ## The Node REPL: a JavaScript scratchpad
 
-Type `node` with no file and you get a **REPL** — a Read-Eval-Print Loop. It reads an expression, evaluates it, prints the result, and loops. It is the fastest way to answer "what does this do?" for a line of JavaScript.
+Type `node` with no file and you get a **REPL**: a Read-Eval-Print Loop. It reads an expression, evaluates it, prints the result, and loops. It is the fastest way to answer "what does this do?" for a line of JavaScript.
 
 ```console
 $ node
@@ -54,9 +54,9 @@ undefined
 > .exit
 ```
 
-A few things to read off that session. An expression like `2 + 2` prints its value, `4`. A statement that produces no value — `const nums = [3, 1, 2]` — prints `undefined`, which is the REPL telling you "that ran, and it evaluated to nothing." After that the name `nums` is in scope, so `nums.sort()` and `nums.map(...)` work on it. The REPL remembers everything you have defined until you leave. `.exit` (or Ctrl-D) quits; the commands that start with a dot are REPL commands, not JavaScript.
+A few things to read off that session. An expression like `2 + 2` prints its value, `4`. A statement that produces no value (`const nums = [3, 1, 2]`) prints `undefined`, which is the REPL telling you "that ran, and it evaluated to nothing." After that the name `nums` is in scope, so `nums.sort()` and `nums.map(...)` work on it. The REPL remembers everything you have defined until you leave. `.exit` (or Ctrl-D) quits; the commands that start with a dot are REPL commands, not JavaScript.
 
-This is a genuinely useful tool — but notice what it is a REPL *for*. It is JavaScript. Every line above is plain JavaScript, and the REPL never once looked at a type.
+This is a genuinely useful tool, but notice what it is a REPL *for*. It is JavaScript. Every line above is plain JavaScript, and the REPL never once looked at a type.
 
 ## The REPL does not speak TypeScript
 
@@ -68,7 +68,7 @@ $ node
 Uncaught SyntaxError: Missing initializer in const declaration
 ```
 
-The REPL read `const x`, then hit the colon and failed, because in JavaScript `const x` must be followed by `=`. The `: number` is TypeScript syntax, and this is a JavaScript prompt. There is no type-checking here and no annotations allowed. So the REPL is the wrong tool for a TypeScript question like "is this assignment allowed?" or "what type does this have?" — it cannot answer either. For those you want the Playground.
+The REPL read `const x`, then hit the colon and failed, because in JavaScript `const x` must be followed by `=`. The `: number` is TypeScript syntax, and this is a JavaScript prompt. There is no type-checking here and no annotations allowed. So the REPL is the wrong tool for a TypeScript question like "is this assignment allowed?" or "what type does this have?", and it cannot answer either. For those you want the Playground.
 
 ```quiz
 id: repl-is-javascript
@@ -84,11 +84,11 @@ explain: "The Node REPL is a JavaScript prompt. Type annotations are TypeScript-
 
 ## The TypeScript Playground: type-checking in the browser
 
-The **TypeScript Playground** at `typescriptlang.org/play` is an editor that runs the real compiler in your browser. You type TypeScript on the left; it type-checks continuously and shows the emitted JavaScript on the right. Nothing to install, nothing to save — it is the place to test a snippet or share one with someone else by copying the URL, which encodes your code.
+The **TypeScript Playground** at `typescriptlang.org/play` is an editor that runs the real compiler in your browser. You type TypeScript on the left; it type-checks continuously and shows the emitted JavaScript on the right. Nothing to install, nothing to save: it is the place to test a snippet or share one with someone else by copying the URL, which encodes your code.
 
 Three things it does that the REPL cannot:
 
-**It reports type errors as you type.** Write `const n: number = "no"` and the `n` gets a red underline; hover it and you see the same message `tsc` prints — `Type 'string' is not assignable to type 'number'.` — with the code `TS2322`. You are seeing the compiler's verdict live — the next lesson is entirely about reading and fixing that error.
+**It reports type errors as you type.** Write `const n: number = "no"` and the `n` gets a red underline; hover it and you see the same message `tsc` prints, `Type 'string' is not assignable to type 'number'.`, with the code `TS2322`. You are seeing the compiler's verdict live: the next lesson is entirely about reading and fixing that error.
 
 **It shows you the type it infers.** Hover over any value and the Playground shows the type the compiler worked out for it, even when you wrote no annotation. Paste this:
 
@@ -102,13 +102,13 @@ function greet(who: string) {
 const greeting = greet("world")
 ```
 
-Hover each name and the Playground tells you: `total` is `number`, `nums` is `number[]`, `point` is `{ x: number; y: number }`, `greet` is `(who: string) => string`, and `greeting` is `string` — the compiler followed the return type of `greet` to know what `greeting` must be. You wrote one annotation (`who: string`) and the compiler inferred all the rest. Reading these inferred types is the single fastest way to understand what TypeScript thinks your code means — a habit worth building now, because the whole type system leans on it.
+Hover each name and the Playground tells you: `total` is `number`, `nums` is `number[]`, `point` is `{ x: number; y: number }`, `greet` is `(who: string) => string`, and `greeting` is `string`. The compiler followed the return type of `greet` to know what `greeting` must be. You wrote one annotation (`who: string`) and the compiler inferred all the rest. Reading these inferred types is the single fastest way to understand what TypeScript thinks your code means, a habit worth building now, because the whole type system leans on it.
 
-**It shows the emitted JavaScript.** The pane on the right is the `.JS` the compiler would write — the same output you saw from `tsc` earlier in this module, updated live. There is a `.D.TS` tab beside it too, which shows the *declaration file*: the types alone, with the code stripped out. That tab is the next section's trick for reading an inferred type without a browser.
+**It shows the emitted JavaScript.** The pane on the right is the `.JS` the compiler would write, the same output you saw from `tsc` earlier in this module, updated live. There is a `.D.TS` tab beside it too, which shows the *declaration file*: the types alone, with the code stripped out. That tab is the next section's trick for reading an inferred type without a browser.
 
 ## Reading an inferred type on the command line
 
-You will not always have the Playground open. The compiler can hand you the same inferred types the Playground shows on hover, by emitting a **declaration file** — a `.d.ts` that lists every value's type and nothing else. The flags are `--declaration` (write the `.d.ts`) and `--emitDeclarationOnly` (skip the `.js`):
+You will not always have the Playground open. The compiler can hand you the same inferred types the Playground shows on hover, by emitting a **declaration file**: a `.d.ts` that lists every value's type and nothing else. The flags are `--declaration` (write the `.d.ts`) and `--emitDeclarationOnly` (skip the `.js`):
 
 ```console runnable
 $ mkdir -p ~/lab/running-typescript/playground
@@ -136,7 +136,7 @@ declare const point: {
 declare function greet(who: string): string;
 ```
 
-Every line of that `.d.ts` is an inferred type the compiler committed to — `total: number`, `nums: number[]`, `point: { x: number; y: number }`, `greet(who: string): string` — exactly what the Playground would show if you hovered each one. When a type surprises you and you want the compiler's own answer in writing, this is how you get it.
+Every line of that `.d.ts` is an inferred type the compiler committed to (`total: number`, `nums: number[]`, `point: { x: number; y: number }`, `greet(who: string): string`), exactly what the Playground would show if you hovered each one. When a type surprises you and you want the compiler's own answer in writing, this is how you get it.
 
 ```quiz
 id: repl-declaration
@@ -147,7 +147,7 @@ options:
     correct: true
   - "`tsc --noEmit file.ts`"
   - "`node file.ts`"
-explain: "`--declaration` emits a `.d.ts` listing every value's type; `--emitDeclarationOnly` skips the JavaScript so you get just the types. That file is the inferred types in writing — the same thing the Playground shows on hover. `--noEmit` writes nothing, and `node` neither checks nor reports types."
+explain: "`--declaration` emits a `.d.ts` listing every value's type; `--emitDeclarationOnly` skips the JavaScript so you get just the types. That file is the inferred types in writing, the same thing the Playground shows on hover. `--noEmit` writes nothing, and `node` neither checks nor reports types."
 ```
 
 ```mistakes

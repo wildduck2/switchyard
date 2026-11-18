@@ -1,7 +1,7 @@
 ---
 id: ternary-and-short-circuits
 title: The ternary and short-circuits
-summary: "Two tools pick a value or run code without a full `if`. The conditional (ternary) operator `cond ? a : b` is an *expression* — it evaluates to one of two values, so you can assign its result, unlike an `if` statement. And because `&&` and `||` short-circuit — stopping as soon as the answer is settled — they double as control flow: `cond && doThing()` runs the right side only when the left is truthy. This lesson uses both, and draws the line between an expression you can assign and a statement you cannot."
+summary: "Two tools pick a value or run code without a full `if`. The conditional (ternary) operator `cond ? a : b` is an *expression*. It evaluates to one of two values, so you can assign its result, unlike an `if` statement. And because `&&` and `||` short-circuit (stopping as soon as the answer is settled), they double as control flow: `cond && doThing()` runs the right side only when the left is truthy. This lesson uses both, and draws the line between an expression you can assign and a statement you cannot."
 minutes: 15
 objectives:
   - "Choose a value with the ternary `cond ? a : b` and assign the result"
@@ -19,7 +19,7 @@ resources:
   - title: "MDN: Expressions and operators"
     url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Guide/Expressions_and_operators
     kind: docs
-    note: "The guide that frames the distinction this lesson turns on — an expression produces a value, a statement performs an action. Why the ternary can be assigned and an `if` cannot."
+    note: "The guide that frames the distinction this lesson turns on (an expression produces a value, a statement performs an action). Why the ternary can be assigned and an `if` cannot."
   - title: "MDN: Short-circuit evaluation"
     url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Operators/Logical_AND#short-circuit_evaluation
     kind: reference
@@ -48,11 +48,11 @@ adult
 zero
 ```
 
-`age >= 18 ? "adult" : "minor"` produces `"adult"` because the condition is true, and that value is assigned to `status` in one line. The second example *chains* ternaries: `n === 0 ? "zero" : (n > 0 ? "positive" : "negative")` reads as "zero, else positive, else negative," and for `n = 0` it stops at `"zero"`. A short chain like this is fine; stack four or five and it becomes a wall no one can read — reach for an `if`/`else if` ladder or a `switch` then. The ternary earns its place when you need a *value* out of a two- or three-way choice.
+`age >= 18 ? "adult" : "minor"` produces `"adult"` because the condition is true, and that value is assigned to `status` in one line. The second example *chains* ternaries: `n === 0 ? "zero" : (n > 0 ? "positive" : "negative")` reads as "zero, else positive, else negative," and for `n = 0` it stops at `"zero"`. A short chain like this is fine; stack four or five and it becomes a wall no one can read. Reach for an `if`/`else if` ladder or a `switch` then. The ternary earns its place when you need a *value* out of a two- or three-way choice.
 
 ## && and || as control flow
 
-Because `&&` and `||` **short-circuit**, they are not only logic — they are a compact way to run code conditionally. `&&` evaluates its right side only if the left is truthy; `||` evaluates the right only if the left is falsy. So the right side's work — including a function call with a side effect — happens or is skipped depending on the left:
+Because `&&` and `||` **short-circuit**, they are not only logic: they are a compact way to run code conditionally. `&&` evaluates its right side only if the left is truthy; `||` evaluates the right only if the left is falsy. So the right side's work (including a function call with a side effect) happens or is skipped depending on the left:
 
 ```console runnable
 $ cat > shortcircuit.ts <<'EOF'
@@ -72,7 +72,7 @@ false
 anonymous
 ```
 
-Look at what is *not* there: `loud ran` never printed. In `ok && loud()`, `ok` is `false`, so `&&` settles on `false` immediately and never calls `loud()` — the side effect was skipped. `r` is that left operand, `false`. The `"" || "anonymous"` line is the default-value pattern: `""` is falsy, so `||` moves to `"anonymous"`. These are idioms you will read constantly: `user && user.save()` to act only when `user` exists, `input || "default"` to supply a fallback. Remember from the operators module that `||` falls back on *any* falsy value; when `0` or `""` should be kept, use `??` instead.
+Look at what is *not* there: `loud ran` never printed. In `ok && loud()`, `ok` is `false`, so `&&` settles on `false` immediately and never calls `loud()`. The side effect was skipped. `r` is that left operand, `false`. The `"" || "anonymous"` line is the default-value pattern: `""` is falsy, so `||` moves to `"anonymous"`. These are idioms you will read constantly: `user && user.save()` to act only when `user` exists, `input || "default"` to supply a fallback. Remember from the operators module that `||` falls back on *any* falsy value; when `0` or `""` should be kept, use `??` instead.
 
 ```quiz
 id: cf-ts-expr
@@ -90,12 +90,12 @@ explain: "A ternary evaluates to one of its two operands, so its result can be a
 id: cf-ts-shortcircuit
 question: "In `ok && loud()` where `ok` is `false`, is `loud()` called?"
 options:
-  - text: "No — `&&` short-circuits on the falsy left operand and never evaluates the right"
+  - text: "No: `&&` short-circuits on the falsy left operand and never evaluates the right"
     correct: true
   - "Yes, both operands always evaluate"
   - "Only if `loud` returns a truthy value"
   - "It throws because `ok` is false"
-explain: "`&&` stops at the first falsy operand and returns it without evaluating the right side. Since `ok` is false, `loud()` is never called — which is how `&&` doubles as a guard."
+explain: "`&&` stops at the first falsy operand and returns it without evaluating the right side. Since `ok` is false, `loud()` is never called, which is how `&&` doubles as a guard."
 ```
 
 ```mistakes
@@ -111,7 +111,7 @@ explain: "`&&` stops at the first falsy operand and returns it without evaluatin
 id: cf-ts-sign
 title: Classify a number with a chained ternary
 goal: |
-  Work in `~/lab/control-flow/choose`. Write `sign.ts` with a function `sign(n: number)` that returns `"zero"` when `n` is `0`, `"positive"` when it is greater than `0`, and `"negative"` otherwise — using a single chained ternary, no `if`. Print `sign(-3)`, `sign(0)` and `sign(5)`:
+  Work in `~/lab/control-flow/choose`. Write `sign.ts` with a function `sign(n: number)` that returns `"zero"` when `n` is `0`, `"positive"` when it is greater than `0`, and `"negative"` otherwise, using a single chained ternary, no `if`. Print `sign(-3)`, `sign(0)` and `sign(5)`:
 
   ```
   negative

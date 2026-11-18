@@ -22,14 +22,14 @@ resources:
   - title: "MDN: Object"
     url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Object
     kind: docs
-    note: "A `Record<K, V>` is TypeScript's type for the plain objects this page documents — a set of keys each holding one kind of value."
+    note: "A `Record<K, V>` is TypeScript's type for the plain objects this page documents, a set of keys each holding one kind of value."
 ---
 
 ## Three ways to shape an object type
 
-Where the modifier utilities flip flags, these three rebuild the *set of keys*. `Pick<T, K>` keeps the keys in `K` and drops the rest. `Omit<T, K>` does the reverse — keeps everything except `K`. `Record<K, V>` starts from nothing and builds an object type whose keys are `K` and whose every value is `V`. Together they cover almost every "I need a type like this one, but..." situation.
+Where the modifier utilities flip flags, these three rebuild the *set of keys*. `Pick<T, K>` keeps the keys in `K` and drops the rest. `Omit<T, K>` does the reverse: keeps everything except `K`. `Record<K, V>` starts from nothing and builds an object type whose keys are `K` and whose every value is `V`. Together they cover almost every "I need a type like this one, but..." situation.
 
-`Pick` is the tool for a narrowed view. Given a full `User`, derive the shape a public API should return — just the safe fields:
+`Pick` is the tool for a narrowed view. Given a full `User`, derive the shape a public API should return, just the safe fields:
 
 ```console runnable
 $ mkdir -p ~/lab/utility-types
@@ -59,13 +59,13 @@ declare const p: PublicUser;
 declare const s: SafeUser;
 ```
 
-`PublicUser` is `{ id: number; name: string }` — the two keys you picked. `SafeUser` is everything but `password` — `id`, `name`, `email`. The two reach the same kind of result from opposite directions: `Pick` names what to keep, `Omit` names what to drop. Choose whichever list is shorter and less likely to change: a view of two fields out of twenty wants `Pick`; a record with one secret to hide wants `Omit`.
+`PublicUser` is `{ id: number; name: string }`, the two keys you picked. `SafeUser` is everything but `password`: `id`, `name`, `email`. The two reach the same kind of result from opposite directions: `Pick` names what to keep, `Omit` names what to drop. Choose whichever list is shorter and less likely to change: a view of two fields out of twenty wants `Pick`; a record with one secret to hide wants `Omit`.
 
 ```quiz
 id: ut-pick-omit-dual
 question: "`Omit<T, K>` is equivalent to which expression?"
 options:
-  - text: "`Pick<T, Exclude<keyof T, K>>` — pick every key except those in `K`"
+  - text: "`Pick<T, Exclude<keyof T, K>>`: pick every key except those in `K`"
     correct: true
   - "`Partial<Pick<T, K>>`"
   - "`Record<K, T[K]>`"
@@ -92,11 +92,11 @@ $ node record.ts
 true 90
 ```
 
-`Record<Role, boolean>` demands exactly the three role keys, each a boolean — leave one out and it is `TS2741`, the missing-property error. `Record<string, number>` is the open version: any string key, each holding a number, which is how you type a dictionary whose keys are not known ahead of time. The first is a closed table; the second is a map. Both are `Record`, differing only in whether the key type is a finite union or `string`.
+`Record<Role, boolean>` demands exactly the three role keys, each a boolean. Leave one out and it is `TS2741`, the missing-property error. `Record<string, number>` is the open version: any string key, each holding a number, which is how you type a dictionary whose keys are not known ahead of time. The first is a closed table; the second is a map. Both are `Record`, differing only in whether the key type is a finite union or `string`.
 
 ## The Omit footgun
 
-Here is the sharp edge. `Pick<T, K>` constrains `K` to `keyof T`, so a mistyped key is a compile error. `Omit<T, K>` does **not** — its `K` is `keyof any` (`string | number | symbol`), so a mistyped key is silently accepted and nothing is dropped. Put a typo in each and watch only one fail:
+Here is the sharp edge. `Pick<T, K>` constrains `K` to `keyof T`, so a mistyped key is a compile error. `Omit<T, K>` does **not**. Its `K` is `keyof any` (`string | number | symbol`), so a mistyped key is silently accepted and nothing is dropped. Put a typo in each and watch only one fail:
 
 ```console runnable
 $ cat > typo.ts <<'EOF'
@@ -109,7 +109,7 @@ $ tsc --noEmit typo.ts
 typo.ts(2,26): error TS2344: Type '"passwrd"' does not satisfy the constraint 'keyof User'.
 ```
 
-Only the `Pick` line errors, with `TS2344`: `"passwrd"` is not a key of `User`. The `Omit` line compiles clean. That silence is dangerous — you *meant* to drop `password`, but because the key is misspelled, `Omit` drops nothing and the secret stays in the type. Prove it by building a value of the typo'd `Omit` type without the field:
+Only the `Pick` line errors, with `TS2344`: `"passwrd"` is not a key of `User`. The `Omit` line compiles clean. That silence is dangerous: you *meant* to drop `password`, but because the key is misspelled, `Omit` drops nothing and the secret stays in the type. Prove it by building a value of the typo'd `Omit` type without the field:
 
 ```console runnable
 $ cat > proof.ts <<'EOF'
@@ -122,17 +122,17 @@ $ tsc --noEmit proof.ts
 proof.ts(3,7): error TS2741: Property 'password' is missing in type '{ id: number; name: string; }' but required in type 'Oops'.
 ```
 
-`password` is still **required** in `Oops` — the `Omit` removed nothing. A spelled-wrong `Omit` is a type that quietly does less than you think. The lesson: when you `Omit` a key, check the key is spelled right, because the compiler will not check it for you.
+`password` is still **required** in `Oops`: the `Omit` removed nothing. A spelled-wrong `Omit` is a type that quietly does less than you think. The lesson: when you `Omit` a key, check the key is spelled right, because the compiler will not check it for you.
 
 ```quiz
 id: ut-omit-typo
 question: "`type Safe = Omit<User, \"passwrd\">` with a misspelled key. What happens?"
 options:
-  - text: "It compiles clean and drops nothing — `Omit`'s key is not constrained to `keyof User`"
+  - text: "It compiles clean and drops nothing: `Omit`'s key is not constrained to `keyof User`"
     correct: true
-  - "`TS2344` — the key does not satisfy `keyof User`"
+  - "`TS2344`: the key does not satisfy `keyof User`"
   - "It drops the closest-matching key, `password`"
-  - "`TS2741` — property is missing"
+  - "`TS2741`: property is missing"
 explain: "`Omit<T, K>` accepts any `string | number | symbol` as `K`, so a typo is legal and removes nothing. `Pick` constrains `K` to `keyof T`, so the same typo there is `TS2344`."
 ```
 
@@ -192,7 +192,7 @@ setup: |
   mkdir -p /home/learner/lab/utility-types
 hints:
   - 'Use `Record<Status, string>`.'
-  - 'All three keys — open, closed, merged — are required.'
+  - 'All three keys (open, closed, merged) are required.'
   - 'Print with `console.log(label.merged)`.'
 checks:
   - name: The file type-checks cleanly under strict

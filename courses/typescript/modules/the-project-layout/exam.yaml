@@ -29,7 +29,7 @@ questions:
   - id: ex-exports-encapsulation
     question: "A package has an `exports` map listing `.` and `./api`. A consumer writes `import \"pkg/internal.js\"`, and `internal.js` exists in the package. What happens?"
     options:
-      - text: "`ERR_PACKAGE_PATH_NOT_EXPORTED` — a path not in the `exports` map is not importable, even though the file exists"
+      - text: "`ERR_PACKAGE_PATH_NOT_EXPORTED`: a path not in the `exports` map is not importable, even though the file exists"
         correct: true
       - "It resolves, because the file is present on disk"
       - "It resolves with a deprecation warning"
@@ -39,7 +39,7 @@ questions:
   - id: ex-types-condition-order
     question: "In a conditional `exports` entry, where must the `types` condition be listed, and why?"
     options:
-      - text: "First — `exports` is first-match-wins, so `types` must precede runtime conditions like `import`/`require` or the compiler resolves a runtime file instead of the `.d.ts`"
+      - text: "First: `exports` is first-match-wins, so `types` must precede runtime conditions like `import`/`require` or the compiler resolves a runtime file instead of the `.d.ts`"
         correct: true
       - "Last, as the fallback when no runtime condition matches"
       - "Anywhere; the compiler always finds `types`"
@@ -52,14 +52,14 @@ questions:
       - text: "A `types` condition in `exports`, then the top-level `types`/`typings` field, then a conventional `index.d.ts`"
         correct: true
       - "A conventional `index.d.ts` first, ignoring the manifest"
-      - "The `main` field only — types sit beside the runtime entry"
+      - "The `main` field only: types sit beside the runtime entry"
       - "An installed `@types/<name>` package always wins"
     explain: "The compiler checks `exports` for a `types` condition, then the top-level `types`/`typings` field, then a conventional `index.d.ts` beside the entry. First match wins; missing all three gives `TS7016`."
 
   - id: ex-ts7016
     question: "A package ships a correct `index.d.ts`, but consumers get `TS7016`. Its manifest has `main` but no `types` field and no `exports`. What is wrong?"
     options:
-      - text: "Nothing points the compiler at the `.d.ts` — add a `types` field (or name the file `index.d.ts` beside the entry so the convention finds it)"
+      - text: "Nothing points the compiler at the `.d.ts`: add a `types` field (or name the file `index.d.ts` beside the entry so the convention finds it)"
         correct: true
       - "The `.d.ts` must be listed in `main`"
       - "Consumers must also install `@types/the-package`"
@@ -84,7 +84,7 @@ questions:
       - "Deleting `src` before every publish"
       - "Setting `\"private\": true`"
       - "Moving the source into `dist`"
-    explain: "`files` is an allow-list for the published tarball — `\"files\": [\"dist\"]` ships only the build output. Without it (or an `.npmignore`) npm publishes almost the whole folder. `\"private\": true` would block publishing entirely."
+    explain: "`files` is an allow-list for the published tarball. `\"files\": [\"dist\"]` ships only the build output. Without it (or an `.npmignore`) npm publishes almost the whole folder. `\"private\": true` would block publishing entirely."
 
   - id: ex-npm-pack
     question: "What does `npm pack --dry-run` do?"
@@ -99,17 +99,17 @@ questions:
   - id: ex-entry-points-dist
     question: "Where should `main` and `types` point in a built package?"
     options:
-      - text: "At files in `dist` (the compiled output) — never at `src`, which consumers never receive"
+      - text: "At files in `dist` (the compiled output): never at `src`, which consumers never receive"
         correct: true
       - "At files in `src`, so consumers get the original source"
       - "`main` at `dist`, `types` at `src`"
       - "At the `tsconfig.json`"
-    explain: "Consumers install the built package, not your source; `src` is not there. `main` names a `dist/*.js` and `types` a `dist/*.d.ts`. The build produces `dist`, the manifest advertises `dist`, and `files` ships `dist` — keep the three in agreement."
+    explain: "Consumers install the built package, not your source; `src` is not there. `main` names a `dist/*.js` and `types` a `dist/*.d.ts`. The build produces `dist`, the manifest advertises `dist`, and `files` ships `dist`: keep the three in agreement."
 
   - id: ex-typecheck-vs-build
     question: "Why keep a `typecheck` script (`tsc --noEmit`) separate from a `build` that runs `tsc`?"
     options:
-      - text: "`typecheck` reports type errors without emitting files — faster and output-free, right for a CI gate — while `build` actually produces `dist`"
+      - text: "`typecheck` reports type errors without emitting files (faster and output-free, right for a CI gate) while `build` actually produces `dist`"
         correct: true
       - "`typecheck` checks types and `build` skips checking"
       - "`--noEmit` makes the check stricter"
@@ -124,12 +124,12 @@ questions:
       - "`typecheck` must be spelled `type-check`"
       - "Custom scripts need a plugin to run"
       - "`npm test` is the only script command; the rest use `npx`"
-    explain: "npm recognizes a fixed set of lifecycle names — `test`, `start`, `stop`, `restart` — that run without `run`. Every custom name needs `npm run <name>`. `npm typecheck` is read as an unknown npm subcommand."
+    explain: "npm recognizes a fixed set of lifecycle names (`test`, `start`, `stop`, `restart`) that run without `run`. Every custom name needs `npm run <name>`. `npm typecheck` is read as an unknown npm subcommand."
 
   - id: ex-pre-hook
     question: "A `package.json` has scripts `prebuild`, `build`, and `test`. What runs when you execute `npm run build`?"
     options:
-      - text: "`prebuild` first, then `build` — npm runs a matching `pre<name>` automatically before the script"
+      - text: "`prebuild` first, then `build`: npm runs a matching `pre<name>` automatically before the script"
         correct: true
       - "Only `build`; `prebuild` must be invoked separately"
       - "`build` then `prebuild`, in that order"
@@ -139,7 +139,7 @@ questions:
   - id: ex-script-compose
     question: "A `check` script is `\"npm run typecheck && npm run test\"`. What does `npm run check` do?"
     options:
-      - text: "Runs `typecheck`, and only if it passes runs `test` — stopping at the first failure because of `&&`"
+      - text: "Runs `typecheck`, and only if it passes runs `test`: stopping at the first failure because of `&&`"
         correct: true
       - "Runs both regardless of whether `typecheck` fails"
       - "Runs them in parallel"
@@ -159,7 +159,7 @@ questions:
   - id: ex-workspace-symlink
     question: "After a root `npm install` in a workspace, how does one package import a sibling package?"
     options:
-      - text: "npm symlinks the sibling into `node_modules` under its name, so an `import \"@scope/sibling\"` resolves to the live source — no publish, no copy"
+      - text: "npm symlinks the sibling into `node_modules` under its name, so an `import \"@scope/sibling\"` resolves to the live source: no publish, no copy"
         correct: true
       - "npm downloads the sibling from the registry"
       - "Each package needs its own `npm install`"
@@ -179,10 +179,10 @@ questions:
   - id: ex-subpath-specifier
     question: "A package's `exports` maps `\"./math\"` to `\"./src/math-impl.js\"`. How does a consumer import it?"
     options:
-      - text: "`import \"pkg/math\"` — the specifier uses the public key, not the real filename"
+      - text: "`import \"pkg/math\"`: the specifier uses the public key, not the real filename"
         correct: true
-      - "`import \"pkg/src/math-impl.js\"` — the real path"
-      - "`import \"pkg/math.js\"` — the key plus extension"
+      - "`import \"pkg/src/math-impl.js\"`: the real path"
+      - "`import \"pkg/math.js\"`: the key plus extension"
       - "Either the key or the real path works"
     explain: "The `exports` key is the public name; the value is the private file it maps to. `import \"pkg/math\"` matches the `\"./math\"` key, and the map translates it to `math-impl.js`. The real filename and the `.js` extension stay out of the specifier, so you can rename the file freely."
 

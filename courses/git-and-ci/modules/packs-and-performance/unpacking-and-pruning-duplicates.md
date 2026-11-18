@@ -26,7 +26,7 @@ resources:
     url: https://git-scm.com/docs/git-repack
     kind: reference
     note: "`-d` runs `git prune-packed` for you, which is why you rarely type it."
-  - title: "Git Internals — Packfiles"
+  - title: "Git Internals: Packfiles"
     url: https://git-scm.com/book/en/v2/Git-Internals-Packfiles
     kind: article
     note: "The loose-to-packed story from the other end."
@@ -36,7 +36,7 @@ resources:
 
 `git index-pack` installs a pack as a pack. `git unpack-objects` does the opposite: it reads a pack and writes every object in it as a loose file, leaving no pack behind. It is the command behind `git clone`'s handling of a tiny fetch, the command you reach for when a pack is damaged and you want whatever objects can still be read out of it, and the command to avoid on anything large.
 
-It reads only from standard input — there is no filename argument — so every invocation has a redirect in it. The dry run comes first.
+It reads only from standard input (there is no filename argument) so every invocation has a redirect in it. The dry run comes first.
 
 ```console runnable
 $ git unpack-objects -n < ../all.pack; print "status $?"
@@ -83,7 +83,7 @@ aef0597a022bf12ee9b8e64bd12679cdaf6887
 
 Thirty-nine objects, thirty-nine files, and the store has gained no packs at all. The files sit in directories named after the first two characters of each object's name, which is the fan-out that keeps any one directory small; there are thirty-eight of them for thirty-nine objects because two objects happen to start with the same byte, and `objects/73` holds both.
 
-The `size` field is where the cost shows. It is disk usage in kibibytes, not content size, and a loose object occupies at least one filesystem block however little it holds — four kibibytes here. Thirty-nine objects of a few hundred bytes each therefore cost a hundred and fifty-six kibibytes on disk, against five for the pack holding exactly the same content. Loose objects also compress individually, with no deltas between them, so even without block rounding they would lose.
+The `size` field is where the cost shows. It is disk usage in kibibytes, not content size, and a loose object occupies at least one filesystem block however little it holds, four kibibytes here. Thirty-nine objects of a few hundred bytes each therefore cost a hundred and fifty-six kibibytes on disk, against five for the pack holding exactly the same content. Loose objects also compress individually, with no deltas between them, so even without block rounding they would lose.
 
 What they buy is directness: one object, one file, readable and writable without touching anything else. That is why Git writes new objects loose and packs them later, and why an interrupted operation can leave objects behind without corrupting a pack.
 
@@ -99,7 +99,7 @@ $ git cat-file -p HEAD:mill.md
 The mill runs on Tuesday.
 ```
 
-The same rule as the last lesson: objects plus a ref is history. Nothing about the loose form changes what `git log` and `git cat-file` can do — the object layer is below them, and they cannot tell.
+The same rule as the last lesson: objects plus a ref is history. Nothing about the loose form changes what `git log` and `git cat-file` can do: the object layer is below them, and they cannot tell.
 
 ```console runnable
 $ git unpack-objects < ../all.pack; print "status $?"
@@ -116,7 +116,7 @@ Running it again is a no-op. `git unpack-objects` checks whether each object alr
 
 ## Making duplicates on purpose
 
-Now index the same pack into the same repository, so that every object exists twice — once loose, once in the pack.
+Now index the same pack into the same repository, so that every object exists twice: once loose, once in the pack.
 
 ```console runnable
 $ git index-pack --stdin < ../all.pack
@@ -177,7 +177,7 @@ $ git log --oneline | wc -l
 13
 ```
 
-Without `-n` the loose copies go, the count drops to zero, and the fan-out directories go with them — `prune-packed` removes a directory once it has emptied it. In-pack is still thirty-nine, the history is still thirteen commits, and the repository has gone from a hundred and sixty-one kibibytes of objects to five.
+Without `-n` the loose copies go, the count drops to zero, and the fan-out directories go with them: `prune-packed` removes a directory once it has emptied it. In-pack is still thirty-nine, the history is still thirteen commits, and the repository has gone from a hundred and sixty-one kibibytes of objects to five.
 
 ## What it will not touch
 
@@ -204,7 +204,7 @@ $ git cat-file -p $L
 A loose note.
 ```
 
-The note is written, the count goes to one, and `git prune-packed` leaves it exactly where it is — nothing in a pack matches it, so there is nothing redundant to remove. That is the safety property that makes the command uninteresting to think about: it can never lose data, because everything it deletes exists somewhere else.
+The note is written, the count goes to one, and `git prune-packed` leaves it exactly where it is: nothing in a pack matches it, so there is nothing redundant to remove. That is the safety property that makes the command uninteresting to think about: it can never lose data, because everything it deletes exists somewhere else.
 
 ```console runnable
 $ git repack -adq
@@ -223,7 +223,7 @@ $ git log --oneline | wc -l
 13
 ```
 
-Even a full `git repack -ad` leaves it alone. Repacking packs what is reachable from the refs, and this blob is reachable from nothing: no commit mentions it, no ref points at it. So it is not packed, and `-d`, which deletes redundant packs and loose copies, finds nothing redundant about it. Removing an unreachable object is a different command with a different safety argument — `git prune`, with its expiry window — and that belongs with the rest of maintenance in [[maintenance-and-integrity]].
+Even a full `git repack -ad` leaves it alone. Repacking packs what is reachable from the refs, and this blob is reachable from nothing: no commit mentions it, no ref points at it. So it is not packed, and `-d`, which deletes redundant packs and loose copies, finds nothing redundant about it. Removing an unreachable object is a different command with a different safety argument (`git prune`, with its expiry window), and that belongs with the rest of maintenance in [[maintenance-and-integrity]].
 
 In ordinary use you will not type `git prune-packed` at all. `git repack -d` runs it for you once the new pack is in place, and `git gc` runs `git repack -d`. Knowing it exists matters for the two cases where the automatic path does not apply: an interrupted repack that left the duplicates behind, and a deliberate `git unpack-objects` that you now want to undo.
 
@@ -239,7 +239,7 @@ goal: |
 
   Write four files in `~/lab/packs-and-performance/expand`:
 
-  - `dry.txt`: two lines — the exit status of the dry run, and the number after `count:` in `git count-objects -v` once it has finished;
+  - `dry.txt`: two lines (the exit status of the dry run, and the number after `count:` in `git count-objects -v` once it has finished);
   - `after.txt`: the `count:`, `in-pack:` and `packs:` lines of `git count-objects -v` after the real expansion, in that order;
   - `dirs.txt`: the number of two-character directories under `objects`;
   - `log.txt`: the number of commits reachable from `main` once the ref is set.
@@ -301,7 +301,7 @@ goal: |
   - `rm.txt`: how many of those lines begin with `rm -f ./objects/`;
   - `still.txt`: the number after `count:` once the preview has run.
 hints:
-  - 'Expand first, then index — the order does not matter, but both must happen.'
+  - 'Expand first, then index: the order does not matter, but both must happen.'
   - '`git count-objects -v | grep -E "^(count|in-pack|packs|prune-packable):"` picks the four lines.'
   - '`grep -c` counts matching lines.'
 checks:
@@ -459,7 +459,7 @@ options:
   - text: "`size` counts the objects twice because they are also in the pack"
   - text: "`size-pack` excludes the index, which holds most of the data"
 explain: |
-  Both fields are disk usage in kibibytes. Thirty-nine files at a four-kibibyte block each is a hundred and fifty-six, whatever the objects actually hold; the pack puts all thirty-nine in one file and deltifies ten of them. Loose objects are zlib-compressed too — the difference is per-file overhead and the absence of deltas, not the absence of compression.
+  Both fields are disk usage in kibibytes. Thirty-nine files at a four-kibibyte block each is a hundred and fifty-six, whatever the objects actually hold; the pack puts all thirty-nine in one file and deltifies ten of them. Loose objects are zlib-compressed too: the difference is per-file overhead and the absence of deltas, not the absence of compression.
 ```
 
 ```quiz
@@ -472,7 +472,7 @@ options:
   - text: "Objects in packs that are no longer reachable and could be dropped on the next repack"
   - text: "Loose objects old enough to pass the two-week expiry window"
 explain: |
-  It is the overlap between the loose store and the packs, which is exactly what `git prune-packed` removes. Unreachability is a different question with a different command — `git prune` — and a different risk profile, because removing the only copy of an object is not the same as removing the second one.
+  It is the overlap between the loose store and the packs, which is exactly what `git prune-packed` removes. Unreachability is a different question with a different command (`git prune`) and a different risk profile, because removing the only copy of an object is not the same as removing the second one.
 ```
 
 ```quiz
@@ -495,7 +495,7 @@ options:
   - text: "As part of `git repack -d`, which `git gc` runs"
     correct: true
   - text: "On every commit, to keep the loose store small"
-  - text: "Never automatically — it must always be run by hand"
+  - text: "Never automatically: it must always be run by hand"
   - text: "Whenever a fetch installs a new pack"
 explain: |
   `git repack -d` removes the packs its new pack made redundant and runs `git prune-packed` to remove the loose copies as well, so the ordinary maintenance path cleans up after itself. Typing it by hand is for the two cases the automatic path misses: a repack that was interrupted between the two steps, and a `git unpack-objects` you want to undo.

@@ -26,7 +26,7 @@ resources:
   - title: "SQLite, Query planning"
     url: https://www.sqlite.org/queryplanner.html
     kind: reference
-    note: "How an index is chosen, and what a covering index is — the two words the plan in this lesson prints."
+    note: "How an index is chosen, and what a covering index is. The two words the plan in this lesson prints."
   - title: "SQLite, The ON CONFLICT clause"
     url: https://www.sqlite.org/lang_conflict.html
     kind: reference
@@ -60,7 +60,7 @@ $ sqlite3 store.db "SELECT id, level, service_id FROM event ORDER BY id"
 4|warn|
 ```
 
-Three things in four lines of SQL. `service` has a primary key of its own and a name that cannot repeat, which is what UNIQUE means. `event.service_id` is an ordinary integer column with a REFERENCES clause on it: it holds the `id` of a row in `service`, and the database will not let it hold anything else. It is also nullable, which is deliberate — an event that belongs to no service is a real thing, and SQLite can only add a column to a table that already has rows if the new column's default is NULL anyway.
+Three things in four lines of SQL. `service` has a primary key of its own and a name that cannot repeat, which is what UNIQUE means. `event.service_id` is an ordinary integer column with a REFERENCES clause on it: it holds the `id` of a row in `service`, and the database will not let it hold anything else. It is also nullable, which is deliberate: an event that belongs to no service is a real thing, and SQLite can only add a column to a table that already has rows if the new column's default is NULL anyway.
 
 The index is not decoration. A foreign key is the column a join is written over, so it is the column the database will be searching by, and SQLite indexes a primary key automatically but never a column that points at one. Most slow joins are a missing index on this side of the relation.
 
@@ -104,7 +104,7 @@ $ cargo run -q 2>&1
 
 `JOIN service ON service.id = event.service_id` tells the database how a row of one table finds its row in the other. The columns of both are then available to select, and `service.name AS service` renames one on the way out so the struct has a field it can fill.
 
-Count the rows. There are four events in the table and three lines of output. Event 4 has no service, so there is no row in `service` for it to pair with, and an inner join — which is what a plain JOIN is — keeps only the pairs. The rows that have no partner are gone. That is the single most common surprise in SQL: a join is also a filter.
+Count the rows. There are four events in the table and three lines of output. Event 4 has no service, so there is no row in `service` for it to pair with, and an inner join, which is what a plain JOIN is, keeps only the pairs. The rows that have no partner are gone. That is the single most common surprise in SQL: a join is also a filter.
 
 ## The rows with nothing on the other side
 
@@ -180,7 +180,7 @@ error[E0277]: the trait bound `String: From<Option<String>>` is not satisfied
 14 | |          LEFT JOIN service ON service.id = event.service_id
 ```
 
-The macro expands to a struct literal, so the field it is filling is `service: <the column's type>.into()` — and there is no conversion from an `Option<String>` to a `String`, which is what that trait bound says. The fix is either the `Option` the macro asked for, or, when a plain value is what the program wants, the SQL that supplies one:
+The macro expands to a struct literal, so the field it is filling is `service: <the column's type>.into()`, and there is no conversion from an `Option<String>` to a `String`, which is what that trait bound says. The fix is either the `Option` the macro asked for, or, when a plain value is what the program wants, the SQL that supplies one:
 
 ```console runnable
 $ cat src/main.rs
@@ -257,7 +257,7 @@ error[E0062]: field `id` specified more than once
    | |     ^
 ```
 
-Both tables have an `id`, so the macro wrote a struct literal that sets `id` twice, and E0062 is the ordinary error for exactly that. It is not a special case: a macro that expands to a struct literal gets the struct literal's errors. The fix is to name the columns as the struct wants them — `event.id AS id, service.id AS service_id` — and the habit worth forming in a query over more than one table is to alias every column that is not obviously one table's own.
+Both tables have an `id`, so the macro wrote a struct literal that sets `id` twice, and E0062 is the ordinary error for exactly that. It is not a special case: a macro that expands to a struct literal gets the struct literal's errors. The fix is to name the columns as the struct wants them: `event.id AS id, service.id AS service_id`, and the habit worth forming in a query over more than one table is to alias every column that is not obviously one table's own.
 
 ## Counting without counting the gaps
 
@@ -296,7 +296,7 @@ cron    events 0 rows 1
 worker  events 1 rows 1
 ```
 
-`GROUP BY service.id` makes one output row per service, and the aggregate functions then work over each group. `cron` has no events at all, and the left join gave it one row with every event column NULL — so `count(*)`, which counts rows, says 1, while `count(event.id)`, which counts non-NULL values of that column, says 0. The second is the number anyone asking the question meant. Across a left join, count the far table's key, not the rows.
+`GROUP BY service.id` makes one output row per service, and the aggregate functions then work over each group. `cron` has no events at all, and the left join gave it one row with every event column NULL, so `count(*)`, which counts rows, says 1, while `count(event.id)`, which counts non-NULL values of that column, says 0. The second is the number anyone asking the question meant. Across a left join, count the far table's key, not the rows.
 
 Grouping by `service.id` rather than by `service.name` is the other habit: the id is the key, two services could one day share a name in a database without that UNIQUE, and SQLite will let you select `service.name` beside it because it is functionally dependent on the key.
 
@@ -340,11 +340,11 @@ a service with none: 1 row deleted
 
 An event cannot point at a service that is not there, and a service cannot be deleted while events still point at it. Code 787 is SQLite's foreign key violation, and the message is the same for both because the constraint is the same.
 
-The second half of that is a policy, and a REFERENCES clause can state a different one. `ON DELETE SET NULL` would null the events' `service_id` and let the delete through; `ON DELETE CASCADE` would delete the events with the service. Written as it is, with neither, the policy is NO ACTION — the delete fails, and the application has to say what should happen to the events first. For a log that is the right default: deleting a service should not quietly delete its history, and the choice of what to do with the rows belongs in a command the user ran on purpose, which is what the first lesson's archive is for.
+The second half of that is a policy, and a REFERENCES clause can state a different one. `ON DELETE SET NULL` would null the events' `service_id` and let the delete through; `ON DELETE CASCADE` would delete the events with the service. Written as it is, with neither, the policy is NO ACTION: the delete fails, and the application has to say what should happen to the events first. For a log that is the right default: deleting a service should not quietly delete its history, and the choice of what to do with the rows belongs in a command the user ran on purpose, which is what the first lesson's archive is for.
 
 ## One query, a shape of your own
 
-A join gives back a flat table: the service's name is repeated on every one of its events. Programs usually want the other shape — a service with its events inside it — and the way to get it is one query and a fold in Rust:
+A join gives back a flat table: the service's name is repeated on every one of its events. Programs usually want the other shape (a service with its events inside it) and the way to get it is one query and a fold in Rust:
 
 ```console runnable
 $ cat src/main.rs
@@ -400,7 +400,7 @@ worker (1 events)
   3 started
 ```
 
-Ordering by the grouping column is what makes that loop a single pass: rows of the same service arrive together, so the code only ever looks at the last service it built. The temptation this avoids is the one with a name — the **N+1 query**: fetch the services, then run one query per service to fetch its events. It reads beautifully and it costs one round trip per row, which on a database over a network is the difference between a page that loads and a page that does not. One query that returns a hundred rows beats a hundred queries that return one.
+Ordering by the grouping column is what makes that loop a single pass: rows of the same service arrive together, so the code only ever looks at the last service it built. The temptation this avoids is the one with a name, the **N+1 query**: fetch the services, then run one query per service to fetch its events. It reads beautifully and it costs one round trip per row, which on a database over a network is the difference between a page that loads and a page that does not. One query that returns a hundred rows beats a hundred queries that return one.
 
 ## What the database actually does
 
@@ -413,7 +413,7 @@ QUERY PLAN
 `--SEARCH event USING COVERING INDEX event_service (service_id=?)
 ```
 
-Two searches, each using an index: the unique index behind `service.name` to find the service, and `event_service` — the index the migration created on the foreign key — to find its events. SEARCH means it jumped to the rows it needed. The word to look for in a plan that is too slow is SCAN, which means it read the whole table, and the fix for a SCAN on a join column is usually the index that was never created.
+Two searches, each using an index: the unique index behind `service.name` to find the service, and `event_service` (the index the migration created on the foreign key) to find its events. SEARCH means it jumped to the rows it needed. The word to look for in a plan that is too slow is SCAN, which means it read the whole table, and the fix for a SCAN on a join column is usually the index that was never created.
 
 ```quiz
 id: what-a-left-join-gives-the-macro
@@ -442,7 +442,7 @@ options:
     correct: false
   - text: "A left join cannot be counted; the query needs an inner join and a separate query for the empty services"
     correct: false
-explain: "`count(*)` asks how many rows are in the group, and there is one — the row the outer join made up. `count(expr)` asks how many of them have a value in that column, and the made-up row has none. Counting the far table's key is the habit; the inner join would also give the right number, by dropping the empty services entirely, which is usually not what the question wanted."
+explain: "`count(*)` asks how many rows are in the group, and there is one, the row the outer join made up. `count(expr)` asks how many of them have a value in that column, and the made-up row has none. Counting the far table's key is the habit; the inner join would also give the right number, by dropping the empty services entirely, which is usually not what the question wanted."
 ```
 
 ```quiz
@@ -457,7 +457,7 @@ options:
     correct: false
   - text: "sqlx opens a new connection per query, so the pool runs out"
     correct: false
-explain: "Latency is what the N+1 pattern spends. The joined query actually transfers more bytes — the service's name repeats on every event row — and that is nearly always a trade worth making. The consistency point is real but secondary, and solvable with a transaction; the connection one is not true, since the pool hands the same connection back."
+explain: "Latency is what the N+1 pattern spends. The joined query actually transfers more bytes (the service's name repeats on every event row) and that is nearly always a trade worth making. The consistency point is real but secondary, and solvable with a transaction; the connection one is not true, since the pool hands the same connection back."
 ```
 
 ```quiz
@@ -472,14 +472,14 @@ options:
     correct: false
   - text: "The index on the column has to exist first, and it does not"
     correct: false
-explain: "Turn it on per connection and the same insert is refused with code 787 — as is deleting a service that events still point at, because both are the same rule read from the two ends."
+explain: "Turn it on per connection and the same insert is refused with code 787, as is deleting a service that events still point at, because both are the same rule read from the two ends."
 ```
 
 ```quiz
 id: two-ids-one-literal
 question: "A `query_as!` joins two tables that each have an `id` column and selects both. What does the compiler say?"
 options:
-  - text: "E0062, a field specified more than once — the macro expands to a struct literal and the literal sets `id` twice; an alias on one of them is the fix"
+  - text: "E0062, a field specified more than once: the macro expands to a struct literal and the literal sets `id` twice; an alias on one of them is the fix"
     correct: true
   - text: "A sqlx error about an ambiguous column name"
     correct: false
@@ -509,12 +509,12 @@ explain: "A SCAN on a table of four rows is nothing. A SCAN on the foreign-key c
 id: by-service
 title: Events by service
 goal: |
-  Give `store` a command `store by-service` that prints one line per service — its name, a space, and how many events it has — in alphabetical order by name, with a service that has no events printed as 0 rather than left out.
+  Give `store` a command `store by-service` that prints one line per service (its name, a space, and how many events it has) in alphabetical order by name, with a service that has no events printed as 0 rather than left out.
 
   One query does it. The lesson's counting example is the shape; the output here is just the name and the number.
 hints:
   - "`FROM service LEFT JOIN event ON event.service_id = service.id` keeps the services with nothing."
-  - "`count(event.id) AS events`, not `count(*)` — the outer join gives an empty service one row of NULLs."
+  - "`count(event.id) AS events`, not `count(*)`: the outer join gives an empty service one row of NULLs."
   - "`GROUP BY service.id ORDER BY service.name`."
   - "A struct of `name: String` and `events: i64`, filled by `query_as!`."
 folder: /home/learner/lab/store
@@ -653,7 +653,7 @@ goal: |
   A name no service has is not the same thing as a service with nothing logged: an unknown name prints `no service NAME`, and a service with no events prints nothing at all.
 hints:
   - "Look the name up first: `SELECT id FROM service WHERE name = ?` with `fetch_optional`."
-  - "`let Some(service_id) = found else { .. }` is the shape — print the message and return."
+  - "`let Some(service_id) = found else { .. }` is the shape: print the message and return."
   - "Then the events: `SELECT id, level, message FROM event WHERE service_id = ? ORDER BY id`."
   - "The line is the one `list` prints: `{:>3} {:<5} {}`."
 folder: /home/learner/lab/store

@@ -1,7 +1,7 @@
 ---
 id: resolution-strategies
 title: "Resolution strategies"
-summary: "When you write `import { x } from \"./util\"`, the compiler has to turn that string into a file on disk, and the rule it follows is set by one option: `moduleResolution`. This lesson compares the two that matter today — `nodenext`, which follows Node's real ESM-and-CommonJS rules and demands file extensions, and `bundler`, which resolves the relaxed way a bundler does — builds the same import under each, and watches one succeed where the other reports `TS2835`."
+summary: "When you write `import { x } from \"./util\"`, the compiler has to turn that string into a file on disk, and the rule it follows is set by one option: `moduleResolution`. This lesson compares the two that matter today (`nodenext`, which follows Node's real ESM-and-CommonJS rules and demands file extensions, and `bundler`, which resolves the relaxed way a bundler does), builds the same import under each, and watches one succeed where the other reports `TS2835`."
 minutes: 26
 objectives:
   - "Explain what `moduleResolution` controls, and that it is separate from `module`"
@@ -14,13 +14,13 @@ sources:
     url: https://www.typescriptlang.org/docs/handbook/modules/theory.html#module-resolution
   - title: "TypeScript: moduleResolution reference"
     url: https://www.typescriptlang.org/tsconfig/#moduleResolution
-  - title: "Node.js: Modules — Packages"
+  - title: "Node.js: Modules (Packages)"
     url: https://nodejs.org/api/packages.html
 resources:
   - title: "TypeScript Handbook: Choosing compiler options"
     url: https://www.typescriptlang.org/docs/handbook/modules/guides/choosing-compiler-options.html
     kind: docs
-    note: "A decision guide for `module` and `moduleResolution` by what you are building — a Node app, a library, or app code behind a bundler. The practical companion to this lesson."
+    note: "A decision guide for `module` and `moduleResolution` by what you are building: a Node app, a library, or app code behind a bundler. The practical companion to this lesson."
   - title: "TypeScript Handbook: Modules reference"
     url: https://www.typescriptlang.org/docs/handbook/modules/reference.html
     kind: reference
@@ -29,7 +29,7 @@ resources:
 
 ## The string is not the file
 
-Every import names a module with a string — `"./util"`, `"node:fs"`, `"react"`. None of those is a path to a real file. The compiler has to take the string and find the file it means, checking extensions, folders, `package.json` fields and `node_modules`. That search is **module resolution**, and the rule it follows is set by a single compiler option, `moduleResolution`.
+Every import names a module with a string: `"./util"`, `"node:fs"`, `"react"`. None of those is a path to a real file. The compiler has to take the string and find the file it means, checking extensions, folders, `package.json` fields and `node_modules`. That search is **module resolution**, and the rule it follows is set by a single compiler option, `moduleResolution`.
 
 It is worth separating two options that sound alike. `module` controls the module syntax the compiler **emits** (and, under the Node modes, how it reads each file). `moduleResolution` controls how it **finds** an imported file. In modern setups you usually set `module` and let `moduleResolution` follow, but they answer different questions: one is about output, the other about lookup.
 
@@ -40,13 +40,13 @@ There are four strategies you will meet:
 | `nodenext` | Node's current rules for ESM and CommonJS, extensions and the `exports` field |
 | `node16` | The same rules, pinned to the Node 16 behaviour; nearly identical to `nodenext` |
 | `bundler` | How a bundler resolves: reads `exports`, but needs no file extensions |
-| `classic` | The original 2012 TypeScript algorithm — legacy, never choose it for new code |
+| `classic` | The original 2012 TypeScript algorithm: legacy, never choose it for new code |
 
 `classic` predates `node_modules` resolution and exists only for old projects; ignore it. The real choice is between the Node modes (`nodenext`/`node16`) and `bundler`, and the difference shows up most sharply in one place: whether a relative import may leave off its file extension.
 
 ## nodenext follows Node, extensions and all
 
-Set up a tiny ESM project and let `nodenext` resolve an extensionless import. The `"type": "module"` in `package.json` is what makes Node — and the compiler — treat these files as ES modules:
+Set up a tiny ESM project and let `nodenext` resolve an extensionless import. The `"type": "module"` in `package.json` is what makes Node (and the compiler) treat these files as ES modules:
 
 ```console runnable
 $ mkdir -p ~/lab/module-resolution/nodenext
@@ -80,9 +80,9 @@ $ tsc
 main.ts(1,19): error TS2835: Relative import paths need explicit file extensions in ECMAScript imports when '--moduleResolution' is 'node16' or 'nodenext'. Did you mean './util.js'?
 ```
 
-`tsc` with no file argument reads the `tsconfig.json` in the current directory, and it rejects the import. `TS2835` is Node's real rule showing through: in a true ES module, Node does **not** guess extensions — `import "./util"` would fail at runtime, so the compiler fails it at compile time. The suggestion `./util.js` is the one to follow, and the next lesson explains why a `.ts` source is imported with a `.js` extension.
+`tsc` with no file argument reads the `tsconfig.json` in the current directory, and it rejects the import. `TS2835` is Node's real rule showing through: in a true ES module, Node does **not** guess extensions. `import "./util"` would fail at runtime, so the compiler fails it at compile time. The suggestion `./util.js` is the one to follow, and the next lesson explains why a `.ts` source is imported with a `.js` extension.
 
-One subtlety worth knowing: drop the `"type": "module"` and the same folder becomes CommonJS, where extensionless imports are legal — so `nodenext` is strict only for the files Node treats as ESM. The strictness is not TypeScript being fussy; it is TypeScript matching exactly what the runtime will do.
+One subtlety worth knowing: drop the `"type": "module"` and the same folder becomes CommonJS, where extensionless imports are legal, so `nodenext` is strict only for the files Node treats as ESM. The strictness is not TypeScript being fussy; it is TypeScript matching exactly what the runtime will do.
 
 ```quiz
 id: rs-ts2835
@@ -130,7 +130,7 @@ $ echo "exit $?"
 exit 0
 ```
 
-Same source, no error. `bundler` reads a package's `exports` field like the Node modes do, but it drops the extension requirement, because the bundler that will actually process these files resolves extensions itself. There is no `package.json` with `"type": "module"` here and it does not matter — `bundler` is not emulating Node's runtime, it is emulating a build tool.
+Same source, no error. `bundler` reads a package's `exports` field like the Node modes do, but it drops the extension requirement, because the bundler that will actually process these files resolves extensions itself. There is no `package.json` with `"type": "module"` here and it does not matter: `bundler` is not emulating Node's runtime, it is emulating a build tool.
 
 That is the whole trade. `nodenext` gives you code that runs in Node with no build step, at the cost of writing extensions. `bundler` lets you write the terser extensionless imports, on the understanding that a bundler stands between your source and the runtime.
 
@@ -165,7 +165,7 @@ setup: |
 hints:
   - 'The `package.json` needs `"type": "module"` so the files are ES modules.'
   - 'Run `tsc` with no arguments; it reads the local `tsconfig.json`.'
-  - 'Capture the error text — grep for `TS2835`.'
+  - 'Capture the error text: grep for `TS2835`.'
 checks:
   - name: The extensionless ESM import is rejected with TS2835
     run: 'cd /home/learner/lab/module-resolution/strat && tsc 2>&1 | grep -q TS2835 && echo ok'
@@ -202,7 +202,7 @@ goal: |
 setup: |
   mkdir -p /home/learner/lab/module-resolution/strat/bundler
 hints:
-  - 'No `package.json` type is needed — `bundler` does not emulate Node.'
+  - 'No `package.json` type is needed: `bundler` does not emulate Node.'
   - 'A clean `tsc` prints nothing; confirm with `echo "exit $?"`.'
   - 'The import stays `./greeter` with no extension.'
 checks:

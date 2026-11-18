@@ -439,7 +439,7 @@ explain: "`Self` in an `impl` is the type being implemented, so `Self::new` is t
 id: where-the-keywords-go
 question: "Which of these is a path the compiler accepts?"
 options:
-  - text: "`crate::front_of_house::add_to_waitlist()` — `crate` may only be the first segment, and `super` may only lead, so neither can appear in the middle"
+  - text: "`crate::front_of_house::add_to_waitlist()`: `crate` may only be the first segment, and `super` may only lead, so neither can appear in the middle"
     correct: true
   - text: "`super::deliver_order()` written at the crate root"
     correct: false

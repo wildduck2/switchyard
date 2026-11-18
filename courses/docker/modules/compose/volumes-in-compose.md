@@ -107,7 +107,7 @@ volumes:
 
 Four things to read off it:
 
-- **`volumes:` → `redis-data:` → `name: voldemo_redis-data`.** The `<project>_<name>` rule is not a guess you have to make — it is printed. The key stays `redis-data`, which is what services refer to; `name` is what the daemon will call it.
+- **`volumes:` → `redis-data:` → `name: voldemo_redis-data`.** The `<project>_<name>` rule is not a guess you have to make: it is printed. The key stays `redis-data`, which is what services refer to; `name` is what the daemon will call it.
 - **`source: ~/lab/m08/vol/html`.** The relative bind was resolved against the folder holding the Compose file, not the shell's working directory. `docker compose -f ~/lab/m08/vol/compose.yaml up` from anywhere on the machine mounts the same folder.
 - **`read_only: true`.** This is what `:ro` became. Every short entry has turned into a long one, which is why the two syntaxes below are not two features.
 - **`networks: default: name: voldemo_default`.** Volumes are not special: the same `<project>_` prefix is applied to the network.
@@ -147,10 +147,10 @@ $ docker volume inspect voldemo_redis-data
 ```
 
 - `com.docker.compose.project` is the project the volume belongs to, and what the `--filter` above matched.
-- `com.docker.compose.volume` is the key from the file — `redis-data`, not the prefixed name. It is how Compose matches a declaration to a volume that already exists.
+- `com.docker.compose.volume` is the key from the file: `redis-data`, not the prefixed name. It is how Compose matches a declaration to a volume that already exists.
 - `com.docker.compose.config-hash` is a fingerprint of the declaration. Change the volume's options in the file and the hash no longer matches what is on the machine, which is what lets Compose notice.
 - `Options: null` means nothing was handed to the volume driver. `driver_opts` below is what fills it in.
-- `Mountpoint` is where the bytes actually are, on whichever machine the daemon runs on — not necessarily the one you typed the command on.
+- `Mountpoint` is where the bytes actually are, on whichever machine the daemon runs on, not necessarily the one you typed the command on.
 
 The bind mount is not a volume and does not appear in `docker volume ls` at all. It shows up on the container:
 
@@ -260,7 +260,7 @@ $ docker exec anon-app-1 cat /scratch/note
 cat: can't open '/scratch/note': No such file or directory
 ```
 
-Read that carefully, because two different things happened. The volume *was* kept — `down` without `-v` removes no volumes. What was not kept is the **attachment**: the second id is a different volume, so `up` created a fresh empty one and mounted that, and the first is still on the machine, still holding `note`, attached to nothing.
+Read that carefully, because two different things happened. The volume *was* kept: `down` without `-v` removes no volumes. What was not kept is the **attachment**: the second id is a different volume, so `up` created a fresh empty one and mounted that, and the first is still on the machine, still holding `note`, attached to nothing.
 
 Which is also why `down -v` does not get you back to a clean machine:
 
@@ -278,13 +278,13 @@ $ docker volume prune -f
 Total reclaimed space: 10B
 ```
 
-Every `down` and `up` of a project with an anonymous volume leaves one more behind. A **named** volume is reattached by name, so the data comes back and nothing accumulates — which is the whole argument for naming them.
+Every `down` and `up` of a project with an anonymous volume leaves one more behind. A **named** volume is reattached by name, so the data comes back and nothing accumulates, which is the whole argument for naming them.
 
 ```quiz
 id: anon-orphan
 question: A Compose service has `- /cache` in its volumes. You run `up`, `down`, then `up` again. What is on the machine?
 options:
-  - text: Two volumes — the new one the service is using, and the first one, now attached to nothing
+  - text: "Two volumes: the new one the service is using, and the first one, now attached to nothing"
     correct: true
   - One volume, reattached, with its contents intact
   - One volume, reattached, but emptied by `down`
@@ -313,7 +313,7 @@ tmpfs /cache tmpfs rw,relatime,size=16384k 0 0
 tmpfs /tmp/scratch tmpfs rw,nosuid,nodev,noexec,relatime,size=8192k 0 0
 ```
 
-`8m` became `size=8192k`, and the short key also brought `nosuid,nodev,noexec` — the engine's defaults for `--tmpfs`, which the long mount syntax does not add. If a tmpfs needs to hold something executable, that difference is the reason it does not.
+`8m` became `size=8192k`, and the short key also brought `nosuid,nodev,noexec`: the engine's defaults for `--tmpfs`, which the long mount syntax does not add. If a tmpfs needs to hold something executable, that difference is the reason it does not.
 
 ## Naming, labelling and driver options
 
@@ -372,7 +372,7 @@ volumes:
     external: true
 ```
 
-`config` shows what that means — a name, and no intention of creating it:
+`config` shows what that means (a name, and no intention of creating it):
 
 ```console runnable
 $ docker compose config | sed -n '/^volumes:/,$p'
@@ -419,9 +419,9 @@ docker
 | Command | Containers, networks | Named volumes | Anonymous volumes | External volumes |
 | --- | --- | --- | --- | --- |
 | `docker compose down` | removed | kept | kept, but orphaned | kept |
-| `docker compose down -v` | removed | **removed** | **removed** — the one in use | kept |
+| `docker compose down -v` | removed | **removed** | **removed** (the one in use) | kept |
 
-"Kept, but orphaned" is the trap from the section above: kept on the machine, not kept as your data. `down -v` is the "start from scratch" button — handy for tests, and a disaster when typed on a server out of habit. Images the project built are removed only with `--rmi local`.
+"Kept, but orphaned" is the trap from the section above: kept on the machine, not kept as your data. `down -v` is the "start from scratch" button, handy for tests, and a disaster when typed on a server out of habit. Images the project built are removed only with `--rmi local`.
 
 ```quiz
 id: down-v

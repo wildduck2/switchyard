@@ -29,7 +29,7 @@ resources:
 
 ## A type for one specific symbol
 
-By default, a symbol has the type `symbol` — the type of *every* symbol. That is wide: it tells the compiler "some symbol," not "this one." For the cases where identity matters at the type level — a fixed key, a brand, a well-known marker — TypeScript has a narrower type, **`unique symbol`**: the type of exactly one symbol, the one you bound to a particular `const`. No other symbol has that type, not even another `unique symbol`.
+By default, a symbol has the type `symbol`: the type of *every* symbol. That is wide: it tells the compiler "some symbol," not "this one." For the cases where identity matters at the type level (a fixed key, a brand, a well-known marker), TypeScript has a narrower type, **`unique symbol`**: the type of exactly one symbol, the one you bound to a particular `const`. No other symbol has that type, not even another `unique symbol`.
 
 Because the type is tied to a single immutable binding, a `unique symbol` **must be `const`**. Try it with `let` and the compiler stops you:
 
@@ -70,7 +70,7 @@ $ tsc --noEmit typeoftag.ts
 typeoftag.ts(10,7): error TS2345: Argument of type 'symbol' is not assignable to parameter of type 'unique symbol'.
 ```
 
-`label(tag)` is fine — `tag` is the exact symbol the parameter type `typeof tag` names. But `label(other)` is **`TS2345`**: `other` is typed `symbol`, the wide type, and a plain `symbol` is not assignable to a `unique symbol`. The compiler is enforcing that only *this* symbol reaches `label`, which is precisely the guarantee that made a `unique symbol` the right key for the unforgeable brand back in [[branded-and-nominal-types]].
+`label(tag)` is fine: `tag` is the exact symbol the parameter type `typeof tag` names. But `label(other)` is **`TS2345`**: `other` is typed `symbol`, the wide type, and a plain `symbol` is not assignable to a `unique symbol`. The compiler is enforcing that only *this* symbol reaches `label`, which is precisely the guarantee that made a `unique symbol` the right key for the unforgeable brand back in [[branded-and-nominal-types]].
 
 ```quiz
 id: ust-typeof
@@ -99,7 +99,7 @@ $ tsc --noEmit instmember.ts
 instmember.ts(2,12): error TS1331: A property of a class whose type is a 'unique symbol' type must be both 'static' and 'readonly'.
 ```
 
-`TS1331`. The fix is `static readonly key: unique symbol = Symbol()` — one symbol shared by the class itself, fixed for the program's life, which is the only shape a `unique symbol` member can take.
+`TS1331`. The fix is `static readonly key: unique symbol = Symbol()`, one symbol shared by the class itself, fixed for the program's life, which is the only shape a `unique symbol` member can take.
 
 ## What the compiler writes down
 
@@ -124,7 +124,7 @@ export type Tagged = {
 export declare const item: Tagged;
 ```
 
-The declaration keeps `tag` typed `unique symbol` and uses the computed key `[tag]` in the `Tagged` type verbatim. Anyone importing this `.d.ts` gets the same `tag` identity, so the `[tag]` key in their code and yours are the *same* key. That is what lets a `unique symbol` act as a stable, cross-module marker — the identity is part of the published type, not a private runtime detail.
+The declaration keeps `tag` typed `unique symbol` and uses the computed key `[tag]` in the `Tagged` type verbatim. Anyone importing this `.d.ts` gets the same `tag` identity, so the `[tag]` key in their code and yours are the *same* key. That is what lets a `unique symbol` act as a stable, cross-module marker: the identity is part of the published type, not a private runtime detail.
 
 ```quiz
 id: ust-class
@@ -135,14 +135,14 @@ options:
   - "It must be `private`"
   - "It must have an initializer but no modifiers"
   - "It must be an instance field"
-explain: "A `unique symbol` is the type of one fixed symbol, so a per-instance field cannot have it. The property must be `static readonly` — one symbol, owned by the class and never reassigned — or the compiler reports `TS1331`."
+explain: "A `unique symbol` is the type of one fixed symbol, so a per-instance field cannot have it. The property must be `static readonly` (one symbol, owned by the class and never reassigned) or the compiler reports `TS1331`."
 ```
 
 ```mistakes
 - **Binding a `unique symbol` with `let`.** It must be `const` (`TS1332`). A reassignable binding cannot have a single-symbol type.
 - **Writing `unique symbol` to refer to an existing one.** That declares a *new* unique symbol type. To name an existing symbol's type, use `typeof theSymbol`.
 - **Giving a class an instance field of `unique symbol` type.** It must be `static readonly` (`TS1331`).
-- **Expecting a plain `symbol` to satisfy a `unique symbol` parameter.** It will not — that is `TS2345`. Only the exact symbol, passed by its binding, is assignable.
+- **Expecting a plain `symbol` to satisfy a `unique symbol` parameter.** It will not. That is `TS2345`. Only the exact symbol, passed by its binding, is assignable.
 ```
 
 ## Practice
@@ -187,7 +187,7 @@ title: Reject a plain symbol where a specific one is required
 goal: |
   Still in `~/lab/symbols-and-well-known-symbols/unique`, write `strict.ts` with `const key: unique symbol = Symbol("k")`, a function `use(k: typeof key): string` returning `"ok"`, a passing call `use(key)`, and a failing call `use(Symbol())`. Confirm the compiler rejects the second call with `TS2345`.
 
-  Capture the error by running `tsc --noEmit strict.ts` — it must mention `TS2345`.
+  Capture the error by running `tsc --noEmit strict.ts`. It must mention `TS2345`.
 setup: |
   mkdir -p /home/learner/lab/symbols-and-well-known-symbols/unique
 hints:

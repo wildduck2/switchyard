@@ -3,7 +3,7 @@ title: "Exam: [[generic-constraints-and-defaults]]"
 intro: |
   Six lessons on bounding a type parameter and steering its inference. The
   `extends` constraint, which promises a shape so the body can use it while
-  inference still keeps each call's exact type — and the pair of errors a
+  inference still keeps each call's exact type, and the pair of errors a
   broken bound gives: `TS2345` for a bad value argument, `TS2344` for a bad
   explicit type argument. Constraints that name another parameter, above all
   `K extends keyof T`, the backbone of a type-safe `get(obj, key)` whose
@@ -47,36 +47,36 @@ questions:
   - id: e-gc-constraint-keeps-type
     question: "Under `function longest<T extends { length: number }>(a: T, b: T): T`, what is the type of `longest(\"a\", \"bb\")`?"
     options:
-      - text: "`string` — inference still pins `T` to the exact argument type"
+      - text: "`string`: inference still pins `T` to the exact argument type"
         correct: true
-      - "`{ length: number }` — the constraint replaces the type"
+      - "`{ length: number }`: the constraint replaces the type"
       - "`unknown`"
       - "`string | { length: number }`"
     explain: "A constraint bounds `T` from below but does not flatten it. Inference keeps `T` as `string`, so the return is `string`, not the constraint shape."
   - id: e-gc-ts2345-call
     question: "Calling `longest(3, 4)` on a `T extends { length: number }` function gives which error?"
     options:
-      - text: "`TS2345` — the argument `3` (a `number`) is not assignable to the constrained parameter"
+      - text: "`TS2345`: the argument `3` (a `number`) is not assignable to the constrained parameter"
         correct: true
-      - "`TS2344` — the type does not satisfy the constraint"
-      - "`TS2339` — `length` does not exist"
+      - "`TS2344`: the type does not satisfy the constraint"
+      - "`TS2339`: `length` does not exist"
       - "No error"
     explain: "A value argument that does not fit a constrained parameter is `TS2345`, reported at the argument. `TS2344` is for an explicit *type* argument that fails the constraint."
   - id: e-gc-ts2344-typearg
     question: "`Box<number>` where `interface Box<T extends { length: number }>` gives which error?"
     options:
-      - text: "`TS2344` — `number` does not satisfy the constraint `{ length: number }`"
+      - text: "`TS2344`: `number` does not satisfy the constraint `{ length: number }`"
         correct: true
-      - "`TS2345` — argument not assignable"
-      - "`TS2706` — ordering error"
+      - "`TS2345`: argument not assignable"
+      - "`TS2706`: ordering error"
       - "No error; `number` is allowed"
     explain: "An explicit type argument checked against a constraint produces `TS2344` when it fails. The value-level counterpart is `TS2345`."
   - id: e-gc-keyof-meaning
     question: "For `type P = { x: number; y: string }`, what is `keyof P`?"
     options:
-      - text: "`\"x\" | \"y\"` — the union of the key names as literal types"
+      - text: "`\"x\" | \"y\"`: the union of the key names as literal types"
         correct: true
-      - "`number | string` — the union of value types"
+      - "`number | string`: the union of value types"
       - "`{ x: number; y: string }`"
       - "`string`"
     explain: "`keyof` yields the union of a type's keys as string-literal types. The value types are reached with an indexed access like `P[\"x\"]`."
@@ -92,7 +92,7 @@ questions:
   - id: e-gc-indexed-return
     question: "In `get<T, K extends keyof T>(obj: T, key: K): T[K]`, what does the return type `T[K]` resolve to per call?"
     options:
-      - text: "The type stored under the chosen key — e.g. `string` for a `name` field"
+      - text: "The type stored under the chosen key, e.g. `string` for a `name` field"
         correct: true
       - "The whole object type `T`"
       - "The union of every value type in `T`"
@@ -101,9 +101,9 @@ questions:
   - id: e-gc-bad-key
     question: "`get(user, \"email\")` where `user` is `{ name: string; age: number }` gives which error?"
     options:
-      - text: "`TS2345` — `\"email\"` is not assignable to `\"age\" | \"name\"`"
+      - text: "`TS2345`: `\"email\"` is not assignable to `\"age\" | \"name\"`"
         correct: true
-      - "`TS2339` — property does not exist"
+      - "`TS2339`: property does not exist"
       - "No error; the return is `undefined`"
       - "`TS2344`"
     explain: "The constrained key parameter has type `\"age\" | \"name\"`, so a wrong key is `TS2345` with the valid keys named. With `key: string` it would compile and return `undefined` at runtime."
@@ -119,19 +119,19 @@ questions:
   - id: e-gc-default-satisfies
     question: "`interface Box<T extends { length: number } = number>` gives which error?"
     options:
-      - text: "`TS2344` — the default `number` does not satisfy the constraint `{ length: number }`"
+      - text: "`TS2344`: the default `number` does not satisfy the constraint `{ length: number }`"
         correct: true
-      - "`TS2706` — ordering error"
-      - "`TS2345` — argument not assignable"
+      - "`TS2706`: ordering error"
+      - "`TS2345`: argument not assignable"
       - "No error"
     explain: "A default is used as the type argument when none is given, so it must satisfy the constraint. `number` has no `length`, so the declaration is `TS2344`."
   - id: e-gc-ordering
     question: "`interface Pair<A = string, B>` gives which error, and why?"
     options:
-      - text: "`TS2706` — a required parameter may not follow a defaulted one"
+      - text: "`TS2706`: a required parameter may not follow a defaulted one"
         correct: true
-      - "`TS2344` — bad default"
-      - "`TS2345` — argument mismatch"
+      - "`TS2344`: bad default"
+      - "`TS2345`: argument mismatch"
       - "No error"
     explain: "Type arguments are supplied left to right, so a required parameter after a defaulted one could never be set alone. Defaults must come last, like optional function parameters."
   - id: e-gc-const-effect
@@ -146,7 +146,7 @@ questions:
   - id: e-gc-const-widen
     question: "Without `const`, what does `route({ path: \"/home\" })` infer for `route<T>(c: T): T`?"
     options:
-      - text: "`{ path: string }` — the literal `\"/home\"` is widened"
+      - text: "`{ path: string }`: the literal `\"/home\"` is widened"
         correct: true
       - "`{ readonly path: \"/home\" }`"
       - "`{ path: \"/home\" }` with the literal kept"
@@ -155,7 +155,7 @@ questions:
   - id: e-gc-const-union
     question: "`declare function states<const T extends readonly string[]>(l: T): T[number]`. What is `states([\"a\", \"b\"])`?"
     options:
-      - text: "`\"a\" | \"b\"` — the union of the literal elements"
+      - text: "`\"a\" | \"b\"`: the union of the literal elements"
         correct: true
       - "`string`"
       - "`string[]`"
@@ -178,11 +178,11 @@ questions:
       - "It widens `C` to `string`"
       - "It makes `fallback` a runtime constant"
       - "It removes the constraint on `C`"
-    explain: "`NoInfer<C>` blocks inference at that position. `C` comes from the un-wrapped positions, and the wrapped argument is validated — so an out-of-set value becomes `TS2345`."
+    explain: "`NoInfer<C>` blocks inference at that position. `C` comes from the un-wrapped positions, and the wrapped argument is validated, so an out-of-set value becomes `TS2345`."
   - id: e-gc-noinfer-runtime
     question: "What runtime code does `NoInfer<T>` emit?"
     options:
-      - text: "None — it is a type-level utility, erased like every type"
+      - text: "None: it is a type-level utility, erased like every type"
         correct: true
       - "A check that throws on mismatch"
       - "An `Object.freeze` call"
@@ -191,7 +191,7 @@ questions:
   - id: e-gc-pluck-return
     question: "`pluck<T, K extends keyof T>(items: T[], key: K): T[K][]` on a `{ name: string; age: number }[]` with key `\"name\"` returns what?"
     options:
-      - text: "`string[]` — an array of the chosen field's type"
+      - text: "`string[]`: an array of the chosen field's type"
         correct: true
       - "`(string | number)[]`"
       - "`number[]`"
@@ -209,7 +209,7 @@ questions:
   - id: e-gc-merge-object
     question: "What does `extends object` on `merge`'s parameters prevent?"
     options:
-      - text: "A primitive argument like `42`, which the spread would silently drop, being accepted — it is now `TS2345`"
+      - text: "A primitive argument like `42`, which the spread would silently drop, being accepted: it is now `TS2345`"
         correct: true
       - "Passing two objects of different shapes"
       - "Returning an intersection"

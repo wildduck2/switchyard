@@ -1,7 +1,7 @@
 ---
 id: map-and-set
 title: Map and Set
-summary: "A plain object is a poor collection: its keys are only strings, it carries an inherited prototype, and asking its size takes a second step. `Map` and `Set` are the real collections — `Map` keeps key/value pairs with keys of any type, `Set` keeps unique values, and both remember insertion order and report their size directly. This lesson builds each one, reads the generic type parameters the compiler gives them, and shows the one type detail everyone trips on: `Map.get` returns the value *or* `undefined`, every time."
+summary: "A plain object is a poor collection: its keys are only strings, it carries an inherited prototype, and asking its size takes a second step. `Map` and `Set` are the real collections. `Map` keeps key/value pairs with keys of any type, `Set` keeps unique values, and both remember insertion order and report their size directly. This lesson builds each one, reads the generic type parameters the compiler gives them, and shows the one type detail everyone trips on: `Map.get` returns the value *or* `undefined`, every time."
 minutes: 25
 objectives:
   - "Create a `Map` and use `set`, `get`, `has`, `delete` and `size`"
@@ -18,22 +18,22 @@ resources:
   - title: "MDN: Keyed collections"
     url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Guide/Keyed_collections
     kind: docs
-    note: "The runtime guide to Map and Set — why they exist alongside plain objects, and the full method list. This lesson is TypeScript's view of the same two objects."
+    note: "The runtime guide to Map and Set: why they exist alongside plain objects, and the full method list. This lesson is TypeScript's view of the same two objects."
   - title: "TypeScript Handbook: Generics"
     url: https://www.typescriptlang.org/docs/handbook/2/generics.html
     kind: reference
-    note: "`Map<K, V>` and `Set<T>` are generic types — they take the key and value types as parameters. The full story of that `<...>` syntax is the module [[generics]]; here you only read the types the compiler fills in."
+    note: "`Map<K, V>` and `Set<T>` are generic types. They take the key and value types as parameters. The full story of that `<...>` syntax is the module [[generics]]; here you only read the types the compiler fills in."
 ---
 
 ## Why not just an object?
 
-Beginners reach for a plain object as a lookup table — `const scores = { ada: 90 }` — and it works until it doesn't. A plain object's keys can only be strings and symbols, so you cannot key by a number or an object. It inherits properties from its prototype, so `scores["toString"]` is a function you never put there. And it has no `size`; you count keys with `Object.keys(obj).length`. For a real collection, JavaScript gives you two purpose-built types, and TypeScript types both precisely.
+Beginners reach for a plain object as a lookup table (`const scores = { ada: 90 }`) and it works until it doesn't. A plain object's keys can only be strings and symbols, so you cannot key by a number or an object. It inherits properties from its prototype, so `scores["toString"]` is a function you never put there. And it has no `size`; you count keys with `Object.keys(obj).length`. For a real collection, JavaScript gives you two purpose-built types, and TypeScript types both precisely.
 
 `Map` is a collection of key/value pairs where the key can be *any* type. `Set` is a collection of unique values. Both remember the order you inserted things, and both tell you their size directly.
 
 ## Map: a keyed collection
 
-Create a `Map<K, V>` — the key type, then the value type — and fill it with `set`:
+Create a `Map<K, V>` (the key type, then the value type) and fill it with `set`:
 
 ```console runnable
 $ mkdir -p ~/lab/the-standard-library/collections
@@ -57,7 +57,7 @@ true
 Map(2) { 'ada' => 90, 'linus' => 85 }
 ```
 
-`set(key, value)` adds or overwrites a pair, `get(key)` reads one back, `has(key)` tests for a key without reading it, and `size` is a property, not a method — no parentheses. When Node prints a `Map`, it shows the count and the pairs with a `=>` between each key and value, in the order you inserted them.
+`set(key, value)` adds or overwrites a pair, `get(key)` reads one back, `has(key)` tests for a key without reading it, and `size` is a property, not a method, no parentheses. When Node prints a `Map`, it shows the count and the pairs with a `=>` between each key and value, in the order you inserted them.
 
 The angle brackets `<string, number>` are the key and value types. You rarely have to write them: if you pass initial pairs to the constructor, the compiler reads the types off them. Emit a declaration file and see:
 
@@ -72,11 +72,11 @@ $ cat prices.d.ts
 declare const prices: Map<string, number>;
 ```
 
-The compiler saw `[["pen", 2], ...]` — an array of `[string, number]` pairs — and inferred `Map<string, number>` on its own. You only write the type parameters yourself when you start from an empty `Map`, which has nothing to infer from.
+The compiler saw `[["pen", 2], ...]` (an array of `[string, number]` pairs) and inferred `Map<string, number>` on its own. You only write the type parameters yourself when you start from an empty `Map`, which has nothing to infer from.
 
 ## The honest `undefined` on `get`
 
-Here is the type detail that catches everyone. What does `get` return when the key is missing? Not an error — `undefined`. And TypeScript builds that possibility into the return type:
+Here is the type detail that catches everyone. What does `get` return when the key is missing? Not an error: `undefined`. And TypeScript builds that possibility into the return type:
 
 ```console runnable
 $ cat > lookup.ts <<'EOF'
@@ -94,18 +94,18 @@ declare const found: number | undefined;
 declare const missing: number | undefined;
 ```
 
-Look at the type of `found`: not `number`, but `number | undefined`. The compiler cannot know, from the types alone, whether a given key is present — so it tells the truth. Even `found`, which you and I can see was just set, is typed `number | undefined`, because the type system does not track that `"ada"` is a live key. This is the compiler protecting you: before you can treat the result as a `number`, you have to deal with the `undefined` case, which is exactly the bug a plain-object lookup would let you walk into. The module [[narrowing]] is all about handling that `| undefined` cleanly.
+Look at the type of `found`: not `number`, but `number | undefined`. The compiler cannot know, from the types alone, whether a given key is present, so it tells the truth. Even `found`, which you and I can see was just set, is typed `number | undefined`, because the type system does not track that `"ada"` is a live key. This is the compiler protecting you: before you can treat the result as a `number`, you have to deal with the `undefined` case, which is exactly the bug a plain-object lookup would let you walk into. The module [[narrowing]] is all about handling that `| undefined` cleanly.
 
 ```quiz
 id: ms-get-undefined
 question: "For `const m = new Map<string, number>()`, what type does `m.get(k)` return?"
 options:
-  - text: "`number | undefined` — the key might not be present, so the compiler includes `undefined`"
+  - text: "`number | undefined`: the key might not be present, so the compiler includes `undefined`"
     correct: true
-  - "`number` — it always returns the value type"
-  - "`number | null` — a missing key gives `null`"
+  - "`number`: it always returns the value type"
+  - "`number | null`: a missing key gives `null`"
   - "It throws when the key is missing"
-explain: "`Map.get` returns the value type *or* `undefined`, because the compiler cannot prove a key is present. A missing key gives `undefined` at runtime, and the type reflects that — you must handle the `undefined` before using the result as a `number`."
+explain: "`Map.get` returns the value type *or* `undefined`, because the compiler cannot prove a key is present. A missing key gives `undefined` at runtime, and the type reflects that. You must handle the `undefined` before using the result as a `number`."
 ```
 
 ## Set: unique values
@@ -128,7 +128,7 @@ true
 Set(2) { 'ts', 'js' }
 ```
 
-Three values went in — `"ts"`, `"js"`, `"ts"` — but the size is `2`, because the second `"ts"` was a duplicate and dropped. Spreading a `Set` with `[...tags]` gives an array of its values in insertion order, which is the usual way to get a plain array back out.
+Three values went in (`"ts"`, `"js"`, `"ts"`), but the size is `2`, because the second `"ts"` was a duplicate and dropped. Spreading a `Set` with `[...tags]` gives an array of its values in insertion order, which is the usual way to get a plain array back out.
 
 That drop-the-duplicates behavior gives you the shortest dedupe in JavaScript: wrap an array in a `Set` and spread it back out.
 
@@ -144,7 +144,7 @@ $ node dedupe.ts
 
 ## Iterating, in insertion order
 
-Both collections are iterable, and both yield their contents in the order you inserted them — a guarantee a plain object does not make for all key kinds. A `Map` yields `[key, value]` pairs, which you can destructure right in the loop:
+Both collections are iterable, and both yield their contents in the order you inserted them, a guarantee a plain object does not make for all key kinds. A `Map` yields `[key, value]` pairs, which you can destructure right in the loop:
 
 ```console runnable
 $ cat > iterate.ts <<'EOF'
@@ -185,11 +185,11 @@ false
 id: ms-dedupe
 question: "What is the shortest way to remove duplicates from an array `arr`?"
 options:
-  - text: "`[...new Set(arr)]` — a `Set` drops duplicates, and the spread turns it back into an array"
+  - text: "`[...new Set(arr)]`: a `Set` drops duplicates, and the spread turns it back into an array"
     correct: true
-  - "`arr.unique()` — arrays have a built-in `unique` method"
-  - "`new Map(arr)` — a `Map` removes duplicate values"
-  - "`arr.filter(Set)` — pass the `Set` constructor as the predicate"
+  - "`arr.unique()`: arrays have a built-in `unique` method"
+  - "`new Map(arr)`: a `Map` removes duplicate values"
+  - "`arr.filter(Set)`: pass the `Set` constructor as the predicate"
 explain: "A `Set` keeps only unique values, so `new Set(arr)` drops duplicates; `[...]` spreads the Set back into an array, preserving insertion order. There is no `Array.prototype.unique`."
 ```
 
@@ -197,16 +197,16 @@ explain: "A `Set` keeps only unique values, so `new Set(arr)` drops duplicates; 
 id: ms-size
 question: "How do you read how many entries a `Map` holds?"
 options:
-  - text: "`m.size` — a property, with no parentheses"
+  - text: "`m.size`: a property, with no parentheses"
     correct: true
-  - "`m.size()` — a method call"
-  - "`m.length` — like an array"
+  - "`m.size()`: a method call"
+  - "`m.length`: like an array"
   - "`Object.keys(m).length`"
 explain: "Both `Map` and `Set` expose `size` as a property (no parentheses). `length` is for arrays and strings; `Object.keys` works on plain objects, not on a `Map`."
 ```
 
 ```mistakes
-- **Treating `get`'s result as the value type.** `m.get(k)` is `V | undefined`. Reaching for `.toFixed()` or a property on it without handling the `undefined` is a compile error under strict — and the whole point of using a typed `Map`.
+- **Treating `get`'s result as the value type.** `m.get(k)` is `V | undefined`. Reaching for `.toFixed()` or a property on it without handling the `undefined` is a compile error under strict, and the whole point of using a typed `Map`.
 - **Writing `size()` with parentheses.** `size` is a property on both `Map` and `Set`. `m.size()` throws "size is not a function".
 - **Using a plain object when keys are not strings.** Object keys are coerced to strings, so `{ [1]: "a" }` and `{ ["1"]: "b" }` collide. A `Map` keys by the real value, so a number key and a string key stay distinct.
 - **Comparing objects by value in a `Set`.** A `Set` treats two different object references as different members, even if their contents match. `new Set([{a:1}, {a:1}])` has size 2.

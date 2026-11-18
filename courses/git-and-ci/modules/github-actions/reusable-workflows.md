@@ -1,7 +1,7 @@
 ---
 id: reusable-workflows
 title: "Reusable workflows and composite actions"
-summary: "Two things factor duplication out of a pipeline, and they are not interchangeable: a composite action packages steps behind typed-looking string inputs and lifted outputs, and a reusable workflow packages whole jobs behind `on: workflow_call` with typed inputs, declared outputs and declared secrets. This lesson builds both locally, calls them, watches an output travel four hops to `needs.call.outputs`, and finds the asymmetry that matters in this sandbox — a reusable-workflow reference resolves without a checkout while a path-based action does not. Then it measures what the runner refuses to check: a missing required input, a missing required secret and a `run` step with no shell all run green, so `actionlint` and a checker over the metadata are what actually hold the contract."
+summary: "Two things factor duplication out of a pipeline, and they are not interchangeable: a composite action packages steps behind typed-looking string inputs and lifted outputs, and a reusable workflow packages whole jobs behind `on: workflow_call` with typed inputs, declared outputs and declared secrets. This lesson builds both locally, calls them, watches an output travel four hops to `needs.call.outputs`, and finds the asymmetry that matters in this sandbox: a reusable-workflow reference resolves without a checkout while a path-based action does not. Then it measures what the runner refuses to check: a missing required input, a missing required secret and a `run` step with no shell all run green, so `actionlint` and a checker over the metadata are what actually hold the contract."
 minutes: 115
 objectives:
   - "Write a composite action with a required input, a default and an output, and read that output from the calling job"
@@ -38,11 +38,11 @@ resources:
 
 By the time a repository has a dozen workflows, the same five steps appear in all of them: check out, set up a toolchain, restore a cache, run a build, upload a report. There are two ways to say those five steps once, and choosing between them is the whole of this lesson.
 
-A **composite action** factors out *steps*. It is a directory with an `action.yml` in it, and a job that says `uses:` runs its steps as if they had been written inline — in the same job, on the same runner, in the same workspace.
+A **composite action** factors out *steps*. It is a directory with an `action.yml` in it, and a job that says `uses:` runs its steps as if they had been written inline: in the same job, on the same runner, in the same workspace.
 
 A **reusable workflow** factors out *jobs*. It is a workflow file with `on: workflow_call`, and a calling job that says `uses:` does not run steps at all; it hands the whole job over, and the called workflow's jobs run as jobs of their own.
 
-So the question is not which is newer or nicer. It is whether the thing you are factoring out is a sequence inside one job, or a job — along with its `runs-on`, its services, its own matrix and its own outputs.
+So the question is not which is newer or nicer. It is whether the thing you are factoring out is a sequence inside one job, or a job, along with its `runs-on`, its services, its own matrix and its own outputs.
 
 ## A composite action
 
@@ -86,11 +86,11 @@ $ act push -W .github/workflows/nested.yml -P ubuntu-latest=ubuntu:24.04 --pull=
 
 `action.yml` is metadata, not a workflow: `inputs`, `outputs`, and a `runs` block that says `using: composite` and lists steps. Four details in that file do the work.
 
-`inputs` declares `who` as `required: true` and `times` with `default: "1"`, and the steps read them as `inputs.who` and `inputs.times`. There is no `type` here — more on that below.
+`inputs` declares `who` as `required: true` and `times` with `default: "1"`, and the steps read them as `inputs.who` and `inputs.times`. There is no `type` here. More on that below.
 
 Every `run` step names a `shell`. In a workflow that key is optional, because the job has a default; in a composite action it is mandatory, and a step without it is rejected by GitHub. Nothing about the error message makes this obvious the first time, so it is worth memorising: in an action, every script step says which shell runs it.
 
-The output travels in two hops, exactly as a job output does. The step writes `line=…` to the file named by `GITHUB_OUTPUT`, which makes it `steps.make.outputs.line` inside the action; then the action's own `outputs:` block lifts it with `value: ${{ steps.make.outputs.line }}`. The calling job reads it as `steps.p.outputs.line` — the id of the step that used the action, not the id of the step inside it. Miss the `outputs:` block and the caller gets the empty string, with no error anywhere.
+The output travels in two hops, exactly as a job output does. The step writes `line=…` to the file named by `GITHUB_OUTPUT`, which makes it `steps.make.outputs.line` inside the action; then the action's own `outputs:` block lifts it with `value: ${{ steps.make.outputs.line }}`. The calling job reads it as `steps.p.outputs.line`, the id of the step that used the action, not the id of the step inside it. Miss the `outputs:` block and the caller gets the empty string, with no error anywhere.
 
 And a composite action can use another local action: `outer` has a step that says `uses: ./.github/actions/inner`, and the run prints `inner says from-outer` before `outer done`. Composition works, with the documented nesting limit of ten.
 
@@ -106,9 +106,9 @@ $ act push -W .github/workflows/caller.yml --secret-file ../secrets.env 2>/dev/n
 [caller/after] 🏁  Job succeeded
 ```
 
-Run the same workflow on this sandbox's default executor and the action reference fails: `failed to read 'action.yml' from action './.github/actions/pack'`, looking inside the job's workspace, which — as the previous lesson established — is empty until a step puts something in it. A path-based `uses:` is resolved **in the workspace**, so on a hosted runner it needs `actions/checkout` to have run first, and in this sandbox it needs an image and `--bind` so that the workspace is the repository.
+Run the same workflow on this sandbox's default executor and the action reference fails: `failed to read 'action.yml' from action './.github/actions/pack'`, looking inside the job's workspace, which, as the previous lesson established, is empty until a step puts something in it. A path-based `uses:` is resolved **in the workspace**, so on a hosted runner it needs `actions/checkout` to have run first, and in this sandbox it needs an image and `--bind` so that the workspace is the repository.
 
-The reusable workflow is different. `caller.yml` runs with no image, no `--bind` and no checkout, and both jobs succeed. A `uses: ./.github/workflows/called.yml` is resolved by the runner **before any job starts**, out of the repository at the ref that triggered the run — which is why the file has to be committed, why a branch that has not got it cannot call it, and why no checkout is involved.
+The reusable workflow is different. `caller.yml` runs with no image, no `--bind` and no checkout, and both jobs succeed. A `uses: ./.github/workflows/called.yml` is resolved by the runner **before any job starts**, out of the repository at the ref that triggered the run, which is why the file has to be committed, why a branch that has not got it cannot call it, and why no checkout is involved.
 
 Keep the asymmetry in mind when a local run fails: an action reference that cannot be read is almost always a missing checkout, and a workflow reference that cannot be read is almost always a path or a ref.
 
@@ -152,7 +152,7 @@ Error: Could not find any stages to run. View the valid jobs with `act --list`. 
 
 `on: workflow_call` takes three blocks, and this is the one place in Actions where inputs are genuinely typed. `target` is `type: string` and `required: true`; `loud` is `type: boolean` with `default: false`; `count` is `type: number` with `default: 2`. The other two blocks are the contract's other halves: `outputs`, each with a `value:` expression reading a job output, and `secrets`, each declared by name and optionally `required`.
 
-The event name matters for running it. `act workflow_call --list` shows the job, with `workflow_call` in the events column. Ask for the same file under `push` and the table is empty, and a run of it reports `Could not find any stages to run` — the runner filters by event name even though, as lesson one of this module showed, it ignores the filters inside the event. A callable workflow is not triggered by anything; something calls it. So the way to exercise one locally is through a caller, which is the next block.
+The event name matters for running it. `act workflow_call --list` shows the job, with `workflow_call` in the events column. Ask for the same file under `push` and the table is empty, and a run of it reports `Could not find any stages to run`. The runner filters by event name even though, as lesson one of this module showed, it ignores the filters inside the event. A callable workflow is not triggered by anything; something calls it. So the way to exercise one locally is through a caller, which is the next block.
 
 ## Calling it
 
@@ -190,7 +190,7 @@ $ act push -W .github/workflows/caller.yml --secret-file ../secrets.env 2>/dev/n
 
 A calling job is a short list: `uses`, `with`, `secrets`, and optionally `name`, `needs`, `if` and `permissions`. No `runs-on`, because the called workflow's jobs bring their own, and no `steps`, because the job is not running steps.
 
-Two things in the output are worth reading slowly. The log prefix is `call/called/build` — the calling job, the called workflow, the job inside it — and `caller/after` for the ordinary job that follows. And `--list` shows two rows, `call` in stage 0 and `after` in stage 1: the plan is the caller's, and the called workflow's jobs are not in it. A reusable workflow that contains five jobs is still one node in its caller's graph.
+Two things in the output are worth reading slowly. The log prefix is `call/called/build` (the calling job, the called workflow, the job inside it) and `caller/after` for the ordinary job that follows. And `--list` shows two rows, `call` in stage 0 and `after` in stage 1: the plan is the caller's, and the called workflow's jobs are not in it. A reusable workflow that contains five jobs is still one node in its caller's graph.
 
 The output makes four hops: the step writes `report=built staging` to `GITHUB_OUTPUT`; the called job lifts it in its `outputs:` map; the called workflow lifts that in `on.workflow_call.outputs` with `value: ${{ jobs.build.outputs.report }}`; and the caller reads `needs.call.outputs.report`. Any hop you leave out produces the empty string rather than an error, so when a value arrives empty, count the hops.
 
@@ -220,9 +220,9 @@ $ act push -W .github/workflows/inherit.yml --secret-file ../secrets.env 2>/dev/
 [call/called/build]   | secret length 7
 ```
 
-`defaults.yml` passes only `target`, and the run prints `loud is false` and `count is 2` — the declared defaults, applied by the runner. Notice that both arrive in the log as text. The types in `workflow_call.inputs` are checked at the boundary; they do not survive into a shell, where everything is a string anyway.
+`defaults.yml` passes only `target`, and the run prints `loud is false` and `count is 2`, the declared defaults, applied by the runner. Notice that both arrive in the log as text. The types in `workflow_call.inputs` are checked at the boundary; they do not survive into a shell, where everything is a string anyway.
 
-`inherit.yml` replaces the `secrets:` map with the single word `inherit`. The secret file in this lab holds two entries — one called `LAB_DEPLOY` and one called `deploy_token` — and the lengths in the two runs say which value arrived: eight characters when the caller mapped `deploy_token: ${{ secrets.LAB_DEPLOY }}` explicitly, seven when `inherit` matched the caller's own `deploy_token` by name. That is the whole mechanism: `inherit` passes the caller's secret context through, and matching happens on the name.
+`inherit.yml` replaces the `secrets:` map with the single word `inherit`. The secret file in this lab holds two entries (one called `LAB_DEPLOY` and one called `deploy_token`) and the lengths in the two runs say which value arrived: eight characters when the caller mapped `deploy_token: ${{ secrets.LAB_DEPLOY }}` explicitly, seven when `inherit` matched the caller's own `deploy_token` by name. That is the whole mechanism: `inherit` passes the caller's secret context through, and matching happens on the name.
 
 It is also the reason to think before writing it. An explicit map is a list of exactly what this call may use, and reviewing a workflow means reading that list; `inherit` hands over the calling workflow's secrets as a set, which is fine for a called workflow in the same repository and is a much larger promise when the callee lives somewhere else.
 
@@ -254,13 +254,13 @@ $ act push -W extra/usetyped.yml -P ubuntu-latest=ubuntu:24.04 --pull=false --bi
 
 Three defects, three green runs.
 
-`extra/noinput.yml` omits `target`, which the called workflow declares as required. The run succeeds and prints `target is []` — the expression resolved to the empty string, as expressions always do, and the build happily built nothing. On GitHub this is an error before any job starts.
+`extra/noinput.yml` omits `target`, which the called workflow declares as required. The run succeeds and prints `target is []`: the expression resolved to the empty string, as expressions always do, and the build happily built nothing. On GitHub this is an error before any job starts.
 
 `extra/nosecret.yml` omits the required secret. The run succeeds and prints `secret length 0`. A step that used that token to authenticate would have failed later, somewhere less obvious, with a message about credentials rather than about the call.
 
 `extra/usenoshell.yml` uses a composite action whose only step has no `shell:`. GitHub rejects the action; this runner guesses a shell and prints the line.
 
-Then the input types. `extra/typed/action.yml` declares `type: boolean` on an input and gives it `default: false`, and the run prints `flag is [false] and the negation is [false]` — and prints the same negation when the caller passes `true`. Action inputs are strings: `type` is not part of the action metadata schema, the word `false` arrives as a four-character string, and a non-empty string is truthy, so negating it is false either way. The rule that follows is worth keeping: in a composite action, compare an input to a string — `if: inputs.flag == 'true'` — and never rely on its truthiness. Typed inputs exist in `workflow_call`, and nowhere else.
+Then the input types. `extra/typed/action.yml` declares `type: boolean` on an input and gives it `default: false`, and the run prints `flag is [false] and the negation is [false]`, and prints the same negation when the caller passes `true`. Action inputs are strings: `type` is not part of the action metadata schema, the word `false` arrives as a four-character string, and a non-empty string is truthy, so negating it is false either way. The rule that follows is worth keeping: in a composite action, compare an input to a string (`if: inputs.flag == 'true'`) and never rely on its truthiness. Typed inputs exist in `workflow_call`, and nowhere else.
 
 What a green local run of a call therefore proves is that the steps work. It does not prove that the call is well formed, and the three runs above are the demonstration.
 
@@ -286,9 +286,9 @@ $ actionlint extra/noshell/action.yml 2>&1 | head -1
 extra/noshell/action.yml:1:1: "jobs" section is missing in workflow [syntax-check]
 ```
 
-`actionlint` reads local reusable workflows and compares the call against the callee, which covers most of what the runner skipped: the missing required input, the missing required secret, an input the callee does not declare — with the defined names listed — a typo in an output property, reported against the object type `{report: string}`, and the shape rule, which names every key a calling job may have.
+`actionlint` reads local reusable workflows and compares the call against the callee, which covers most of what the runner skipped: the missing required input, the missing required secret, an input the callee does not declare (with the defined names listed), a typo in an output property, reported against the object type `{report: string}`, and the shape rule, which names every key a calling job may have.
 
-The last line is the limit. Point it at an `action.yml` and it reports that the `jobs` section is missing, because it lints workflows and an action is not one. So the composite-action rules — a shell on every script step, an `outputs` value that names a step that exists, an input pretending to have a type — have no linter here. That is the gap the next block fills.
+The last line is the limit. Point it at an `action.yml` and it reports that the `jobs` section is missing, because it lints workflows and an action is not one. So the composite-action rules (a shell on every script step, an `outputs` value that names a step that exists, an input pretending to have a type) have no linter here. That is the gap the next block fills.
 
 ## A checker for the rest
 
@@ -325,7 +325,7 @@ problems: 2
 
 `tools/reuse.py` has two modes. `action` reads an `action.yml`: every composite `run` step must name a shell, every `uses: ./…` inside it must point at a directory that has an `action.yml`, every declared output's `value` must reference a step id the action actually has, and an input that names a `type` is reported, since that key does nothing. `workflow` reads a workflow: for every job that calls a local workflow it checks that the file exists and is callable, that every required input and secret is supplied, that nothing undeclared is passed, that the job has no `steps` or `runs-on`, and that every `needs.<job>.outputs.<name>` the file reads is a name the callee declares.
 
-Both print one line per problem and a `problems:` count, and exit 1 when the count is not zero — the shape that makes a tool usable from a pipeline. On `broken/both.yml` it finds two problems, because that file has the shape error *and* a missing secret, which is a fair description of a file nobody has ever run.
+Both print one line per problem and a `problems:` count, and exit 1 when the count is not zero, the shape that makes a tool usable from a pipeline. On `broken/both.yml` it finds two problems, because that file has the shape error *and* a missing secret, which is a fair description of a file nobody has ever run.
 
 A checker like this is twenty minutes of work and it closes the gap between what you can run locally and what the hosted service enforces. Where the linter already covers a rule, let it; where it does not, the alternative to your own check is finding out on the hosted runner.
 
@@ -350,7 +350,7 @@ Line: 6 Column 5: Unknown Property with
 Line: 5 Column 5: Failed to match workflow-job: Line: 8 Column 5: Unknown Property steps
 ```
 
-`--workflows` takes a file or a directory. A directory loads everything in it: seven rows here, with `call`, `call`, `call`, `call`, `go` and `go` in stage 0 and `after` in stage 1, and a warning that several jobs share a name. That warning matters because `--job` takes a job id, so with duplicates it can no longer mean one thing — the fix is the one the warning gives, a `-W` naming the single file.
+`--workflows` takes a file or a directory. A directory loads everything in it: seven rows here, with `call`, `call`, `call`, `call`, `go` and `go` in stage 0 and `after` in stage 1, and a warning that several jobs share a name. That warning matters because `--job` takes a job id, so with duplicates it can no longer mean one thing. The fix is the one the warning gives, a `-W` naming the single file.
 
 And one file the runner cannot parse refuses the whole directory: `broken/both.yml` has `uses` and `steps` in one job, and the schema error names the properties it could not match rather than the file's intent. That is why this lab keeps its one invalid file in a directory of its own. In a real repository you do not get that choice, which is a good argument for `actionlint` in a hook: it reports the file and the reason, where the runner reports a schema mismatch and then runs nothing at all.
 
@@ -389,7 +389,7 @@ $ sh ../tools/contract.sh
 
 `tools/cases.txt` pins a problem count per file, and the zeroes carry as much weight as the ones: `caller.yml 0` says this call is complete, and the line fails the moment it is not. Eleven of eleven, exit status 0.
 
-Then the drift: `yq -i 'del(.jobs.call.with.target)'` removes one input from one caller — the kind of edit that happens when a required input is renamed and one call site is missed. The suite names the file, says `wanted 0 got 1`, reports ten of eleven and exits 1. `git checkout` restores it.
+Then the drift: `yq -i 'del(.jobs.call.with.target)'` removes one input from one caller, the kind of edit that happens when a required input is renamed and one call site is missed. The suite names the file, says `wanted 0 got 1`, reports ten of eleven and exits 1. `git checkout` restores it.
 
 Run that suite in the hook from [[ci-fundamentals]] and a broken call never reaches a runner at all, which is the best place to catch it: the arithmetic of a contract check is cheap, and the alternative is a queued job that fails after the thing it was supposed to deploy has already been tagged.
 
@@ -403,7 +403,7 @@ goal: |
 
   Write a composite action in `.github/actions/stamp`. It takes `label`, which is required, and `mark`, which is optional and defaults to a single hyphen. Its first step has an id and builds `label` followed by `mark` into a step output called `stamp`; its second step prints the word `inner` and that same output, read back out of the first step. The action declares an output `stamp` whose value is the first step's.
 
-  Then write `extra/usestamp.yml`, triggered by `push`, with one job on `ubuntu-latest` that uses the action twice — once with `label` set to `one` and nothing else, once with `label` set to `two` and `mark` set to a plus sign — and a final step printing the word `stamps` followed by both outputs.
+  Then write `extra/usestamp.yml`, triggered by `push`, with one job on `ubuntu-latest` that uses the action twice (once with `label` set to `one` and nothing else, once with `label` set to `two` and `mark` set to a plus sign) and a final step printing the word `stamps` followed by both outputs.
 
   Run it, remembering what this runner needs before a path-based action can be read at all. Write four files in the lab directory:
 
@@ -636,7 +636,7 @@ title: Pin two more files and then drop a secret
 goal: |
   `~/lab/github-actions/pinning` holds the same lab. `tools/cases.txt` names a kind, a path and the number of problems the checker should find there, and `tools/contract.sh` checks every line.
 
-  Two files in the repository are not in the table: the workflow that calls the callable one from inside a matrix, and the one in `broken` that gives a calling job steps it is not allowed to have. Work out each one's problem count yourself, add both to the end of the table — the matrix one first — and run the suite.
+  Two files in the repository are not in the table: the workflow that calls the callable one from inside a matrix, and the one in `broken` that gives a calling job steps it is not allowed to have. Work out each one's problem count yourself, add both to the end of the table (the matrix one first) and run the suite.
 
   Then take the `secrets` block off the lab's own caller, run the suite again to see what it says, and put the file back.
 
@@ -647,7 +647,7 @@ goal: |
   - `drift.txt`: the wanted and the got numbers from the disagreement, as two numbers on one line;
   - `restored.txt`: the suite's last line after you put the caller back.
 hints:
-  - 'Run the checker on each of the two files before writing its number down, and read every line it prints — one of them has more than one problem.'
+  - 'Run the checker on each of the two files before writing its number down, and read every line it prints: one of them has more than one problem.'
   - 'The paths in the table are relative to the clone, and the kind for both of these files is the workflow kind.'
   - 'A yq deletion takes the whole secrets block off the calling job in one expression.'
   - 'A sed substitution can pull both numbers out of the disagreement line at once.'
@@ -692,9 +692,9 @@ options:
     correct: true
   - text: "A composite action, since it is the lighter of the two and can declare `runs-on` for its own steps"
   - text: "Either one; the difference is only in where the file lives and how it is referenced"
-  - text: "Neither — a `services` block can only be written in the workflow that triggers, so this has to stay duplicated"
+  - text: "Neither: a `services` block can only be written in the workflow that triggers, so this has to stay duplicated"
 explain: |
-  A composite action is a sequence of steps the calling job splices in. It has no `runs-on`, no `services`, no `strategy`, no `permissions` and no outputs at the job level, because it is not a job: it runs on the machine the caller is already on, in the caller's workspace, with the caller's environment. That makes it the right tool for the five tedious steps every job repeats, and the wrong tool for anything that needs a machine of its own. A reusable workflow is the other shape — a whole workflow file with `on: workflow_call`, containing jobs that bring their own runner labels, services, matrices and permissions — and a calling job hands the work over rather than performing it, which is why that job may have `uses`, `with`, `secrets`, `name`, `needs`, `if` and `permissions`, and nothing else. The practical test is one question: does the thing you are factoring out need to decide where it runs? If yes it is a job, and jobs are packaged as workflows. The two also compose — a reusable workflow's jobs are free to use composite actions for their repeated steps — and that is usually what a mature repository ends up with.
+  A composite action is a sequence of steps the calling job splices in. It has no `runs-on`, no `services`, no `strategy`, no `permissions` and no outputs at the job level, because it is not a job: it runs on the machine the caller is already on, in the caller's workspace, with the caller's environment. That makes it the right tool for the five tedious steps every job repeats, and the wrong tool for anything that needs a machine of its own. A reusable workflow is the other shape: a whole workflow file with `on: workflow_call`, containing jobs that bring their own runner labels, services, matrices and permissions. And a calling job hands the work over rather than performing it, which is why that job may have `uses`, `with`, `secrets`, `name`, `needs`, `if` and `permissions`, and nothing else. The practical test is one question: does the thing you are factoring out need to decide where it runs? If yes it is a job, and jobs are packaged as workflows. The two also compose: a reusable workflow's jobs are free to use composite actions for their repeated steps, and that is usually what a mature repository ends up with.
 ```
 ```quiz
 id: reuse-action-inputs-are-strings
@@ -706,7 +706,7 @@ options:
   - text: "No: an input the caller did not pass is absent rather than defaulted, and an absent value is falsy"
   - text: "Yes, but only because the condition is missing a comparison; with `== true` it would be skipped"
 explain: |
-  Action inputs are strings. The metadata schema for an action has `description`, `required`, `default` and `deprecationMessage` for each input, and no `type` — write one and it is ignored, which is itself worth flagging in review because it reads as though it does something. So `default: false` is the text `false`, and in an expression any non-empty string is truthy, which makes the guard pass exactly when you expected it to fail. The habit is to compare: `if: inputs.verbose == 'true'`, with the caller passing the word, and the same care anywhere an input reaches a shell, where it is text again whatever you believed it was. Answer **d** is close to right about the fix and wrong about the mechanism — `inputs.verbose == true` compares a string against a boolean, which Actions resolves by coercing, so the reliable comparison is against the string. Typed inputs do exist, in exactly one place: `on.workflow_call.inputs` and `on.workflow_dispatch.inputs` take `type: string`, `boolean`, `number` or `choice`, and the runner validates and converts at that boundary. If a value's type has to be trusted, pass it across a workflow call, not into an action.
+  Action inputs are strings. The metadata schema for an action has `description`, `required`, `default` and `deprecationMessage` for each input, and no `type`: write one and it is ignored, which is itself worth flagging in review because it reads as though it does something. So `default: false` is the text `false`, and in an expression any non-empty string is truthy, which makes the guard pass exactly when you expected it to fail. The habit is to compare: `if: inputs.verbose == 'true'`, with the caller passing the word, and the same care anywhere an input reaches a shell, where it is text again whatever you believed it was. Answer **d** is close to right about the fix and wrong about the mechanism: `inputs.verbose == true` compares a string against a boolean, which Actions resolves by coercing, so the reliable comparison is against the string. Typed inputs do exist, in exactly one place: `on.workflow_call.inputs` and `on.workflow_dispatch.inputs` take `type: string`, `boolean`, `number` or `choice`, and the runner validates and converts at that boundary. If a value's type has to be trusted, pass it across a workflow call, not into an action.
 ```
 ```quiz
 id: reuse-resolution-differs
@@ -718,7 +718,7 @@ options:
   - text: "Both, since both are paths inside the repository the run was triggered for"
   - text: "Neither, because a path-based reference of any kind requires a checkout"
 explain: |
-  The two paths look alike and are resolved by different things at different times. A `uses: ./…` on a *step* is an action reference, resolved on the runner, inside that job's workspace — and a workspace starts empty, so without `actions/checkout` the job fails with a message about not being able to read `action.yml` at a path under the runner's work directory. A `uses: ./…` on a *job* is a reusable-workflow reference, resolved while the run is being planned, from the repository at the ref that triggered it; no runner and no workspace are involved, which is why it works with no checkout, why the file must be committed and pushed to be callable, and why a branch that lacks it cannot call it. Two consequences follow. A called workflow's jobs each start with their own empty workspace, so each one still needs its own checkout — being called does not inherit anything. And locally, the two failures have different fixes: a workflow reference that cannot be read is a wrong path or ref, while an action reference that cannot be read is a missing checkout, which in this sandbox means running with an image and `--bind` so the workspace is the repository.
+  The two paths look alike and are resolved by different things at different times. A `uses: ./…` on a *step* is an action reference, resolved on the runner, inside that job's workspace, and a workspace starts empty, so without `actions/checkout` the job fails with a message about not being able to read `action.yml` at a path under the runner's work directory. A `uses: ./…` on a *job* is a reusable-workflow reference, resolved while the run is being planned, from the repository at the ref that triggered it; no runner and no workspace are involved, which is why it works with no checkout, why the file must be committed and pushed to be callable, and why a branch that lacks it cannot call it. Two consequences follow. A called workflow's jobs each start with their own empty workspace, so each one still needs its own checkout: being called does not inherit anything. And locally, the two failures have different fixes: a workflow reference that cannot be read is a wrong path or ref, while an action reference that cannot be read is a missing checkout, which in this sandbox means running with an image and `--bind` so the workspace is the repository.
 ```
 ```quiz
 id: reuse-who-enforces
@@ -730,5 +730,5 @@ options:
   - text: "Both are caught by the runner as soon as the job starts, so a green local run means neither defect is present"
   - text: "Neither can be caught before pushing, since only the hosted service holds the schemas"
 explain: |
-  The local runner enforces almost none of the call contract: a missing required input resolves to the empty string, a missing required secret resolves to the empty string, and a composite step without a shell is given one. All three run green, and on the hosted service the first two fail the run before a job starts and the third is rejected as invalid metadata — which is the worst possible division of labour, because the fast feedback is the lenient one. `actionlint` closes most of it. It follows a local `uses: ./.github/workflows/…`, reads the callee's `workflow_call` block, and reports a required input or secret that is not passed, an input that is not declared, a `needs.<job>.outputs.<name>` that the callee does not produce, and a calling job carrying keys it may not have. What it does not do is read an `action.yml`: pointed at one it complains that the `jobs` section is missing, because to a workflow linter an action is a malformed workflow. So composite-action rules — a shell on every script step, an output whose value names a step that exists, an input pretending to have a type — need a check of your own, which is a short script over the metadata and is the only local enforcement those rules will get.
+  The local runner enforces almost none of the call contract: a missing required input resolves to the empty string, a missing required secret resolves to the empty string, and a composite step without a shell is given one. All three run green, and on the hosted service the first two fail the run before a job starts and the third is rejected as invalid metadata, which is the worst possible division of labour, because the fast feedback is the lenient one. `actionlint` closes most of it. It follows a local `uses: ./.github/workflows/…`, reads the callee's `workflow_call` block, and reports a required input or secret that is not passed, an input that is not declared, a `needs.<job>.outputs.<name>` that the callee does not produce, and a calling job carrying keys it may not have. What it does not do is read an `action.yml`: pointed at one it complains that the `jobs` section is missing, because to a workflow linter an action is a malformed workflow. So composite-action rules (a shell on every script step, an output whose value names a step that exists, an input pretending to have a type) need a check of your own, which is a short script over the metadata and is the only local enforcement those rules will get.
 ```

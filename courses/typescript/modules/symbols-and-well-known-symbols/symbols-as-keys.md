@@ -1,7 +1,7 @@
 ---
 id: symbols-as-keys
 title: "Symbols as keys"
-summary: "A symbol can be an object's property key, and because every symbol is unique it is a key that cannot collide with any other — ideal for attaching metadata to an object you do not own without risking a clash with its real properties or another library's. This lesson stores a value under a symbol key, shows that symbol keys are skipped by `Object.keys`, `for...in` and `JSON.stringify`, retrieves them with `Object.getOwnPropertySymbols`, and uses two independent symbol keys to prove they never collide."
+summary: "A symbol can be an object's property key, and because every symbol is unique it is a key that cannot collide with any other, ideal for attaching metadata to an object you do not own without risking a clash with its real properties or another library's. This lesson stores a value under a symbol key, shows that symbol keys are skipped by `Object.keys`, `for...in` and `JSON.stringify`, retrieves them with `Object.getOwnPropertySymbols`, and uses two independent symbol keys to prove they never collide."
 minutes: 24
 objectives:
   - "Use a symbol as a computed property key with `[sym]` syntax"
@@ -10,7 +10,7 @@ objectives:
   - "Retrieve symbol keys with `Object.getOwnPropertySymbols`"
   - "See that two independent symbol keys never collide"
 sources:
-  - title: "MDN: Symbol — Using symbols as object properties"
+  - title: "MDN: Symbol (Using symbols as object properties)"
     url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Symbol#using_symbols_as_keys_in_weakmaps
   - title: "MDN: Object.getOwnPropertySymbols()"
     url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Object/getOwnPropertySymbols
@@ -20,7 +20,7 @@ resources:
   - title: "MDN: Object.keys()"
     url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Object/keys
     kind: docs
-    note: "Returns an array of a target's own string-keyed enumerable property names — and never its symbol keys. This is the behaviour that makes a symbol key invisible to ordinary iteration, which this lesson relies on."
+    note: "Returns an array of a target's own string-keyed enumerable property names, and never its symbol keys. This is the behaviour that makes a symbol key invisible to ordinary iteration, which this lesson relies on."
   - title: "MDN: JSON.stringify()"
     url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/JSON/stringify
     kind: reference
@@ -57,7 +57,7 @@ $ node keys.ts
 enumerated: name
 ```
 
-Read those five lines against the object `{ name: "Ada", [id]: 42 }`. Reading the symbol key back with `user[id]` gives `42` — storing and retrieving works exactly like a string key. After that, the symbol key goes quiet. `Object.keys(user)` is `[ 'name' ]` — the symbol key is not listed. `JSON.stringify(user)` is `{"name":"Ada"}` — the symbol key is dropped from the serialized output entirely. The `for...in` loop prints only `name`. Yet `Object.getOwnPropertySymbols(user).length` is `1`, proving the symbol key is really there — it is just invisible to every *string*-based way of walking an object.
+Read those five lines against the object `{ name: "Ada", [id]: 42 }`. Reading the symbol key back with `user[id]` gives `42`: storing and retrieving works exactly like a string key. After that, the symbol key goes quiet. `Object.keys(user)` is `[ 'name' ]`. The symbol key is not listed. `JSON.stringify(user)` is `{"name":"Ada"}`. The symbol key is dropped from the serialized output entirely. The `for...in` loop prints only `name`. Yet `Object.getOwnPropertySymbols(user).length` is `1`, proving the symbol key is really there: it is just invisible to every *string*-based way of walking an object.
 
 This invisibility is the feature. A symbol key is present when you ask for it by symbol, and absent from the ordinary iteration, enumeration and serialization that the rest of your program (and `JSON`) uses. Metadata you attach this way does not leak.
 
@@ -75,7 +75,7 @@ explain: "`Object.keys`, `for...in` and `JSON.stringify` all walk only string-ke
 
 ## Two symbols never collide
 
-The reason to reach for a symbol key instead of a string is collision safety. Imagine two unrelated pieces of code — a cache layer and an auth layer — each wanting to tag the same object. If both used a string key like `"meta"`, the second would clobber the first. With a symbol each, both tags coexist, because the two symbols are different keys even if their descriptions match:
+The reason to reach for a symbol key instead of a string is collision safety. Imagine two unrelated pieces of code (a cache layer and an auth layer) each wanting to tag the same object. If both used a string key like `"meta"`, the second would clobber the first. With a symbol each, both tags coexist, because the two symbols are different keys even if their descriptions match:
 
 ```console runnable
 $ cat > nocollide.ts <<'EOF'
@@ -114,7 +114,7 @@ explain: "Two symbols are always distinct keys, regardless of description, so `o
 ```mistakes
 - **Expecting symbol keys in `Object.keys` or JSON.** They are skipped by every string-based walk. Use `Object.getOwnPropertySymbols` to see them, and know they vanish from `JSON.stringify`.
 - **Reaching for a symbol key when a string key is fine.** Symbols buy collision safety and invisibility. For an object's own ordinary data, a plain string key is clearer.
-- **Assuming symbol-keyed data is truly private.** It is hidden from iteration, not secret — `Object.getOwnPropertySymbols` and `Reflect.ownKeys` still reveal it. For real privacy use a `#private` field or a `WeakMap`.
+- **Assuming symbol-keyed data is truly private.** It is hidden from iteration, not secret: `Object.getOwnPropertySymbols` and `Reflect.ownKeys` still reveal it. For real privacy use a `#private` field or a `WeakMap`.
 - **Relying on symbol keys surviving serialization.** They do not. If you need the data in a JSON payload, use a string key or add a `toJSON` method.
 ```
 

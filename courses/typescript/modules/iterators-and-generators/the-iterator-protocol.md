@@ -1,7 +1,7 @@
 ---
 id: the-iterator-protocol
 title: "The iterator protocol"
-summary: "The last lesson borrowed an array's iterator; this one builds one by hand. An iterator is any object with a `next()` method that returns an `IteratorResult` — `{ value, done: false }` while there is more to come, then `{ value: undefined, done: true }` once. This lesson drives an iterator step by step with explicit `next()` calls, reads the two shapes `IteratorResult<T>` can take, writes a class whose `[Symbol.iterator]` returns a fresh hand-rolled iterator, and watches `TS2322` reject a result whose value is the wrong type."
+summary: "The last lesson borrowed an array's iterator; this one builds one by hand. An iterator is any object with a `next()` method that returns an `IteratorResult`: `{ value, done: false }` while there is more to come, then `{ value: undefined, done: true }` once. This lesson drives an iterator step by step with explicit `next()` calls, reads the two shapes `IteratorResult<T>` can take, writes a class whose `[Symbol.iterator]` returns a fresh hand-rolled iterator, and watches `TS2322` reject a result whose value is the wrong type."
 minutes: 26
 objectives:
   - "Define an iterator as an object with a `next()` method"
@@ -27,7 +27,7 @@ resources:
 
 ## An iterator is a thing with next()
 
-An **iterable** has `[Symbol.iterator]`; what that method returns is an **iterator**. They are two different objects with two different jobs. The iterator is the one that actually holds the place in the sequence, and its whole interface is a single method: `next()`. Each call to `next()` returns an object describing one step — the `IteratorResult`:
+An **iterable** has `[Symbol.iterator]`; what that method returns is an **iterator**. They are two different objects with two different jobs. The iterator is the one that actually holds the place in the sequence, and its whole interface is a single method: `next()`. Each call to `next()` returns an object describing one step, the `IteratorResult`:
 
 - while the sequence has more, `next()` returns `{ value: <the item>, done: false }`;
 - once the sequence is exhausted, it returns `{ value: undefined, done: true }` and keeps returning that.
@@ -72,7 +72,7 @@ $ node manual.ts
 { value: undefined, done: true }
 ```
 
-Four calls, four results. The first three carry a value with `done: false`; the `current` variable closed over by `next` is the iterator's memory, bumping each time. The fourth call finds `current` past `end`, so it returns `{ value: undefined, done: true }` — and every call after that would too. That `done: true` is the signal a `for...of` loop watches for to stop.
+Four calls, four results. The first three carry a value with `done: false`; the `current` variable closed over by `next` is the iterator's memory, bumping each time. The fourth call finds `current` past `end`, so it returns `{ value: undefined, done: true }`, and every call after that would too. That `done: true` is the signal a `for...of` loop watches for to stop.
 
 `IteratorResult<number>` is a union of exactly those two shapes. TypeScript's lib declares the not-done case with `done: false` (or omitted) and a `value` of your type, and the done case with `done: true`. You return whichever fits the step.
 
@@ -125,7 +125,7 @@ $ node countdown.ts
 1
 ```
 
-The `[Symbol.iterator]()` method declares a fresh `let n` and returns an object whose `next` counts it down. `for...of` called the method once to get that iterator, then called `next()` until `done` — printing `3`, `2`, `1`. Notice the constructor uses `this.from = from`, not a `private from: number` *parameter property*: a parameter property is non-erasable syntax that `node` cannot run directly, so an explicit field keeps the file runnable under plain `node`.
+The `[Symbol.iterator]()` method declares a fresh `let n` and returns an object whose `next` counts it down. `for...of` called the method once to get that iterator, then called `next()` until `done`, printing `3`, `2`, `1`. Notice the constructor uses `this.from = from`, not a `private from: number` *parameter property*: a parameter property is non-erasable syntax that `node` cannot run directly, so an explicit field keeps the file runnable under plain `node`.
 
 ## The compiler checks the result's value
 
@@ -148,13 +148,13 @@ badvalue.ts(4,7): error TS2322: Type '{ value: string; done: false; }' is not as
     Type 'string' is not assignable to type 'number'.
 ```
 
-`TS2322` names the mismatch exactly: a `string` value where the iterator promised `number`. The nested lines walk you down to the offending property, `value`. This is the payoff of typing the iterator — the `Iterator<number>` annotation makes the compiler guarantee every item really is a `number`.
+`TS2322` names the mismatch exactly: a `string` value where the iterator promised `number`. The nested lines walk you down to the offending property, `value`. This is the payoff of typing the iterator: the `Iterator<number>` annotation makes the compiler guarantee every item really is a `number`.
 
 ```quiz
 id: itp-done-flag
 question: "A `for...of` loop over your iterator never stops. Which bug is most likely?"
 options:
-  - text: "`next()` never returns `done: true` — it keeps returning `done: false`"
+  - text: "`next()` never returns `done: true`: it keeps returning `done: false`"
     correct: true
   - "`next()` returns the value without wrapping it in an object"
   - "The class is missing a constructor"

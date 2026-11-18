@@ -34,7 +34,7 @@ resources:
 
 ## A conflict is a state
 
-Git merges by lines. When the two sides changed different lines it combines them without asking; when they changed the same line it has no rule for choosing, so it stops and hands you the problem. That stop is not a failure — it is a state the repository is in, with its own index, its own files and its own set of commands.
+Git merges by lines. When the two sides changed different lines it combines them without asking; when they changed the same line it has no rule for choosing, so it stops and hands you the problem. That stop is not a failure: it is a state the repository is in, with its own index, its own files and its own set of commands.
 
 Build the smallest history that produces one: one rota, two branches, both of them writing a Wednesday.
 
@@ -113,7 +113,7 @@ Three things happened and none of them was a commit.
 
 `Auto-merging rota.md` says Git tried. `CONFLICT (content): Merge conflict in rota.md` names the file and the kind of conflict. `Automatic merge failed; fix conflicts and then commit the result.` is the instruction, and the command exits non-zero, which is how a script knows.
 
-`git status` now has a section it does not normally have: **Unmerged paths**, with `both modified: rota.md` and two hints — fix and commit, or abort. `git status --short` writes the same thing as `UU`, two letters for *unmerged in the index and unmerged in the working tree*. And `rota.md` on disk holds both versions between markers: `<<<<<<< HEAD` opens the side you were on, `=======` divides, `>>>>>>> night-rota` closes the side you merged in and names where it came from.
+`git status` now has a section it does not normally have: **Unmerged paths**, with `both modified: rota.md` and two hints (fix and commit, or abort). `git status --short` writes the same thing as `UU`, two letters for *unmerged in the index and unmerged in the working tree*. And `rota.md` on disk holds both versions between markers: `<<<<<<< HEAD` opens the side you were on, `=======` divides, `>>>>>>> night-rota` closes the side you merged in and names where it came from.
 
 ## Three versions in the index
 
@@ -193,13 +193,13 @@ e262917 Put the night shift on Wednesday
 
 `git ls-files -u` lists the **unmerged** index entries, and there are three of them for one path. The number in the third column is the **stage**: stage 1 is the merge base, the version both sides started from; stage 2 is *ours*, the commit the current branch was on; stage 3 is *theirs*, the commit being merged in. Each has its own blob hash, so each can be read.
 
-`git show :1:rota.md`, `:2:` and `:3:` print them. That syntax is worth remembering — a colon, a stage number, a colon, a path — because it is the only way to see the base, and the base is usually what tells you which side actually changed something.
+`git show :1:rota.md`, `:2:` and `:3:` print them. That syntax is worth remembering (a colon, a stage number, a colon, a path) because it is the only way to see the base, and the base is usually what tells you which side actually changed something.
 
 `git diff --name-only --diff-filter=U` lists the unmerged paths and nothing else, which is the form a script wants.
 
 Plain `git diff` during a conflict prints a **combined diff**, marked `diff --cc`, with two columns of `+` and `-` instead of one: the first column compares against ours, the second against theirs. It is dense, and it shows the markers themselves because they are in the file. `--ours` and `--theirs` are the readable alternative: each compares the working tree against that one stage, so `git diff --ours` shows what resolving to theirs would change, and the other way round.
 
-`git log --merge` is the last of the set. It lists the commits on either side that touched a conflicted file — here, exactly the two commits that wrote a Wednesday. When a conflict is a surprise, that is the command that explains it.
+`git log --merge` is the last of the set. It lists the commits on either side that touched a conflicted file: here, exactly the two commits that wrote a Wednesday. When a conflict is a surprise, that is the command that explains it.
 
 ## Throwing it away
 
@@ -223,11 +223,11 @@ c7da777d1b90f079bf3612c3263ea03fb68110a8
 
 `git merge --abort` undoes the whole attempt: the index goes back to one version per path, the working tree goes back to the commit you were on, and `rota.md` holds your own Wednesday again. Nothing is left behind.
 
-`ORIG_HEAD` is set by the merge before it starts, so it still points at the commit you were on. That is the safety net for the case where an abort is not enough — a merge that *succeeded* and should not have. `git reset --hard ORIG_HEAD` puts the branch back.
+`ORIG_HEAD` is set by the merge before it starts, so it still points at the commit you were on. That is the safety net for the case where an abort is not enough: a merge that *succeeded* and should not have. `git reset --hard ORIG_HEAD` puts the branch back.
 
 ## Taking one side
 
-Sometimes the answer is simply *theirs* or *ours* — the other side rewrote the file properly, or your own change was a mistake.
+Sometimes the answer is simply *theirs* or *ours*: the other side rewrote the file properly, or your own change was a mistake.
 
 ```console runnable
 $ git merge --no-edit night-rota
@@ -269,7 +269,7 @@ Wednesday: Night Baker
 
 `git checkout --ours rota.md` writes stage 2 into the working tree, `--theirs` writes stage 3, and both print `Updated 1 path from the index`. Neither of them resolves anything: `git ls-files -u` still has three entries, because the path is still unmerged in the index until you `git add` it.
 
-`git checkout --merge rota.md` is the undo for a wrong pick: it runs the three-way merge again from the three stages and puts the markers back. Note the labels in the recreated file — `ours` and `theirs` rather than `HEAD` and the branch name, because this time the markers were written by `checkout` and not by the merge.
+`git checkout --merge rota.md` is the undo for a wrong pick: it runs the three-way merge again from the three stages and puts the markers back. Note the labels in the recreated file: `ours` and `theirs` rather than `HEAD` and the branch name, because this time the markers were written by `checkout` and not by the merge.
 
 Two warnings about `--ours` and `--theirs`. They operate on whole files, not on hunks, so a file where both sides made several unrelated changes loses all of one side's work. And the words mean the opposite of what they mean during a rebase, where the branch being replayed is *theirs*; that trap belongs to the rebasing lesson, but it starts here.
 
@@ -313,13 +313,13 @@ Wednesday: Day Baker and Night Baker
 $ git status --short
 ```
 
-Editing is the usual resolution: delete the markers and write what the file should say. Here neither side was right — both bakers are on Wednesday — which is the case no automatic rule could have found.
+Editing is the usual resolution: delete the markers and write what the file should say. Here neither side was right (both bakers are on Wednesday), which is the case no automatic rule could have found.
 
 `git add rota.md` is what resolves the path. The three unmerged entries collapse into one ordinary staged entry, `git status --short` changes from `UU` to `M`, and `git ls-files -u` prints nothing. That empty output is the test for whether the merge is ready to finish.
 
 The message is already written. Git put it in `.git/MERGE_MSG` when the merge started: the generated subject, and a commented list of the files that conflicted, which is a useful record of where a reviewer should look.
 
-`git merge --continue` concludes the merge with that message. It takes no other arguments — it is `git commit` with the merge's message prepared — and run in a terminal it opens your editor so you can edit the message first. The transcript passes `GIT_EDITOR=true` so that nothing opens and the message is accepted as written; `git commit --no-edit` does the same thing, and `git commit -m '…'` replaces the message entirely.
+`git merge --continue` concludes the merge with that message. It takes no other arguments (it is `git commit` with the merge's message prepared) and run in a terminal it opens your editor so you can edit the message first. The transcript passes `GIT_EDITOR=true` so that nothing opens and the message is accepted as written; `git commit --no-edit` does the same thing, and `git commit -m '…'` replaces the message entirely.
 
 The commit it makes is an ordinary merge commit with two parents. A conflict changes how you get there, not what you end up with.
 
@@ -370,13 +370,13 @@ Wednesday: Day Baker and Night Baker
 Thursday: Day Baker
 ```
 
-`git merge --quit` is the option that reads like an abort and is not one. It clears the merge — `MERGE_HEAD` is gone, so Git no longer thinks a merge is in progress — and it leaves **the index and the working tree exactly as they are**. `git status --short` still says `UU`, `git ls-files -u` still has three stages, and now nothing will finish them: `git merge --abort` fails with `fatal: There is no merge to abort (MERGE_HEAD missing).`
+`git merge --quit` is the option that reads like an abort and is not one. It clears the merge (`MERGE_HEAD` is gone, so Git no longer thinks a merge is in progress) and it leaves **the index and the working tree exactly as they are**. `git status --short` still says `UU`, `git ls-files -u` still has three stages, and now nothing will finish them: `git merge --abort` fails with `fatal: There is no merge to abort (MERGE_HEAD missing).`
 
-`git reset --hard HEAD` is the way out, and it throws away everything uncommitted in the repository, not only the half-merged file. Use `--quit` when you have a reason to keep the conflicted index — digging a resolution out of it by hand, for instance — and `--abort` every other time.
+`git reset --hard HEAD` is the way out, and it throws away everything uncommitted in the repository, not only the half-merged file. Use `--quit` when you have a reason to keep the conflicted index (digging a resolution out of it by hand, for instance) and `--abort` every other time.
 
 ## Resolving with a tool
 
-A merge tool is a program that takes four files — the base, your side, their side and the file to write — and produces the resolution. Git does not have one of its own; `git mergetool` runs the one you configure and then marks the path resolved if it worked.
+A merge tool is a program that takes four files (the base, your side, their side and the file to write) and produces the resolution. Git does not have one of its own; `git mergetool` runs the one you configure and then marks the path resolved if it worked.
 
 ```console runnable
 $ git config set --local mergetool.labmerge.cmd 'git merge-file -p --union "$LOCAL" "$BASE" "$REMOTE" > "$MERGED"'
@@ -429,13 +429,13 @@ $ git status --short
 
 Three settings define a tool. `mergetool.labmerge.cmd` is the command, written in terms of the four variables Git sets: `$BASE`, `$LOCAL`, `$REMOTE` and `$MERGED`. `trustExitCode` tells Git to believe the program's exit status rather than ask whether the merge went well. `mergetool.prompt false` stops Git asking before each file.
 
-The command here is `git merge-file -p --union`, which is Git's own three-way file merge with one rule added: where the two sides conflict, keep both sides' lines and no markers. For a rota, where the two sides each added a shift, that is exactly the right answer — and `rota.md` comes out with both the Thursday and the Friday in it.
+The command here is `git merge-file -p --union`, which is Git's own three-way file merge with one rule added: where the two sides conflict, keep both sides' lines and no markers. For a rota, where the two sides each added a shift, that is exactly the right answer, and `rota.md` comes out with both the Thursday and the Friday in it.
 
-`git mergetool` prints what it is doing — `Normal merge conflict for 'rota.md'` and the state of each side — then stages the result. `git ls-files -u` is empty, so the path is resolved, and `git commit --no-edit` finishes the merge with the prepared message.
+`git mergetool` prints what it is doing (`Normal merge conflict for 'rota.md'` and the state of each side), then stages the result. `git ls-files -u` is empty, so the path is resolved, and `git commit --no-edit` finishes the merge with the prepared message.
 
 The file it leaves behind is the part people miss: `rota.md.orig`, the conflicted version with the markers, kept as a backup. It is untracked, so `git status` shows it as `??` and it will follow you around until you remove it. `mergetool.keepBackup false` turns that off for good.
 
-Real tools are editors in three or four panes — `git mergetool --tool-help` lists the ones your installation can find, and `vimdiff` is there in this sandbox. The mechanism is the one above whichever you choose.
+Real tools are editors in three or four panes: `git mergetool --tool-help` lists the ones your installation can find, and `vimdiff` is there in this sandbox. The mechanism is the one above whichever you choose.
 
 ```console runnable
 $ git log --oneline --graph --all
@@ -563,10 +563,10 @@ goal: |
 
   Start the merge of `night-rota`, which will conflict, and record what the index holds. Write four files in the repository:
 
-  - `base.txt` — the version both sides started from
-  - `ours.txt` — the version on `main`
-  - `theirs.txt` — the version on `night-rota`
-  - `unmerged.txt` — the paths that are unmerged, one per line, from the diff option that lists them
+  - `base.txt`: the version both sides started from
+  - `ours.txt`: the version on `main`
+  - `theirs.txt`: the version on `night-rota`
+  - `unmerged.txt`: the paths that are unmerged, one per line, from the diff option that lists them
 
   Then abandon the merge, so the repository is back on `main` with a clean tree.
 setup: |

@@ -115,7 +115,7 @@ explain: That tag is what Lesson 5 pushes to the registry.
 
 ## Start it
 
-Compose prints every state change as its own line. After the network and volume lines come the containers, and they are worth reading closely — the dependency chain is right there in the output:
+Compose prints every state change as its own line. After the network and volume lines come the containers, and they are worth reading closely. The dependency chain is right there in the output:
 
 ```console runnable
 $ cd /home/learner/lab/m12
@@ -150,7 +150,7 @@ $ docker compose up -d --wait
  Container capstone-api-1 Healthy
 ```
 
-All three containers are **created** up front, then started one at a time: `cache` starts, Compose *waits* for its healthcheck, and only when it reports `Healthy` does `api` start — then the same again before `web`. That `Waiting` between `Started` and `Healthy` is `condition: service_healthy` doing its work; with the short `depends_on` form there would be no `Waiting` line at all.
+All three containers are **created** up front, then started one at a time: `cache` starts, Compose *waits* for its healthcheck, and only when it reports `Healthy` does `api` start, then the same again before `web`. That `Waiting` between `Started` and `Healthy` is `condition: service_healthy` doing its work; with the short `depends_on` form there would be no `Waiting` line at all.
 
 The last three lines are `--wait` itself, re-checking all three services after everything is up, which is why they appear in a different order from the startup. Do not read the order of *those* lines as the start order; read the clock instead:
 
@@ -171,7 +171,7 @@ capstone-cache-1   redis:alpine         "docker-entrypoint.s…"   cache     4 s
 capstone-web-1     nginx:alpine         "/docker-entrypoint.…"   web       4 seconds ago   Up Less than a second    0.0.0.0:8100->80/tcp, [::]:8100->80/tcp
 ```
 
-The whole stack is up in about four seconds, thanks to the one-second start intervals; with the default ten-second interval the same three healthchecks would have taken half a minute. Only `web` lists a host port — the other two show bare container ports, reachable on the networks and nowhere else.
+The whole stack is up in about four seconds, thanks to the one-second start intervals; with the default ten-second interval the same three healthchecks would have taken half a minute. Only `web` lists a host port: the other two show bare container ports, reachable on the networks and nowhere else.
 
 ```console runnable
 $ curl -s localhost:8100/hits
@@ -214,7 +214,7 @@ $ docker inspect -f '{{json .Config.Env}}' capstone-api-1
 
 `web` cannot even resolve `cache`, because `cache` is not on any network `web` is on and Docker's DNS only answers for names a container shares a network with; `api` reaches it; and `cache` cannot get out, because `back` has no gateway.
 
-The environment is the interesting one. `REDIS_HOST=cache` is ours; everything after it comes from `python:3.12-alpine`, and that list changes whenever the base image is rebuilt — `PYTHON_VERSION` and the `GPG_KEY` and `PYTHON_SHA256` the image used to verify its own download are not things to memorise. What matters is what is **not** there, and that is better asserted than eyeballed:
+The environment is the interesting one. `REDIS_HOST=cache` is ours; everything after it comes from `python:3.12-alpine`, and that list changes whenever the base image is rebuilt: `PYTHON_VERSION` and the `GPG_KEY` and `PYTHON_SHA256` the image used to verify its own download are not things to memorise. What matters is what is **not** there, and that is better asserted than eyeballed:
 
 ```console runnable
 $ docker inspect -f '{{json .Config.Env}}' capstone-api-1 | grep -cF "$(sudo cat secrets/api_token.txt | tr -d '\n')"
@@ -223,7 +223,7 @@ $ docker compose exec api cat /run/secrets/api_token | wc -c
 41
 ```
 
-Zero occurrences of the token in the environment, and the same 41 bytes readable at `/run/secrets/api_token` — in the filesystem, where only this container's user can read it, rather than in a variable that `docker inspect` prints to anyone and every child process inherits. Each line here maps back to a requirement of the brief.
+Zero occurrences of the token in the environment, and the same 41 bytes readable at `/run/secrets/api_token`: in the filesystem, where only this container's user can read it, rather than in a variable that `docker inspect` prints to anyone and every child process inherits. Each line here maps back to a requirement of the brief.
 
 ### Read-only means two different things
 

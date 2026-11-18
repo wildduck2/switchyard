@@ -31,7 +31,7 @@ resources:
 
 ## Where two branches last agreed
 
-A merge has to answer a question before it can do anything: of the two files in front of it, which lines did somebody change? It cannot know that from the two files alone. It needs a third — the file as it was before either side touched it. The commit that version comes from is the **merge base**: the commit both branches have, that is closest to both of them.
+A merge has to answer a question before it can do anything: of the two files in front of it, which lines did somebody change? It cannot know that from the two files alone. It needs a third: the file as it was before either side touched it. The commit that version comes from is the **merge base**: the commit both branches have, that is closest to both of them.
 
 Everything that compares two branches uses it. `git merge` feeds it to the three-way merge as the common ancestor. `git rebase` uses it to decide which commits are yours to replay. A three-dot range such as `main...night-rota` is defined in terms of it. When a merge produces a conflict you did not expect, or a rebase replays a commit you thought was already upstream, the merge base is almost always where the surprise came from.
 
@@ -99,7 +99,7 @@ Nothing in that graph is unusual yet. `oven-timer` and `night-rota` both left `m
 
 ## Making the two sides cross
 
-Now do what two people working at once do without thinking about it. The person on `night-rota` merges `main` into their branch to pick up the delivery note. At the same time, the person on `main` merges what `night-rota` had when they looked at it — the commit **ea1e51e**, not the merge that has just appeared on the other machine.
+Now do what two people working at once do without thinking about it. The person on `night-rota` merges `main` into their branch to pick up the delivery note. At the same time, the person on `main` merges what `night-rota` had when they looked at it: the commit **ea1e51e**, not the merge that has just appeared on the other machine.
 
 ```console runnable
 $ GIT_AUTHOR_DATE='2026-09-25T07:00:00+00:00' GIT_COMMITTER_DATE='2026-09-25T07:00:00+00:00' git merge --no-edit main
@@ -145,7 +145,7 @@ f49d96f  Start the yard book
 
 Read the second merge command again: it names a commit, not a branch. That is what the other person would have had checked out. Because it is a raw commit and not a branch name, Git writes the message `Merge commit 'ea1e51e'` instead of `Merge branch '…'`; naming a branch is only ever a convenience for the message.
 
-The graph is now the shape with a name: a **criss-cross**. Each tip has both of the earlier commits behind it. `git log --format='%h %p %s'` makes it plain, because `%p` prints a commit's parents: **1258942** has `ba65a9c ea1e51e` and **8133cf7** has `ea1e51e ba65a9c` — the same two commits, in the opposite order.
+The graph is now the shape with a name: a **criss-cross**. Each tip has both of the earlier commits behind it. `git log --format='%h %p %s'` makes it plain, because `%p` prints a commit's parents: **1258942** has `ba65a9c ea1e51e` and **8133cf7** has `ea1e51e ba65a9c`, the same two commits, in the opposite order.
 
 ## The merge base
 
@@ -174,7 +174,7 @@ Three things to notice.
 
 For `main` and `oven-timer` the answer is **6e1449d**, the commit both branches have, and `--all` prints exactly the same single line. That is the normal case.
 
-For `main` and `night-rota` it prints **ea1e51e** — a single commit, confidently, as though the question had one answer. It does not. `git merge-base` with no options prints *one* best common ancestor, and when there are several it picks one and says nothing about the others.
+For `main` and `night-rota` it prints **ea1e51e**, a single commit, confidently, as though the question had one answer. It does not. `git merge-base` with no options prints *one* best common ancestor, and when there are several it picks one and says nothing about the others.
 
 ## When there is more than one
 
@@ -200,7 +200,7 @@ ba65a9cdbd4f29c6dcffd2011435a5564614227f
 
 Two merge bases: **ea1e51e** and **ba65a9c**. Both are ancestors of both tips, and neither is an ancestor of the other, so neither one is a better answer than the other. That is exactly what the criss-cross did: `main` reached `ea1e51e` through its merge, and `night-rota` reached `ba65a9c` through its own.
 
-`git show-branch --merge-base` prints the same list — it is the older spelling of the same question, and it takes the same refs.
+`git show-branch --merge-base` prints the same list. It is the older spelling of the same question, and it takes the same refs.
 
 The last command is the one to be careful with. `git merge-base --all` with three refs does not give the common ancestor of all three; it still answers in terms of pairs, and here it returns the same two commits as before. The command for "the ancestor all of these share" is a different one, two sections down.
 
@@ -232,7 +232,7 @@ main
 
 `git merge-base --is-ancestor A B` exits **0** when `A` is an ancestor of `B` and **1** when it is not, and prints nothing either way. `echo $?` after it is the only reason anything appears above.
 
-The cases are worth going through one at a time. `main~2` is **6e1449d**, two first-parent steps back, and it is behind `main`, so 0. `oven-timer` was never merged, so 1. A commit **is** its own ancestor, so `main` against `main` is 0 — the test is "reachable from", not "strictly before". And in the criss-cross, neither tip is an ancestor of the other, so both directions are 1. The last line is the same answer from the branch side: `git branch --merged main` from [[branches-and-merging]] lists only `main` itself.
+The cases are worth going through one at a time. `main~2` is **6e1449d**, two first-parent steps back, and it is behind `main`, so 0. `oven-timer` was never merged, so 1. A commit **is** its own ancestor, so `main` against `main` is 0: the test is "reachable from", not "strictly before". And in the criss-cross, neither tip is an ancestor of the other, so both directions are 1. The last line is the same answer from the branch side: `git branch --merged main` from [[branches-and-merging]] lists only `main` itself.
 
 In a script the whole thing is an `if`:
 
@@ -272,7 +272,7 @@ Plain `git merge-base` with three refs is a different calculation: it reduces th
 
 `--independent` throws the question away and asks another one: of the refs given, which are not reachable from any of the others? For the three branch tips the answer is all three, because none of them contains another. Add `main~1` to the list and it disappears, because `main` already has it. It is the command for "reduce this list of refs to the ones that still matter".
 
-`git show-branch --merge-base` with three refs gives the octopus answer, not the pairwise one — the two spellings disagree, and that is one more reason to be explicit.
+`git show-branch --merge-base` with three refs gives the octopus answer, not the pairwise one. The two spellings disagree, and that is one more reason to be explicit.
 
 ## What lies between
 
@@ -366,7 +366,7 @@ $ git log --format='%h %p %s' --all
 f49d96f  Start the yard book
 ```
 
-`night-rota` sits on **9f6e8ac**, "Post the rota". `main` sits on **913c665**, "Post the rota for the week" — the same work, amended, so it is a different commit with the same parent. Nothing points at **9f6e8ac** any more except the branch's own history.
+`night-rota` sits on **9f6e8ac**, "Post the rota". `main` sits on **913c665**, "Post the rota for the week". The same work, amended, so it is a different commit with the same parent. Nothing points at **9f6e8ac** any more except the branch's own history.
 
 The graph is now a fork that never happened. As far as the commit graph is concerned, `night-rota` and `main` parted company at the root commit.
 
@@ -405,7 +405,7 @@ Switched to branch 'main'
 
 `git merge-base main night-rota` says **f49d96f**, the root. It is not wrong: given only the graph, that is the newest commit both branches have. But it is not where the branch started, and a rebase that believes it will try to replay "Post the rota" on top of `main`, which already has an amended version of it.
 
-`--fork-point` goes somewhere else for the answer: `main`'s **reflog**. `git reflog show main` lists every value the branch has had, newest first, and `main@{1}` is **9f6e8ac** — the commit `main` pointed at when `night-rota` branched off it. `--fork-point` walks that list and takes the newest entry that is an ancestor of the branch, which is exactly the commit the branch started from.
+`--fork-point` goes somewhere else for the answer: `main`'s **reflog**. `git reflog show main` lists every value the branch has had, newest first, and `main@{1}` is **9f6e8ac**, the commit `main` pointed at when `night-rota` branched off it. `--fork-point` walks that list and takes the newest entry that is an ancestor of the branch, which is exactly the commit the branch started from.
 
 Two details. With one ref, `git merge-base --fork-point main` uses `HEAD` as the other side, which is why it works after switching to `night-rota`. And the two arguments are not interchangeable: the first is the upstream whose reflog is read. Asked the other way round there is no answer, so it prints nothing and exits **1**.
 
@@ -468,17 +468,17 @@ $ git branch -D try-fork
 Deleted branch try-fork (was c62a1e9).
 ```
 
-`git rebase main` computes the commits to replay from the merge base, **f49d96f**, so it replays "Post the rota" as well — and that commit creates `rota.md`, which `main` already has with a different content. The result is an add/add conflict in a rebase that should have had nothing to resolve. `git status --short` shows `AA rota.md`: added on both sides.
+`git rebase main` computes the commits to replay from the merge base, **f49d96f**, so it replays "Post the rota" as well, and that commit creates `rota.md`, which `main` already has with a different content. The result is an add/add conflict in a rebase that should have had nothing to resolve. `git status --short` shows `AA rota.md`: added on both sides.
 
 `git rebase --fork-point main` starts from **9f6e8ac** instead, replays only "Add the night list", and finishes without a word beyond the success line. The tree afterwards has all three files and the rota with both days, which is what was wanted.
 
 One thing to know about the default: when you name the upstream on the command line, as `git rebase main` does, the default is `--no-fork-point`. The fork-point search is only the default when you leave the upstream out and let Git take it from the branch's configuration. So the plain command in a repository with a rewritten upstream is the one that conflicts, and the flag is yours to add.
 
-The replayed commit gets a new committer date, so the hash above will not be the one you see — only the subjects and the shape are fixed.
+The replayed commit gets a new committer date, so the hash above will not be the one you see: only the subjects and the shape are fixed.
 
 ## What to remember
 
-The merge base is the commit two branches last agreed on, and it is the input to every comparison between them. `git merge-base` prints one; `--all` prints every one, and there is more than one whenever the two branches have merged each other. `--is-ancestor` turns the question into an exit status for scripts, `--octopus` answers it for more than two refs and plain multi-argument `merge-base` does not, and `--independent` reduces a list of refs to the ones none of the others contains. Three-dot ranges, `--boundary` and `--ancestry-path` are the same question asked about the commits in between. And when the upstream has been rewritten under a branch, the graph no longer knows where the branch started — `--fork-point` asks the reflog instead, and a rebase without it will try to replay work that is already there.
+The merge base is the commit two branches last agreed on, and it is the input to every comparison between them. `git merge-base` prints one; `--all` prints every one, and there is more than one whenever the two branches have merged each other. `--is-ancestor` turns the question into an exit status for scripts, `--octopus` answers it for more than two refs and plain multi-argument `merge-base` does not, and `--independent` reduces a list of refs to the ones none of the others contains. Three-dot ranges, `--boundary` and `--ancestry-path` are the same question asked about the commits in between. And when the upstream has been rewritten under a branch, the graph no longer knows where the branch started. `--fork-point` asks the reflog instead, and a rebase without it will try to replay work that is already there.
 
 ```quiz
 id: mb-what-it-is
@@ -496,7 +496,7 @@ explain: "Without a base, Git sees two files and cannot tell which side changed 
 id: mb-all
 question: "git merge-base main topic prints one hash. What does that tell you about how many merge bases there are?"
 options:
-  - text: "Nothing — it prints one of the best candidates, and --all is what lists them all"
+  - text: "Nothing: it prints one of the best candidates, and --all is what lists them all"
     correct: true
   - "There is exactly one, because a pair of branches can only have one"
   - "There is exactly one, because it would exit non-zero otherwise"
@@ -536,8 +536,8 @@ goal: |
 
   Write two files in the repository, each holding full hashes, one per line:
 
-  - `one.txt` — the merge base of `main` and `oven-timer`
-  - `two.txt` — every merge base of `main` and `night-rota`, sorted
+  - `one.txt`: the merge base of `main` and `oven-timer`
+  - `two.txt`: every merge base of `main` and `night-rota`, sorted
 
   Do not shorten the hashes and do not add anything else to either file.
 setup: |
@@ -579,8 +579,8 @@ title: Ask the reachability question in a script
 goal: |
   In `~/lab/merge-engine/script/`, write two reports using the test that answers in its exit status rather than on standard output. Each file has one line per branch, in the order `main`, `night-rota`, `oven-timer`, giving the branch name then `yes` or `no`, separated by a single space.
 
-  - `inmain.txt` — is the branch's tip already reachable from `main`?
-  - `hasnight.txt` — does the branch contain `main^2`, the commit that added the Wednesday night shift?
+  - `inmain.txt`: is the branch's tip already reachable from `main`?
+  - `hasnight.txt`: does the branch contain `main^2`, the commit that added the Wednesday night shift?
 
   Do not read the answers off a graph and type them in; the command has to decide.
 setup: |
@@ -623,9 +623,9 @@ title: Ask about three refs at once
 goal: |
   In `~/lab/merge-engine/three/`, the three branches are `main`, `night-rota` and `oven-timer`. Write three files of full hashes:
 
-  - `octopus.txt` — the one commit all three branches share
-  - `pairwise.txt` — what plain `git merge-base` answers when it is handed the same three names
-  - `tips.txt` — the three names reduced to those not reachable from any of the others, sorted
+  - `octopus.txt`: the one commit all three branches share
+  - `pairwise.txt`: what plain `git merge-base` answers when it is handed the same three names
+  - `tips.txt`: the three names reduced to those not reachable from any of the others, sorted
 
   The first two are different commits, which is the point of the exercise.
 setup: |
@@ -671,7 +671,7 @@ goal: |
 
   First write `fork.txt` with one line: the short hash of the commit `night-rota` really started from, a space, then that commit's subject.
 
-  Then move `night-rota` on top of `main` so that only its own commit is replayed. You must not resolve a conflict, skip a commit or edit a file to get there — the right command has nothing to resolve.
+  Then move `night-rota` on top of `main` so that only its own commit is replayed. You must not resolve a conflict, skip a commit or edit a file to get there: the right command has nothing to resolve.
 setup: |
   ANCESTRY_DIR=/home/learner/lab/merge-engine/rewrite
   ANCESTRY_SHAPE=rewritten

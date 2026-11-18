@@ -28,7 +28,7 @@ resources:
     url: https://git-scm.com/docs/git-rev-parse
     kind: reference
     note: "The other direction: a name in, a full ref or an object name out."
-  - title: "Git Internals — Git References"
+  - title: "Git Internals: Git References"
     url: https://git-scm.com/book/en/v2/Git-Internals-Git-References
     kind: article
     note: "What the files under `refs/` hold, before any of these commands read them."
@@ -58,7 +58,7 @@ $ cat .git/HEAD
 ref: refs/heads/main
 ```
 
-Three branches under `refs/heads`, one remote-tracking ref under `refs/remotes`, three tags under `refs/tags`. `HEAD` is not in that list: it sits at the top of `.git`, and it holds a name rather than an object name — `ref: refs/heads/main`. That is a symbolic ref, and the next lesson is about those.
+Three branches under `refs/heads`, one remote-tracking ref under `refs/remotes`, three tags under `refs/tags`. `HEAD` is not in that list: it sits at the top of `.git`, and it holds a name rather than an object name, `ref: refs/heads/main`. That is a symbolic ref, and the next lesson is about those.
 
 Reading the files is not how you list refs, though. A ref can also live in `packed-refs`, or in a reftable, and in both cases `find` would come back short. The command that always sees all of them is `git for-each-ref`.
 
@@ -75,7 +75,7 @@ dc67111c991eaaea3fa7e625ec508e54795eeb43 tag	refs/tags/v2
 
 Three columns: the object name, the type of object, then a tab and the full ref name. The listing is sorted by ref name, and sorting by ref name is why `refs/heads` comes before `refs/remotes` comes before `refs/tags`. Everything under `refs/` is here, `HEAD` is not, and nothing has been abbreviated or interpreted.
 
-Look at the second column. Five refs point at a `commit`; `refs/tags/v2` and `refs/tags/v2.1` point at a `tag`. Those two are annotated tags — objects in their own right, with a tagger, a date and a message, pointing in turn at a commit. `refs/tags/v1` is a lightweight tag, which is nothing but a file with a commit's object name in it, indistinguishable here from a branch.
+Look at the second column. Five refs point at a `commit`; `refs/tags/v2` and `refs/tags/v2.1` point at a `tag`. Those two are annotated tags: objects in their own right, with a tagger, a date and a message, pointing in turn at a commit. `refs/tags/v1` is a lightweight tag, which is nothing but a file with a commit's object name in it, indistinguishable here from a branch.
 
 ## The format language
 
@@ -115,7 +115,7 @@ v2 Day Baker 2026-09-05
 v2.1 Day Baker 2026-09-06
 ```
 
-`%(creatordate)` is the tagger date for an annotated tag and the committer date for anything else, which is exactly what you want in a release listing: `v1` reports 2026-09-01, the date of the commit it names, while `v2` and `v2.1` report the dates their tag objects were written. `%(contents:subject)` is the first line of the message — the tag message for `v2` and `v2.1`, and the commit's subject for `v1`.
+`%(creatordate)` is the tagger date for an annotated tag and the committer date for anything else, which is exactly what you want in a release listing: `v1` reports 2026-09-01, the date of the commit it names, while `v2` and `v2.1` report the dates their tag objects were written. `%(contents:subject)` is the first line of the message: the tag message for `v2` and `v2.1`, and the commit's subject for `v1`.
 
 `%(taggername)` and `%(taggerdate)` have no such fallback, because a lightweight tag genuinely has no tagger. The `v1` line is the ref name followed by two empty fields. That difference is the cheapest test there is for "is this tag annotated": ask for a tagger field and see whether anything comes back.
 
@@ -140,11 +140,11 @@ $ git branch -vv
   release/1.0    29a9f8d book: an earlier opening
 ```
 
-`%(upstream)` is the full name of the ref this branch tracks, `%(upstream:short)` is the readable form, and `%(upstream:remotename)` is just the remote. `%(upstream:track)` is the ahead/behind summary, and it arrives already wrapped in square brackets — which is why the first command, whose template adds brackets of its own, prints `[[ahead 1]]`. Adding `,nobracket` to the field strips them, as the second command shows: `ahead 1`.
+`%(upstream)` is the full name of the ref this branch tracks, `%(upstream:short)` is the readable form, and `%(upstream:remotename)` is just the remote. `%(upstream:track)` is the ahead/behind summary, and it arrives already wrapped in square brackets, which is why the first command, whose template adds brackets of its own, prints `[[ahead 1]]`. Adding `,nobracket` to the field strips them, as the second command shows: `ahead 1`.
 
 Only `main` has an upstream here. `feature/bakery` and `release/1.0` were never configured with one, so all three fields come back empty and their lines are mostly arrows and brackets. A report that cares about this is usually built with `%(if)`, further down.
 
-`git branch -vv` prints very nearly the same information, and it is worth lining the two up once: the marker for the current branch, the short object name, the bracketed tracking summary and the subject. `git branch` is `for-each-ref` with a fixed format and some colour; when the fixed format is not the one you want, you go back to the underlying command. The tracking information itself comes from configuration — `branch.main.remote`, `branch.main.merge`, and the remote's fetch refspec — not from the ref file, which is why a branch can track a ref that has not been fetched in months.
+`git branch -vv` prints very nearly the same information, and it is worth lining the two up once: the marker for the current branch, the short object name, the bracketed tracking summary and the subject. `git branch` is `for-each-ref` with a fixed format and some colour; when the fixed format is not the one you want, you go back to the underlying command. The tracking information itself comes from configuration (`branch.main.remote`, `branch.main.merge`, and the remote's fetch refspec), not from the ref file, which is why a branch can track a ref that has not been fetched in months.
 
 ## Order and how many
 
@@ -173,7 +173,7 @@ $ git for-each-ref --sort=-creatordate --format='%(creatordate:iso8601) %(refnam
 
 `--sort=-committerdate` puts the most recently committed branch first, which is the listing most people actually want from `git branch`. `--sort=refname` restates the default. `--count=2` stops after the first two rows *after* sorting, so it is a top-N and not a head of the unsorted list. And `--sort=-creatordate` over the tags is a newest-release-first listing that works whether the tags are annotated or not, for the same reason `%(creatordate)` did above.
 
-`--sort` can be given more than once; the last one named is the primary key, and earlier ones break ties. Sorting is done on the field's value, so `%(committerdate)` sorts chronologically rather than as text, while `refname` sorts as bytes — which is why `v2.1` would come before `v2` under a plain `refname` sort if both were present as `v2` and `v2.1`, and why version-aware sorting has its own key, `version:refname`.
+`--sort` can be given more than once; the last one named is the primary key, and earlier ones break ties. Sorting is done on the field's value, so `%(committerdate)` sorts chronologically rather than as text, while `refname` sorts as bytes, which is why `v2.1` would come before `v2` under a plain `refname` sort if both were present as `v2` and `v2.1`, and why version-aware sorting has its own key, `version:refname`.
 
 ## Which refs to list at all
 
@@ -197,7 +197,7 @@ refs/heads/main
 refs/heads/release/1.0
 ```
 
-`--points-at HEAD` lists every ref whose object is exactly this commit: `main`, and `v2.1`, which was the annotated tag made on it. Note that the tag is included even though the ref points at a tag object rather than at the commit — `--points-at` peels before comparing.
+`--points-at HEAD` lists every ref whose object is exactly this commit: `main`, and `v2.1`, which was the annotated tag made on it. Note that the tag is included even though the ref points at a tag object rather than at the commit: `--points-at` peels before comparing.
 
 `--merged main` lists the refs whose commit is an ancestor of `main`, or is `main` itself: `main` and `release/1.0`, which is two commits back on the same line. `--no-merged main` is its complement over the same pattern, and finds `feature/bakery`, which branched off and committed on its own. Together they are the question "what is left to merge", answered without a loop.
 
@@ -297,7 +297,7 @@ error: reference does not exist
 status 2
 ```
 
-`--verify` takes a full ref name and nothing else. `refs/heads/main` exists, so the ref is printed and the command succeeds with status 0. `main` on its own is refused: `--verify` does no searching, so the message is `fatal:` followed by the name and `- not a valid ref`, with status 128. A ref name that is well formed but absent, `refs/heads/nope`, gets exactly the same message and the same status 128 — from the exit status alone you cannot tell a typo from a missing branch.
+`--verify` takes a full ref name and nothing else. `refs/heads/main` exists, so the ref is printed and the command succeeds with status 0. `main` on its own is refused: `--verify` does no searching, so the message is `fatal:` followed by the name and `- not a valid ref`, with status 128. A ref name that is well formed but absent, `refs/heads/nope`, gets exactly the same message and the same status 128: from the exit status alone you cannot tell a typo from a missing branch.
 
 `--quiet` removes the message and changes the status: 1 instead of 128, with nothing printed. That is the usual form inside a script, `if git show-ref --verify --quiet refs/heads/x`, and the reason the status changes is that `--quiet` turns the fatal error into an ordinary negative answer.
 
@@ -331,7 +331,7 @@ status 0
 
 That last rule is softened by `--allow-onelevel`, which accepts `justone` with status 0. Use it when you are validating something that will become a one-level name on purpose.
 
-The full list of refusals is longer than any of these examples: no component may start with a dot or end in `.lock`, the name may not contain `^`, `:`, `?`, `[`, `\`, an ASCII control character, or the sequence `@{`, and it may not be exactly `@`. The command knows all of them, which is the point — a hand-written regular expression for ref names is always subtly wrong.
+The full list of refusals is longer than any of these examples: no component may start with a dot or end in `.lock`, the name may not contain `^`, `:`, `?`, `[`, `\`, an ASCII control character, or the sequence `@{`, and it may not be exactly `@`. The command knows all of them, which is the point: a hand-written regular expression for ref names is always subtly wrong.
 
 Two options change what the command does rather than what it accepts.
 
@@ -350,7 +350,7 @@ fatal: 'bad..name' is not a valid branch name
 status 128
 ```
 
-`--branch` validates a *branch* name — the part after `refs/heads/` — and prints it back. For a plain name like `main` that is simply an echo with a check attached. For something the shell cannot resolve but Git can, it is a resolver: `@{-1}` means "the branch I was on before this one", and the command prints `feature/bakery`, the branch that was checked out before the fixture switched back to `main`. A script that accepts a branch argument from a person can run it through `--branch` and get a real name out.
+`--branch` validates a *branch* name (the part after `refs/heads/`) and prints it back. For a plain name like `main` that is simply an echo with a check attached. For something the shell cannot resolve but Git can, it is a resolver: `@{-1}` means "the branch I was on before this one", and the command prints `feature/bakery`, the branch that was checked out before the fixture switched back to `main`. A script that accepts a branch argument from a person can run it through `--branch` and get a real name out.
 
 `--normalize` prints a cleaned-up version of a full ref name: `refs/heads//double//slash` comes back as `refs/heads/double/slash`, with the repeated slashes collapsed and any leading slash removed. It still refuses names that cannot be fixed by cleaning.
 
@@ -377,7 +377,7 @@ $ git name-rev --refs='refs/heads/*' $(git rev-parse HEAD~1)
 29a9f8dab29878728dcc96dd9466e1a91d778f84 release/1.0
 ```
 
-`git name-rev <object>` echoes the object name and appends the name it found. `HEAD` here is `tags/v2.1^0` — the commit that `v2.1` points at, with `^0` meaning "the commit, not the tag object". `--name-only` drops the echoed object name and prints just the name, which is what a script wants.
+`git name-rev <object>` echoes the object name and appends the name it found. `HEAD` here is `tags/v2.1^0`, the commit that `v2.1` points at, with `^0` meaning "the commit, not the tag object". `--name-only` drops the echoed object name and prints just the name, which is what a script wants.
 
 Two commits back, the answer is `tags/v1`, with no `^0`: `v1` is a lightweight tag that names that commit directly, so no peeling is implied. One commit back has no tag of its own, and the untouched command would describe it through a tag as well; `--refs='refs/heads/*'` restricts the search to branches and the answer becomes `release/1.0`, the branch that happens to sit there.
 
@@ -400,7 +400,7 @@ feature/bakery
 
 `--all` names every ref in the repository through the same machinery, which makes visible what it has to choose between: `v2` and `v2.1` describe themselves as `tags/v2^0` and `tags/v2.1^0`, `v1` as itself, and `feature/bakery` as itself. `main` and `release/1.0` are missing from the output because the tags on those commits were better answers.
 
-`--annotate-stdin` reads text on standard input and rewrites any object name it recognises, appending the name in parentheses. Here the input is two object names from `git rev-parse` and each comes back annotated. The real use is piping output that is full of raw hashes through it — the output of `git log --format=%H`, a build log, a bisect transcript — and getting something readable without changing the tool that produced it.
+`--annotate-stdin` reads text on standard input and rewrites any object name it recognises, appending the name in parentheses. Here the input is two object names from `git rev-parse` and each comes back annotated. The real use is piping output that is full of raw hashes through it (the output of `git log --format=%H`, a build log, a bisect transcript) and getting something readable without changing the tool that produced it.
 
 Where a commit is far from any ref, the name grows a suffix: `main~4` or `tags/v2~3^2`, counting back from the ref it found. That is a genuine revision expression; you can feed it straight back to `git show`.
 
@@ -489,7 +489,7 @@ goal: |
 
   Write four files in the directory above the book:
 
-  - `../verdict.txt`: one line per candidate below, the name, a space, and either `ok` or `rejected` according to `git check-ref-format`, in this order — `refs/heads/winter`, `refs/heads/bad..name`, `refs/heads/bad~name`, `refs/tags/v3`, `refs/heads/feature/mill`;
+  - `../verdict.txt`: one line per candidate below, the name, a space, and either `ok` or `rejected` according to `git check-ref-format`, in this order (`refs/heads/winter`, `refs/heads/bad..name`, `refs/heads/bad~name`, `refs/tags/v3`, `refs/heads/feature/mill`);
   - `../status.txt`: four lines, the exit status of `git show-ref --verify --quiet refs/heads/main`, then of the same command on `refs/heads/nope`, then of `git show-ref --exists refs/heads/nope`, then of `git check-ref-format refs/heads/bad..name`;
   - `../normalized.txt`: what `--normalize` makes of `refs/heads//double//slash`;
   - `../previous.txt`: the branch name `--branch @{-1}` resolves to.
@@ -663,7 +663,7 @@ options:
   - text: "128 always means the repository could not be opened"
   - text: "The first form ran outside a repository"
 explain: |
-  Without `--branch` the command is a predicate: it answers yes with 0 and no with 1 and prints nothing. With `--branch` it is a resolver — it accepts things like `@{-1}` and prints the branch they mean — and a resolver that cannot produce a value fails the way any other Git command fails. Knowing which mode you are in tells you which status to test for.
+  Without `--branch` the command is a predicate: it answers yes with 0 and no with 1 and prints nothing. With `--branch` it is a resolver (it accepts things like `@{-1}` and prints the branch they mean), and a resolver that cannot produce a value fails the way any other Git command fails. Knowing which mode you are in tells you which status to test for.
 ```
 
 ```quiz
@@ -674,7 +674,7 @@ options:
     correct: true
   - text: "`--name-only`, which drops everything but the branch"
   - text: "`--all`, which lists every possible name and lets you pick"
-  - text: "Nothing — `name-rev` always prefers tags and cannot be told otherwise"
+  - text: "Nothing: `name-rev` always prefers tags and cannot be told otherwise"
 explain: |
   `name-rev` searches every ref by default and prefers whichever gives the shortest description, which on a tagged commit is nearly always the tag. `--refs` takes a pattern and narrows the search; restricting it to `refs/heads/*` turns the command into "which branch is this commit on". `--name-only` is an unrelated option that only removes the echoed object name from the output.
 ```

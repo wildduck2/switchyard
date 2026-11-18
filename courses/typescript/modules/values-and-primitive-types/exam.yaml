@@ -2,7 +2,7 @@ id: values-and-primitive-types-exam
 title: "Exam: [[values-and-primitive-types]]"
 intro: |
   Six lessons about the plain, immutable values a program is built from.
-  The seven primitives and the one runtime operator that names them —
+  The seven primitives and the one runtime operator that names them:
   including the famous case where it lies. The single `number` type and the
   two ways a 64-bit float betrays you: a large whole number that rounds, and
   a decimal that will not sit still; and `bigint`, which is exact but will
@@ -25,12 +25,12 @@ questions:
   - id: e-vp-primitive-count
     question: "How many primitive types do JavaScript and TypeScript have?"
     options:
-      - text: "Seven — string, number, boolean, bigint, symbol, null, and undefined"
+      - text: "Seven: string, number, boolean, bigint, symbol, null, and undefined"
         correct: true
-      - "Three — string, number, and boolean"
+      - "Three: string, number, and boolean"
       - "Five"
       - "Unlimited; every value is its own type"
-    explain: "There are seven primitives: string, number, boolean, bigint, symbol, null, and undefined. Everything else — arrays, functions, plain objects — is an object."
+    explain: "There are seven primitives: string, number, boolean, bigint, symbol, null, and undefined. Everything else (arrays, functions, plain objects) is an object."
   - id: e-vp-typeof-null
     question: "What does `typeof null` evaluate to?"
     options:
@@ -39,7 +39,7 @@ questions:
       - "`\"null\"`"
       - "`\"undefined\"`"
       - "It throws"
-    explain: "`typeof null` is `\"object\"` — a bug kept for backward compatibility. `null` is still a primitive; `typeof` just reports it wrong. Check for it with `value === null`."
+    explain: "`typeof null` is `\"object\"`, a bug kept for backward compatibility. `null` is still a primitive; `typeof` just reports it wrong. Check for it with `value === null`."
   - id: e-vp-const-literal
     question: "You write `const color = \"green\"` with no annotation. What type does the compiler infer?"
     options:
@@ -48,7 +48,7 @@ questions:
       - "`string`"
       - "`any`"
       - "`object`"
-    explain: "A `const` can never be reassigned, so the compiler infers the narrowest type — the literal `\"green\"`. A `let` would widen to `string`."
+    explain: "A `const` can never be reassigned, so the compiler infers the narrowest type, the literal `\"green\"`. A `let` would widen to `string`."
   - id: e-vp-lowercase-wrapper
     question: "Which is the correct annotation for a primitive text value?"
     options:
@@ -61,7 +61,7 @@ questions:
   - id: e-vp-number-one-type
     question: "How does TypeScript represent an ordinary whole number like `42`?"
     options:
-      - text: "As a `number` — the one numeric type, a 64-bit floating-point value"
+      - text: "As a `number`: the one numeric type, a 64-bit floating-point value"
         correct: true
       - "As an `int`, separate from floating-point numbers"
       - "As a `bigint` by default"
@@ -79,7 +79,7 @@ questions:
   - id: e-vp-decimal
     question: "What does `0.1 + 0.2` print?"
     options:
-      - text: "`0.30000000000000004` — a float cannot store `0.1` exactly"
+      - text: "`0.30000000000000004`: a float cannot store `0.1` exactly"
         correct: true
       - "`0.3`"
       - "`0.30`"
@@ -88,12 +88,12 @@ questions:
   - id: e-vp-bigint-suffix
     question: "`console.log(10n)` prints what?"
     options:
-      - text: "`10n` — the trailing `n` is how Node marks a bigint when it prints one"
+      - text: "`10n`: the trailing `n` is how Node marks a bigint when it prints one"
         correct: true
       - "`10`"
       - "`10.0`"
       - "`BigInt(10)`"
-    explain: "`console.log` of a bigint shows the `n` marker. It is not part of the value — a template literal `${10n}` prints just `10` — but `console.log` labels it a bigint."
+    explain: "`console.log` of a bigint shows the `n` marker. It is not part of the value (a template literal `${10n}` prints just `10`) but `console.log` labels it a bigint."
   - id: e-vp-no-mix
     question: "You write `a + b` where `a` is a `number` and `b` is a `bigint`. What happens?"
     options:
@@ -102,7 +102,7 @@ questions:
       - "It works, returning a `number`"
       - "It works, returning a `bigint`"
       - "`b` is silently converted to a `number`"
-    explain: "`number` and `bigint` do not mix — there is no unambiguous result. TypeScript rejects it at compile time (TS2365) and the runtime throws. Convert explicitly with `Number(b)` or `BigInt(a)`."
+    explain: "`number` and `bigint` do not mix. There is no unambiguous result. TypeScript rejects it at compile time (TS2365) and the runtime throws. Convert explicitly with `Number(b)` or `BigInt(a)`."
   - id: e-vp-template-interpolate
     question: "Which string syntax lets you embed a value with `${...}`?"
     options:
@@ -115,12 +115,12 @@ questions:
   - id: e-vp-interpolation-coerces
     question: "In `` `id ${10n}` ``, what is the result and why?"
     options:
-      - text: "`\"id 10\"` — interpolation coerces the value to text, and a bigint's text form drops the `n`"
+      - text: "`\"id 10\"`: interpolation coerces the value to text, and a bigint's text form drops the `n`"
         correct: true
       - "`\"id 10n\"`"
       - "A type error, because you cannot interpolate a bigint"
       - "`\"id [object BigInt]\"`"
-    explain: "Template interpolation converts any value to a string. A bigint's string form is just its digits, with no `n` — unlike `console.log`, which adds the marker."
+    explain: "Template interpolation converts any value to a string. A bigint's string form is just its digits, with no `n`, unlike `console.log`, which adds the marker."
   - id: e-vp-falsy-list
     question: "Which of these is truthy?"
     options:
@@ -129,11 +129,11 @@ questions:
       - "The number `0`"
       - "The empty string `\"\"`"
       - "`NaN`"
-    explain: "The falsy values are `false`, `0`, `-0`, `0n`, `\"\"`, `null`, `undefined`, and `NaN`. `\"0\"` is a non-empty string, so it is truthy — only the empty string is falsy."
+    explain: "The falsy values are `false`, `0`, `-0`, `0n`, `\"\"`, `null`, `undefined`, and `NaN`. `\"0\"` is a non-empty string, so it is truthy. Only the empty string is falsy."
   - id: e-vp-empty-array-truthy
     question: "Is an empty array `[]` truthy or falsy?"
     options:
-      - text: "Truthy — every object, including an array, is truthy"
+      - text: "Truthy: every object, including an array, is truthy"
         correct: true
       - "Falsy, because it has no elements"
       - "It throws in a boolean context"
@@ -142,7 +142,7 @@ questions:
   - id: e-vp-logical-operand
     question: "What does `0 || 42` evaluate to?"
     options:
-      - text: "`42` — `||` returns the first truthy operand, and `0` is falsy"
+      - text: "`42`: `||` returns the first truthy operand, and `0` is falsy"
         correct: true
       - "`true`"
       - "`0`"
@@ -165,20 +165,20 @@ questions:
       - "`null`"
       - "`0`"
       - "An error"
-    explain: "A function that returns nothing returns `undefined` — the \"never set\" nothing. `null` is only ever produced by assigning it deliberately."
+    explain: "A function that returns nothing returns `undefined`, the \"never set\" nothing. `null` is only ever produced by assigning it deliberately."
   - id: e-vp-strictnullchecks
     question: "With `strictNullChecks` on, you assign `null` to a `let` typed `string`. What happens?"
     options:
-      - text: "A compile error, TS2322 — `null` is not assignable to `string`"
+      - text: "A compile error, TS2322: `null` is not assignable to `string`"
         correct: true
       - "Nothing; `null` is a member of every type"
       - "A runtime crash only"
       - "The variable becomes `string | null` automatically"
-    explain: "With the check on, `string` means a string and only a string. To allow nothing, widen the type to a union like `string | null`. Without the check, the assignment is silently accepted — the bug it exists to catch."
+    explain: "With the check on, `string` means a string and only a string. To allow nothing, widen the type to a union like `string | null`. Without the check, the assignment is silently accepted, the bug it exists to catch."
   - id: e-vp-nullish
     question: "What does `0 ?? 99` evaluate to, and why?"
     options:
-      - text: "`0` — `??` falls back only on `null` or `undefined`, and `0` is neither"
+      - text: "`0`: `??` falls back only on `null` or `undefined`, and `0` is neither"
         correct: true
       - "`99`, because `0` is falsy"
       - "`0`, because `??` never falls back"
@@ -192,7 +192,7 @@ questions:
       - "`undefined`"
       - "`null`"
       - "`never`"
-    explain: "The compiler infers `void` for a function that returns no useful value. At runtime the value is `undefined`, but the type `void` says \"called for its effect — do not use the result.\""
+    explain: "The compiler infers `void` for a function that returns no useful value. At runtime the value is `undefined`, but the type `void` says \"called for its effect: do not use the result.\""
   - id: e-vp-annotate-param
     question: "Which of these genuinely needs a type annotation?"
     options:
@@ -214,12 +214,12 @@ questions:
   - id: e-vp-wrong-annotation
     question: "What does `const port: number = \"8080\"` produce?"
     options:
-      - text: "A compile error, TS2322 — the annotation is checked against the value"
+      - text: "A compile error, TS2322: the annotation is checked against the value"
         correct: true
       - "Nothing; the string is coerced to a number"
       - "`port` becomes `string | number`"
       - "A runtime error only"
-    explain: "An annotation is not just documentation — the compiler checks the value against it. The string does not fit the `number` slot, so you get TS2322 at compile time."
+    explain: "An annotation is not just documentation. The compiler checks the value against it. The string does not fit the `number` slot, so you get TS2322 at compile time."
 practical:
   intro: |
     Starting resets the sandbox and empties `~/lab`, so the task builds its

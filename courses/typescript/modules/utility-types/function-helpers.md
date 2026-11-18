@@ -1,7 +1,7 @@
 ---
 id: function-helpers
 title: "Function helpers"
-summary: "Four utilities read a type out of a function or class *value* rather than a type you declared. `Parameters<F>` gives the argument list as a tuple, `ReturnType<F>` gives what the function returns, `ConstructorParameters<C>` gives a class constructor's argument tuple, and `InstanceType<C>` gives the type of an instance. Each is paired with the type-level `typeof` — you write `ReturnType<typeof fn>` — so the derived type follows the function automatically when its signature changes. This lesson reads all four from a declaration file, reveals the exact tuples with a deliberate error, and uses them to type a factory that forwards its arguments."
+summary: "Four utilities read a type out of a function or class *value* rather than a type you declared. `Parameters<F>` gives the argument list as a tuple, `ReturnType<F>` gives what the function returns, `ConstructorParameters<C>` gives a class constructor's argument tuple, and `InstanceType<C>` gives the type of an instance. Each is paired with the type-level `typeof` (you write `ReturnType<typeof fn>`), so the derived type follows the function automatically when its signature changes. This lesson reads all four from a declaration file, reveals the exact tuples with a deliberate error, and uses them to type a factory that forwards its arguments."
 minutes: 25
 objectives:
   - "Get a function's argument tuple with `Parameters<typeof fn>`"
@@ -18,7 +18,7 @@ resources:
   - title: "TypeScript source: lib.es5.d.ts"
     url: https://github.com/microsoft/TypeScript/blob/main/src/lib/es5.d.ts
     kind: reference
-    note: "All four are conditional types using `infer` — `ReturnType<T> = T extends (...args: any) => infer R ? R : any`. The module [[infer-and-inference]] is the background for how they pull a piece out of a function type."
+    note: "All four are conditional types using `infer`. `ReturnType<T> = T extends (...args: any) => infer R ? R : any`. The module [[infer-and-inference]] is the background for how they pull a piece out of a function type."
   - title: "TypeScript Handbook: Indexed Access Types"
     url: https://www.typescriptlang.org/docs/handbook/2/indexed-access-types.html
     kind: docs
@@ -27,7 +27,7 @@ resources:
 
 ## Reading a type from a value
 
-The utilities so far took a type and transformed it. These four take a *value* — a function or a class — and read a type back out of it. You pair each with the type-level `typeof` from [[typeof-and-type-queries]], because the function exists as a value and you need its type: `Parameters<typeof fn>`, `ReturnType<typeof fn>`, and the class pair `ConstructorParameters<typeof Cls>` and `InstanceType<typeof Cls>`.
+The utilities so far took a type and transformed it. These four take a *value* (a function or a class) and read a type back out of it. You pair each with the type-level `typeof` from [[typeof-and-type-queries]], because the function exists as a value and you need its type: `Parameters<typeof fn>`, `ReturnType<typeof fn>`, and the class pair `ConstructorParameters<typeof Cls>` and `InstanceType<typeof Cls>`.
 
 The payoff is that the derived type *follows* the value. Change the function's signature and every type you pulled from it updates with no edit. Start with a function and read its two parts:
 
@@ -60,7 +60,7 @@ declare const a: Args;
 declare const r: Result;
 ```
 
-`Args` is `Parameters<typeof makeUser>` and `Result` is `ReturnType<typeof makeUser>`. Notice you never wrote the return type of `makeUser` — the compiler inferred `{ id: number; name: string; active: boolean }`, and `ReturnType` reads exactly that. To see the tuple `Parameters` produced, force an error:
+`Args` is `Parameters<typeof makeUser>` and `Result` is `ReturnType<typeof makeUser>`. Notice you never wrote the return type of `makeUser`: the compiler inferred `{ id: number; name: string; active: boolean }`, and `ReturnType` reads exactly that. To see the tuple `Parameters` produced, force an error:
 
 ```console runnable
 $ cat > probe.ts <<'EOF'
@@ -76,13 +76,13 @@ probe.ts(5,7): error TS2322: Type '[]' is not assignable to type '[id: number, n
   Source has 0 element(s) but target requires 2.
 ```
 
-`Parameters<typeof makeUser>` is the labeled tuple `[id: number, name: string]` — the argument list, in order, with the parameter names carried along. An empty array does not fit, so the error prints the whole tuple type for you to read.
+`Parameters<typeof makeUser>` is the labeled tuple `[id: number, name: string]`, the argument list, in order, with the parameter names carried along. An empty array does not fit, so the error prints the whole tuple type for you to read.
 
 ```quiz
 id: ut-returntype-infer
 question: "`function f() { return 42 }` with no return annotation. What is `ReturnType<typeof f>`?"
 options:
-  - text: "`number` — `ReturnType` reads the inferred return type"
+  - text: "`number`: `ReturnType` reads the inferred return type"
     correct: true
   - "`void`"
   - "`any`"
@@ -92,7 +92,7 @@ explain: "`ReturnType` reads the function's return type whether you wrote it or 
 
 ## The class pair
 
-`ConstructorParameters<typeof Cls>` and `InstanceType<typeof Cls>` do the same for a class. One reads the constructor's argument tuple; the other reads the type an instance has. Note both take `typeof Cls` — the class *value* — because a class name used as a type already means the instance type, and these utilities need the constructor:
+`ConstructorParameters<typeof Cls>` and `InstanceType<typeof Cls>` do the same for a class. One reads the constructor's argument tuple; the other reads the type an instance has. Note both take `typeof Cls` (the class *value*) because a class name used as a type already means the instance type, and these utilities need the constructor:
 
 ```console runnable
 $ cat > cls.ts <<'EOF'
@@ -128,11 +128,11 @@ declare const c: Ctor;
 declare const inst: P;
 ```
 
-`Ctor` is the constructor's argument tuple, `[x: number, y: number]`. `P` is `InstanceType<typeof Point>`, which is the same as writing `Point` as a type — handy when you are already holding the class value and want its instance type without naming the class twice.
+`Ctor` is the constructor's argument tuple, `[x: number, y: number]`. `P` is `InstanceType<typeof Point>`, which is the same as writing `Point` as a type, handy when you are already holding the class value and want its instance type without naming the class twice.
 
 ## Putting them together
 
-The reason these exist is to type code that wraps a function or class it did not write. A factory that forwards its arguments to a constructor should accept exactly that constructor's parameters and return exactly its instance — both derived, so a change to `Point` updates the factory for free:
+The reason these exist is to type code that wraps a function or class it did not write. A factory that forwards its arguments to a constructor should accept exactly that constructor's parameters and return exactly its instance, both derived, so a change to `Point` updates the factory for free:
 
 ```console runnable
 $ cat > factory.ts <<'EOF'
@@ -158,7 +158,7 @@ $ node factory.ts
 5
 ```
 
-`build` takes `ConstructorParameters<typeof Point>` and returns `InstanceType<typeof Point>`, so calling `build(3, 4)` is type-checked against `Point`'s real constructor and the result is a real `Point` — `p.dist()` is available and returns `5`. Add a third constructor parameter to `Point` and `build`'s signature changes with it, with nothing to edit.
+`build` takes `ConstructorParameters<typeof Point>` and returns `InstanceType<typeof Point>`, so calling `build(3, 4)` is type-checked against `Point`'s real constructor and the result is a real `Point`: `p.dist()` is available and returns `5`. Add a third constructor parameter to `Point` and `build`'s signature changes with it, with nothing to edit.
 
 ```quiz
 id: ut-instancetype-typeof
@@ -173,7 +173,7 @@ explain: "A class name used in type position is the instance type. `ConstructorP
 ```
 
 ```mistakes
-- **Forgetting the `typeof`.** `ReturnType<makeUser>` is an error — `makeUser` is a value, not a type. You need `ReturnType<typeof makeUser>`. The same goes for all four helpers.
+- **Forgetting the `typeof`.** `ReturnType<makeUser>` is an error: `makeUser` is a value, not a type. You need `ReturnType<typeof makeUser>`. The same goes for all four helpers.
 - **Passing `InstanceType` a class name directly.** `InstanceType<Point>` fails because `Point` is already the instance type, not the constructor. It is `InstanceType<typeof Point>`.
 - **Re-declaring a return type you could derive.** Writing a separate `type UserResult = { id: number; ... }` next to `makeUser` means two places to update. `ReturnType<typeof makeUser>` stays in sync by construction.
 - **Reaching into `Parameters` with the wrong index.** `Parameters<F>` is a tuple, so the first argument's type is `Parameters<F>[0]`, not `Parameters<F>["0"]` or `.first`. Use numeric indices, or `[number]` for the union of all of them.
@@ -195,7 +195,7 @@ goal: |
 setup: |
   mkdir -p /home/learner/lab/utility-types
 hints:
-  - 'Let the compiler infer the return — do not annotate `createPost`.'
+  - 'Let the compiler infer the return: do not annotate `createPost`.'
   - 'Use `ReturnType<typeof createPost>`.'
   - 'The shape is `{ title: string; views: number; slug: string }`.'
 checks:

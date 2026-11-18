@@ -1,7 +1,7 @@
 ---
 id: typing-promises
 title: "Typing promises"
-summary: "A promise's type is `Promise<T>`, where `T` is the type of the value it fulfils with — and the compiler infers it for you, so a function that returns `Promise.resolve(3)` is typed `Promise<number>` with no annotation. That `T` flows into every `.then` callback, which is why misusing the value is a compile error. This lesson reads inferred promise types from a declaration file, watches the callback parameter carry the right type, and shows why `Promise<any>` quietly throws away all of that checking where `Promise<unknown>` keeps it."
+summary: "A promise's type is `Promise<T>`, where `T` is the type of the value it fulfils with, and the compiler infers it for you, so a function that returns `Promise.resolve(3)` is typed `Promise<number>` with no annotation. That `T` flows into every `.then` callback, which is why misusing the value is a compile error. This lesson reads inferred promise types from a declaration file, watches the callback parameter carry the right type, and shows why `Promise<any>` quietly throws away all of that checking where `Promise<unknown>` keeps it."
 minutes: 24
 objectives:
   - "Read `Promise<T>` as a promise that fulfils with a `T`"
@@ -12,7 +12,7 @@ objectives:
 sources:
   - title: "TypeScript Handbook: Everyday Types"
     url: https://www.typescriptlang.org/docs/handbook/2/everyday-types.html
-  - title: "TypeScript Handbook: More on Functions — return types"
+  - title: "TypeScript Handbook: More on Functions (return types)"
     url: https://www.typescriptlang.org/docs/handbook/2/functions.html#return-type-annotations
   - title: "MDN: Promise"
     url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Promise
@@ -51,11 +51,11 @@ declare function loadScore(): Promise<number>;
 declare const pending: Promise<number>;
 ```
 
-There is no annotation on `loadScore`, yet the compiler worked out its return type is `Promise<number>` — it saw `Promise.resolve(3)` and knew the fulfilled value is a `number`. Calling it gives `pending`, also typed `Promise<number>`. You can still write the annotation explicitly (`function loadScore(): Promise<number>`), and on a public API it is good documentation, but the inference is reliable.
+There is no annotation on `loadScore`, yet the compiler worked out its return type is `Promise<number>`: it saw `Promise.resolve(3)` and knew the fulfilled value is a `number`. Calling it gives `pending`, also typed `Promise<number>`. You can still write the annotation explicitly (`function loadScore(): Promise<number>`), and on a public API it is good documentation, but the inference is reliable.
 
 ## The type flows into then
 
-The `T` in `Promise<T>` is not decoration — it is the type of the value your `.then` callback receives. The compiler tracks it there, so using the value the wrong way is caught at compile time:
+The `T` in `Promise<T>` is not decoration: it is the type of the value your `.then` callback receives. The compiler tracks it there, so using the value the wrong way is caught at compile time:
 
 ```console runnable
 $ cat > typing-error.ts <<'EOF'
@@ -70,19 +70,19 @@ $ tsc --noEmit typing-error.ts
 typing-error.ts(5,28): error TS2339: Property 'toUpperCase' does not exist on type 'number'.
 ```
 
-`fetchCount` is `Promise<number>`, so inside `.then` the parameter `n` is a `number`. Calling `n.toUpperCase()` — a string method — is `TS2339`, caught before the code ever runs. You never annotate `n` yourself; it comes from the promise's type. This is the payoff of typing promises: an async value is as type-checked as a synchronous one.
+`fetchCount` is `Promise<number>`, so inside `.then` the parameter `n` is a `number`. Calling `n.toUpperCase()` (a string method) is `TS2339`, caught before the code ever runs. You never annotate `n` yourself; it comes from the promise's type. This is the payoff of typing promises: an async value is as type-checked as a synchronous one.
 
-The one thing the type does **not** describe is the rejection reason. `Promise<number>` tells you the success type, but a promise can reject with anything, so the reason is untyped — in a `.catch` or `try`/`catch` it arrives as `unknown`. Modelling and narrowing that failure is its own subject, in [[errors-and-result-types]].
+The one thing the type does **not** describe is the rejection reason. `Promise<number>` tells you the success type, but a promise can reject with anything, so the reason is untyped: in a `.catch` or `try`/`catch` it arrives as `unknown`. Modelling and narrowing that failure is its own subject, in [[errors-and-result-types]].
 
 ```quiz
 id: tp-then-type
 question: "Given `fetchCount(): Promise<number>`, what is the type of `n` in `fetchCount().then((n) => ...)`?"
 options:
-  - text: "`number` — the `T` in `Promise<T>` becomes the `.then` callback's parameter type"
+  - text: "`number`: the `T` in `Promise<T>` becomes the `.then` callback's parameter type"
     correct: true
-  - "`any` — promise callbacks are always untyped"
-  - "`Promise<number>` — the callback receives the promise itself"
-  - "`unknown` — you must narrow it before use"
+  - "`any`: promise callbacks are always untyped"
+  - "`Promise<number>`: the callback receives the promise itself"
+  - "`unknown`: you must narrow it before use"
 explain: "The fulfilled type flows into `.then`: a `Promise<number>` gives a `number` to its callback. That is why calling a string method on it is a compile error. (The rejection reason, by contrast, is untyped.)"
 ```
 
@@ -103,7 +103,7 @@ $ tsc --noEmit unknown-vs-any.ts
 unknown-vs-any.ts(5,18): error TS18046: 'n' is of type 'unknown'.
 ```
 
-Both promises hold the number `10` at runtime. But `loose` is `Promise<any>`, so `n` is `any` and `n.toFixed(2)` is waved through with no check — if the value were not really a number, that would be a runtime crash the compiler never warned about. `safe` is `Promise<unknown>`, so `n` is `unknown`, and the compiler **stops** you at `TS18046` until you narrow it to a type first. When a promise's value genuinely is not known ahead of time — data from `JSON.parse`, an untyped library — reach for `Promise<unknown>` and narrow, never `Promise<any>`. `any` on a promise is contagious: every `.then` downstream inherits it.
+Both promises hold the number `10` at runtime. But `loose` is `Promise<any>`, so `n` is `any` and `n.toFixed(2)` is waved through with no check. If the value were not really a number, that would be a runtime crash the compiler never warned about. `safe` is `Promise<unknown>`, so `n` is `unknown`, and the compiler **stops** you at `TS18046` until you narrow it to a type first. When a promise's value genuinely is not known ahead of time (data from `JSON.parse`, an untyped library), reach for `Promise<unknown>` and narrow, never `Promise<any>`. `any` on a promise is contagious: every `.then` downstream inherits it.
 
 ```quiz
 id: tp-any
@@ -120,7 +120,7 @@ explain: "`any` switches off type-checking for the value and everything derived 
 ```mistakes
 - **Annotating a promise return type you could infer.** The compiler reads it from what you resolve with. Annotate public APIs for documentation, not every local helper.
 - **Reaching for `Promise<any>` to silence an error.** It spreads `any` to every `.then` downstream. Use `Promise<unknown>` and narrow, or model the real type.
-- **Expecting the rejection reason to be typed.** `Promise<T>` only types the success value. A caught reason is `unknown` — narrow it like any other unknown.
+- **Expecting the rejection reason to be typed.** `Promise<T>` only types the success value. A caught reason is `unknown`: narrow it like any other unknown.
 - **Writing `Promise<T>` by hand inside `async` code.** An `async` function's return is wrapped in a promise automatically; that is the next module, [[async-await-and-concurrency]].
 ```
 
@@ -130,7 +130,7 @@ explain: "`any` switches off type-checking for the value and everything derived 
 id: tp-infer
 title: Read an inferred promise type
 goal: |
-  Work in `~/lab/promises/typed`. Write `make.ts` with a function `makeTag()` — no return annotation — that returns `Promise.resolve("v1")`. Emit a declaration file and confirm the compiler inferred `Promise<string>`.
+  Work in `~/lab/promises/typed`. Write `make.ts` with a function `makeTag()` (no return annotation) that returns `Promise.resolve("v1")`. Emit a declaration file and confirm the compiler inferred `Promise<string>`.
 
   Also leave the file runnable: after defining `makeTag`, call it and log the value as `tag: ...`, so that running it prints:
 

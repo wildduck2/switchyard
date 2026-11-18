@@ -72,7 +72,7 @@ $ du -sk backup/lfs/objects
 
 A drill starts from what you actually have. The lab holds one directory, `backup`, taken the night before the loss, and seven files in it:
 
-- `history.bundle` is a complete bundle of the server — every object, every ref;
+- `history.bundle` is a complete bundle of the server: every object, every ref;
 - `dep.bundle` is the same for the submodule's own repository, which is a separate repository and therefore a separate backup;
 - `manifest.txt` records what the refs were at backup time: three of them, a branch, a notes ref and a tag;
 - `config.txt` holds the three local settings somebody chose deliberately, one per line in `key=value` form. The format is `git config list` output, which is what makes it cheap to take and cheap to restore;
@@ -145,7 +145,7 @@ Look at the config the restore starts with. `core.bare` is right, and then there
 The restore is three steps, one per kind of state:
 
 - the config loop reads `key=value` a line at a time and calls `git config set` for each. Shell parameter expansion does the splitting: `${line%%=*}` is everything before the first `=`, and `${line#*=}` is everything after it;
-- `git remote remove origin` drops the bundle. It prints a note worth reading: *A branch outside the refs/remotes/ hierarchy was not removed*. That is the mirror refspec talking. Because `+refs/*:refs/*` mapped the remote's `refs/heads/main` onto the local `refs/heads/main`, Git counts `main` as a ref belonging to that remote and will not quietly delete a branch while removing a remote. It is being careful, and it is right to be — the branch is the restore;
+- `git remote remove origin` drops the bundle. It prints a note worth reading: *A branch outside the refs/remotes/ hierarchy was not removed*. That is the mirror refspec talking. Because `+refs/*:refs/*` mapped the remote's `refs/heads/main` onto the local `refs/heads/main`, Git counts `main` as a ref belonging to that remote and will not quietly delete a branch while removing a remote. It is being careful, and it is right to be: the branch is the restore;
 - the two files are copied back, and `chmod +x` on the hook is not optional. A `pre-receive` without the executable bit is not run and does not complain. A backup that stores hooks in a tar keeps the mode for you; one that stores them in a Git repository or an object store usually does not, so the restore has to set it. [[hooks-and-policy]] is the module for what the hook itself can do.
 
 The config after the restore is six lines: the three `core.*` keys the format requires, and the three settings from `config.txt`. No remote, nothing left over.
@@ -168,7 +168,7 @@ $ git -C dep.git for-each-ref --format="%(refname)"
 refs/heads/main
 ```
 
-The superproject's `.gitmodules` names the submodule's url as `../dep.git` — relative to wherever the superproject itself was cloned from. Relative urls are the sane choice for a repository that moves between servers, and they are also the reason a restore has to think about layout: `../dep.git` resolves against the url of `srv.git`, so `dep.git` has to sit beside it. Restore the two repositories into different directories and the clone in the next section fails.
+The superproject's `.gitmodules` names the submodule's url as `../dep.git`, relative to wherever the superproject itself was cloned from. Relative urls are the sane choice for a repository that moves between servers, and they are also the reason a restore has to think about layout: `../dep.git` resolves against the url of `srv.git`, so `dep.git` has to sit beside it. Restore the two repositories into different directories and the clone in the next section fails.
 
 The restore itself is the same one command, and `--mirror` for the same reason, even though this repository has only one ref.
 
@@ -206,9 +206,9 @@ status 1
 
 This is the first real test. `git clone --recurse-submodules` against a path on disk, with no network of any kind, and the output narrates the whole sequence: the superproject is cloned, the submodule is registered with the absolute url its relative url resolved to, the submodule is cloned, and its checkout is moved to the commit the superproject records.
 
-`-c protocol.file.allow=always` is there because Git refuses the `file` transport for submodules by default — a restriction from a security advisory, covered in [[submodules-and-vendoring]]. For a restore on a machine where you placed both repositories by hand, allowing it for the one command is the right call.
+`-c protocol.file.allow=always` is there because Git refuses the `file` transport for submodules by default, a restriction from a security advisory, covered in [[submodules-and-vendoring]]. For a restore on a machine where you placed both repositories by hand, allowing it for the one command is the right call.
 
-Then the verifications: five commits, the submodule at the recorded commit with its content on disk, and `git status` clean. The last line is the one to notice — `.git/lfs` does not exist. This clone has no idea the repository uses LFS.
+Then the verifications: five commits, the submodule at the recorded commit with its content on disk, and `git status` clean. The last line is the one to notice: `.git/lfs` does not exist. This clone has no idea the repository uses LFS.
 
 ## The content
 
@@ -253,7 +253,7 @@ Git LFS fsck OK
 status 0
 ```
 
-`git lfs ls-files` works anyway, because the pointer and the `.gitattributes` entry are committed like any other file, and it reports what the working copy actually holds: `a93cefb963 - blob.bin`, a hundred and thirty-one bytes on disk. The manual is precise about the marker — *an asterisk (\*) after the OID indicates a full object, a minus (-) indicates an LFS pointer* — and running any `git lfs` command is also what creates the empty `.git/lfs` directory.
+`git lfs ls-files` works anyway, because the pointer and the `.gitattributes` entry are committed like any other file, and it reports what the working copy actually holds: `a93cefb963 - blob.bin`, a hundred and thirty-one bytes on disk. The manual is precise about the marker: *an asterisk (\*) after the OID indicates a full object, a minus (-) indicates an LFS pointer*. And running any `git lfs` command is also what creates the empty `.git/lfs` directory.
 
 The restore is three steps:
 
@@ -261,7 +261,7 @@ The restore is three steps:
 - the store is copied in. The fan-out path under `.git/lfs/objects` is part of the format, so a `cp -a` of the backed-up directory lands every object where LFS will look for it;
 - `git lfs checkout` reads the working copy's pointers, finds the objects in the local store, and writes the content over them. Two hundred thousand bytes, `yard` repeated, and `git status` still clean, because the content is what the pointer always meant.
 
-Note what the middle step did not do on its own: after the copy, `git lfs ls-files` still printed a minus. Objects in the store and content in the working copy are two different things, and only the checkout bridges them. `git lfs fsck` is the store's own check — it hashes what is there against the pointers it should match, and says `Git LFS fsck OK`.
+Note what the middle step did not do on its own: after the copy, `git lfs ls-files` still printed a minus. Objects in the store and content in the working copy are two different things, and only the checkout bridges them. `git lfs fsck` is the store's own check: it hashes what is there against the pointers it should match, and says `Git LFS fsck OK`.
 
 If the LFS backup had been lost, this is where the drill would stop. The history would be perfect and `blob.bin` would be three lines of metadata forever. There is no reconstructing an LFS object from a repository that only ever held its pointer, which is the reason [[monorepo-operations]] treats the LFS store as a second thing to back up.
 
@@ -285,7 +285,7 @@ $ git -C srv.git notes list
 c5c80d1c8e7e69f1d47f080a7d17a5a20c563cb7 d903c96e7b6a1e7eb530c88ca9f59dba2cab2014
 ```
 
-The fresh clone has four refs and none of them is the notes ref, for the refspec reason this module keeps returning to. The server has it — `git notes list` in `srv.git` shows one note attached to the third entry — so a clone can ask for it explicitly, and `refs/notes/*:refs/notes/*` is that request. After the fetch, `git notes show` finds the note on `main~2`.
+The fresh clone has four refs and none of them is the notes ref, for the refspec reason this module keeps returning to. The server has it (`git notes list` in `srv.git` shows one note attached to the third entry) so a clone can ask for it explicitly, and `refs/notes/*:refs/notes/*` is that request. After the fetch, `git notes show` finds the note on `main~2`.
 
 Worth writing into a restore procedure if your project uses notes, replace refs or any other hierarchy of its own: the server has them, a clone does not ask for them, and nobody notices until somebody goes looking for a review comment that is still exactly where it was.
 
@@ -324,7 +324,7 @@ status 0
 
 A restore is not finished when the history is back. It is finished when the server behaves like the server.
 
-Two pushes prove it. The first is an ordinary fast-forward: the hook fires — `remote: yard: every push is logged` — the ref moves, and the server's reflog has an entry again, because `core.logAllRefUpdates` came back from `config.txt`. The second is a deliberate rewind, `HEAD~1` forced onto `main`, and the server refuses it: *denying non-fast-forward refs/heads/main*, the ref does not move, and `git push` exits 1. That is `receive.denyNonFastForwards`, doing the job somebody configured it to do before the machine died.
+Two pushes prove it. The first is an ordinary fast-forward: the hook fires (`remote: yard: every push is logged`), the ref moves, and the server's reflog has an entry again, because `core.logAllRefUpdates` came back from `config.txt`. The second is a deliberate rewind, `HEAD~1` forced onto `main`, and the server refuses it: *denying non-fast-forward refs/heads/main*, the ref does not move, and `git push` exits 1. That is `receive.denyNonFastForwards`, doing the job somebody configured it to do before the machine died.
 
 Run `git fsck --full` once more at the end, after the pushes, and the drill is done.
 
@@ -383,11 +383,11 @@ $ git -C fresh fsck --connectivity-only; print "status $?"
 status 0
 ```
 
-Three option descriptions, and the first one is a correction. `--full` *is* the default in this Git — the manual says so in the entry itself, and offers `--no-full` for turning it off. Writing it out is harmless and says what you meant, but it is not what makes the check thorough. What it adds, when it is not already on, is the alternate object pools and the packs inside them.
+Three option descriptions, and the first one is a correction. `--full` *is* the default in this Git: the manual says so in the entry itself, and offers `--no-full` for turning it off. Writing it out is harmless and says what you meant, but it is not what makes the check thorough. What it adds, when it is not already on, is the alternate object pools and the packs inside them.
 
 The two options that genuinely change the depth of the check are worth knowing before a drill:
 
-- `--connectivity-only` is the fast version. It confirms that everything reachable from a tag, a commit or a tree is present, without reading blob contents — so a corrupted blob passes. On a huge repository that is the difference between minutes and an hour, and for a restore drill it is the wrong trade: the blobs are the thing you are restoring;
+- `--connectivity-only` is the fast version. It confirms that everything reachable from a tag, a commit or a tree is present, without reading blob contents, so a corrupted blob passes. On a huge repository that is the difference between minutes and an hour, and for a restore drill it is the wrong trade: the blobs are the thing you are restoring;
 - `--strict` adds a check for an old file mode that ancient versions of Git wrote, and the manual recommends it for new projects. On the restored server it passes with nothing to say.
 
 Then the arithmetic, which is its own kind of verification. `git count-objects -v` shows three loose objects and twenty in a single pack: the twenty came out of the bundle, and the three are exactly the commit, tree and blob the push in the previous section added. `git rev-list --all --count` says seven commits are reachable, and `git cat-file --batch-check --batch-all-objects` counts twenty-three objects in the database, which is the twenty plus the three. Nothing is left over and nothing is missing, and the `--connectivity-only` run on the clone finishes instantly for the reason the manual gave.
@@ -396,13 +396,13 @@ Then the arithmetic, which is its own kind of verification. `git count-objects -
 
 Everything above in the order a restore procedure should have it written down:
 
-1. restore the history with `git clone --mirror <bundle> srv.git`, and any other repository the project depends on — submodules have their own backups;
+1. restore the history with `git clone --mirror <bundle> srv.git`, and any other repository the project depends on: submodules have their own backups;
 2. compare the refs against the manifest, and run `git fsck --full`;
 3. restore the local config from the key list, then remove the `origin` the mirror clone invented;
 4. restore the hooks with their modes, and the description;
 5. check the layout a relative submodule url needs, then clone the server offline with `--recurse-submodules`;
 6. restore the LFS store into the clone, `git lfs install --local`, `git lfs checkout`, `git lfs fsck`;
-7. fetch the ref hierarchies a clone does not ask for — notes, replace refs, anything of your own;
+7. fetch the ref hierarchies a clone does not ask for: notes, replace refs, anything of your own;
 8. push once to prove the hooks, and force-push once to prove the refusals;
 9. write down what was *not* restored: the reflogs from before the backup, any stash anybody had, every untracked file. [[undo-and-recovery]] cannot help with work that was never committed anywhere.
 
@@ -498,7 +498,7 @@ title: Prove a fresh clone builds offline
 goal: |
   `~/lab/bundles-and-backups/offline` holds the same backup set. The history references a submodule at `dep`, whose `.gitmodules` url is relative.
 
-  Restore both repositories — `srv.git` from `backup/history.bundle` and `dep.git` from `backup/dep.bundle` — into the lab directory, then clone the restored server into `fresh` with its submodule populated, without any network. Leave `fresh` in place.
+  Restore both repositories (`srv.git` from `backup/history.bundle` and `dep.git` from `backup/dep.bundle`) into the lab directory, then clone the restored server into `fresh` with its submodule populated, without any network. Leave `fresh` in place.
 hints:
   - 'Both restores are mirror clones of a bundle, and the names matter: a relative submodule url resolves against the superproject url.'
   - '`git -C srv.git show main:.gitmodules` tells you what the url is before you choose where to put the submodule source.'
@@ -533,7 +533,7 @@ title: Turn the pointer back into the file
 goal: |
   `~/lab/bundles-and-backups/pointer` holds the same backup set, including `backup/lfs/objects`, a copy of the LFS object store.
 
-  Restore `srv.git` from `backup/history.bundle`, clone it into `fresh` — the submodule is not needed this time — and then make `fresh/blob.bin` the real two-hundred-thousand-byte file instead of the pointer the history carries. Leave `fresh` in place.
+  Restore `srv.git` from `backup/history.bundle`, clone it into `fresh` (the submodule is not needed this time) and then make `fresh/blob.bin` the real two-hundred-thousand-byte file instead of the pointer the history carries. Leave `fresh` in place.
 hints:
   - 'A clone of this repository has no LFS configuration at all: `git lfs install --local` writes the filters and hooks into that one clone.'
   - 'The store belongs under `fresh/.git/lfs/`, and `cp -a` keeps the two-level fan-out directories LFS looks the objects up by.'
@@ -581,7 +581,7 @@ explain: |
 id: vrd-what-fsck-proves
 question: "`git fsck --full` on a freshly restored bare repository exits 0 with no output. Which of these does that result establish?"
 options:
-  - text: "That every object reachable from every ref is present and hashes to its own name — and nothing at all about hooks, config, reflogs, LFS objects or submodule repositories"
+  - text: "That every object reachable from every ref is present and hashes to its own name, and nothing at all about hooks, config, reflogs, LFS objects or submodule repositories"
     correct: true
   - text: "That the restore is complete: a repository with a missing branch would fail `fsck`"
   - text: "That the backup was taken while nothing was pushing, since a torn copy always passes `fsck`"
@@ -600,7 +600,7 @@ options:
   - text: "The oids in the backup do not match, and `git lfs fsck` would report the mismatch"
   - text: "`git lfs ls-files` caches its answer, and the cache clears on the next commit"
 explain: |
-  The manual puts it in one sentence: an asterisk after the oid indicates a full object, a minus indicates an LFS pointer. So the marker flips when the file in the working copy is replaced, which is `git lfs checkout`'s job — and that command can only do it if the object is already in the local store or can be fetched from an endpoint. Restoring the store and checking out are two steps, and a drill that stops after the first one leaves every large file as three lines of metadata.
+  The manual puts it in one sentence: an asterisk after the oid indicates a full object, a minus indicates an LFS pointer. So the marker flips when the file in the working copy is replaced, which is `git lfs checkout`'s job, and that command can only do it if the object is already in the local store or can be fetched from an endpoint. Restoring the store and checking out are two steps, and a drill that stops after the first one leaves every large file as three lines of metadata.
 ```
 
 ```quiz

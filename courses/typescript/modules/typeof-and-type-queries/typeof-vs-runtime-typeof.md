@@ -22,15 +22,15 @@ resources:
   - title: "MDN: Expressions and operators"
     url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Operators
     kind: docs
-    note: "Where an expression can appear in JavaScript — the positions where the runtime `typeof` lives, as opposed to the type annotations where the type operator lives."
+    note: "Where an expression can appear in JavaScript, the positions where the runtime `typeof` lives, as opposed to the type annotations where the type operator lives."
 ---
 
 ## One spelling, two operators
 
 The word `typeof` means two unrelated things in TypeScript, and the only way to tell them apart is **where** you write it:
 
-- In an **expression** — the right side of an assignment, an argument, a condition — `typeof x` is JavaScript's own operator. It runs, and it returns a string.
-- In a **type** — after a `:` in an annotation, inside a `type` alias, as a type argument — `typeof x` is the operator from the last lesson. It produces a type and vanishes when the code compiles.
+- In an **expression** (the right side of an assignment, an argument, a condition), `typeof x` is JavaScript's own operator. It runs, and it returns a string.
+- In a **type** (after a `:` in an annotation, inside a `type` alias, as a type argument), `typeof x` is the operator from the last lesson. It produces a type and vanishes when the code compiles.
 
 Run a file that uses both and the difference is plain:
 
@@ -59,15 +59,15 @@ string
 99
 ```
 
-The first `typeof reading` sits on the right of `const kind =`, an expression position, so it is the runtime operator: it returns the string `"number"`, which prints. `typeof kind` is `"string"`, because `kind` holds a string. The third `typeof reading`, after `type Reading =`, is a type position, so it is the type operator: `Reading` is the type of `reading` (which is `number`), and `another` is a `number` that prints `99`. The type-level use left no trace in the output — it was erased.
+The first `typeof reading` sits on the right of `const kind =`, an expression position, so it is the runtime operator: it returns the string `"number"`, which prints. `typeof kind` is `"string"`, because `kind` holds a string. The third `typeof reading`, after `type Reading =`, is a type position, so it is the type operator: `Reading` is the type of `reading` (which is `number`), and `another` is a `number` that prints `99`. The type-level use left no trace in the output: it was erased.
 
 ```quiz
 id: tvr-which-position
 question: "In `const label = typeof value`, which `typeof` is this?"
 options:
-  - text: "The runtime operator — it is in an expression, so it returns a string when the code runs"
+  - text: "The runtime operator: it is in an expression, so it returns a string when the code runs"
     correct: true
-  - "The type-level operator — it produces a type"
+  - "The type-level operator: it produces a type"
   - "Neither; this is a syntax error"
   - "Both at once, depending on strict mode"
 explain: "The right-hand side of an assignment is an expression position, so this is JavaScript's runtime `typeof`. It evaluates at runtime and returns a string such as `\"number\"`. The type operator only appears in type positions."
@@ -75,9 +75,9 @@ explain: "The right-hand side of an assignment is an expression position, so thi
 
 ## The runtime operator returns one of a few strings
 
-JavaScript's `typeof` always returns a string, and only ever one of a fixed set: `"string"`, `"number"`, `"boolean"`, `"bigint"`, `"symbol"`, `"undefined"`, `"object"`, or `"function"`. That is its whole job — a coarse, runtime label for a value. It is the tool you reach for to **narrow** a union at runtime, which the module [[narrowing]] covers in depth. It knows nothing about your interfaces or type aliases; `typeof someUser` at runtime is just `"object"`.
+JavaScript's `typeof` always returns a string, and only ever one of a fixed set: `"string"`, `"number"`, `"boolean"`, `"bigint"`, `"symbol"`, `"undefined"`, `"object"`, or `"function"`. That is its whole job: a coarse, runtime label for a value. It is the tool you reach for to **narrow** a union at runtime, which the module [[narrowing]] covers in depth. It knows nothing about your interfaces or type aliases; `typeof someUser` at runtime is just `"object"`.
 
-The type-level operator is the opposite: it knows everything the compiler knows about a value's type — the exact object shape, the literal, the function signature — and none of it survives to runtime.
+The type-level operator is the opposite: it knows everything the compiler knows about a value's type (the exact object shape, the literal, the function signature) and none of it survives to runtime.
 
 ## Crossing the streams
 
@@ -93,7 +93,7 @@ $ tsc --noEmit cross.ts
 cross.ts(2,19): error TS2693: 'Animal' only refers to a type, but is being used as a value here.
 ```
 
-`Animal` is a `type`, so it exists only at compile time and names no value. The type-level `typeof` wanted a value to read the type of, found a type instead, and reported `TS2693`. The fix is to point `typeof` at an actual value — a `const`, a function, a class — not at a type alias or interface. When you already have the type by name, you do not need `typeof` at all; you use the name directly.
+`Animal` is a `type`, so it exists only at compile time and names no value. The type-level `typeof` wanted a value to read the type of, found a type instead, and reported `TS2693`. The fix is to point `typeof` at an actual value (a `const`, a function, a class), not at a type alias or interface. When you already have the type by name, you do not need `typeof` at all; you use the name directly.
 
 ```quiz
 id: tvr-ts2693
@@ -104,14 +104,14 @@ options:
   - "`typeof` cannot appear inside a `type` alias"
   - "`Animal` must be exported before `typeof` can read it"
   - "`typeof` only works on primitives, not object types"
-explain: "`typeof` in a type position reads the type of a *value*. A `type` alias is a compile-time name with no runtime value behind it, so there is nothing for `typeof` to query — `TS2693`. Use the type's name directly instead."
+explain: "`typeof` in a type position reads the type of a *value*. A `type` alias is a compile-time name with no runtime value behind it, so there is nothing for `typeof` to query: `TS2693`. Use the type's name directly instead."
 ```
 
 ```mistakes
 - **Reaching for `typeof` on a type name.** If you already have a type by name, use the name. `typeof` is for going from a *value* to its type, not from a type to itself.
 - **Expecting the runtime `typeof` to know your types.** At runtime `typeof user` is `\"object\"`, never `\"User\"`. Runtime `typeof` has a fixed, tiny vocabulary.
 - **Thinking the type-level `typeof` runs.** It is erased at compile time and produces no output. Only the expression-position `typeof` executes.
-- **Reading `typeof null` as `\"null\"`.** The runtime operator reports `\"object\"` for `null` — a long-standing quirk unrelated to the type operator.
+- **Reading `typeof null` as `\"null\"`.** The runtime operator reports `\"object\"` for `null`, a long-standing quirk unrelated to the type operator.
 ```
 
 ## Practice
@@ -131,7 +131,7 @@ goal: |
 setup: |
   mkdir -p /home/learner/lab/typeof-and-type-queries
 hints:
-  - 'The first line is `console.log(typeof score)` — an expression, so the runtime operator.'
+  - 'The first line is `console.log(typeof score)`, an expression, so the runtime operator.'
   - 'The type use is `type Score = typeof score`, then `const copy: Score = 10`.'
   - 'Print `copy` on the second line.'
 checks:

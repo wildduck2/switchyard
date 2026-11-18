@@ -1,7 +1,7 @@
 ---
 id: generic-classes
 title: Generic classes
-summary: "A class can take a type parameter just like a function or an interface, so one class definition becomes a whole family of typed containers — a `Stack<number>`, a `Stack<string>`, a `Stack` of anything. This lesson builds a typed stack, reads the generic class back in a declaration file, sees the type argument inferred from a constructor argument, gives a method its own type parameter, and meets the one place a class type parameter is forbidden: a static member."
+summary: "A class can take a type parameter just like a function or an interface, so one class definition becomes a whole family of typed containers, a `Stack<number>`, a `Stack<string>`, a `Stack` of anything. This lesson builds a typed stack, reads the generic class back in a declaration file, sees the type argument inferred from a constructor argument, gives a method its own type parameter, and meets the one place a class type parameter is forbidden: a static member."
 minutes: 25
 objectives:
   - "Declare a generic class `Stack<T>` with typed fields and methods"
@@ -20,7 +20,7 @@ resources:
   - title: "TypeScript Handbook: Classes"
     url: https://www.typescriptlang.org/docs/handbook/2/classes.html
     kind: docs
-    note: "The full classes chapter, covered in [[classes]]. A generic class adds a type parameter to everything that chapter describes — fields, methods, accessors."
+    note: "The full classes chapter, covered in [[classes]]. A generic class adds a type parameter to everything that chapter describes: fields, methods, accessors."
   - title: "TypeScript Handbook: Generics"
     url: https://www.typescriptlang.org/docs/handbook/2/generics.html
     kind: reference
@@ -29,7 +29,7 @@ resources:
 
 ## A class over any element type
 
-A container class — a stack, a queue, a linked list — holds values but should not care what *kind* of value. A type parameter on the class expresses exactly that: `Stack<T>` is a stack of `T`, and every method speaks in terms of `T`.
+A container class (a stack, a queue, a linked list) holds values but should not care what *kind* of value. A type parameter on the class expresses exactly that: `Stack<T>` is a stack of `T`, and every method speaks in terms of `T`.
 
 ```console runnable
 $ mkdir -p ~/lab/generics
@@ -78,7 +78,7 @@ declare const numbers: Stack<number>;
 declare const words: Stack<string>;
 ```
 
-The class parameter `T` is in scope for the whole class body: the field `items` is `T[]`, `push` takes a `T`, `pop` returns `T | undefined`. Writing `new Stack<number>()` fixes `T` to `number` for that instance, so `numbers.push("x")` would be rejected — the stack is a number stack. A separate `new Stack<string>()` is a string stack. Run it:
+The class parameter `T` is in scope for the whole class body: the field `items` is `T[]`, `push` takes a `T`, `pop` returns `T | undefined`. Writing `new Stack<number>()` fixes `T` to `number` for that instance, so `numbers.push("x")` would be rejected: the stack is a number stack. A separate `new Stack<string>()` is a string stack. Run it:
 
 ```console runnable
 $ node stack.ts
@@ -93,7 +93,7 @@ Three lines: `numbers.pop()` returns the last value pushed to the number stack (
 id: gc-scope
 question: "In `class Stack<T>`, where can the type parameter `T` be used?"
 options:
-  - text: "Anywhere in the class body — field types, method parameters, return types"
+  - text: "Anywhere in the class body: field types, method parameters, return types"
     correct: true
   - "Only in the constructor"
   - "Only in method return types"
@@ -103,7 +103,7 @@ explain: "A class type parameter is in scope for the whole class body: field typ
 
 ## The type argument can be inferred
 
-You wrote `new Stack<number>()` explicitly because the constructor takes no argument — there is nothing for the compiler to read `T` from. When the constructor *does* take an argument typed `T`, the compiler infers the type parameter from it, the same way a function call does. Here a `Wrapper` is built from a value, and a method carries its own type parameter:
+You wrote `new Stack<number>()` explicitly because the constructor takes no argument. There is nothing for the compiler to read `T` from. When the constructor *does* take an argument typed `T`, the compiler infers the type parameter from it, the same way a function call does. Here a `Wrapper` is built from a value, and a method carries its own type parameter:
 
 ```console runnable
 $ cat > wrapper.ts <<'EOF'
@@ -135,7 +135,7 @@ declare const w: Wrapper<number>;
 declare const label: Wrapper<string>;
 ```
 
-`new Wrapper(42)` infers `T` as `number` from the argument — no `<number>` needed, and the declaration confirms `w` is `Wrapper<number>`. The `map` method declares its *own* type parameter `U`: it takes a function from `T` to `U` and returns a `Wrapper<U>`. Calling `w.map(n => \`#${n}\`)` infers `U` as `string`, so `label` is `Wrapper<string>`. A class parameter and a method parameter are independent — `T` is fixed per instance, `U` is fresh per call.
+`new Wrapper(42)` infers `T` as `number` from the argument, no `<number>` needed, and the declaration confirms `w` is `Wrapper<number>`. The `map` method declares its *own* type parameter `U`: it takes a function from `T` to `U` and returns a `Wrapper<U>`. Calling `w.map(n => \`#${n}\`)` infers `U` as `string`, so `label` is `Wrapper<string>`. A class parameter and a method parameter are independent: `T` is fixed per instance, `U` is fresh per call.
 
 ```console runnable
 $ node wrapper.ts
@@ -145,7 +145,7 @@ $ node wrapper.ts
 
 ## Static members cannot see the type parameter
 
-A class type parameter belongs to each *instance*, not to the class itself. A `static` member belongs to the class — there is only one, shared across every instance, so it cannot depend on a per-instance `T`. The compiler rejects the attempt:
+A class type parameter belongs to each *instance*, not to the class itself. A `static` member belongs to the class. There is only one, shared across every instance, so it cannot depend on a per-instance `T`. The compiler rejects the attempt:
 
 ```console runnable
 $ cat > staticparam.ts <<'EOF'
@@ -162,10 +162,10 @@ $ tsc --noEmit staticparam.ts
 staticparam.ts(6,10): error TS2302: Static members cannot reference class type parameters.
 ```
 
-`TS2302` is the compiler pointing out the contradiction: `static empty: T` would need one type `T` for the whole class, but `T` differs for every instance — `Box<number>` and `Box<string>` share the same single static member, so which `T` would it be? There is no answer, so it is forbidden. Static members must use concrete types, or their own generic method signatures, never the class parameter.
+`TS2302` is the compiler pointing out the contradiction: `static empty: T` would need one type `T` for the whole class, but `T` differs for every instance. `Box<number>` and `Box<string>` share the same single static member, so which `T` would it be? There is no answer, so it is forbidden. Static members must use concrete types, or their own generic method signatures, never the class parameter.
 
 ```mistakes
-- **Writing the type argument when the constructor can infer it.** `new Wrapper<number>(42)` is redundant — the argument `42` already fixes `T`. Write `new Stack<number>()` only when there is no argument to read from.
+- **Writing the type argument when the constructor can infer it.** `new Wrapper<number>(42)` is redundant. The argument `42` already fixes `T`. Write `new Stack<number>()` only when there is no argument to read from.
 - **Putting the class type parameter on a static member.** `static x: T` is TS2302. Statics belong to the class, not an instance, and cannot see a per-instance `T`.
 - **Confusing a class parameter with a method parameter.** `T` on `class Wrapper<T>` is fixed when you build the instance; `U` on `map<U>` is chosen fresh at each call. They are different scopes.
 - **Expecting the generic to exist at runtime.** `Stack<number>` and `Stack<string>` compile to the *same* class; the `<number>` is erased. You cannot ask an instance which `T` it was built with.
@@ -238,7 +238,7 @@ setup: |
   mkdir -p /home/learner/lab/generics
 hints:
   - 'Give the class a normal `value: T` and set it in the constructor.'
-  - 'Add `static last: T` — that is the line that fails.'
+  - 'Add `static last: T`. That is the line that fails.'
   - 'The error code is TS2302.'
 checks:
   - name: The static member referencing the class parameter is rejected

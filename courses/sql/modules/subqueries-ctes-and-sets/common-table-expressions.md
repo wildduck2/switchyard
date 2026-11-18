@@ -29,7 +29,7 @@ step gets a name, the steps appear in the order they are computed, and the final
 like a summary of what came before.
 
 The construct is called a common table expression, which nobody says out loud; everyone says CTE.
-It used to come with a performance warning in Postgres, and that warning is now wrong by default —
+It used to come with a performance warning in Postgres, and that warning is now wrong by default,
 the second half of this lesson measures exactly what happens instead.
 
 ## A table of salaries
@@ -128,7 +128,7 @@ $ psql -c "with per_dept as (select dept, avg(salary) as avg_salary from emp gro
 ```
 
 The shape worth learning is the aggregate that is computed once and then joined back to the rows it
-came from — everyone paid more than their own department's average:
+came from, everyone paid more than their own department's average:
 
 ```console runnable
 $ psql -c "with per_dept as (select dept, avg(salary) as avg_salary from emp group by dept) select e.name, e.dept, e.salary, round(d.avg_salary, 2) as dept_avg from emp e join per_dept d on d.dept = e.dept where e.salary > d.avg_salary order by e.id"
@@ -256,7 +256,7 @@ Aggregate
 ```
 
 are the same plan, node for node. No `CTE` node appears, because there is no CTE left by the time
-the plan is built. Folding also lets conditions move across the boundary — here the outer `WHERE`
+the plan is built. Folding also lets conditions move across the boundary: here the outer `WHERE`
 ends up inside the one scan, ANDed to the CTE's own filter:
 
 ```console runnable
@@ -343,7 +343,7 @@ $ psql -tAc "with t as (select 1/0 as boom) select 'fine' as answer"
 fine
 ```
 
-Division by zero raises an error in Postgres, every time it is evaluated — and it is not evaluated
+Division by zero raises an error in Postgres, every time it is evaluated, and it is not evaluated
 here. This is tidy for a `SELECT` and a trap for a CTE that writes: a data-modifying CTE is always
 executed whether or not anything reads it, which is a rule worth keeping separate in your head.
 That lesson comes later in this module.
@@ -366,7 +366,7 @@ powerful construct, with rules of its own about what each part sees.
 
 ## The other two engines
 
-`WITH` is standard, and both other engines on this machine have it — SQLite since 3.8.3 and MySQL
+`WITH` is standard, and both other engines on this machine have it: SQLite since 3.8.3 and MySQL
 since 8.0:
 
 ```console runnable
@@ -394,7 +394,7 @@ options:
   - text: "A temporary table that lives until the session ends"
   - text: "A view that later statements can also read"
   - text: "A materialized result stored on disk until it is dropped"
-explain: "Nothing is created and nothing persists. The name is resolvable for the rest of that one statement, and gone afterwards — a second statement referring to it fails with relation does not exist."
+explain: "Nothing is created and nothing persists. The name is resolvable for the rest of that one statement, and gone afterwards: a second statement referring to it fails with relation does not exist."
 ```
 
 ```quiz
@@ -413,7 +413,7 @@ explain: "Postgres reports relation b does not exist, then adds a DETAIL saying 
 id: cte-inlined-once
 question: "In current Postgres, how does a non-recursive, side-effect-free CTE referenced exactly once appear in the plan?"
 options:
-  - text: "It does not appear at all — it is folded into the query that uses it, which plans identically to the same thing written as a subquery"
+  - text: "It does not appear at all: it is folded into the query that uses it, which plans identically to the same thing written as a subquery"
     correct: true
   - text: "As a CTE node with one CTE Scan above it"
   - text: "As a Materialize node"
@@ -454,7 +454,7 @@ options:
   - text: "Division by zero returns null in a CTE"
   - text: "The error is raised but suppressed by the outer select"
   - text: "1/0 is folded to a constant at parse time"
-explain: "An unreferenced SELECT CTE is dead code. A data-modifying CTE is the exception — it runs whether or not anything reads it."
+explain: "An unreferenced SELECT CTE is dead code. A data-modifying CTE is the exception: it runs whether or not anything reads it."
 ```
 
 ```quiz
@@ -493,14 +493,14 @@ id: cte-pipeline
 title: "A pipeline of named steps"
 goal: |
   In `/home/learner/lab/subqueries/cte`, the setup has created `score (id, student, subject,
-  points)` with six rows — three students, two subjects each.
+  points)` with six rows: three students, two subjects each.
 
   1. Write `avg.txt`: `subject|average` for each subject, average rounded to two decimal places,
      in subject order.
   2. Write `above.txt`: `student|subject|points` for every score above its own subject's average,
      in id order. Compute the averages in a CTE and join back to the table.
   3. Write `totals.txt`: `student|total` for the students whose two scores add up to 140 or more,
-     in student order, built as two CTEs — one that totals, one that filters.
+     in student order, built as two CTEs: one that totals, one that filters.
   4. Write `weighted.txt`: `student|weighted` for every student, where a maths point counts double
      and an art point counts once, in student order. Put the weights in a CTE over a VALUES list
      with a column alias list, and join it.
@@ -604,7 +604,7 @@ goal: |
   200 rows. Every answer is one line, measured with `explain (costs off)` and `psql -tAq`.
 
   1. Write `once.txt`: the number of plan lines mentioning `CTE Scan` for a query whose CTE is
-     referenced exactly once — a CTE selecting the rows with v above 100, counted by the outer
+     referenced exactly once: a CTE selecting the rows with v above 100, counted by the outer
      query.
   2. Write `twice.txt`: the number of such lines when that same CTE is referenced twice, once for
      a count and once for a maximum.

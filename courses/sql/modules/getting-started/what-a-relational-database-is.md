@@ -86,7 +86,7 @@ $ awk -F, 'NR > 1 { total = total + $4 } END { print total }' visits.csv
 127
 ```
 
-The same 127 as before, and it is now wrong. `awk` converted `fourteen` to a number, got zero, added nothing and reported success. Nobody is at fault here: a file of bytes has no opinion about what a field means, so there is no one to notice. Every rule about this data — ids are unique, minutes are whole numbers, a city is always present — lives in the programs that write the file, and only in the ones that remember to.
+The same 127 as before, and it is now wrong. `awk` converted `fourteen` to a number, got zero, added nothing and reported success. Nobody is at fault here: a file of bytes has no opinion about what a field means, so there is no one to notice. Every rule about this data (ids are unique, minutes are whole numbers, a city is always present) lives in the programs that write the file, and only in the ones that remember to.
 
 ```quiz
 id: what-is-db-silent-zero
@@ -123,7 +123,7 @@ Fill it with the five good records:
 $ sqlite3 visits.db "INSERT INTO visits VALUES (1, 'Cairo', '2026-03-01', 34), (2, 'Lagos', '2026-03-01', 12), (3, 'Cairo', '2026-03-02', 51), (4, 'Nairobi', '2026-03-02', 7), (5, 'Lagos', '2026-03-03', 23)"
 ```
 
-`INSERT INTO visits VALUES (...)` adds rows, one parenthesized list per row, the values in the order the columns were declared. The values in **single quotes** are text literals; `34` and the other bare numbers are numbers. Single quotes are the SQL string, in every engine. Double quotes mean something else — a name — which is why this course never uses them around text.
+`INSERT INTO visits VALUES (...)` adds rows, one parenthesized list per row, the values in the order the columns were declared. The values in **single quotes** are text literals; `34` and the other bare numbers are numbers. Single quotes are the SQL string, in every engine. Double quotes mean something else, a name, which is why this course never uses them around text.
 
 Now hand the table the two bad rows from the file, one mistake at a time:
 
@@ -140,9 +140,9 @@ Error: stepping, NOT NULL constraint failed: visits.city (19)
 
 Three rows offered, three refusals, and each one names the rule and the column:
 
-- **`UNIQUE constraint failed: visits.id`** — id 3 is already here, and a primary key is unique. The row was not written.
-- **`cannot store TEXT value in INTEGER column visits.minutes`** — this is the message `STRICT` exists to produce.
-- **`NOT NULL constraint failed: visits.city`** — `NULL` is SQL's marker for *no value at all*, and this column was declared to always have one. `NULL` is a keyword, not the text `'NULL'`, and it gets a lesson of its own in [[filtering-in-depth]].
+- **`UNIQUE constraint failed: visits.id`**: id 3 is already here, and a primary key is unique. The row was not written.
+- **`cannot store TEXT value in INTEGER column visits.minutes`**: this is the message `STRICT` exists to produce.
+- **`NOT NULL constraint failed: visits.city`**: `NULL` is SQL's marker for *no value at all*, and this column was declared to always have one. `NULL` is a keyword, not the text `'NULL'`, and it gets a lesson of its own in [[filtering-in-depth]].
 
 The word **`stepping`** is `sqlite3` saying the error arrived while executing the statement rather than while parsing it, and **`(19)`** is SQLite's result code for a constraint violation. Other engines word it differently; what matters is that all three rows are gone, named, and not your problem any more. Count what is actually stored:
 
@@ -175,9 +175,9 @@ CREATE TABLE visits (id INTEGER PRIMARY KEY, city TEXT NOT NULL, day TEXT NOT NU
 ```
 
 - A **table** holds the records of one kind of thing. Every row in it has the same columns. The formal word, from Codd's paper, is a *relation*, and you will meet it in the manual's older corners and in the name `pg_class`.
-- A **row** is one record: one visit here. The formal word is a *tuple*. A table's rows have no order of their own — the order you see is the order the engine happened to produce, and if you want a particular one you must ask, which is what `ORDER BY` is for.
+- A **row** is one record: one visit here. The formal word is a *tuple*. A table's rows have no order of their own. The order you see is the order the engine happened to produce, and if you want a particular one you must ask, which is what `ORDER BY` is for.
 - A **column** is one named field, the same in every row, with one type for all of them. The formal word is an *attribute*.
-- A **type** says what values a column may hold — `INTEGER`, `TEXT` here — and, just as usefully, what operations make sense on it. Adding minutes is arithmetic; adding cities is not. [[data-types]] and [[more-data-types]] are two whole modules on Postgres's own set, which is much larger than these two.
+- A **type** says what values a column may hold (`INTEGER`, `TEXT` here) and, just as usefully, what operations make sense on it. Adding minutes is arithmetic; adding cities is not. [[data-types]] and [[more-data-types]] are two whole modules on Postgres's own set, which is much larger than these two.
 - A **constraint** is a rule the engine checks on every write. `NOT NULL` and the uniqueness of a primary key are two; there are more, and [[constraints]] is their module.
 - A **primary key** is the column, or group of columns, that identifies a row. `id` here. It is unique and never null, and other tables point at it to say *this visit*, which is how tables are joined together in [[joins]] and designed together in [[modelling]].
 - **`NULL`** is the absence of a value, and it is not zero or the empty string. It has its own three-valued logic, which surprises everyone once.

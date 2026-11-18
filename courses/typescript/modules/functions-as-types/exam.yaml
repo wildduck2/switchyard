@@ -7,14 +7,14 @@ intro: |
   call. Overloads, several caller-visible signatures above one hidden
   implementation signature, tying each input shape to its own return type,
   with the rule that the implementation signature is never callable from
-  outside. The `this` parameter — a fake first parameter that types `this`
+  outside. The `this` parameter: a fake first parameter that types `this`
   so a detached method is caught with `TS2684`, the polymorphic `this`
   return type that chains, and `.bind` to reattach a lost `this`. Construct
   signatures, `new (args) => T`, for passing a class as a value and building
   instances, and the `TS7009` you get from `new` on a value that lacks one.
   Generic functions, where a type parameter is inferred from the argument so
   one function keeps the caller's exact type, and `TS2345` when an explicit
-  type argument conflicts with the value. And higher-order functions —
+  type argument conflicts with the value. And higher-order functions:
   factories, generic composition, and the asymmetry that a callback may take
   fewer parameters than its slot provides but never more.
 
@@ -29,7 +29,7 @@ questions:
   - id: e-fat-callsig-purpose
     question: "Why move a function type into an object type as a call signature, like `{ (msg: string): void; level: string }`?"
     options:
-      - text: "So the value can be both callable and carry properties — the arrow form `(msg: string) => void` has no place for `level`"
+      - text: "So the value can be both callable and carry properties: the arrow form `(msg: string) => void` has no place for `level`"
         correct: true
       - "Object types compile faster"
       - "Call signatures are required under `strict`"
@@ -38,10 +38,10 @@ questions:
   - id: e-fat-callsig-arrow-prop
     question: "A value is typed `(msg: string) => void` and you write `log.level = \"debug\"`. What happens?"
     options:
-      - text: "`TS2339` — property `level` does not exist on that type"
+      - text: "`TS2339`: property `level` does not exist on that type"
         correct: true
       - "It compiles; functions can hold any property"
-      - "`TS2345` — wrong argument type"
+      - "`TS2345`: wrong argument type"
       - "It silently adds the property with type `any`"
     explain: "The arrow form describes a value that is only callable. There is no `level` in the type, so assigning it is the property-does-not-exist error, TS2339. Use a call signature in an object type to declare the property alongside the call."
   - id: e-fat-callsig-vs-method
@@ -65,11 +65,11 @@ questions:
   - id: e-fat-overload-impl-hidden
     question: "An overloaded function has signatures `(x: string): number` and `(x: unknown[]): number` above an implementation `(x: string | unknown[]): number`. Can a caller write `len(42)`?"
     options:
-      - text: "No — `TS2769`; callers see only the two overloads, and the implementation signature is not callable from outside"
+      - text: "No: `TS2769`; callers see only the two overloads, and the implementation signature is not callable from outside"
         correct: true
-      - "Yes — `42` matches the implementation signature's union"
-      - "Yes — numbers are always allowed"
-      - "No — but the error is TS2345"
+      - "Yes: `42` matches the implementation signature's union"
+      - "Yes: numbers are always allowed"
+      - "No, but the error is TS2345"
     explain: "The implementation signature is invisible to callers. Only the overloads above it are callable, and `42` is neither a string nor an array, so no overload matches: TS2769."
   - id: e-fat-overload-dts
     question: "What does the declaration file show for a function with two overloads and one implementation signature?"
@@ -101,9 +101,9 @@ questions:
   - id: e-fat-this-param-real
     question: "Is a `this` parameter a real argument the caller passes?"
     options:
-      - text: "No — it is a compile-time-only annotation, erased at runtime, and does not count toward the parameter list"
+      - text: "No: it is a compile-time-only annotation, erased at runtime, and does not count toward the parameter list"
         correct: true
-      - "Yes — it is always the first argument"
+      - "Yes: it is always the first argument"
       - "Yes, but only under `strict`"
       - "No, but it emits a runtime check"
     explain: "A `this` parameter types `this` for the compiler and disappears when types are erased. The caller never passes it, and it does not count as an ordinary parameter."
@@ -128,7 +128,7 @@ questions:
   - id: e-fat-construct-new
     question: "What does `new` express in `type Ctor = new (n: number) => Widget`?"
     options:
-      - text: "That the value is constructable — you call it with `new` to get a `Widget`"
+      - text: "That the value is constructable: you call it with `new` to get a `Widget`"
         correct: true
       - "That the type is new to this TypeScript version"
       - "That it returns a fresh object each call, like any factory"
@@ -137,7 +137,7 @@ questions:
   - id: e-fat-construct-class-value
     question: "In `build(Point, 2, 3)` where `build` takes `new (x: number, y: number) => Point`, what is `Point` in the argument position?"
     options:
-      - text: "The constructor *value* — a class name in a value position is the constructor, which satisfies the construct signature"
+      - text: "The constructor *value*: a class name in a value position is the constructor, which satisfies the construct signature"
         correct: true
       - "The instance type `{ x: number; y: number }`"
       - "A string naming the class"
@@ -146,25 +146,25 @@ questions:
   - id: e-fat-construct-ts7009
     question: "You write `new make(1)` where `make` is typed `(n: number) => { n: number }`. What error, and why?"
     options:
-      - text: "`TS7009` — the target of `new` lacks a construct signature, so the result would be `any`"
+      - text: "`TS7009`: the target of `new` lacks a construct signature, so the result would be `any`"
         correct: true
-      - "`TS2769` — no overload matches"
-      - "`TS2345` — wrong argument type"
+      - "`TS2769`: no overload matches"
+      - "`TS2345`: wrong argument type"
       - "None; any function can be constructed"
     explain: "`make` is a plain call signature with no `new`. Constructing it gives TS7009, because the type promises nothing about `new`. Type it `new (n: number) => ...` if you really mean to construct it."
   - id: e-fat-construct-abstract
     question: "Does an `abstract class` satisfy a construct signature `new (...) => T`?"
     options:
-      - text: "No — an abstract class is not directly constructable, so it has no usable construct signature"
+      - text: "No: an abstract class is not directly constructable, so it has no usable construct signature"
         correct: true
-      - "Yes — all classes are constructable"
+      - "Yes: all classes are constructable"
       - "Yes, but only without arguments"
       - "Only under `strict`"
     explain: "You cannot `new` an abstract class, so it does not provide the construct signature a `new (...) => T` slot needs. Only concrete classes do."
   - id: e-fat-generic-infer
     question: "In `const n = first([10, 20, 30])` with `first<T>(xs: T[]): T | undefined`, how does `T` become `number`?"
     options:
-      - text: "The compiler infers `T` from the argument — `[10, 20, 30]` is `number[]`, so `T` is `number`"
+      - text: "The compiler infers `T` from the argument: `[10, 20, 30]` is `number[]`, so `T` is `number`"
         correct: true
       - "`T` always defaults to `number`"
       - "You must write `first<number>` or it fails"
@@ -182,7 +182,7 @@ questions:
   - id: e-fat-generic-explicit-conflict
     question: "`identity<T>(x: T): T` is called as `identity<number>(\"duck\")`. What is the result?"
     options:
-      - text: "`TS2345` — once `T` is fixed to `number`, the string argument does not fit"
+      - text: "`TS2345`: once `T` is fixed to `number`, the string argument does not fit"
         correct: true
       - "It compiles; the explicit type is just a hint"
       - "`T` becomes `string` anyway"
@@ -200,11 +200,11 @@ questions:
   - id: e-fat-hof-more-params
     question: "A slot is `(value: number) => void` and you pass a callback `(value: number, index: number) => void`. What error?"
     options:
-      - text: "`TS2345` — the callback requires more arguments than the slot provides (\"too few arguments\" in the message)"
+      - text: "`TS2345`: the callback requires more arguments than the slot provides (\"too few arguments\" in the message)"
         correct: true
       - "None; extra parameters are always fine"
-      - "`TS2769` — no overload matches"
-      - "`TS2339` — property does not exist"
+      - "`TS2769`: no overload matches"
+      - "`TS2339`: property does not exist"
     explain: "The slot passes one argument; the callback demands two, so `index` would be undefined. The compiler rejects it with TS2345, reporting that the target signature provides too few arguments."
   - id: e-fat-hof-compose-seam
     question: "In `compose<A, B, C>(f: (b: B) => C, g: (a: A) => B): (a: A) => C`, what does sharing `B` enforce?"

@@ -1,7 +1,7 @@
 ---
 id: literal-inference-and-widening
 title: Literal inference and widening
-summary: "When you write `const x = \"left\"`, TypeScript infers the literal type `\"left\"`; when you write `let x = \"left\"`, it infers the wider `string`. This is widening — the compiler's rule that a mutable binding gets the general type, because you will probably reassign it, while an immutable `const` can keep the exact literal. The same widening happens to the properties of an object literal, and it is the usual reason a value you expected to be a narrow literal arrives somewhere as a plain `string` and gets rejected. This lesson shows exactly when widening happens, the error it causes, and how `as const` stops it."
+summary: "When you write `const x = \"left\"`, TypeScript infers the literal type `\"left\"`; when you write `let x = \"left\"`, it infers the wider `string`. This is widening: the compiler's rule that a mutable binding gets the general type, because you will probably reassign it, while an immutable `const` can keep the exact literal. The same widening happens to the properties of an object literal, and it is the usual reason a value you expected to be a narrow literal arrives somewhere as a plain `string` and gets rejected. This lesson shows exactly when widening happens, the error it causes, and how `as const` stops it."
 minutes: 22
 objectives:
   - "Explain why `const` infers a literal type but `let` infers the primitive"
@@ -16,7 +16,7 @@ sources:
   - title: "MDN: const"
     url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Statements/const
 resources:
-  - title: "TypeScript Handbook: Everyday Types — Literal Inference"
+  - title: "TypeScript Handbook: Everyday Types (Literal Inference)"
     url: https://www.typescriptlang.org/docs/handbook/2/everyday-types.html
     kind: docs
     note: "The 'Literal Inference' section states the rule and shows the object-property case, with the two standard fixes: a type annotation, or `as const`."
@@ -51,7 +51,7 @@ declare const obj: {
 };
 ```
 
-Three bindings, same value `"left"`, three results. `exact` is a `const`, so the compiler keeps the literal type `"left"` — the binding can never change, so the exact value is the right type. `loose` is a `let`, so it **widens** to `string` — you can reassign a `let`, so the compiler gives it the general type that any future string would satisfy. And `obj.dir`, even though `obj` is a `const`, widens to `string` too: the object itself cannot be reassigned, but its property *can* (`obj.dir = "right"` is legal), so the property gets the wide type.
+Three bindings, same value `"left"`, three results. `exact` is a `const`, so the compiler keeps the literal type `"left"`. The binding can never change, so the exact value is the right type. `loose` is a `let`, so it **widens** to `string`: you can reassign a `let`, so the compiler gives it the general type that any future string would satisfy. And `obj.dir`, even though `obj` is a `const`, widens to `string` too: the object itself cannot be reassigned, but its property *can* (`obj.dir = "right"` is legal), so the property gets the wide type.
 
 That last case is the one that surprises people. The `const` protects the binding, not the contents. Any property of an object literal widens to its primitive, exactly as a `let` would.
 
@@ -82,11 +82,11 @@ $ tsc --noEmit move.ts
 move.ts(3,6): error TS2345: Argument of type 'string' is not assignable to parameter of type '"left" | "right"'.
 ```
 
-Everything looks right — `config.dir` is `"left"`, and `move` accepts `"left"`. But `config.dir` was inferred as `string` (an object property, widened), and a `string` might be `"up"` or anything else, so the compiler cannot let it through to a parameter that accepts only `"left" | "right"`. The error says it exactly: argument of type `string`, parameter of type `"left" | "right"`. The value is fine; its *type* is too wide.
+Everything looks right: `config.dir` is `"left"`, and `move` accepts `"left"`. But `config.dir` was inferred as `string` (an object property, widened), and a `string` might be `"up"` or anything else, so the compiler cannot let it through to a parameter that accepts only `"left" | "right"`. The error says it exactly: argument of type `string`, parameter of type `"left" | "right"`. The value is fine; its *type* is too wide.
 
 ## as const stops the widening
 
-The fix is to tell the compiler not to widen. The `as const` assertion (met in the module [[type-guards-and-assertions]]) infers the narrowest type instead of the widest — literals stay literal, and object properties become `readonly` literals:
+The fix is to tell the compiler not to widen. The `as const` assertion (met in the module [[type-guards-and-assertions]]) infers the narrowest type instead of the widest. Literals stay literal, and object properties become `readonly` literals:
 
 ```console runnable
 $ cat > fixed.ts <<'EOF'
@@ -99,7 +99,7 @@ $ node fixed.ts
 left
 ```
 
-With `as const` on the object literal, `config.dir` is typed `"left"` (a `readonly` literal), not `string`. Now it slots into the `"left" | "right"` parameter and the program runs, printing `left`. The two standard cures for a widening error are this `as const`, and a direct type annotation (`const config: { dir: "left" | "right" } = { dir: "left" }`) — either one pins the narrow type the parameter needs. Reach for `as const` when the value is a fixed constant; reach for an annotation when you want to name the allowed set once and reuse it.
+With `as const` on the object literal, `config.dir` is typed `"left"` (a `readonly` literal), not `string`. Now it slots into the `"left" | "right"` parameter and the program runs, printing `left`. The two standard cures for a widening error are this `as const`, and a direct type annotation (`const config: { dir: "left" | "right" } = { dir: "left" }`). Either one pins the narrow type the parameter needs. Reach for `as const` when the value is a fixed constant; reach for an annotation when you want to name the allowed set once and reuse it.
 
 ```quiz
 id: lw-fix-widening
@@ -109,7 +109,7 @@ options:
     correct: true
   - "Change `const config` to `let config`"
   - "Call `move(config.dir.toString())`"
-  - "Nothing — object properties can never be passed to literal parameters"
+  - "Nothing: object properties can never be passed to literal parameters"
 explain: "`config.dir` was widened to `string` because it is an object property. `as const` stops the widening, keeping `dir` as the literal `\"left\"`, which the `\"left\" | \"right\"` parameter accepts. A direct annotation on `config` would work too; switching to `let` would only widen further."
 ```
 
@@ -126,7 +126,7 @@ explain: "`config.dir` was widened to `string` because it is an object property.
 id: lw-see-widening
 title: See a property widen
 goal: |
-  Work in `~/lab/unions-and-literals/literal-inference-and-widening`. Write `shape.ts` with `const box = { kind: "square" }`, emit a declaration file, and confirm the compiler widened `kind` to `string` — not the literal `"square"`.
+  Work in `~/lab/unions-and-literals/literal-inference-and-widening`. Write `shape.ts` with `const box = { kind: "square" }`, emit a declaration file, and confirm the compiler widened `kind` to `string`, not the literal `"square"`.
 
   Also print `box.kind` so the file runs:
 
@@ -136,7 +136,7 @@ goal: |
 setup: |
   mkdir -p /home/learner/lab/unions-and-literals/literal-inference-and-widening
 hints:
-  - 'Do not add `as const` — you want to observe the widening.'
+  - 'Do not add `as const`: you want to observe the widening.'
   - 'Emit with `tsc --declaration --emitDeclarationOnly shape.ts` and read `shape.d.ts`.'
   - 'The declaration should show `kind: string`.'
 checks:

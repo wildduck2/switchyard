@@ -26,8 +26,8 @@ resources:
 
 Every lesson in this module has been writing `over (partition by ... order by ...)` out in full,
 sometimes four times in one statement. The `WINDOW` clause names a window definition so the
-functions can refer to it, which is shorter to write, far easier to change, and — as the plans below
-show — exactly the same work for the server.
+functions can refer to it, which is shorter to write, far easier to change, and, as the plans below
+show, exactly the same work for the server.
 
 Six days of sales in two regions:
 
@@ -50,7 +50,7 @@ $ psql -c "select * from sl order by id"
 
 ## The same window, four times over
 
-Here is the query everybody writes first — four functions, four copies of the same window:
+Here is the query everybody writes first. Four functions, four copies of the same window:
 
 ```console runnable
 $ psql -c "select region, day, amt, sum(amt) over (partition by region order by day) as run, count(*) over (partition by region order by day) as n, round(avg(amt) over (partition by region order by day), 2) as mean, row_number() over (partition by region order by day) as rn from sl order by region, day"
@@ -86,7 +86,7 @@ definition in parentheses and the name used bare after `OVER`.
 
 ## The name is for you, not for the server
 
-It is tempting to think the named version is faster. It is not — the planner had already noticed
+It is tempting to think the named version is faster. It is not: the planner had already noticed
 that the four inline windows were the same window:
 
 ```console runnable
@@ -107,7 +107,7 @@ WindowAgg
 One `WindowAgg`, one `Sort`, in both. The only difference in the two plans is the name on the
 `Window:` line: `w1` is a name PostgreSQL invented for a window you did not name, and `w` is the
 name you gave it. That is a small gift when you are reading a plan for a query with several windows
-in it — name them and the plan tells you which is which.
+in it. Name them and the plan tells you which is which.
 
 ## One sort per window definition
 
@@ -155,7 +155,7 @@ windowed, sorted again by `(grp, id)`, windowed again. That is the price list. *
 definition in a query is one more window node, and usually one more sort of every row.** Naming
 them does not change the price; noticing how many you have does.
 
-A query whose windows differ for a reason is fine — that is what the clause is for. A query whose
+A query whose windows differ for a reason is fine: that is what the clause is for. A query whose
 windows differ because one of them was typed with the columns in the other order is a second sort of
 twenty thousand rows for nothing, and the WINDOW clause makes that kind of accident visible.
 
@@ -228,7 +228,7 @@ Aggregate (actual rows=1.00 loops=1)
 `63kB` for the unordered window against `17kB` for the ordered one. A window with no ORDER BY has
 the whole partition as its frame, so it has to hold a thousand rows at a time; the ordered one's
 frame ends at the current row and holds almost nothing. The frames lesson measured that difference
-in detail — here it is as two lines of one plan.
+in detail: here it is as two lines of one plan.
 
 ```console runnable
 $ psql -q -c "DROP TABLE IF EXISTS slb CASCADE"
@@ -324,7 +324,7 @@ WindowAgg
               ->  Seq Scan on sl
 ```
 
-The offsets print as `'1'::bigint` — the frames lesson has that cast. Two nodes, one sort, as
+The offsets print as `'1'::bigint`: the frames lesson has that cast. Two nodes, one sort, as
 before.
 
 ## over w and over (w)
@@ -345,7 +345,7 @@ $ psql -c "select region, day, sum(amt) over (w) as a, sum(amt) over w as b from
 ```
 
 `over (w)` is a copy that adds nothing. Prefer the bare `over w` for a plain reference and keep the
-parentheses for when you are adding a frame — then the parentheses mean something.
+parentheses for when you are adding a frame: then the parentheses mean something.
 
 ## Where the clause goes
 
@@ -370,7 +370,7 @@ $ psql -c "select region, sum(amt) as total, rank() over w as r from sl group by
 (2 rows)
 ```
 
-The window sees two rows, because grouping happened first — the module's first lesson has the full
+The window sees two rows, because grouping happened first. The module's first lesson has the full
 order of operations. The window's own ORDER BY is an aggregate, `sum(amt) desc`, which is allowed
 for exactly the same reason.
 

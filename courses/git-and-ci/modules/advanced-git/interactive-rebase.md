@@ -26,7 +26,7 @@ resources:
 
 ## A branch that needs tidying
 
-Work does not arrive tidy. You notice a typo in a message after committing, you put two unrelated changes in one commit because you were in a hurry, and you add a one-line correction to something you did three commits ago. None of that matters while the branch is yours alone — and that is exactly the window in which it can be fixed.
+Work does not arrive tidy. You notice a typo in a message after committing, you put two unrelated changes in one commit because you were in a hurry, and you add a one-line correction to something you did three commits ago. None of that matters while the branch is yours alone, and that is exactly the window in which it can be fixed.
 
 Here is a branch in that state.
 
@@ -157,21 +157,21 @@ aaed053 Add the loaf prices
 $ git status --short
 ```
 
-The top of the file is the list itself, oldest commit first — the reverse of `git log`, because it is read as a sequence of things to do rather than a history to scroll back through. Each line is a command, a hash, and then `#` and the subject. Git works from the hash; the text after it is there for you to read.
+The top of the file is the list itself, oldest commit first, the reverse of `git log`, because it is read as a sequence of things to do rather than a history to scroll back through. Each line is a command, a hash, and then `#` and the subject. Git works from the hash; the text after it is there for you to read.
 
 Under the list is the help, which is the authoritative list of what you may put in the first column:
 
-- `pick` — use the commit as it is. This is what every line starts as.
-- `reword` — use the commit, but stop to edit its message.
-- `edit` — use the commit, then stop with it checked out so you can change it.
-- `squash` — fold this commit into the one above it, and edit the two messages into one.
-- `fixup` — fold this commit into the one above it, and throw this one's message away.
-- `exec` — run a shell command at this point in the replay.
-- `break` — stop here, and wait for `git rebase --continue`.
-- `drop` — do not use the commit at all. Deleting the line does the same thing.
-- `label`, `reset`, `merge`, `update-ref` — the machinery for rebuilding branching history, which [[rewriting-history]] uses.
+- `pick`: use the commit as it is. This is what every line starts as.
+- `reword`: use the commit, but stop to edit its message.
+- `edit`: use the commit, then stop with it checked out so you can change it.
+- `squash`: fold this commit into the one above it, and edit the two messages into one.
+- `fixup`: fold this commit into the one above it, and throw this one's message away.
+- `exec`: run a shell command at this point in the replay.
+- `break`: stop here, and wait for `git rebase --continue`.
+- `drop`: do not use the commit at all. Deleting the line does the same thing.
+- `label`, `reset`, `merge`, `update-ref`: the machinery for rebuilding branching history, which [[rewriting-history]] uses.
 
-Two sentences at the bottom are worth reading twice: the lines can be reordered and are executed from top to bottom, and if you remove a line that commit will be lost. Removing *every* line, on the other hand, aborts the rebase — which is how you back out from inside the editor.
+Two sentences at the bottom are worth reading twice: the lines can be reordered and are executed from top to bottom, and if you remove a line that commit will be lost. Removing *every* line, on the other hand, aborts the rebase, which is how you back out from inside the editor.
 
 Nothing changed here. Every line said `pick`, so the replay produced exactly the commits that were already there, and Git noticed and fast-forwarded instead of building new ones: the hashes after the rebase are the ones from before it. That is worth knowing, because it means an interactive rebase that you escape from without an edit costs you nothing.
 
@@ -181,7 +181,7 @@ In this course the examples always set `GIT_SEQUENCE_EDITOR` to a one-line progr
 
 `Ad the cake prices` needs its `d`. The todo line for it has to say `reword` instead of `pick`, which is one `sed` substitution: find the line containing `cake`, and replace `pick` at the start of it.
 
-Then Git stops on that commit and opens the *message* in your editor — a different editor from the one that edited the todo list, named by `GIT_EDITOR`. Here that is a `sed` program too: replace line 1 with the corrected subject.
+Then Git stops on that commit and opens the *message* in your editor: a different editor from the one that edited the todo list, named by `GIT_EDITOR`. Here that is a `sed` program too: replace line 1 with the corrected subject.
 
 ```console runnable
 $ git reset --hard messy
@@ -206,7 +206,7 @@ $ git show -s --format='%h %an %ad' --date=short HEAD
 
 `[detached HEAD 4f618d1]` is Git building the new commit. A rebase replays commits onto the base with HEAD detached, and only moves the branch to the result at the end, which is why the branch name does not appear until `Successfully rebased and updated refs/heads/counter.`
 
-The author date is still 24 September: rewriting a commit keeps who wrote it and when. What changes is the committer date, set to the moment of the rebase, and that is why the hash is new. Every commit after a rewritten one is rebuilt on top of it and gets a new hash too — here there were none, because the cake commit was the last.
+The author date is still 24 September: rewriting a commit keeps who wrote it and when. What changes is the committer date, set to the moment of the rebase, and that is why the hash is new. Every commit after a rewritten one is rebuilt on top of it and gets a new hash too. Here there were none, because the cake commit was the last.
 
 ## Splitting one commit into two
 
@@ -286,7 +286,7 @@ Read the `git status` output while it is stopped, because it is the clearest des
 
 From there it is two ordinary commits, staging one file each. The two jobs happened to be in two files, which makes this easy; when one file holds both changes, `git add -p` stages a change at a time and the rest of the split is identical.
 
-`git rebase --continue` then carries on with the rest of the list — the cake commit — and the branch ends with five commits instead of four, each doing one thing.
+`git rebase --continue` then carries on with the rest of the list (the cake commit) and the branch ends with five commits instead of four, each doing one thing.
 
 ## Reordering and dropping
 
@@ -329,7 +329,7 @@ Both worked without a conflict, because `hours.md` is a file no other commit on 
 
 Look at what the hashes did. In the reordered branch every commit changed, including `Add the loaf prices`, which is now first. Its content is the same but its parent is not, and a commit's hash covers its parent. In the dropped branch, `0ccdd95 Add the loaf prices` is the same hash as in the reordered one, for exactly the same reason: in both of them it sits directly on `6bbb1f9`.
 
-After the drop, `hours.md` is gone from the working tree. Nothing on the branch creates it any more, so nothing restores it. The commit itself is not destroyed — it is still in the reflog, and `messy` still points at the series that contained it — but the branch no longer has it.
+After the drop, `hours.md` is gone from the working tree. Nothing on the branch creates it any more, so nothing restores it. The commit itself is not destroyed: it is still in the reflog, and `messy` still points at the series that contained it, but the branch no longer has it.
 
 ## Squashing and fixing up
 
@@ -376,7 +376,7 @@ Add the pasties and start the allergen list
 
 With `squash`, Git opens an editor holding both messages, one after the other, for you to edit into one. `GIT_EDITOR=true` is a program that exits straight away without changing the file, so the proposed message is kept exactly as offered: both subjects, with a blank line between them. That is almost never what you want to keep; the point of `squash` is that you write the combined message there.
 
-With `fixup`, there is no editor and no choice. The commit above keeps its message and the folded commit's message is thrown away. The resulting tree is identical — `8fe18f8` and `77983fd` have the same content — and only the message differs.
+With `fixup`, there is no editor and no choice. The commit above keeps its message and the folded commit's message is thrown away. The resulting tree is identical (`8fe18f8` and `77983fd` have the same content) and only the message differs.
 
 The rule of thumb: `squash` when the second commit is real work that deserves a mention, `fixup` when it is a correction to the first.
 
@@ -472,7 +472,7 @@ A detail worth having: `--autosquash` matches on the subject text, not on the ha
 
 There are two different accidents, and two different ways out.
 
-The first is a rebase that is still running — stopped at an `edit`, or at a conflict. `git rebase --abort` undoes everything the rebase has done and puts the branch back exactly where it started.
+The first is a rebase that is still running: stopped at an `edit`, or at a conflict. `git rebase --abort` undoes everything the rebase has done and puts the branch back exactly where it started.
 
 The second is a rebase that finished and produced something wrong. Nothing is lost: `ORIG_HEAD` is written with the branch tip from before the rebase, and `git reset --hard ORIG_HEAD` puts it back.
 
@@ -580,7 +580,7 @@ ddd6b28 2026-09-22 Add the loaf prices
 
 One command: drop the hours commit, reword the cake commit, and fold in the price correction that `--autosquash` found. Three commits, each doing one thing, each with a message that says what it does, and the rye price right from the moment it is first written.
 
-The working tree is the same as it would have been had everything been done properly the first time — the prices are all there, `allergens.md` is there, `hours.md` is not, and nothing is uncommitted.
+The working tree is the same as it would have been had everything been done properly the first time: the prices are all there, `allergens.md` is there, `hours.md` is not, and nothing is uncommitted.
 
 ## What to remember
 
@@ -590,7 +590,7 @@ The working tree is the same as it would have been had everything been done prop
 
 `git rebase --abort` gets you out of a rebase in progress; `git reset --hard ORIG_HEAD` gets you out of one that finished.
 
-And the condition on all of it: every commit that comes out is a new commit, with a new hash. That is fine for work nobody else has, and it is a problem for work they do — anyone who has the old commits has to be told. Rewriting shared branches has its own rules, and [[rewriting-history]] and [[remotes-and-collaboration]] are where they are.
+And the condition on all of it: every commit that comes out is a new commit, with a new hash. That is fine for work nobody else has, and it is a problem for work they do: anyone who has the old commits has to be told. Rewriting shared branches has its own rules, and [[rewriting-history]] and [[remotes-and-collaboration]] are where they are.
 
 ```quiz
 id: rebase-todo-order
@@ -646,7 +646,7 @@ title: Fix a message and remove a commit
 goal: |
   In `~/lab/advanced-git/tidy-messages/`, the branch `counter` has four commits on top of `main`.
 
-  Two of them are wrong. `Ad the cake prices` is missing a letter: the subject should read `Add the cake prices`. And `Note the opening hours` does not belong on this branch at all — it should not be in the series.
+  Two of them are wrong. `Ad the cake prices` is missing a letter: the subject should read `Add the cake prices`. And `Note the opening hours` does not belong on this branch at all: it should not be in the series.
 
   Rebuild the branch so it has three commits, in the same order as now, with the corrected subject and no trace of the hours commit in the working tree. Do not move `main`, and do not change what any commit does to the files.
 setup: |
@@ -797,7 +797,7 @@ goal: |
 
   Correct it so that the branch ends up looking as though the price was never wrong: four commits, the same four subjects as now, and the change to `prices.md` made by `Add the loaf prices` already carrying `Rye: 3.80`.
 
-  Do it the way the lesson does — make the correction as its own commit that names the commit it belongs to, then fold it in with one rebase. Do not edit the earlier commit by hand.
+  Do it the way the lesson does: make the correction as its own commit that names the commit it belongs to, then fold it in with one rebase. Do not edit the earlier commit by hand.
 setup: |
   REBASE_DIR=/home/learner/lab/advanced-git/tidy-price
   @include shared/rebase-start.sh

@@ -1,7 +1,7 @@
 ---
 id: hierarchical-and-parallel
 title: "Hierarchical and parallel states"
-summary: "Real workflows nest: `inReview` is not atomic — inside it, a legal check and an editorial check run at the same time, and the document leaves review only when both clear. This lesson models that with a discriminated union whose `inReview` arm carries its own sub-state, and whose sub-state is a record of two parallel regions each holding its own little `pending`/`cleared` value. A single `review` function advances either region and lets `approve` through only when a predicate over both regions holds. It captures a region clearing, an approval blocked because the other region is still pending, and the approval succeeding once both have cleared."
+summary: "Real workflows nest: `inReview` is not atomic; inside it, a legal check and an editorial check run at the same time, and the document leaves review only when both clear. This lesson models that with a discriminated union whose `inReview` arm carries its own sub-state, and whose sub-state is a record of two parallel regions each holding its own little `pending`/`cleared` value. A single `review` function advances either region and lets `approve` through only when a predicate over both regions holds. It captures a region clearing, an approval blocked because the other region is still pending, and the approval succeeding once both have cleared."
 minutes: 26
 objectives:
   - "Model a compound state as a discriminated-union arm that carries its sub-state"
@@ -14,24 +14,24 @@ sources:
     url: https://stately.ai/docs/parallel-states
   - title: "Stately: Parent (compound) states"
     url: https://stately.ai/docs/parent-states
-  - title: "TypeScript Handbook: Narrowing — discriminated unions"
+  - title: "TypeScript Handbook: Narrowing (discriminated unions)"
     url: https://www.typescriptlang.org/docs/handbook/2/narrowing.html#discriminated-unions
 resources:
-  - title: "Wikipedia: UML state machine — nested and orthogonal regions"
+  - title: "Wikipedia: UML state machine (nested and orthogonal regions)"
     url: https://en.wikipedia.org/wiki/UML_state_machine
     kind: reference
     note: "The statechart ideas this lesson encodes in types: hierarchically nested states, and orthogonal (parallel) regions that are active at the same time."
   - title: "Stately: States"
     url: https://stately.ai/docs/states
     kind: reference
-    note: "How a compound state contains child states — the conceptual model behind the `inReview` arm carrying its own `Review` sub-state."
+    note: "How a compound state contains child states, the conceptual model behind the `inReview` arm carrying its own `Review` sub-state."
 ---
 
 ## When a state has states inside it
 
-Up to now each state has been atomic — `inReview` was a single name. But review is really two jobs running side by side: a **legal** check and an **editorial** check. Each is independently either pending or cleared, both are happening while the document is `inReview`, and the document may be approved only once *both* have cleared. That is two ideas from statecharts at once: **hierarchy** (a state that contains a smaller machine) and **parallel regions** (two sub-states active simultaneously, also called orthogonal regions).
+Up to now each state has been atomic: `inReview` was a single name. But review is really two jobs running side by side: a **legal** check and an **editorial** check. Each is independently either pending or cleared, both are happening while the document is `inReview`, and the document may be approved only once *both* have cleared. That is two ideas from statecharts at once: **hierarchy** (a state that contains a smaller machine) and **parallel regions** (two sub-states active simultaneously, also called orthogonal regions).
 
-The flat union from the earlier lessons cannot express this: there is no place on the bare literal `"inReview"` to hang the legal/editorial sub-state. The fix is to make the document's state a **discriminated union** where each arm carries exactly the data that state needs — and the `inReview` arm's data is itself a little machine.
+The flat union from the earlier lessons cannot express this: there is no place on the bare literal `"inReview"` to hang the legal/editorial sub-state. The fix is to make the document's state a **discriminated union** where each arm carries exactly the data that state needs, and the `inReview` arm's data is itself a little machine.
 
 ## Each state carries its own data
 
@@ -91,7 +91,7 @@ EOF
 
 The shape changed from a union of **literals** to a union of **objects**, each with a `kind` discriminant. That is what buys the nesting:
 
-- `{ kind: "draft" }` and `{ kind: "published" }` carry nothing — they are atomic.
+- `{ kind: "draft" }` and `{ kind: "published" }` carry nothing: they are atomic.
 - `{ kind: "approved"; by: string }` carries who approved.
 - `{ kind: "inReview"; review: Review }` carries a whole `Review`, and `Review` is a **record of two parallel regions**: `legal` and `editorial`, each a `Region` that is independently `"pending"` or `"cleared"`.
 
@@ -110,11 +110,11 @@ approved by ada
 
 Step by step:
 
-- **One region clears.** `clearLegal` returns a new `inReview` with `legal: "cleared"` and `editorial` untouched — the spread `{ ...state.review, legal: "cleared" }` changes one region and copies the other. The first line shows `legal` cleared while `editorial` is still `pending`: the regions are genuinely independent.
-- **Approval blocked.** `approve` arrives while `editorial` is still `pending`. `bothCleared` is `false`, so the function returns `state` unchanged — still `inReview`. This is a guard, exactly like the ones in the previous lesson, but the condition is a predicate over the parallel regions.
+- **One region clears.** `clearLegal` returns a new `inReview` with `legal: "cleared"` and `editorial` untouched: the spread `{ ...state.review, legal: "cleared" }` changes one region and copies the other. The first line shows `legal` cleared while `editorial` is still `pending`: the regions are genuinely independent.
+- **Approval blocked.** `approve` arrives while `editorial` is still `pending`. `bothCleared` is `false`, so the function returns `state` unchanged, still `inReview`. This is a guard, exactly like the ones in the previous lesson, but the condition is a predicate over the parallel regions.
 - **Approval succeeds.** After `clearEditorial`, both regions are `cleared`, so the next `approve` passes the guard and moves to `{ kind: "approved"; by: "ada" }`. The third line reads `approved by ada`.
 
-Two details carry the types. The early `if (state.kind !== "inReview") return state` **narrows** `state` to the `inReview` arm for the rest of the function, which is why `state.review` is reachable — it exists on no other arm. And in the `clear` cases the whole result is rebuilt rather than mutated, so each transition produces a fresh `DocState` and the previous one is untouched. `[[narrowing]]` is the discriminant mechanism doing the work.
+Two details carry the types. The early `if (state.kind !== "inReview") return state` **narrows** `state` to the `inReview` arm for the rest of the function, which is why `state.review` is reachable: it exists on no other arm. And in the `clear` cases the whole result is rebuilt rather than mutated, so each transition produces a fresh `DocState` and the previous one is untouched. `[[narrowing]]` is the discriminant mechanism doing the work.
 
 ```quiz
 id: hp-why-union-of-objects
@@ -146,8 +146,8 @@ explain: "Two regions of two values each already make four combinations; a third
 - **Flattening sub-state into optional top-level fields.** `review?: Review` on a flat union puts the field on every state, meaningful on one. Put it inside the `inReview` arm so only that state carries it, and narrowing guards access.
 - **Enumerating every region combination as its own state.** `legalCleared`, `editorialCleared`, `bothCleared`… multiplies with each region. Model regions as a record of independent values and compute "done" with a predicate.
 - **Reading `state.review` without narrowing `kind`.** `review` exists only on the `inReview` arm, so it is a type error until you check `state.kind === "inReview"` (or early-return otherwise). Narrow first.
-- **Mutating one region in place.** `state.review.legal = "cleared"` changes the old state object. Rebuild — `{ ...state.review, legal: "cleared" }` — so each transition returns a fresh `DocState`.
-- **Letting a compound state exit while a region is pending.** The transition out (`approve`) must be guarded on all regions — `bothCleared(state.review)` — or the document leaves review half-checked.
+- **Mutating one region in place.** `state.review.legal = "cleared"` changes the old state object. Rebuild: `{ ...state.review, legal: "cleared" }`, so each transition returns a fresh `DocState`.
+- **Letting a compound state exit while a region is pending.** The transition out (`approve`) must be guarded on all regions, `bothCleared(state.review)`, or the document leaves review half-checked.
 ```
 
 ## Practice
@@ -157,7 +157,7 @@ id: hp-checkout
 title: A checkout with two parallel regions
 goal: |
   Work in `~/lab/state-machine/task-checkout`. A checkout collects two things
-  in parallel — payment and address — and can only confirm once both are done.
+  in parallel (payment and address) and can only confirm once both are done.
   In `checkout.ts`:
 
   - `type Field = "pending" | "done"` and

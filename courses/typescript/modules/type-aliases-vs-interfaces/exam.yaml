@@ -2,19 +2,19 @@ id: type-aliases-vs-interfaces-exam
 title: "Exam: [[type-aliases-vs-interfaces]]"
 intro: |
   Six lessons on naming a type and on choosing the right tool to name it. Type
-  aliases — `type Name = ...` puts a name on any type at all: a union, a tuple,
+  aliases. `type Name = ...` puts a name on any type at all: a union, a tuple,
   a function, a primitive, an object shape. An alias is a synonym, not a new
   distinct type, and it is closed: a second declaration of the same name is a
-  `TS2300` duplicate identifier. Interfaces — the `interface` keyword describes
+  `TS2300` duplicate identifier. Interfaces: the `interface` keyword describes
   an object shape, builds on others with `extends`, and attaches to a class
   with `implements`, which is a compile-time contract (`TS2420` when a member
-  is missing) that emits no runtime code. Declaration merging — two interfaces
+  is missing) that emits no runtime code. Declaration merging: two interfaces
   of the same name combine into one shape, which is an asset for a public,
   extensible API and a hazard when a local name collides with a built-in
-  global. `extends` versus intersection — both combine object shapes, but a
+  global. `extends` versus intersection: both combine object shapes, but a
   conflicting property is a `TS2430` error at an `extends` declaration, while
   an intersection folds the conflict into `never` and fails only later at the
-  assignment with `TS2322`. The rule of thumb — interfaces for object shapes
+  assignment with `TS2322`. The rule of thumb: interfaces for object shapes
   and public API, aliases for everything that is not a plain object shape. And
   the two features that make aliases more than a convenience: recursion
   (through an object or array, or a `TS2456` circular reference) and type
@@ -32,7 +32,7 @@ questions:
   - id: e-tai-alias-any
     question: "What can a type alias name that an interface cannot?"
     options:
-      - text: "A union, a tuple, a function type, a primitive — any type, not just an object shape"
+      - text: "A union, a tuple, a function type, a primitive: any type, not just an object shape"
         correct: true
       - "Only object shapes, same as an interface"
       - "Only primitives"
@@ -41,7 +41,7 @@ questions:
   - id: e-tai-synonym
     question: "Given `type Age = number`, how does a value typed `Age` relate to `number`?"
     options:
-      - text: "They are the same type — an alias is a synonym, so the two assign freely both ways"
+      - text: "They are the same type: an alias is a synonym, so the two assign freely both ways"
         correct: true
       - "`Age` is a new distinct type that needs a cast to become `number`"
       - "`Age` is a subtype of `number`"
@@ -50,7 +50,7 @@ questions:
   - id: e-tai-alias-closed
     question: "What happens when you declare `type Color` twice in the same scope?"
     options:
-      - text: "`TS2300` duplicate identifier — an alias is closed and does not merge"
+      - text: "`TS2300` duplicate identifier: an alias is closed and does not merge"
         correct: true
       - "The two definitions merge into one"
       - "The second silently replaces the first"
@@ -77,7 +77,7 @@ questions:
   - id: e-tai-extends-many
     question: "Can one interface extend several interfaces at once?"
     options:
-      - text: "Yes — `interface C extends A, B` collects every member of A and B"
+      - text: "Yes: `interface C extends A, B` collects every member of A and B"
         correct: true
       - "No, an interface extends at most one other"
       - "Only if A and B share no members"
@@ -86,7 +86,7 @@ questions:
   - id: e-tai-implements-ts2420
     question: "A `class Person implements Aged` declares `name` but not the required `age`. What does the compiler report?"
     options:
-      - text: "`TS2420` — the class incorrectly implements the interface, `age` is missing"
+      - text: "`TS2420`: the class incorrectly implements the interface, `age` is missing"
         correct: true
       - "Nothing; `age` is added automatically"
       - "`TS2741` on the first `new Person()`"
@@ -95,7 +95,7 @@ questions:
   - id: e-tai-implements-noruntime
     question: "What does an `implements` clause add to the emitted JavaScript?"
     options:
-      - text: "Nothing — it is a compile-time contract that emits no code and supplies no members"
+      - text: "Nothing: it is a compile-time contract that emits no code and supplies no members"
         correct: true
       - "A copy of the interface's members with default values"
       - "A base class to call with `super`"
@@ -140,7 +140,7 @@ questions:
   - id: e-tai-extends-conflict
     question: "`interface Sub extends Base` where `Base` has `id: string` and `Sub` redeclares `id: number`. Where and what is the error?"
     options:
-      - text: "`TS2430` at the `extends` clause — `Sub` incorrectly extends `Base`"
+      - text: "`TS2430` at the `extends` clause: `Sub` incorrectly extends `Base`"
         correct: true
       - "`TS2322` at the first object that uses `Sub`"
       - "No error; `id` becomes `number`"
@@ -167,7 +167,7 @@ questions:
   - id: e-tai-rule-union
     question: "You need to name `\"red\" | \"green\" | \"blue\"`. Which tool?"
     options:
-      - text: "A type alias — a union is not an object shape"
+      - text: "A type alias: a union is not an object shape"
         correct: true
       - "An interface"
       - "Either, by the rule of thumb"
@@ -176,9 +176,9 @@ questions:
   - id: e-tai-rule-public
     question: "You publish a library and want consumers to be able to add members to one of your object types. Which tool?"
     options:
-      - text: "An interface — its openness lets consumers augment it through declaration merging"
+      - text: "An interface: its openness lets consumers augment it through declaration merging"
         correct: true
-      - "A type alias — it is closed, which public types need"
+      - "A type alias: it is closed, which public types need"
       - "A class, so it can be instantiated"
       - "Either; it makes no difference"
     explain: "Interface merging is the mechanism for augmenting a library's types. A public, extensible object shape is the strongest case for an interface."
@@ -190,7 +190,7 @@ questions:
       - "An alias is always wrong here"
       - "An interface is always wrong here"
       - "Only a class is appropriate"
-    explain: "The rule earns its keep at the extremes — non-object types are always aliases, public extensible shapes are strongly interfaces. A local object shape is a wash that consistency settles."
+    explain: "The rule earns its keep at the extremes. Non-object types are always aliases, public extensible shapes are strongly interfaces. A local object shape is a wash that consistency settles."
   - id: e-tai-recursive-ok
     question: "Why is `type Json = string | number | null | Json[] | { [k: string]: Json }` legal?"
     options:
@@ -208,20 +208,20 @@ questions:
       - "A union cannot contain a string"
       - "Aliases cannot be recursive at all"
       - "`Loop` is a reserved word"
-    explain: "A bare self-reference in a union has no base case — expanding `Loop` just yields `Loop` again. Recursion must go through a structure, so the direct form is a circular reference."
+    explain: "A bare self-reference in a union has no base case. Expanding `Loop` just yields `Loop` again. Recursion must go through a structure, so the direct form is a circular reference."
   - id: e-tai-generic-alias
     question: "What does the type parameter in `type Box<T> = { value: T }` let you do?"
     options:
-      - text: "Reuse the same shape over many element types — `Box<string>`, `Box<number>`, and so on"
+      - text: "Reuse the same shape over many element types: `Box<string>`, `Box<number>`, and so on"
         correct: true
       - "Make the alias recursive"
       - "Merge the alias with another"
       - "Add runtime generics to the emitted code"
-    explain: "A type parameter turns the alias into a shape parameterised over the type it holds. You supply the argument at the use site, like passing a value to a function — but for types."
+    explain: "A type parameter turns the alias into a shape parameterised over the type it holds. You supply the argument at the use site, like passing a value to a function, but for types."
   - id: e-tai-generic-missing-arg
     question: "Given `type Box<T> = { value: T }`, what is wrong with `const b: Box = { value: 1 }`?"
     options:
-      - text: "`Box` is generic and needs its type argument — write `Box<number>`"
+      - text: "`Box` is generic and needs its type argument: write `Box<number>`"
         correct: true
       - "Nothing; `T` defaults to `any`"
       - "`value` must be a string"
@@ -241,7 +241,7 @@ practical:
       goal: |
         Work in `~/lab/exam-type-aliases-vs-interfaces`. Write `model.ts` with:
 
-        - a type alias `Role = "admin" | "user"` (a union — alias only),
+        - a type alias `Role = "admin" | "user"` (a union, alias only),
         - an interface `Entity` with `id: string`,
         - an interface `Account` that `extends Entity` and adds
           `name: string` and `role: Role`,
@@ -253,7 +253,7 @@ practical:
           returns `{ ok: true, value }` for the matching user or
           `{ ok: false, error: "not found" }`.
 
-        Build two users — `("u1", "Ada", "admin")` and `("u2", "Grace", "user")` —
+        Build two users: `("u1", "Ada", "admin")` and `("u2", "Grace", "user")`,
         then look up `"u2"` and `"u9"` and print, for each, the user's
         `name + ":" + role` on success or the error on failure:
 

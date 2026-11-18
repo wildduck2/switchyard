@@ -1,7 +1,7 @@
 ---
 id: recovering-lost-work
 title: "Recovering lost work"
-summary: "Three accidents have already happened to this repository: a branch was deleted, a `git reset --hard` threw away two commits, and a stash was dropped. None of the work is gone. This lesson recovers the first two from the reflog with `git branch` and `git reset --hard main@{1}`, then goes after the third — which the reflog does not record — with `git fsck --unreachable --no-reflogs`, identifies the stash commit by its two parents, and puts it back with `git stash store`."
+summary: "Three accidents have already happened to this repository: a branch was deleted, a `git reset --hard` threw away two commits, and a stash was dropped. None of the work is gone. This lesson recovers the first two from the reflog with `git branch` and `git reset --hard main@{1}`, then goes after the third, which the reflog does not record, with `git fsck --unreachable --no-reflogs`, identifies the stash commit by its two parents, and puts it back with `git stash store`."
 minutes: 90
 objectives:
   - "Read the whole story of a repository's accidents out of `git reflog`"
@@ -31,7 +31,7 @@ resources:
 
 ## Nothing is gone yet
 
-Git writes objects and almost never deletes them. A deleted branch, a bad reset, a dropped stash — every one of those removes a *name*, and the commit it named sits in the object store until garbage collection comes round, which it will not do for weeks, and will not do at all while a reflog entry still points there.
+Git writes objects and almost never deletes them. A deleted branch, a bad reset, a dropped stash: every one of those removes a *name*, and the commit it named sits in the object store until garbage collection comes round, which it will not do for weeks, and will not do at all while a reflog entry still points there.
 
 So recovery is a search problem, not a repair problem. There are two places to search:
 
@@ -74,11 +74,11 @@ c9a8c43 HEAD@{6}: commit: book: buns as well
 56494d8 HEAD@{8}: commit (initial): book: the opening page
 ```
 
-Read it from the bottom: four commits, a switch to `mill`, a commit there, a switch back — and then two resets. That is the whole history of the accidents, written down by Git as it happened.
+Read it from the bottom: four commits, a switch to `mill`, a commit there, a switch back, and then two resets. That is the whole history of the accidents, written down by Git as it happened.
 
 `HEAD@{1}`, `reset: moving to HEAD`, is the tell-tale of a stash: pushing one resets the working tree to HEAD after saving it. `HEAD@{0}`, `reset: moving to HEAD~2`, is the bad reset. And `HEAD@{3}` is a commit on a branch that no longer exists.
 
-Nothing says "mill was deleted" — branch deletion is not a HEAD move — but the commit is right there, and that is enough. The everyday use of this log is [[undo-and-recovery]]; here we are reading it for the object names.
+Nothing says "mill was deleted" (branch deletion is not a HEAD move) but the commit is right there, and that is enough. The everyday use of this log is [[undo-and-recovery]]; here we are reading it for the object names.
 
 ## The branch back
 
@@ -127,9 +127,9 @@ c9a8c43 book: buns as well
 56494d8 book: the opening page
 ```
 
-A branch's own reflog is shorter and more direct than HEAD's: `main@{1}` is where main pointed one move ago — before the reset. `git rev-parse` shows it is `aefd671`, the commit `git log` was refusing to show, and `git reset --hard main@{1}` puts the branch back there.
+A branch's own reflog is shorter and more direct than HEAD's: `main@{1}` is where main pointed one move ago, before the reset. `git rev-parse` shows it is `aefd671`, the commit `git log` was refusing to show, and `git reset --hard main@{1}` puts the branch back there.
 
-Four commits again. Notice what made this safe: the working tree was clean, so `--hard` had nothing of yours to overwrite. The rule that follows is worth saying plainly — a reset can always be undone, because the commits survive and the reflog remembers; *uncommitted changes destroyed by `--hard` cannot be*, because they were never an object. That asymmetry is the whole argument for committing early and often, which [[rewriting-history]] relies on too.
+Four commits again. Notice what made this safe: the working tree was clean, so `--hard` had nothing of yours to overwrite. The rule that follows is worth saying plainly: a reset can always be undone, because the commits survive and the reflog remembers; *uncommitted changes destroyed by `--hard` cannot be*, because they were never an object. That asymmetry is the whole argument for committing early and often, which [[rewriting-history]] relies on too.
 
 ## The stash the reflog does not know about
 
@@ -144,7 +144,7 @@ heads
 tags
 ```
 
-The stash list is empty, `refs/stash` does not resolve — `fatal: Needed a single revision`, exit status 128 — and `.git/refs` holds only `heads` and `tags`. Dropping the last stash entry removes the reference and its log together, so there is no `stash@{1}` to fall back on and nothing in the HEAD reflog that names the stash commit.
+The stash list is empty, `refs/stash` does not resolve (`fatal: Needed a single revision`, exit status 128) and `.git/refs` holds only `heads` and `tags`. Dropping the last stash entry removes the reference and its log together, so there is no `stash@{1}` to fall back on and nothing in the HEAD reflog that names the stash commit.
 
 This is the case the reflog cannot help with, and it is the reason the next command exists.
 
@@ -160,7 +160,7 @@ unreachable tree 747f292ead01d9db97d0f9ef073fb3e9e397deea
 
 `git fsck --unreachable` lists objects no reference reaches. `--no-reflogs` tells it to ignore reflog entries as well, which is what makes the answer useful: without it the two commits we just recovered would still be counted as reached, and with it we see only what is genuinely unnamed.
 
-Four objects, and two of them are commits. The other two — a blob and a tree — belong to one of those commits and would have been listed as part of it; they show up separately because `fsck` reports each unreachable object, not only the roots.
+Four objects, and two of them are commits. The other two (a blob and a tree) belong to one of those commits and would have been listed as part of it; they show up separately because `fsck` reports each unreachable object, not only the roots.
 
 ## Which commit is which
 
@@ -189,7 +189,7 @@ $ git show --stat --format="%h %s" 1ea5c65ca8385bffe7a1bdd86c9a37172b6b03b6
  1 file changed, 1 insertion(+)
 ```
 
-Here is how to be sure. A stash commit has **two** parents — the commit you were on, and the index commit — and that shape is exactly what `git stash` looks for when it is handed a commit. `git show --stat` confirms the content: one line added to `hours.md`, which is the work that went missing.
+Here is how to be sure. A stash commit has **two** parents (the commit you were on, and the index commit) and that shape is exactly what `git stash` looks for when it is handed a commit. `git show --stat` confirms the content: one line added to `hours.md`, which is the work that went missing.
 
 ## Putting it back
 
@@ -247,7 +247,7 @@ $ git fsck --unreachable --no-reflogs | wc -l
 
 `git fsck --lost-found` does the same search and writes what it finds into `.git/lost-found`: one file per dangling commit, named after the commit, which gives you something to `git show` your way through at leisure.
 
-Two words that are easy to confuse: **unreachable** means nothing reaches it; **dangling** means nothing reaches it *and* no other unreachable object reaches it either — a root of the lost part of the graph. The popped stash is dangling again, because popping dropped the entry; its index commit is merely unreachable, since the stash commit is its parent. Four unreachable objects, one dangling commit.
+Two words that are easy to confuse: **unreachable** means nothing reaches it; **dangling** means nothing reaches it *and* no other unreachable object reaches it either, a root of the lost part of the graph. The popped stash is dangling again, because popping dropped the entry; its index commit is merely unreachable, since the stash commit is its parent. Four unreachable objects, one dangling commit.
 
 None of this lasts forever. These objects are kept because they are young and because reflog entries name some of them; a `git gc --prune=now` after `git reflog expire --expire-unreachable=now --all` would end the story, which is why those two commands belong on a schedule you chose rather than in a panic.
 
@@ -287,7 +287,7 @@ count: 20
 size: 80
 ```
 
-Six commits, two branches, no stash entries, a clean tree — and all three accidents undone, without a single object being created or restored from a backup. Everything here was already in `.git`; the work was finding the names.
+Six commits, two branches, no stash entries, a clean tree, and all three accidents undone, without a single object being created or restored from a backup. Everything here was already in `.git`; the work was finding the names.
 
 ## Practice
 
@@ -365,7 +365,7 @@ title: Find the dropped stash among the unreachable commits
 goal: |
   Work in `~/lab/git-internals/lost-find/book`. A stash was pushed and then dropped, so it is in neither the stash list nor the reflog.
 
-  Find the commit that holds the stashed working tree — not the index commit beside it — and write its full object name into `~/lab/git-internals/lost-find/stash.txt`. Do not change anything in the repository.
+  Find the commit that holds the stashed working tree (not the index commit beside it) and write its full object name into `~/lab/git-internals/lost-find/stash.txt`. Do not change anything in the repository.
 hints:
   - '`git fsck --unreachable --no-reflogs` lists what nothing points at.'
   - '`git log --no-walk` prints a commit without following its parents, which turns a list of names into subjects.'
@@ -437,13 +437,13 @@ solution: |
 id: lost-what-reset-destroys
 question: "`git reset --hard` is routinely called dangerous, yet the two commits it dropped here came back in one command. What does it actually destroy?"
 options:
-  - text: "Uncommitted changes in the working tree and index — the commits survive, because they are objects the reflog still names"
+  - text: "Uncommitted changes in the working tree and index: the commits survive, because they are objects the reflog still names"
     correct: true
   - text: "The commits, which is why the reflog has to rebuild them"
   - text: "Nothing at all; `--hard` only moves the branch pointer"
   - text: "The reflog entries for the branch, which is why you must act quickly"
 explain: |
-  A commit is an object, and `reset` only writes a new value into a branch file — the object is untouched and the reflog records where the branch was. Uncommitted work is different in kind: it was never written to the object store, so there is nothing to recover and no record that it existed. That is the real danger, and committing turns it into the safe case.
+  A commit is an object, and `reset` only writes a new value into a branch file: the object is untouched and the reflog records where the branch was. Uncommitted work is different in kind: it was never written to the object store, so there is nothing to recover and no record that it existed. That is the real danger, and committing turns it into the safe case.
 ```
 
 ```quiz
@@ -456,7 +456,7 @@ options:
   - text: "`--no-reflogs` makes the search faster by skipping log files"
   - text: "It deletes the reflogs first, which is what exposes the objects"
 explain: |
-  Reachability includes the reflogs by default, and that is usually what you want — it is why `git gc` does not eat a commit you orphaned this morning. When you are hunting for lost work, it hides the answer instead, because the thing you are looking for is often still named by a reflog entry. `--no-reflogs` asks the stricter question; it changes nothing on disk.
+  Reachability includes the reflogs by default, and that is usually what you want: it is why `git gc` does not eat a commit you orphaned this morning. When you are hunting for lost work, it hides the answer instead, because the thing you are looking for is often still named by a reflog entry. `--no-reflogs` asks the stricter question; it changes nothing on disk.
 ```
 
 ```quiz
@@ -469,18 +469,18 @@ options:
   - text: "The index commit has no tree"
   - text: "Only the stash commit is listed by `git fsck`; the index commit is hidden"
 explain: |
-  `git stash push` writes a commit for the index as it stood, then a commit whose first parent is HEAD and whose second parent is that index commit — and that two-parent shape is what `git stash store` checks when it decides whether a commit is "stash-like". The subjects are a quicker tell, and `git show --stat` confirms you have the one with your work in it.
+  `git stash push` writes a commit for the index as it stood, then a commit whose first parent is HEAD and whose second parent is that index commit, and that two-parent shape is what `git stash store` checks when it decides whether a commit is "stash-like". The subjects are a quicker tell, and `git show --stat` confirms you have the one with your work in it.
 ```
 
 ```quiz
 id: lost-dangling-vs-unreachable
 question: "`git fsck` reports four unreachable objects but only one dangling commit. What is the difference?"
 options:
-  - text: "Dangling means unreachable and not reached by any other unreachable object — the roots of the lost graph, rather than everything in it"
+  - text: "Dangling means unreachable and not reached by any other unreachable object: the roots of the lost graph, rather than everything in it"
     correct: true
   - text: "Dangling objects are corrupt; unreachable ones are merely unused"
   - text: "Dangling counts only commits; unreachable counts only blobs and trees"
   - text: "Dangling objects are already scheduled for deletion; unreachable ones are not"
 explain: |
-  Both describe perfectly valid objects nothing names. "Unreachable" is the whole set, including the trees and blobs hanging under a lost commit; "dangling" is the subset you would actually start from, which is why `git fsck --lost-found` writes those and not the rest. Neither word means damaged — `fsck` reports corruption separately, and loudly.
+  Both describe perfectly valid objects nothing names. "Unreachable" is the whole set, including the trees and blobs hanging under a lost commit; "dangling" is the subset you would actually start from, which is why `git fsck --lost-found` writes those and not the rest. Neither word means damaged: `fsck` reports corruption separately, and loudly.
 ```

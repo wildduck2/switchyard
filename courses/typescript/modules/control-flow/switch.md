@@ -1,7 +1,7 @@
 ---
 id: switch
 title: switch
-summary: "A `switch` compares one value against a list of `case` labels and runs the matching branch. Its defining quirk is fall-through: without a `break` (or a `return`), execution slides from one case into the next — a trap when it is an accident, and a tool when it is deliberate, for grouping several labels under one body. This lesson writes a `switch`, groups cases on purpose, shows the bug a missing `break` causes, and notes that `switch` narrows a union just as `if` does."
+summary: "A `switch` compares one value against a list of `case` labels and runs the matching branch. Its defining quirk is fall-through: without a `break` (or a `return`), execution slides from one case into the next, a trap when it is an accident, and a tool when it is deliberate, for grouping several labels under one body. This lesson writes a `switch`, groups cases on purpose, shows the bug a missing `break` causes, and notes that `switch` narrows a union just as `if` does."
 minutes: 20
 objectives:
   - "Match a value against `case` labels with `switch`"
@@ -16,7 +16,7 @@ sources:
   - title: "MDN: break"
     url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Statements/break
 resources:
-  - title: "MDN: switch — breaking and fall-through"
+  - title: "MDN: switch (breaking and fall-through)"
     url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Statements/switch#breaking_and_fall-through
     kind: docs
     note: "The precise rules for how execution leaves a case, or does not. Read this once and the fall-through bug stops surprising you."
@@ -88,7 +88,7 @@ two
 many
 ```
 
-`size(1)` matches `case 1`, sets `label` to `"one"` — and then, with no `break`, falls into `case 2`, which overwrites `label` with `"two"` and finally breaks. So `size(1)` is `"two"`, almost certainly not what the author wanted. `size(2)` matches `case 2` straight away and is `"two"`. `size(9)` takes `default`. The fix is a `break` (or `return`) at the end of every case that has its own body. Because this trap is so easy to hit, many teams lint against unintended fall-through.
+`size(1)` matches `case 1`, sets `label` to `"one"`, and then, with no `break`, falls into `case 2`, which overwrites `label` with `"two"` and finally breaks. So `size(1)` is `"two"`, almost certainly not what the author wanted. `size(2)` matches `case 2` straight away and is `"two"`. `size(9)` takes `default`. The fix is a `break` (or `return`) at the end of every case that has its own body. Because this trap is so easy to hit, many teams lint against unintended fall-through.
 
 ```quiz
 id: cf-sw-fallthrough
@@ -99,12 +99,12 @@ options:
   - "The `switch` ends"
   - "It jumps to `default`"
   - "A compile error"
-explain: "Without `break` or `return`, control slides into the following case and runs its body too. That is fall-through — deliberate when cases are stacked with no body, a bug when a case has its own body."
+explain: "Without `break` or `return`, control slides into the following case and runs its body too. That is fall-through: deliberate when cases are stacked with no body, a bug when a case has its own body."
 ```
 
 ## switch narrows, too
 
-Like an `if`, a `switch` narrows the value inside each case. Switching on a string, the compiler knows that inside `case "Sat":` the value is exactly `"Sat"`. This matters most when you switch on the tag of a discriminated union — a pattern so central it gets its own lesson at the end of this module, where a `default` case can make the compiler *prove* you handled every variant. For now, reach for `switch` whenever you are comparing one value against a handful of constants: it reads more clearly than a ladder of `else if`.
+Like an `if`, a `switch` narrows the value inside each case. Switching on a string, the compiler knows that inside `case "Sat":` the value is exactly `"Sat"`. This matters most when you switch on the tag of a discriminated union, a pattern so central it gets its own lesson at the end of this module, where a `default` case can make the compiler *prove* you handled every variant. For now, reach for `switch` whenever you are comparing one value against a handful of constants: it reads more clearly than a ladder of `else if`.
 
 ```quiz
 id: cf-sw-group
@@ -122,7 +122,7 @@ explain: "Deliberate fall-through groups labels: write `case \"Sat\":` directly 
 - **Forgetting `break`.** A case with a body and no `break`/`return` falls into the next one. End every such case deliberately.
 - **Expecting loose matching.** `case` uses `===`. `case 1:` does not match the string `"1"`.
 - **Declaring a `const` in a bare case.** A `let`/`const` in one case leaks into sibling cases' scope; wrap the case body in `{ }` to give it its own block.
-- **Leaving out `default`.** Without it, an unmatched value runs nothing. Add a `default`, or — for a union — use the exhaustiveness check from the last lesson.
+- **Leaving out `default`.** Without it, an unmatched value runs nothing. Add a `default`, or, for a union, use the exhaustiveness check from the last lesson.
 ```
 
 ## Practice

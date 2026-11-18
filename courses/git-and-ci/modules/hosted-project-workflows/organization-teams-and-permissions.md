@@ -1,7 +1,7 @@
 ---
 id: organization-teams-and-permissions
 title: "Organizations, teams and permissions"
-summary: "Git has no users and no permissions: the server has them. This lesson takes an organization's manifest — members, teams, per-repository grants, protected branches, tag rules — and turns it into a pre-receive hook that judges every push. It reads the manifest with jq, shows that a repository with no rules accepts anything from anybody, installs the rules, then watches a write member push a topic branch, be refused on a protected branch and on a tag, sees a reader and a member of no team refused, learns why one bad ref sinks a whole push, and grants somebody access by editing the data."
+summary: "Git has no users and no permissions: the server has them. This lesson takes an organization's manifest (members, teams, per-repository grants, protected branches, tag rules) and turns it into a pre-receive hook that judges every push. It reads the manifest with jq, shows that a repository with no rules accepts anything from anybody, installs the rules, then watches a write member push a topic branch, be refused on a protected branch and on a tag, sees a reader and a member of no team refused, learns why one bad ref sinks a whole push, and grants somebody access by editing the data."
 minutes: 60
 objectives:
   - "Say where permissions live in a hosting service, and why nothing in a bare repository enforces them by default"
@@ -36,7 +36,7 @@ resources:
 
 ## Permissions are not a Git feature
 
-Git has no users. A commit carries an author line, which is a string you choose, and a push carries no identity at all. Everything a hosting service calls a permission — organizations, teams, repository roles, protected branches, who may push a tag — is the service's own layer, enforced on the server, before Git is allowed to update a ref.
+Git has no users. A commit carries an author line, which is a string you choose, and a push carries no identity at all. Everything a hosting service calls a permission (organizations, teams, repository roles, protected branches, who may push a tag) is the service's own layer, enforced on the server, before Git is allowed to update a ref.
 
 That layer is usually two things: an account system that answers *who is this*, and a policy that answers *may they do this to that ref*. This lesson builds the second half for real, because the second half is ordinary Git: a `pre-receive` hook in the bare repository, reading a manifest, deciding. The first half is simulated, with the pusher claiming a login through a push option, because this machine has one account. The lesson says so again where it matters: a claimed actor is not authentication.
 
@@ -66,7 +66,7 @@ $ ls /srv/git/org/yard.git/hooks/pre-receive
 ls: cannot access '/srv/git/org/yard.git/hooks/pre-receive': No such file or directory
 ```
 
-The organization's side of the machine is `/srv/git/org`: the bare repository, `org.json` as the record of members and teams, and a `rules` folder holding the hook that has not been installed yet. The repository knows where the manifest is, because a custom configuration key was set in it — `git config get org.manifest` — which is how the hook will find it without having the path written into it.
+The organization's side of the machine is `/srv/git/org`: the bare repository, `org.json` as the record of members and teams, and a `rules` folder holding the hook that has not been installed yet. The repository knows where the manifest is, because a custom configuration key was set in it (`git config get org.manifest`), which is how the hook will find it without having the path written into it.
 
 The last command is the state this lesson starts from. There is no `pre-receive` hook. Nothing here enforces anything.
 
@@ -97,7 +97,7 @@ $ cat /srv/git/org/org.json
 }
 ```
 
-Four members, three teams, one repository. The shape is the one a hosting service uses: people belong to teams, and *teams* carry the grants — nobody is given a permission on a repository directly. The repository entry holds the rules that are about refs rather than about people: `main` is protected, and a tag needs `admin`.
+Four members, three teams, one repository. The shape is the one a hosting service uses: people belong to teams, and *teams* carry the grants. Nobody is given a permission on a repository directly. The repository entry holds the rules that are about refs rather than about people: `main` is protected, and a tag needs `admin`.
 
 Note that `market-helper` is in a team with `read`, and `oven-fitter` is in no team at all. Those are two different situations, and the difference matters when the hook computes what somebody may do.
 
@@ -137,7 +137,7 @@ $ jq -r '.repositories[] | .name + "  protected: " + (.protected_branches | join
 yard  protected: main  tags need: admin
 ```
 
-The first command lists the teams with their grants and their members. The second and third write two sorted lists — every login, and every login any team mentions — and `comm -23` prints the lines that are only in the first: the members no team lists. One name comes out, and that name has no permission at all.
+The first command lists the teams with their grants and their members. The second and third write two sorted lists (every login, and every login any team mentions) and `comm -23` prints the lines that are only in the first: the members no team lists. One name comes out, and that name has no permission at all.
 
 Then the program that does the real work. It is in a file because the hook uses it too, and because it is the one piece of the manifest-reading that is not obvious: a member can be in several teams, each with a grant on the same repository, so the answer is the strongest of them. The ranks are an ordered array, each grant is turned into its index, `max` picks the strongest, and a member with no grants at all gets `none` rather than the first rank. Run it and all four members are accounted for: `admin`, `write`, `read`, `none`.
 
@@ -170,7 +170,7 @@ true
 
 The first push creates a branch on the server. There was no identity, no manifest, no check: a bare repository accepts whatever the transport delivers. That is the default, and it is why every hosting service has a layer in front of it.
 
-Then the branch is deleted again, and the same push is tried with a push option. It fails before anything is sent: `fatal: the receiving end does not support push options`. Push options are a protocol capability the receiving side has to advertise, and `receive.advertisePushOptions` is off by default — see [[protocols-and-negotiation]] for how capabilities are agreed. Turning it on is a configuration change in the bare repository, and from then on a client may attach options to a push.
+Then the branch is deleted again, and the same push is tried with a push option. It fails before anything is sent: `fatal: the receiving end does not support push options`. Push options are a protocol capability the receiving side has to advertise, and `receive.advertisePushOptions` is off by default. See [[protocols-and-negotiation]] for how capabilities are agreed. Turning it on is a configuration change in the bare repository, and from then on a client may attach options to a push.
 
 ## The rules, as a hook
 
@@ -260,11 +260,11 @@ the hook is in place and executable
 
 Read the hook top to bottom, because it is the whole policy.
 
-It finds the manifest from the repository's own configuration, and the repository name from the directory it is running in — a `pre-receive` hook runs with the bare repository as its working directory.
+It finds the manifest from the repository's own configuration, and the repository name from the directory it is running in: a `pre-receive` hook runs with the bare repository as its working directory.
 
-It collects the actor from the push options. `GIT_PUSH_OPTION_COUNT` says how many there are, and each one arrives as `GIT_PUSH_OPTION_0`, `GIT_PUSH_OPTION_1` and so on. Options the hook does not recognise are simply ignored. Two things are worth knowing here: only `pre-receive`, `post-receive` and `proc-receive` get these variables — an `update` hook, which runs once per ref, cannot read push options at all — and a push with no actor is refused outright, which is the hook's way of saying that an unidentified push is not a push it can judge.
+It collects the actor from the push options. `GIT_PUSH_OPTION_COUNT` says how many there are, and each one arrives as `GIT_PUSH_OPTION_0`, `GIT_PUSH_OPTION_1` and so on. Options the hook does not recognise are simply ignored. Two things are worth knowing here: only `pre-receive`, `post-receive` and `proc-receive` get these variables (an `update` hook, which runs once per ref, cannot read push options at all) and a push with no actor is refused outright, which is the hook's way of saying that an unidentified push is not a push it can judge.
 
-Then the permission, with the same jq program as before, narrowed to one login. Then the loop: `pre-receive` is handed every ref the push wants to change, one line per ref on standard input, as an old hash, a new hash and a ref name. For each ref the hook decides what the ref *needs* — `admin` for a tag or a protected branch, `write` for an ordinary branch, `admin` for anything stranger — and compares it with what the actor *has*. Too little, and it prints why and exits non-zero. The hook family and what each member of it can and cannot do is the subject of [[hooks-and-policy]].
+Then the permission, with the same jq program as before, narrowed to one login. Then the loop: `pre-receive` is handed every ref the push wants to change, one line per ref on standard input, as an old hash, a new hash and a ref name. For each ref the hook decides what the ref *needs* (`admin` for a tag or a protected branch, `write` for an ordinary branch, `admin` for anything stranger), and compares it with what the actor *has*. Too little, and it prints why and exits non-zero. The hook family and what each member of it can and cannot do is the subject of [[hooks-and-policy]].
 
 Installing it is a copy and a `chmod`. That is the entire deployment.
 
@@ -288,7 +288,7 @@ To /srv/git/org/yard.git
 
 A member of the `bakers` team pushes a topic branch, and the hook says so: `night-baker has write on yard, enough for refs/heads/specials`. The branch is created.
 
-Look closely at what the identity here is and is not. The commit was made with the `work` clone's configured identity, Day Baker, because that is what this clone is set up with. The push claims to be `night-baker`. The hook judged the push option, not the commit — the author of a commit and the account that pushes it are two unrelated things, and a service that cares about the first does it with a separate check.
+Look closely at what the identity here is and is not. The commit was made with the `work` clone's configured identity, Day Baker, because that is what this clone is set up with. The push claims to be `night-baker`. The hook judged the push option, not the commit: the author of a commit and the account that pushes it are two unrelated things, and a service that cares about the first does it with a separate check.
 
 ## A protected branch
 
@@ -317,7 +317,7 @@ Lock the gate at eight
 Note the gate hour
 ```
 
-The same member, the same repository, a different ref, and now the answer is no: `refs/heads/main is a protected branch, which needs admin`. Git reports it as `! [remote rejected] main -> main (pre-receive hook declined)`, which is a different refusal from the non-fast-forward one — nothing about this push was out of date, it was simply not allowed.
+The same member, the same repository, a different ref, and now the answer is no: `refs/heads/main is a protected branch, which needs admin`. Git reports it as `! [remote rejected] main -> main (pre-receive hook declined)`, which is a different refusal from the non-fast-forward one: nothing about this push was out of date, it was simply not allowed.
 
 Then a member of `keepers`, who has `admin`, pushes the identical commit and it lands. The commit did not change. The claimed account did.
 
@@ -359,7 +359,7 @@ refs/tags/v1  tag
 
 The tag is made locally, and a second commit is added to the topic branch, so that one push now wants to change two refs: a branch the actor may write, and a tag that needs `admin`.
 
-The hook's two lines show it judging both, in order: the branch is fine, the tag is not. And then *neither* ref is updated. `pre-receive` runs once for the whole push, and a non-zero exit refuses everything in it — the server's `specials` is still at the first commit afterwards. This is what people mean when they say a push is atomic: not that Git retries, but that one refusal sinks the lot.
+The hook's two lines show it judging both, in order: the branch is fine, the tag is not. And then *neither* ref is updated. `pre-receive` runs once for the whole push, and a non-zero exit refuses everything in it: the server's `specials` is still at the first commit afterwards. This is what people mean when they say a push is atomic: not that Git retries, but that one refusal sinks the lot.
 
 The same push as the `admin` member updates both refs at once, and `for-each-ref` shows the tag arriving as a tag object rather than a commit, because it was made with `-a`.
 
@@ -427,7 +427,7 @@ error: failed to push some refs to '/srv/git/org/yard.git'
 
 Adding `market-helper` to the `bakers` team is a change to a JSON file. No hook was touched, no service was restarted, and the next push is judged differently: `market-helper has write on yard, enough for refs/heads/market`. The hook reads the manifest on every push, so the manifest is the live policy.
 
-What did not change is the protected branch. A `write` grant and a protected `main` is exactly the arrangement most projects run: everybody on the team can push topic branches, and `main` moves only through somebody with `admin` — or, in the next lesson, only through a proposal that has been approved.
+What did not change is the protected branch. A `write` grant and a protected `main` is exactly the arrangement most projects run: everybody on the team can push topic branches, and `main` moves only through somebody with `admin`, or, in the next lesson, only through a proposal that has been approved.
 
 ## What the server ended up with
 
@@ -459,7 +459,7 @@ Four branches and a tag, each of which got there because the hook agreed, plus t
 4. A member's permission on a repository is the strongest grant any of their teams gives them. A member in no team has `none`, which is not `read`.
 5. The policy is enforced by a `pre-receive` hook, which sees every ref in the push and refuses the whole push if any ref is not allowed.
 6. Push options carry the claimed actor, and need `receive.advertisePushOptions` on the receiving side. Only the receive hooks can read them.
-7. A claimed actor is a simulation of an account. On a real server the identity is authenticated — an SSH key or a token — and the hook is handed a name it can trust.
+7. A claimed actor is a simulation of an account. On a real server the identity is authenticated (an SSH key or a token) and the hook is handed a name it can trust.
 
 ```quiz
 id: org-push-option-hooks
@@ -506,7 +506,7 @@ options:
   - "It is secure, because push options are signed by the client"
   - "It is secure, because only members of the organization can send push options"
   - "It is the same mechanism a hosting service uses, which is why services need no accounts"
-explain: "A real server knows who is pushing from the authenticated connection — a key or a token — and hands the hook a name the pusher cannot choose. The policy code is the same; the identity is not."
+explain: "A real server knows who is pushing from the authenticated connection (a key or a token) and hands the hook a name the pusher cannot choose. The policy code is the same; the identity is not."
 ```
 
 ```task

@@ -20,16 +20,16 @@ resources:
   - title: "TypeScript Handbook: Narrowing"
     url: https://www.typescriptlang.org/docs/handbook/2/narrowing.html
     kind: docs
-    note: "The full narrowing chapter — discriminated unions and the `never`-in-default exhaustiveness pattern are both covered here, with the shape-area example."
+    note: "The full narrowing chapter. Discriminated unions and the `never`-in-default exhaustiveness pattern are both covered here, with the shape-area example."
   - title: "TypeScript Handbook: Everyday Types"
     url: https://www.typescriptlang.org/docs/handbook/2/everyday-types.html
     kind: docs
-    note: "Where unions and literal types are introduced — the `kind`-tagged shape the exhaustiveness check keeps complete."
+    note: "Where unions and literal types are introduced, the `kind`-tagged shape the exhaustiveness check keeps complete."
 ---
 
 ## The problem: a new case that no one handles
 
-A discriminated union — a set of object types sharing a literal `kind` tag — is the backbone of modelling "one of these things" in TypeScript ([[unions-and-literals]] built them). You handle each member in a `switch`, and the compiler narrows `s` to the right member in each `case`. The danger is not today's code; it is six months from now, when someone adds a fourth member to the union and forgets one of the dozen switches that handle it. Nothing warns them, and that branch silently returns `undefined` at runtime.
+A discriminated union (a set of object types sharing a literal `kind` tag) is the backbone of modelling "one of these things" in TypeScript ([[unions-and-literals]] built them). You handle each member in a `switch`, and the compiler narrows `s` to the right member in each `case`. The danger is not today's code; it is six months from now, when someone adds a fourth member to the union and forgets one of the dozen switches that handle it. Nothing warns them, and that branch silently returns `undefined` at runtime.
 
 The exhaustiveness check closes that gap, and it is built entirely from the rule you just learned: nothing is assignable to `never`. Here is the pattern on a shape-area function:
 
@@ -64,7 +64,7 @@ $ node area.ts
 9
 ```
 
-It runs and prints the two areas. The interesting line is `const _exhaustive: never = s` in the `default`. By the time control reaches `default`, every known `kind` has been handled and returned, so the compiler has narrowed `s` down to `never` — there is no member left it could be. Assigning a `never` to a `never` binding is fine, so the file compiles. The default branch is unreachable today, and the compiler agrees it is unreachable by typing `s` as `never` there.
+It runs and prints the two areas. The interesting line is `const _exhaustive: never = s` in the `default`. By the time control reaches `default`, every known `kind` has been handled and returned, so the compiler has narrowed `s` down to `never`: there is no member left it could be. Assigning a `never` to a `never` binding is fine, so the file compiles. The default branch is unreachable today, and the compiler agrees it is unreachable by typing `s` as `never` there.
 
 ## The check catches the missing case
 
@@ -94,18 +94,18 @@ $ tsc --noEmit area-miss.ts
 area-miss.ts(13,13): error TS2322: Type '{ kind: "triangle"; base: number; height: number; }' is not assignable to type 'never'.
 ```
 
-There it is. Because `triangle` is now reachable in `default` — nothing handled it — `s` is narrowed only to `{ kind: "triangle"; ... }`, not to `never`. Assigning that to `const _exhaustive: never` is `TS2322`, and the error names the exact case you forgot. The compiler just turned "someone will forget a case someday" into a build failure that points straight at the omission. Add the `triangle` case and the error vanishes.
+There it is. Because `triangle` is now reachable in `default` (nothing handled it), `s` is narrowed only to `{ kind: "triangle"; ... }`, not to `never`. Assigning that to `const _exhaustive: never` is `TS2322`, and the error names the exact case you forgot. The compiler just turned "someone will forget a case someday" into a build failure that points straight at the omission. Add the `triangle` case and the error vanishes.
 
 ```quiz
 id: exhaust-why-fails
 question: "Why does `const _exhaustive: never = s` in the default branch fail to compile when a union member is unhandled?"
 options:
-  - text: "The unhandled member reaches `default`, so `s` is that member there, not `never` — and nothing but `never` is assignable to `never`"
+  - text: "The unhandled member reaches `default`, so `s` is that member there, not `never`, and nothing but `never` is assignable to `never`"
     correct: true
   - "`never` bindings are always a compile error"
   - "A `default` branch is not allowed with `never`"
   - "The switch is missing a `break`"
-explain: "Each handled case narrows `s` away. If every member is handled, `s` is `never` in `default` and the assignment is legal. An unhandled member still reaches `default`, so `s` is that member, and assigning it to `never` fails — naming the missing case."
+explain: "Each handled case narrows `s` away. If every member is handled, `s` is `never` in `default` and the assignment is legal. An unhandled member still reaches `default`, so `s` is that member, and assigning it to `never` fails, naming the missing case."
 ```
 
 ## assertNever: the reusable form
@@ -140,7 +140,7 @@ $ node assert-never.ts
 16
 ```
 
-`assertNever` earns its keep two ways at once. At **compile time**, its parameter is `never`, so passing `s` to it is the same assignability check as before — an unhandled member makes `assertNever(s)` a `TS2322`, with the same case-naming error. At **runtime**, if a value the types said was impossible somehow arrives anyway — bad data cast past the type system, a value from an untyped boundary — it throws a loud, specific error instead of silently returning `undefined`. The parameter type gives you the static guarantee; the throw gives you the runtime backstop. One helper, reused in every switch over every discriminated union, keeps all of them exhaustive forever.
+`assertNever` earns its keep two ways at once. At **compile time**, its parameter is `never`, so passing `s` to it is the same assignability check as before: an unhandled member makes `assertNever(s)` a `TS2322`, with the same case-naming error. At **runtime**, if a value the types said was impossible somehow arrives anyway (bad data cast past the type system, a value from an untyped boundary), it throws a loud, specific error instead of silently returning `undefined`. The parameter type gives you the static guarantee; the throw gives you the runtime backstop. One helper, reused in every switch over every discriminated union, keeps all of them exhaustive forever.
 
 ```quiz
 id: exhaust-assertnever
@@ -151,12 +151,12 @@ options:
   - "It makes the function run faster"
   - "It lets you pass any value, like `any`"
   - "It converts the argument to a string"
-explain: "Because nothing but `never` is assignable to `never`, you can only call `assertNever(s)` when `s` has been narrowed to `never` — i.e. every case is handled. An unhandled member makes the argument a real type, and the call fails to compile."
+explain: "Because nothing but `never` is assignable to `never`, you can only call `assertNever(s)` when `s` has been narrowed to `never`, i.e. every case is handled. An unhandled member makes the argument a real type, and the call fails to compile."
 ```
 
 ## Compile time, not runtime
 
-The thing that makes this pattern worth a lesson is *when* it fires. The check is not a runtime test that runs when the bad case happens to occur with the right input — it is a compile-time proof that the bad case cannot occur at all. The error appears the moment you add the union member, in the editor, before the code runs, pointing at every switch that is now incomplete. That is the difference between "we found the missing case when a production payload hit it" and "the build refused to compile until every case was handled." Pair every discriminated union with an `assertNever` default and the compiler maintains that proof for you as the union grows.
+The thing that makes this pattern worth a lesson is *when* it fires. The check is not a runtime test that runs when the bad case happens to occur with the right input. It is a compile-time proof that the bad case cannot occur at all. The error appears the moment you add the union member, in the editor, before the code runs, pointing at every switch that is now incomplete. That is the difference between "we found the missing case when a production payload hit it" and "the build refused to compile until every case was handled." Pair every discriminated union with an `assertNever` default and the compiler maintains that proof for you as the union grows.
 
 ```mistakes
 - **Omitting the `default` entirely.** With no `never` assignment, an unhandled case silently returns `undefined` at runtime. The whole point is the `default` branch that cannot compile when a case is missing.

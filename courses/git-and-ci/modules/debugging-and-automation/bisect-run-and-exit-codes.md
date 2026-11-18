@@ -63,9 +63,9 @@ $ git -c advice.detachedHead=false checkout -q v1; sh src/tally.sh 10; git check
 d2eab7f a note about step 24
 ```
 
-Twenty-four commits, one tag, and a complaint: `tally.sh 10` should print 55 and prints 45. The tag `v1` is on the second commit, which is the last release anybody is sure about, and checking it out confirms the shape of the problem — it printed 55 then and prints 45 now.
+Twenty-four commits, one tag, and a complaint: `tally.sh 10` should print 55 and prints 45. The tag `v1` is on the second commit, which is the last release anybody is sure about, and checking it out confirms the shape of the problem: it printed 55 then and prints 45 now.
 
-Reading the current `src/tally.sh` tells you what is wrong — the loop condition says `-lt` where it should say `-le`, so the last number never gets added — but not **when** it went wrong, and the when is what you need to know. Which commit changed it, what else that commit touched, who to ask, and whether the same mistake was made anywhere else.
+Reading the current `src/tally.sh` tells you what is wrong (the loop condition says `-lt` where it should say `-le`, so the last number never gets added) but not **when** it went wrong, and the when is what you need to know. Which commit changed it, what else that commit touched, who to ask, and whether the same mistake was made anywhere else.
 
 Twenty-two commits sit between the good tag and the bad tip. Reading all of them takes an afternoon. Checking out each in turn and running the tool takes twenty-two runs. Bisecting takes five, because every answer halves the range.
 
@@ -127,17 +127,17 @@ Previous HEAD position was 69b55ef a note about step 16
 Switched to branch 'main'
 ```
 
-`git bisect start` opens a session and says what it is waiting for: both a good and a bad commit. `git bisect bad main` gives it one and the message narrows to waiting for a good commit. `git bisect good v1` completes the pair, and Git immediately checks out a commit in the middle and tells you how much is left — ten revisions after this one, roughly four steps.
+`git bisect start` opens a session and says what it is waiting for: both a good and a bad commit. `git bisect bad main` gives it one and the message narrows to waiting for a good commit. `git bisect good v1` completes the pair, and Git immediately checks out a commit in the middle and tells you how much is left (ten revisions after this one, roughly four steps).
 
 The working tree is now at that commit, with a detached HEAD, which is the same state [[undo-and-recovery]] describes for any checkout of a commit that is not a branch. Everything you do to test it happens there.
 
-The first commit it picks is the one in the middle of a rewrite: `src/tally.sh` does not even parse, and the shell says so with a syntax error and exit status 2. This is neither good nor bad — the bug might be present and you cannot tell. `git bisect skip` says exactly that, and Git picks a different commit nearby.
+The first commit it picks is the one in the middle of a rewrite: `src/tally.sh` does not even parse, and the shell says so with a syntax error and exit status 2. This is neither good nor bad: the bug might be present and you cannot tell. `git bisect skip` says exactly that, and Git picks a different commit nearby.
 
 From there it is a loop with three keys. Run the tool, look at the number, type `good` or `bad`. Each answer cuts the range: ten revisions, then nine, then four.
 
 `git bisect log` prints the session so far as a list of the commands that produced it, with a comment line above each one recording what was marked and which commit it was. That listing is the whole state, and the next block but one makes use of that.
 
-`git bisect reset` ends the session: HEAD goes back to the branch you started on, and the repository forgets it was ever bisecting. Always finish a bisect — a forgotten session leaves you on a detached HEAD, and the next person to run `git status` in that clone will not thank you.
+`git bisect reset` ends the session: HEAD goes back to the branch you started on, and the repository forgets it was ever bisecting. Always finish a bisect: a forgotten session leaves you on a detached HEAD, and the next person to run `git status` in that clone will not thank you.
 
 ## A script that answers in exit codes
 
@@ -164,7 +164,7 @@ $ git checkout -q main
 
 Five lines, and every one of them is a decision about what counts as an answer.
 
-If `src/tally.sh` is missing, the commit is **untestable** — exit 125. If it is present but does not parse, the commit is untestable too: `sh -n` reads a script and checks its syntax without running it, which is exactly the question "could this commit even be tested". Only when there is a program that runs do we compare its output to 55, exit 1 for a wrong answer, and exit 0 for the right one.
+If `src/tally.sh` is missing, the commit is **untestable**: exit 125. If it is present but does not parse, the commit is untestable too: `sh -n` reads a script and checks its syntax without running it, which is exactly the question "could this commit even be tested". Only when there is a program that runs do we compare its output to 55, exit 1 for a wrong answer, and exit 0 for the right one.
 
 The reasoning behind that split is the whole craft of a bisect script. A commit where the build is broken is not a commit where the bug is present. If you let a build failure count as bad, the bisect converges on the commit that broke the build, you spend an hour reading it, and the bug you were chasing is still out there.
 
@@ -236,11 +236,11 @@ Switched to branch 'main'
 d2eab7f a note about step 24
 ```
 
-`git bisect start main v1` gives both ends in one command — bad first, then good, the same order as the two separate commands — and `git bisect run sh ../run.sh` takes it from there.
+`git bisect start main v1` gives both ends in one command (bad first, then good, the same order as the two separate commands) and `git bisect run sh ../run.sh` takes it from there.
 
-Six iterations, each one printing the command it is about to run and then the next checkout. The first commit it lands on is the unparseable one, the script answers 125, and the output shows the search re-picking from the same ten revisions rather than narrowing — a skip costs a step. After that it narrows normally: nine, four, one, zero.
+Six iterations, each one printing the command it is about to run and then the next checkout. The first commit it lands on is the unparseable one, the script answers 125, and the output shows the search re-picking from the same ten revisions rather than narrowing: a skip costs a step. After that it narrows normally: nine, four, one, zero.
 
-The last report is the answer: `9c22647 ... is the first bad commit`, with the full commit — author, date, message — and its diffstat. One file, one line changed, which is the commit that turned `-le` into `-lt`.
+The last report is the answer: `9c22647 ... is the first bad commit`, with the full commit (author, date, message) and its diffstat. One file, one line changed, which is the commit that turned `-le` into `-lt`.
 
 HEAD is left detached at that commit so you can look at it immediately, and `git show` is right there. The log records the whole session, including the skip, and ends with a `# first bad commit` line.
 
@@ -294,11 +294,11 @@ Previous HEAD position was e4dbc86 note the rewrite
 Switched to branch 'main'
 ```
 
-Run the same search again, save `git bisect log` to a file, and reset. What is in that file is not a transcript — it is a **program**: a `git bisect start` line with both ends quoted, and one `git bisect good`, `bad` or `skip` line per answer, each with the full object id of the commit it applies to.
+Run the same search again, save `git bisect log` to a file, and reset. What is in that file is not a transcript. It is a **program**: a `git bisect start` line with both ends quoted, and one `git bisect good`, `bad` or `skip` line per answer, each with the full object id of the commit it applies to.
 
 `git bisect replay` executes it. The whole search runs again without a single test, because every answer is already recorded, and it lands on the same commit.
 
-That is worth three things. First, you can hand the file to a colleague and they get your session exactly, on their clone, without rerunning anything. Second, you can edit it: if you marked a commit `good` when it was actually `bad` — the classic mistake, made when the test environment was dirty — delete that line, reset, and replay the corrected file, which is what the manual recommends and is far better than starting over. Third, it is the record of what you did, which belongs in the bug report next to the first-bad-commit id.
+That is worth three things. First, you can hand the file to a colleague and they get your session exactly, on their clone, without rerunning anything. Second, you can edit it: if you marked a commit `good` when it was actually `bad` (the classic mistake, made when the test environment was dirty) delete that line, reset, and replay the corrected file, which is what the manual recommends and is far better than starting over. Third, it is the record of what you did, which belongs in the bug report next to the first-bad-commit id.
 
 Keep the file. A bisect's output is one commit id; its log is how you prove you found it honestly.
 
@@ -325,9 +325,9 @@ Previous HEAD position was 61637c4 a note about step 23
 Switched to branch 'main'
 ```
 
-A script that exits 255 does not mark anything. `git bisect run` stops with `exit code 255 ... is < 0 or >= 128` and returns 1 — and crucially the session is still open, with everything you had marked so far intact. Fix the script and run it again; nothing is lost. Any status of 128 or above means "this script is broken, stop", and the manual explains the most common way to produce one: a program that calls `exit(-1)` leaves 255 behind, because the value is chopped to its low eight bits.
+A script that exits 255 does not mark anything. `git bisect run` stops with `exit code 255 ... is < 0 or >= 128` and returns 1, and crucially the session is still open, with everything you had marked so far intact. Fix the script and run it again; nothing is lost. Any status of 128 or above means "this script is broken, stop", and the manual explains the most common way to produce one: a program that calls `exit(-1)` leaves 255 behind, because the value is chopped to its low eight bits.
 
-The second trap is quieter and worse. A script that always exits 0 marks every commit good, the search runs to the end, and Git announces that the **tip** is the first bad commit, because that is the only commit it never got to call good. The output looks exactly like a successful bisect. There is no way for Git to know your test did not test anything — a missing binary, a typo in the path, a test suite that reports success when it finds no tests — and this is why the three sanity checks in the script block are not optional. Run your script at a commit you know is bad and watch it fail before you ever type `bisect run`. The same discipline that [[testing-in-pipelines]] applies to CI jobs applies here: a test that cannot fail is not a test.
+The second trap is quieter and worse. A script that always exits 0 marks every commit good, the search runs to the end, and Git announces that the **tip** is the first bad commit, because that is the only commit it never got to call good. The output looks exactly like a successful bisect. There is no way for Git to know your test did not test anything (a missing binary, a typo in the path, a test suite that reports success when it finds no tests) and this is why the three sanity checks in the script block are not optional. Run your script at a commit you know is bad and watch it fail before you ever type `bisect run`. The same discipline that [[testing-in-pipelines]] applies to CI jobs applies here: a test that cannot fail is not a test.
 
 ## When there is nothing left to test
 
@@ -361,11 +361,11 @@ Previous HEAD position was aa33795 a note about step 3
 Switched to branch 'main'
 ```
 
-A script that always exits 125 skips everything, and this is what that looks like: step after step, nothing marked, and finally the honest answer — `There are only 'skip'ped commits left to test.` followed by `The first bad commit could be any of:` and the list of candidates, then `We cannot bisect more!` and an error. The run exits 2.
+A script that always exits 125 skips everything, and this is what that looks like: step after step, nothing marked, and finally the honest answer, `There are only 'skip'ped commits left to test.` followed by `The first bad commit could be any of:` and the list of candidates, then `We cannot bisect more!` and an error. The run exits 2.
 
 You get a smaller version of the same message whenever the skipped commits happen to surround the real culprit, which the manual warns about: skip a commit adjacent to the one you are looking for and Git cannot tell which of them is the first bad one. The answer is a list rather than a commit, and you read those few by hand.
 
-This is also the shape of a genuine problem in a real repository — a stretch of history that nobody can build any more, because a dependency disappeared or the toolchain moved on. The fix is not a cleverer bisect. It is either a narrower range that avoids the dead stretch, or a run script that can repair the commit it lands on: the manual's suggestion is to apply a patch, run the real test, rewind the tree, and exit with the real test's status.
+This is also the shape of a genuine problem in a real repository: a stretch of history that nobody can build any more, because a dependency disappeared or the toolchain moved on. The fix is not a cleverer bisect. It is either a narrower range that avoids the dead stretch, or a run script that can repair the commit it lands on: the manual's suggestion is to apply a patch, run the real test, rewind the tree, and exit with the real test's status.
 
 ## What the manual says
 
@@ -422,7 +422,7 @@ $ MANWIDTH=78 git help bisect 2>/dev/null | col -bx | sed -n "/^       However, 
 
 The contract is one paragraph, and it is worth memorising: exit 0 if the current source code is good or old, and a code between 1 and 127 inclusive, **except 125**, if it is bad or new. That is the whole protocol between your script and Git.
 
-Anything else aborts the run. 125 is the exception, reserved for untestable, and the manual explains why that number: 126 and 127 are what POSIX shells return for "found but not executable" and "command not found", so 125 is the highest value that could not be an accident. If your script fails to find the compiler, the shell's 127 reaches Git as a plain "bad" — another reason to test the script before you trust it.
+Anything else aborts the run. 125 is the exception, reserved for untestable, and the manual explains why that number: 126 and 127 are what POSIX shells return for "found but not executable" and "command not found", so 125 is the highest value that could not be an accident. If your script fails to find the compiler, the shell's 127 reaches Git as a plain "bad", another reason to test the script before you trust it.
 
 The log and replay section is four lines of instructions and one genuinely useful habit: save the log, edit out the entry you got wrong, reset, replay. Nothing else in Git gives you an undo for a mistake made ten steps ago in a search.
 
@@ -436,7 +436,7 @@ title: Write the script and let it find the commit
 goal: |
   `~/lab/debugging-and-automation/find` holds `yard`, the tally project: twenty-four commits, a tag `v1` on the last version that printed the right total, and a tip that prints the wrong one.
 
-  Write a test script called `run.sh` in the lab directory — not inside the repository — that exits 0 when `sh src/tally.sh 10` prints `55`, exits 1 when it prints anything else, and exits 125 when the script at that commit cannot be run at all. Then bisect the whole range with it automatically.
+  Write a test script called `run.sh` in the lab directory (not inside the repository) that exits 0 when `sh src/tally.sh 10` prints `55`, exits 1 when it prints anything else, and exits 125 when the script at that commit cannot be run at all. Then bisect the whole range with it automatically.
 
   While the search is still finished and before you end the session, write three files in the lab directory:
 
@@ -549,7 +549,7 @@ goal: |
   - `branch.txt`: the branch you are on once that session is ended too.
 hints:
   - 'The saved session is `git bisect log` redirected to a file; comment lines begin with a hash.'
-  - 'Save it while the session is still open — after a reset there is nothing to print.'
+  - 'Save it while the session is still open, since after a reset there is nothing to print.'
   - '`git bisect replay <file>` runs the recorded answers; nothing needs testing because every answer is in the file.'
   - 'A replay does not leave HEAD at its conclusion, so take the id from the line of its output that names the first bad commit.'
 checks:
@@ -642,7 +642,7 @@ options:
   - text: "All three mark the commit bad; only 0 is treated specially"
   - text: "2 aborts the run, 125 skips the commit, and 255 marks it bad"
 explain: |
-  The manual states the contract exactly: exit 0 if the source is good, and a code between 1 and 127 inclusive, except 125, if it is bad. Any other code aborts the bisect process — so 128 and above, including the 255 that a program calling `exit(-1)` leaves behind, stop the run and report an error. 125 is reserved for "cannot be tested", and the manual explains the choice: 126 and 127 are what a POSIX shell returns for "found but not executable" and "command not found", so 125 is the highest value that cannot be one of those accidents. Note the consequence: if your script cannot find the compiler, the shell's 127 reaches Git as a plain "bad".
+  The manual states the contract exactly: exit 0 if the source is good, and a code between 1 and 127 inclusive, except 125, if it is bad. Any other code aborts the bisect process, so 128 and above, including the 255 that a program calling `exit(-1)` leaves behind, stop the run and report an error. 125 is reserved for "cannot be tested", and the manual explains the choice: 126 and 127 are what a POSIX shell returns for "found but not executable" and "command not found", so 125 is the highest value that cannot be one of those accidents. Note the consequence: if your script cannot find the compiler, the shell's 127 reaches Git as a plain "bad".
 ```
 
 ```quiz
@@ -655,14 +655,14 @@ options:
   - text: "Because a build failure always means the commit is good, having come before the change"
   - text: "Because marking it bad would delete the commit from the bisect range"
 explain: |
-  A bisect is a search for the first commit where one specific property changed. "Does not compile" is a different property, and feeding it in as `bad` converges on the first commit that broke the build — a real answer to a question you were not asking, arrived at after four more steps of testing. `git bisect skip`, or exit code 125 from a run script, says the honest thing: this commit cannot answer. The price is that skips cost steps, and the manual warns that skipping a commit adjacent to the culprit leaves Git unable to say which of them was the first bad one.
+  A bisect is a search for the first commit where one specific property changed. "Does not compile" is a different property, and feeding it in as `bad` converges on the first commit that broke the build, a real answer to a question you were not asking, arrived at after four more steps of testing. `git bisect skip`, or exit code 125 from a run script, says the honest thing: this commit cannot answer. The price is that skips cost steps, and the manual warns that skipping a commit adjacent to the culprit leaves Git unable to say which of them was the first bad one.
 ```
 
 ```quiz
 id: bre-the-test-that-cannot-fail
 question: "A `git bisect run` finishes cleanly and names the branch tip as the first bad commit. What should you suspect first?"
 options:
-  - text: "That the script never returned a bad status — a wrong path, a missing binary or a suite that reports success when it finds no tests — so every commit was marked good and only the tip was left"
+  - text: "That the script never returned a bad status (a wrong path, a missing binary or a suite that reports success when it finds no tests), so every commit was marked good and only the tip was left"
     correct: true
   - text: "That the bug really was introduced by the most recent commit, since bisect only reports what it measured"
   - text: "That the good end of the range was marked on a commit that is actually bad"
@@ -681,5 +681,5 @@ options:
   - text: "Start over: a bisect session cannot be corrected once a mark has been recorded"
   - text: "Run `git bisect reset` and then `git bisect start` from the last correct step, which Git restores automatically"
 explain: |
-  `git bisect log` is not a transcript, it is the session as a list of commands: a `start` line with both ends and one `good`, `bad` or `skip` line per answer, each naming a full object id. The manual's own advice is to save that output, edit out the incorrect entries, reset and replay the file — all the correct answers are re-applied without retesting anything, and only the steps that actually depended on the mistake need doing again. The same file is how you hand a half-finished search to a colleague, and how you show in a bug report how the commit was found.
+  `git bisect log` is not a transcript, it is the session as a list of commands: a `start` line with both ends and one `good`, `bad` or `skip` line per answer, each naming a full object id. The manual's own advice is to save that output, edit out the incorrect entries, reset and replay the file: all the correct answers are re-applied without retesting anything, and only the steps that actually depended on the mistake need doing again. The same file is how you hand a half-finished search to a colleague, and how you show in a bug report how the commit was found.
 ```

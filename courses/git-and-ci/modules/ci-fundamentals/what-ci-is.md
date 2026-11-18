@@ -1,7 +1,7 @@
 ---
 id: what-ci-is
 title: "What CI/CD is"
-summary: "CI is not a product: it is a program that runs when a ref moves. This lesson builds the whole chain out of parts you can read — a bare repository whose `post-receive` hook writes down the ref, the old id and the new id; a tool that turns that line into the GitHub push event a hosted runner would have been handed; and `act`, which runs the workflow on this node from that event. Three jobs answer the three different questions people mean by CI/CD: does this commit pass, is it ready to release, and does it go out."
+summary: "CI is not a product: it is a program that runs when a ref moves. This lesson builds the whole chain out of parts you can read: a bare repository whose `post-receive` hook writes down the ref, the old id and the new id; a tool that turns that line into the GitHub push event a hosted runner would have been handed; and `act`, which runs the workflow on this node from that event. Three jobs answer the three different questions people mean by CI/CD: does this commit pass, is it ready to release, and does it go out."
 minutes: 110
 objectives:
   - "Read what a server is told by a push: the ref, the old object id and the new one, from a `post-receive` hook"
@@ -77,13 +77,13 @@ $ grep -n "^  [a-z]*:\|needs:\|if:\|name: [a-z]" work/.github/workflows/ci.yml
 47:      - name: put the artifact live
 ```
 
-Nothing in this lab is a service. `origin.git` is a bare repository — no working tree, which is what `--is-bare-repository` reports — and it stands in for the hosted one. Its `post-receive` hook is six lines long, and those six lines are the whole trigger mechanism: Git hands the hook one line per updated ref on standard input, and the hook writes each one into `received.log` and echoes a sentence back to whoever pushed.
+Nothing in this lab is a service. `origin.git` is a bare repository (no working tree, which is what `--is-bare-repository` reports) and it stands in for the hosted one. Its `post-receive` hook is six lines long, and those six lines are the whole trigger mechanism: Git hands the hook one line per updated ref on standard input, and the hook writes each one into `received.log` and echoes a sentence back to whoever pushed.
 
 `work` is the clone. `records`, `events` and `tools` are the lab's own: the runs write their findings into `records`, the event files live in `events`, and `tools/event.sh` is the one program here that is not Git or act.
 
 `work/.env` is how the jobs find the lab. act reads a `.env` beside the workflow by default and passes what it finds to every step, so `$LAB` inside the workflow is this directory. The file is in `.gitignore`: it is local configuration, not part of the project.
 
-The workflow has three jobs — `check`, `release` and `deploy` — and the two `if:` lines and the two `needs:` lines are the entire policy. Those twelve numbered lines are the lesson: everything below is what they do when a ref moves.
+The workflow has three jobs (`check`, `release` and `deploy`) and the two `if:` lines and the two `needs:` lines are the entire policy. Those twelve numbered lines are the lesson: everything below is what they do when a ref moves.
 
 ## The push is the trigger
 
@@ -117,8 +117,8 @@ $ git rev-parse main
 
 Then the push, and the first interesting line in this lesson is the one that comes back prefixed with `remote:`. That is the hook talking: it ran on the server, inside the bare repository, with the push still in progress. Everything a continuous-integration system knows at the moment it starts is in `received.log`:
 
-- the **ref** that moved — `refs/heads/main`;
-- the id it had — forty zeroes, because the branch did not exist yet;
+- the **ref** that moved: `refs/heads/main`;
+- the id it had: forty zeroes, because the branch did not exist yet;
 - the id it has now.
 
 `git rev-parse main` in the clone prints the same id as the third field. That is the only reason any of this works: both sides are naming the same commit object, and the name is the content.
@@ -175,7 +175,7 @@ $ jq -r ".after" ../events/push.json; git rev-parse main
 `tools/event.sh` takes the last line of the log and prints the push event a hosted runner would have been handed. Nine lines of shell and a `jq` template; the fields are GitHub's, and act reads them:
 
 - `ref` is what the run calls `github.ref`, and it decides the whole flow: every `if:` in this workflow is a question about it.
-- `before` and `after` are the hook's first two fields. `created` is true exactly when `before` is all zeroes — the branch was new.
+- `before` and `after` are the hook's first two fields. `created` is true exactly when `before` is all zeroes: the branch was new.
 - `after` is also what `github.sha` becomes, but only because `deleted` is in the file and false. That is act's rule, and it is worth knowing: for a push event act takes `github.sha` from `after` when the event says `"deleted": false`, and otherwise ignores the event and uses whatever `HEAD` is in the clone. An event file written without that one key produces runs that report the commit you happen to have checked out.
 - `head_commit`, `pusher` and `repository` are context. Nothing in this workflow reads them; a workflow that posts a status or names an artifact after the repository would.
 
@@ -231,9 +231,9 @@ sha 8ac40424e9c6bfa82432577c79af5e422ba3f74e
 
 Then the run. `act push --eventpath ../events/push.json --job check` means: pretend the `push` event in that file just arrived, and run the job whose id is `check`. The sandbox's `~/.actrc` sends `ubuntu-latest` jobs to this node itself rather than into a runner image of several gigabytes, so the steps run here, as the learner, in a directory act copies the working tree into. (act also writes one line to standard error naming the Docker socket it found; it is the same line every time and the blocks in this lesson leave it out.)
 
-Read the job's log as four parts: `Set up job`, then one `Run Main` line per step, then `Complete job`, then the verdict. `actions/checkout@v7` takes milliseconds because act does not clone anything — it copies the files beside you, including changes you have not committed, which is a difference from the hosted runner worth remembering. `run the tests` printed the test's own line, `core.txt is quiet`. `Job succeeded`, and act exited 0.
+Read the job's log as four parts: `Set up job`, then one `Run Main` line per step, then `Complete job`, then the verdict. `actions/checkout@v7` takes milliseconds because act does not clone anything. It copies the files beside you, including changes you have not committed, which is a difference from the hosted runner worth remembering. `run the tests` printed the test's own line, `core.txt is quiet`. `Job succeeded`, and act exited 0.
 
-`records/check.txt` is what the job wrote down: the event name, the ref, the ref type and the commit id. That is an integration check: one question — *does this commit pass the project's own tests* — asked about one named commit, answered yes or no.
+`records/check.txt` is what the job wrote down: the event name, the ref, the ref type and the commit id. That is an integration check: one question (*does this commit pass the project's own tests*) asked about one named commit, answered yes or no.
 
 ## The answer that matters is no
 
@@ -294,11 +294,11 @@ sha 42e6e1973c07e3f7cb72b70a4feac76e8d9f0983
 
 A capital letter goes into `core.txt`, it is committed, and it is pushed: the hook logs a second line, this time with a real id in the old-value field.
 
-The next command is the interesting one, because the event file was not regenerated. act runs the workflow, the test fails on the file as it is now — `core.txt shouts: 2:BETA` — the step is marked `❌  Failure`, the job is `Job failed`, and act exits 1. A failing job means a non-zero exit status, which is the only thing a script wrapping act needs to read.
+The next command is the interesting one, because the event file was not regenerated. act runs the workflow, the test fails on the file as it is now (`core.txt shouts: 2:BETA`), the step is marked `❌  Failure`, the job is `Job failed`, and act exits 1. A failing job means a non-zero exit status, which is the only thing a script wrapping act needs to read.
 
 But look at what the run recorded: `sha` is still the first commit, while `git rev-parse main` is the second. The run tested the second commit's content and reported the first commit's id. act never fetched, never checked anything out, and never compared the two: it took the sha from the event file and the files from the directory it was started in. A hosted runner would have checked out the id in the event, so the two can never disagree there; locally they can, and a record that names the wrong commit is worse than no record at all.
 
-Regenerating the event from the log fixes it. `before` is now the first commit and `after` the second, the run fails again — the content really is broken — and this time the record names the commit that failed. The refusal is the point of the whole job: an integration check earns its keep on the days it says no, and the id in that `no` is what makes it actionable. [[undo-and-recovery]] has the commands for getting out of the mess; what CI owes you is the news.
+Regenerating the event from the log fixes it. `before` is now the first commit and `after` the second, the run fails again (the content really is broken) and this time the record names the commit that failed. The refusal is the point of the whole job: an integration check earns its keep on the days it says no, and the id in that `no` is what makes it actionable. [[undo-and-recovery]] has the commands for getting out of the mess; what CI owes you is the news.
 
 ## The second question: is this ready to release?
 
@@ -375,11 +375,11 @@ sha fad6af1e29c1e49574bfd8304f60596038372eef
 
 The shouting line is quietened, committed and pushed, and then the second kind of event arrives: a tag.
 
-`git tag -a` makes an annotated tag — an object of its own, with a message — and pushing it logs a line whose ref is `refs/tags/v1.0.0`. The id in that line is the **tag object's** id, not the commit's: `git rev-parse v1.0.0` prints the tag object, and `git rev-parse v1.0.0^{commit}` prints the commit it points at. GitHub's push event for a tag carries the same thing in `after`, so `github.sha` in a tag run is the tag object. A job that needs the commit has to ask for it, with `^{commit}`, exactly as here. [[signing-and-releases]] is where annotated and signed tags are made properly.
+`git tag -a` makes an annotated tag (an object of its own, with a message) and pushing it logs a line whose ref is `refs/tags/v1.0.0`. The id in that line is the **tag object's** id, not the commit's: `git rev-parse v1.0.0` prints the tag object, and `git rev-parse v1.0.0^{commit}` prints the commit it points at. GitHub's push event for a tag carries the same thing in `after`, so `github.sha` in a tag run is the tag object. A job that needs the commit has to ask for it, with `^{commit}`, exactly as here. [[signing-and-releases]] is where annotated and signed tags are made properly.
 
-The `release` job has two conditions on it. `needs: check` means it does not start until the tests have passed — in the log you can see `check` run first, even though the command asked for `release` by name, because act runs a job's dependencies. `if: startsWith(github.ref, 'refs/tags/')` means it runs for tags and nothing else.
+The `release` job has two conditions on it. `needs: check` means it does not start until the tests have passed. In the log you can see `check` run first, even though the command asked for `release` by name, because act runs a job's dependencies. `if: startsWith(github.ref, 'refs/tags/')` means it runs for tags and nothing else.
 
-What it produces is the other half of the difference: an artifact. The `tar` flags — `--sort=name`, `--owner=0`, `--group=0`, `--numeric-owner`, `--mtime=@…` — are there so the same input makes the same bytes, which is what lets the next job check that what it deploys is what was built. The record is the version, the id the event named, and the first sixteen characters of the archive's SHA-256.
+What it produces is the other half of the difference: an artifact. The `tar` flags (`--sort=name`, `--owner=0`, `--group=0`, `--numeric-owner`, `--mtime=@…`) are there so the same input makes the same bytes, which is what lets the next job check that what it deploys is what was built. The record is the version, the id the event named, and the first sixteen characters of the archive's SHA-256.
 
 Release readiness is a different question from integration. Integration asks whether a commit is sound; a release asks what gets shipped, under what version, and produces the bytes that will be shipped. The `check` record proves it: same workflow, same job, but `ref` is now a tag and `type` is `tag`.
 
@@ -498,7 +498,7 @@ $ sha256sum ../live/app.tar.gz ../dist/app-v1.0.0.tar.gz | cut -c1-16
 
 The `deploy` job has no tests and no build. Its first step is a question about policy: is there an approval on file for this version? There is not, so the step prints `no approval on file for v1.0.0`, exits 1, and the job fails. `live` does not exist, and `records` holds two files, not three. Nothing went out.
 
-A one-line file is a poor approval system and a perfectly good illustration: the gate is not a technical step the pipeline can satisfy by trying harder. Somebody has to decide. On a hosted runner the same decision is an environment with required reviewers, and the job waits instead of failing; the shape — *the pipeline stops until a human has recorded a decision about this exact version* — is the same.
+A one-line file is a poor approval system and a perfectly good illustration: the gate is not a technical step the pipeline can satisfy by trying harder. Somebody has to decide. On a hosted runner the same decision is an environment with required reviewers, and the job waits instead of failing; the shape (*the pipeline stops until a human has recorded a decision about this exact version*) is the same.
 
 With `v1.0.0` written into `approved`, the same command runs the same three jobs and this time `deploy` copies the archive into `live` and records what it did. The last two commands are the check that makes the word *deployment* mean something: the digest in `live` is the digest the `release` job recorded. The deploy job built nothing. It shipped the bytes that were tested, and it can say so.
 
@@ -545,7 +545,7 @@ v1.0.0 fad6af1e29c1e49574bfd8304f60596038372eef 61bd7ef99bfee5af
 v1.0.0 fad6af1e29c1e49574bfd8304f60596038372eef 61bd7ef99bfee5af
 ```
 
-Four lines in `received.log`, and they are the complete record of what the server was told: three pushes to `main` — a creation and two updates — and one tag. `git log --decorate` shows the same four facts from the clone's side.
+Four lines in `received.log`, and they are the complete record of what the server was told: three pushes to `main` (a creation and two updates) and one tag. `git log --decorate` shows the same four facts from the clone's side.
 
 Run the workflow on the branch event with no `--job` and only `check` runs. The other two are not failures and not errors; they are simply not started, and at the default log level act says nothing about them at all. `--verbose` prints the reason, once per job, quoting the expression that came out false. A job that is skipped because its `if:` is false is the normal state of most jobs in most runs.
 
@@ -553,7 +553,7 @@ The three records are the three answers, and they are what the vocabulary actual
 
 - **Continuous integration** is `check` running on every push, automatically. The commit is tested whether or not anyone asks.
 - **Continuous delivery** is `release` running on the tag, automatically: every accepted change ends up as an artifact that *could* be shipped, built once, with its digest written down.
-- **Continuous deployment** is `deploy` running without the `approved` file — the same pipeline with the gate removed. Shipping is then a consequence of merging, not a decision of its own.
+- **Continuous deployment** is `deploy` running without the `approved` file, the same pipeline with the gate removed. Shipping is then a consequence of merging, not a decision of its own.
 
 Which of the three you want is a judgement about the project, not about the tool. All three are the same program: a workflow, started by a ref moving, reading an event that says which ref and which id.
 
@@ -591,7 +591,7 @@ $ act --help | sed -n "/-e, --eventpath/p; /-j, --job/p; /-l, --list/p; /--env-f
 
 Two passages and three options.
 
-`githooks(5)` on `post-receive`: it is invoked by `git receive-pack` when it reacts to `git push` and updates references, it executes once after all the proposed updates are processed and only if at least one ref was actually updated, and it takes no arguments — it receives one line on standard input per updated ref, in the same format as `pre-receive`.
+`githooks(5)` on `post-receive`: it is invoked by `git receive-pack` when it reacts to `git push` and updates references, it executes once after all the proposed updates are processed and only if at least one ref was actually updated, and it takes no arguments. It receives one line on standard input per updated ref, in the same format as `pre-receive`.
 
 That format is the one this lab's whole trigger is built on: `<old-oid> SP <new-oid> SP <ref-name> LF`, with the all-zeroes name when a ref is being created. Three fields, one line, and every CI system in the world starts from them.
 
@@ -801,7 +801,7 @@ options:
   - text: "The run used a cached result from yesterday, which the step durations in the log would confirm"
   - text: "`github.sha` is always the merge-base of the branch and its upstream, which has not moved since yesterday"
 explain: |
-  Locally the two halves come from different places. For a push event, act reads `github.sha` out of the event file's `after` when the file says `"deleted": false`, and otherwise falls back to the clone's `HEAD`; the steps, meanwhile, run against a copy of the working tree, uncommitted changes and all, because act's checkout copies rather than clones. A hosted runner cannot drift this way — it checks out the id the event named — so the habit that keeps local runs honest is to generate the event from the push you are actually testing, as `tools/event.sh` does from the server's log.
+  Locally the two halves come from different places. For a push event, act reads `github.sha` out of the event file's `after` when the file says `"deleted": false`, and otherwise falls back to the clone's `HEAD`; the steps, meanwhile, run against a copy of the working tree, uncommitted changes and all, because act's checkout copies rather than clones. A hosted runner cannot drift this way (it checks out the id the event named), so the habit that keeps local runs honest is to generate the event from the push you are actually testing, as `tools/event.sh` does from the server's log.
 ```
 
 ```quiz
@@ -814,7 +814,7 @@ options:
   - text: "`github.sha` is the id of the workflow file for tag events, which is why it is not a commit"
   - text: "`git show` prints the tag message whenever the repository is a shallow clone, whatever the id is"
 explain: |
-  An annotated tag is an object: it has its own id, a message, a tagger and a pointer to the commit. Pushing it updates `refs/tags/v1.0.0` to the **tag object's** id, so that is what the hook logs, what the push event carries in `after`, and what `github.sha` becomes. A job that wants the commit asks for it — `git rev-parse $GITHUB_SHA^{commit}` — and a job that wants the version takes it from the ref name with `${GITHUB_REF#refs/tags/}`. A lightweight tag points straight at the commit and hides the distinction, which is exactly why release automation prefers the annotated kind.
+  An annotated tag is an object: it has its own id, a message, a tagger and a pointer to the commit. Pushing it updates `refs/tags/v1.0.0` to the **tag object's** id, so that is what the hook logs, what the push event carries in `after`, and what `github.sha` becomes. A job that wants the commit asks for it (`git rev-parse $GITHUB_SHA^{commit}`) and a job that wants the version takes it from the ref name with `${GITHUB_REF#refs/tags/}`. A lightweight tag points straight at the commit and hides the distinction, which is exactly why release automation prefers the annotated kind.
 ```
 
 ```quiz
@@ -827,5 +827,5 @@ options:
   - text: "Continuous integration only, because a pipeline with a manual gate in it is not delivery"
   - text: "Neither, since continuous delivery requires the deployment job to run on every push to the default branch"
 explain: |
-  The three words name three different questions. Integration asks whether a commit is sound, and runs on every push. Delivery asks whether the project is shippable, and its evidence is an artifact built once, versioned and recorded — ready whether or not anyone ships it. Deployment asks whether it goes out, and continuous deployment is the case where that question is answered automatically by the first two. Removing the gate turns this pipeline into continuous deployment without changing a single test; keeping it is a judgement about the blast radius of being wrong, not about the tooling.
+  The three words name three different questions. Integration asks whether a commit is sound, and runs on every push. Delivery asks whether the project is shippable, and its evidence is an artifact built once, versioned and recorded, ready whether or not anyone ships it. Deployment asks whether it goes out, and continuous deployment is the case where that question is answered automatically by the first two. Removing the gate turns this pipeline into continuous deployment without changing a single test; keeping it is a judgement about the blast radius of being wrong, not about the tooling.
 ```

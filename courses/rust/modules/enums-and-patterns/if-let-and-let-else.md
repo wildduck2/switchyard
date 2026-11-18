@@ -567,7 +567,7 @@ explain: "Editions are chosen per crate. `cargo new` writes the current one, 202
 id: no-or-in-a-let-chain
 question: "A let chain is written with `||` between two `let` patterns. Why is that refused?"
 options:
-  - text: "A binding would exist on one side only, so the block could not know whether it has a value — the chain joins its parts with `&&` and nothing else"
+  - text: "A binding would exist on one side only, so the block could not know whether it has a value: the chain joins its parts with `&&` and nothing else"
     correct: true
   - text: "Because `||` has lower precedence than `let`, which the grammar cannot express"
     correct: false

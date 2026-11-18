@@ -31,7 +31,7 @@ wrote down, and the two defaults are different enough that the same `sum` means 
 depending on whether the window has an `ORDER BY`.
 
 The frame clause is the third thing allowed inside the parentheses, after `PARTITION BY` and
-`ORDER BY`. It is a mode — `ROWS`, `RANGE` or `GROUPS` — a start, an end, and optionally an
+`ORDER BY`. It is a mode (`ROWS`, `RANGE` or `GROUPS`), a start, an end, and optionally an
 exclusion:
 
 ```text
@@ -69,7 +69,7 @@ The eight values add up to `360`.
 ## The frame you get by default
 
 With no `ORDER BY` in the window, the default frame is
-`RANGE BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING` — the whole partition:
+`RANGE BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING`, the whole partition:
 
 ```console runnable
 $ psql -c "select id, day, v, sum(v) over () as s from ev order by id"
@@ -88,7 +88,7 @@ $ psql -c "select id, day, v, sum(v) over () as s from ev order by id"
 
 Add an `ORDER BY` and the default becomes
 `RANGE BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW`. That is the running total from the last lesson
-— except that `CURRENT ROW` in `RANGE` mode does not mean this row. It means *the last row that
+Except that `CURRENT ROW` in `RANGE` mode does not mean this row. It means *the last row that
 compares equal to this one*:
 
 ```console runnable
@@ -144,7 +144,7 @@ $ psql -c "select id, day, v, sum(v) over (order by day rows between unbounded p
 (8 rows)
 ```
 
-Now every row has its own number — `10`, `30`, `60`, … — because `CURRENT ROW` in `ROWS` mode means
+Now every row has its own number (`10`, `30`, `60`, …) because `CURRENT ROW` in `ROWS` mode means
 exactly this row, ties or no ties. The last row still reaches `360`, so the two frames agree at the
 end of the partition and disagree everywhere a tie occurs.
 
@@ -194,7 +194,7 @@ $ psql -c "select id, day, v, sum(v) over (order by day rows between 1 preceding
 
 Take row 4, the row for day 5, and read across. `by_rows` is `70`: this row and the one physically
 before it, `40 + 30`. `by_range` is `40`: rows whose `day` is between `4` and `5`, and the only one
-is this row — the gap in the data emptied the frame. `by_groups` is `90`: this peer group and the
+is this row. The gap in the data emptied the frame. `by_groups` is `90`: this peer group and the
 one before it, which is day 2's pair, so `40 + 30 + 20`.
 
 Row 6, day 9: `by_rows` is `110` (`60 + 50`), `by_range` is `130` (days 8 to 9, so both day-9 rows:
@@ -288,7 +288,7 @@ $ psql -c "select id, v, sum(v) over (order by day rows between 2 preceding and 
 ```
 
 `s` is the `v` of the row two places back: row 3 sees row 1's `10`, row 8 sees row 6's `60`. The
-first two rows have an empty frame, and the sum of nothing is null — not zero. (The `lag` function
+first two rows have an empty frame, and the sum of nothing is null, not zero. (The `lag` function
 in a later lesson of this module says the same thing without the frame, and with a default for the
 ends.)
 
@@ -330,7 +330,7 @@ $ psql -c "select id, day, v, sum(v) over (order by day range between 1 precedin
 
 Day 1's frame is days 0 to 2, which is `10 + 20 + 30 = 60`. Day 5's frame is days 4 to 6: `40 + 50`.
 Day 9's frame is days 8 to 10: `60 + 70 + 80 = 210`, and day 10 gets the same `210` because days 9
-to 11 contain the same three rows. The gaps did the work — no row is in another's frame unless their
+to 11 contain the same three rows. The gaps did the work: no row is in another's frame unless their
 `day` values are within one of each other.
 
 Widen it and watch the frames merge:
@@ -413,7 +413,7 @@ LINE 1: ... id, sum(v) over (order by at::text range between 1 precedin...
 ```
 
 Note that neither restriction applies to `RANGE BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW`, the
-default — it compares rather than adds, so any orderable type and any number of order columns work.
+default: it compares rather than adds, so any orderable type and any number of order columns work.
 
 ## GROUPS over peer groups
 
@@ -437,7 +437,7 @@ $ psql -c "select id, day, v, sum(v) over (order by day groups between 1 precedi
 
 Day 5 sees day 2's group and its own: `20 + 30 + 40 = 90`. Day 9 sees day 6's group and both of its
 own rows: `50 + 60 + 70 = 180`. Compare that with the `RANGE` version above, which gave day 5 only
-`40` — `GROUPS` steps over the gap, `RANGE` falls into it. If "the previous day that has data" is
+`40`: `GROUPS` steps over the gap, `RANGE` falls into it. If "the previous day that has data" is
 what you mean, `GROUPS` is the mode that says it.
 
 Peers also explain a pair of counts worth keeping in mind:
@@ -458,7 +458,7 @@ $ psql -c "select id, day, count(*) over (order by day rows between unbounded pr
 ```
 
 `nth` counts rows and is a row number. `through_peers` uses the default `RANGE` frame and counts
-rows through the end of the peer group — which is exactly what `rank` does, as the next lesson
+rows through the end of the peer group, which is exactly what `rank` does, as the next lesson
 shows. And the size of a peer group itself is a partition, not a frame:
 
 ```console runnable
@@ -516,7 +516,7 @@ $ psql -c "select id, v, round(avg(v) over (order by day rows between unbounded 
 (8 rows)
 ```
 
-Each `others` is the average of the other seven rows — `350/7` is `50.00` for the first, `280/7` is
+Each `others` is the average of the other seven rows: `350/7` is `50.00` for the first, `280/7` is
 `40.00` for the last.
 
 `EXCLUDE GROUP` drops the current row and all its peers:
@@ -538,7 +538,7 @@ $ psql -c "select id, day, v, sum(v) over (order by day rows between unbounded p
 
 Rows 2 and 3 both show `310`, which is `360 - 20 - 30`: the whole day-2 group is gone, so the two
 rows get the same answer. For the rows with no peers, `EXCLUDE GROUP` and `EXCLUDE CURRENT ROW`
-agree — row 1 shows `350` in both.
+agree: row 1 shows `350` in both.
 
 `EXCLUDE TIES` is the opposite half: it drops the peers but keeps the current row:
 
@@ -557,7 +557,7 @@ $ psql -c "select id, day, v, sum(v) over (order by day rows between unbounded p
 (8 rows)
 ```
 
-Row 2 shows `330`, which is `360 - 30` — its peer is gone and it is still there. A row with no peers
+Row 2 shows `330`, which is `360 - 30`: its peer is gone and it is still there. A row with no peers
 is unaffected and shows the full `360`.
 
 `EXCLUDE NO OTHERS` is the default, spelled out:
@@ -606,8 +606,8 @@ LINE 1: select id, sum(v) over (order by day exclude current row) fr...
                                              ^
 ```
 
-Write the default frame out —
-`range between unbounded preceding and current row exclude current row` — and it parses.
+Write the default frame out:
+`range between unbounded preceding and current row exclude current row`, and it parses.
 
 ## Frames and partitions
 
@@ -627,7 +627,7 @@ $ psql -c "select g, id, v, sum(v) over (partition by g order by id rows between
 (4 rows)
 ```
 
-Row 2 of group `a` has a following row in the table — row 3 — but not in its partition, so its frame
+Row 2 of group `a` has a following row in the table (row 3) but not in its partition, so its frame
 stops at `30`. Asking for a frame larger than the partition is not an error; it is clipped:
 
 ```console runnable
@@ -675,7 +675,7 @@ Aggregate (actual rows=1.00 loops=1)
               Index Searches: 1
 ```
 
-`882kB` — the whole result, the same figure `OVER ()` produced in the last lesson, and for the same
+`882kB`: the whole result, the same figure `OVER ()` produced in the last lesson, and for the same
 reason. A *moving* frame is cheap again, however wide, because only its own width has to be held:
 
 ```console runnable
@@ -703,7 +703,7 @@ Aggregate (actual rows=1.00 loops=1)
 
 So the expensive frames are the ones that have to see the future: anything ending in
 `UNBOUNDED FOLLOWING`, and the unordered default which is exactly that. Over a result big enough,
-the `Storage` line reads `Disk` instead of `Memory` and the figure is what was written out —
+the `Storage` line reads `Disk` instead of `Memory` and the figure is what was written out,
 the same `work_mem` story as a sort, and [[query-tuning]] has the levers.
 
 ```console runnable
@@ -723,7 +723,7 @@ WindowAgg
         ->  Seq Scan on ev
 ```
 
-The offsets appear as typed constants — `'1'::bigint` for `ROWS`, since a row offset is a count —
+The offsets appear as typed constants: `'1'::bigint` for `ROWS`, since a row offset is a count,
 and an exclusion is printed too:
 
 ```console runnable
@@ -761,7 +761,7 @@ LINE 1: ...) over (order by day rows between 1 following and current ro...
                                                              ^
 ```
 
-An offset is a distance, so it may not be negative — write `FOLLOWING` instead of a negative
+An offset is a distance, so it may not be negative: write `FOLLOWING` instead of a negative
 `PRECEDING`:
 
 ```console runnable
@@ -825,7 +825,7 @@ options:
     correct: true
   - text: "ROWS from the start of the partition to the current row in both cases"
   - text: "The whole partition in both cases"
-  - text: "There is no default — a frame clause is required whenever a window has an ORDER BY"
+  - text: "There is no default: a frame clause is required whenever a window has an ORDER BY"
 explain: "The two defaults are RANGE BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW with an order, and RANGE BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING without one. CURRENT ROW in RANGE mode extends through the peers, which is why a tie repeats a value."
 ```
 
@@ -835,7 +835,7 @@ question: "What is the difference between CURRENT ROW in ROWS mode and in RANGE 
 options:
   - text: "In ROWS mode it is this row; in RANGE mode it is the last row that compares equal to this one"
     correct: true
-  - text: "There is none — the mode only changes how offsets are counted"
+  - text: "There is none: the mode only changes how offsets are counted"
   - text: "In ROWS mode it includes the peers; in RANGE mode it does not"
   - text: "In RANGE mode it is this row; in ROWS mode it is the whole partition"
 explain: "That one difference is the whole reason a running total over a tied column repeats itself. Writing ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW fixes it without touching the ORDER BY."
@@ -872,7 +872,7 @@ options:
   - text: "Exactly one ORDER BY column, of a type the offset can be added to and subtracted from"
     correct: true
   - text: "An integer ORDER BY column, and at most one partition key"
-  - text: "Nothing — RANGE works wherever ROWS does"
+  - text: "Nothing: RANGE works wherever ROWS does"
   - text: "An index on the ORDER BY column"
 explain: "The offset is arithmetic on the column's value, so two order columns are ambiguous and text has no such arithmetic. A date column takes an interval offset, which is how a trailing total over a span of days is written."
 ```
@@ -1092,7 +1092,7 @@ goal: |
   Work in `/home/learner/lab/window/fr-plan`. The setup has created `big (id, grp, n)` with twenty
   thousand rows and a primary key on `id`.
 
-  1. Write `storage.txt`: one line, `a|b|c` — the `Maximum Storage` figures, as printed, for three
+  1. Write `storage.txt`: one line, `a|b|c`, the `Maximum Storage` figures, as printed, for three
      windows ordered by `id` over this table: the frame ending at the current row, the frame ending
      at `UNBOUNDED FOLLOWING`, and a `ROWS BETWEEN 10 PRECEDING AND 10 FOLLOWING` frame. Wrap each
      window in `select max(r) from (...) s` so it is not optimised away.

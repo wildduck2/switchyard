@@ -101,7 +101,7 @@ $ docker pull -q 127.0.0.1:5000/does-not-exist
 Error response from daemon: failed to resolve reference "127.0.0.1:5000/does-not-exist:latest": 127.0.0.1:5000/does-not-exist:latest: not found
 ```
 
-Read the two errors against each other. Under the host name the Engine never got as far as asking a question: it dialled `https://`, got an HTTP answer, and stopped. Under `127.0.0.1` it spoke HTTP, asked, and was told the image is not there — `not found` is the registry answering. The same pair from node2 gives the same pair of messages, so this is not something about node1: it is every Engine applying the same rule to the name it was given.
+Read the two errors against each other. Under the host name the Engine never got as far as asking a question: it dialled `https://`, got an HTTP answer, and stopped. Under `127.0.0.1` it spoke HTTP, asked, and was told the image is not there: `not found` is the registry answering. The same pair from node2 gives the same pair of messages, so this is not something about node1: it is every Engine applying the same rule to the name it was given.
 
 Either name would work with `insecure-registries` in each node's `daemon.json`, which is three files to keep in step for no gain. `127.0.0.1:5000` needs nothing.
 
@@ -158,7 +158,7 @@ $ docker run --rm greedy ls /everything/cosign.key
 ls: /everything/cosign.key: No such file or directory
 ```
 
-`COPY . /everything` took everything it was offered, and what it was offered was two files. The key is one directory up, which is one directory too far: a context is a boundary the Dockerfile cannot reach past, and `..` in a `COPY` path is an error rather than a way out. This is the reason the keys live beside `app/` and not inside it — not a convention, a mechanism.
+`COPY . /everything` took everything it was offered, and what it was offered was two files. The key is one directory up, which is one directory too far: a context is a boundary the Dockerfile cannot reach past, and `..` in a `COPY` path is an error rather than a way out. This is the reason the keys live beside `app/` and not inside it: not a convention, a mechanism.
 
 (The build above passes `-f` because `app/Dockerfile` is the next lesson's work. Keeping the Dockerfile in the context is the normal arrangement; BuildKit sends it separately either way.)
 
@@ -327,7 +327,7 @@ $ docker service ls --filter name=probe --format '{{.Name}} {{.Replicas}}'
 probe 0/1
 ```
 
-One line, and `0/1` the moment after: the service exists, the task has not started. That is what a script wants, as long as the script then waits for something — `docker service ps` reaching `Running`, or the health check the service publishes. A script that takes `-d` as "deployed" is a script that reports success before anything is serving.
+One line, and `0/1` the moment after: the service exists, the task has not started. That is what a script wants, as long as the script then waits for something: `docker service ps` reaching `Running`, or the health check the service publishes. A script that takes `-d` as "deployed" is a script that reports success before anything is serving.
 
 - **`docker volume create registry`** on node1 creates the volume where the registry will run. `--mount type=volume` would also create it on first use; creating it first makes the plan visible.
 - **`--constraint node.hostname==node1`** lets the scheduler place the task only on the node whose host name is `node1`.

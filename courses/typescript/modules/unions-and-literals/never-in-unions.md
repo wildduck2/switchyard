@@ -1,7 +1,7 @@
 ---
 id: never-in-unions
 title: never in unions
-summary: "`never` is the type with no values at all — the empty set. In a union it simply disappears, because adding the empty set to a set of possibilities changes nothing: `string | never` is just `string`. That sounds like a quirk, but it powers one of TypeScript's most valuable patterns. Assign the value left over after you have handled every case of a union to a `never`, and the compiler will accept it only when nothing is left — so if you ever add a case and forget to handle it, the assignment fails and tells you. This lesson shows why `never` drops out of a union and how to use it to make a switch provably exhaustive."
+summary: "`never` is the type with no values at all, the empty set. In a union it simply disappears, because adding the empty set to a set of possibilities changes nothing: `string | never` is just `string`. That sounds like a quirk, but it powers one of TypeScript's most valuable patterns. Assign the value left over after you have handled every case of a union to a `never`, and the compiler will accept it only when nothing is left, so if you ever add a case and forget to handle it, the assignment fails and tells you. This lesson shows why `never` drops out of a union and how to use it to make a switch provably exhaustive."
 minutes: 25
 objectives:
   - "Explain that `never` is the empty type and disappears from a union"
@@ -16,19 +16,19 @@ sources:
   - title: "MDN: switch default"
     url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Statements/switch
 resources:
-  - title: "TypeScript Handbook: Narrowing — never"
+  - title: "TypeScript Handbook: Narrowing (never)"
     url: https://www.typescriptlang.org/docs/handbook/2/narrowing.html
     kind: docs
     note: "The sections 'The never type' and 'Exhaustiveness checking', which together are the whole of this lesson: why `never` appears when narrowing removes every option, and how an assignment to it checks a switch."
   - title: "TypeScript Handbook: Functions returning never"
     url: https://www.typescriptlang.org/docs/handbook/2/functions.html#never
     kind: reference
-    note: "The other place `never` shows up — the return type of a function that never returns normally, such as one that always throws. Useful background for why `never` means 'cannot happen'."
+    note: "The other place `never` shows up, the return type of a function that never returns normally, such as one that always throws. Useful background for why `never` means 'cannot happen'."
 ---
 
 ## The empty type disappears from a union
 
-`never` is the type that has no values — nothing is a `never`. That makes it the identity element of a union: joining the empty set to any set leaves that set unchanged. So `string | never` is exactly `string`, and `string | number | never` is exactly `string | number`. The compiler reduces these away. You can watch it do so by reading the type it infers for a value:
+`never` is the type that has no values. Nothing is a `never`. That makes it the identity element of a union: joining the empty set to any set leaves that set unchanged. So `string | never` is exactly `string`, and `string | number | never` is exactly `string | number`. The compiler reduces these away. You can watch it do so by reading the type it infers for a value:
 
 ```console runnable
 $ mkdir -p ~/lab/unions-and-literals/never-in-unions
@@ -51,7 +51,7 @@ declare const r: string;
 declare const r2: string | number;
 ```
 
-The function signatures keep `| never` in their written form, but look at the inferred types of `r` and `r2`: `get()` returns `string | never`, and the compiler infers `r` as plain `string` — the `never` is gone. `get2()` returns `string | number | never`, and `r2` is `string | number`. The empty type contributed nothing and was dropped. On its own this is a small fact; its value is what it enables next.
+The function signatures keep `| never` in their written form, but look at the inferred types of `r` and `r2`: `get()` returns `string | never`, and the compiler infers `r` as plain `string`. The `never` is gone. `get2()` returns `string | number | never`, and `r2` is `string | number`. The empty type contributed nothing and was dropped. On its own this is a small fact; its value is what it enables next.
 
 ```quiz
 id: nu-empty-type
@@ -62,12 +62,12 @@ options:
   - "`never`"
   - "`string | undefined`"
   - "`any`"
-explain: "`never` is the empty type — it has no values — so adding it to a union changes nothing. `string | never` reduces to `string`. (An intersection is the opposite: `string & never` is `never`, because nothing can be both.)"
+explain: "`never` is the empty type (it has no values), so adding it to a union changes nothing. `string | never` reduces to `string`. (An intersection is the opposite: `string & never` is `never`, because nothing can be both.)"
 ```
 
 ## Using never to check exhaustiveness
 
-Here is the payoff. When you narrow a union by handling its members one at a time, the type of what remains shrinks. Handle the last member and what remains is `never` — there is nothing left it could be. So if you assign the remaining value to a variable typed `never`, the assignment succeeds precisely when you have covered every case. Cover them all, and the program runs:
+Here is the payoff. When you narrow a union by handling its members one at a time, the type of what remains shrinks. Handle the last member and what remains is `never`: there is nothing left it could be. So if you assign the remaining value to a variable typed `never`, the assignment succeeds precisely when you have covered every case. Cover them all, and the program runs:
 
 ```console runnable
 $ cat > exhaustive.ts <<'EOF'
@@ -90,11 +90,11 @@ $ node exhaustive.ts
 L R
 ```
 
-After the `"left"` and `"right"` cases, the `default` branch can only be reached by a value that is neither — and since `Dir` has no third member, the compiler has narrowed `d` to `never` by the time control reaches `default`. The assignment `const exhaustive: never = d` is therefore legal, because `d` really is `never` there. The switch compiles and runs, printing `L R`.
+After the `"left"` and `"right"` cases, the `default` branch can only be reached by a value that is neither, and since `Dir` has no third member, the compiler has narrowed `d` to `never` by the time control reaches `default`. The assignment `const exhaustive: never = d` is therefore legal, because `d` really is `never` there. The switch compiles and runs, printing `L R`.
 
 ## When a case goes missing, never catches it
 
-The check earns its keep the day someone adds a member to the union and forgets a case. Add `"up"` to `Dir` but leave the switch handling only `"left"` and `"right"`, and now the `default` branch can be reached by `"up"` — so `d` is `"up"`, not `never`, and the assignment fails:
+The check earns its keep the day someone adds a member to the union and forgets a case. Add `"up"` to `Dir` but leave the switch handling only `"left"` and `"right"`, and now the `default` branch can be reached by `"up"`, so `d` is `"up"`, not `never`, and the assignment fails:
 
 ```console runnable
 $ cat > missing.ts <<'EOF'
@@ -116,7 +116,7 @@ $ tsc --noEmit missing.ts
 missing.ts(9,13): error TS2322: Type '"up"' is not assignable to type 'never'.
 ```
 
-`TS2322`, right where the exhaustiveness check sits: `"up"` is not assignable to `never`. The compiler is telling you that a value can still reach `default` — the `"up"` you forgot to handle. One line of code turned "I added a case and hope I updated every switch" into a compile error that names the missed value. This is the discriminated union from the previous lesson made safe to extend: tag the members, switch on the tag, and cap the switch with a `never` check so the compiler guards every future case for you.
+`TS2322`, right where the exhaustiveness check sits: `"up"` is not assignable to `never`. The compiler is telling you that a value can still reach `default`: the `"up"` you forgot to handle. One line of code turned "I added a case and hope I updated every switch" into a compile error that names the missed value. This is the discriminated union from the previous lesson made safe to extend: tag the members, switch on the tag, and cap the switch with a `never` check so the compiler guards every future case for you.
 
 ```quiz
 id: nu-exhaustive-check
@@ -124,10 +124,10 @@ question: "You add a third member to a union but a switch still handles only two
 options:
   - text: "A compile error: the new member's type is not assignable to `never`"
     correct: true
-  - "Nothing — the switch silently ignores the new member"
+  - "Nothing: the switch silently ignores the new member"
   - "A runtime crash when the new member is passed"
   - "The new member is automatically handled by `default`"
-explain: "With a case unhandled, `default` is now reachable by the new member, so the narrowed value there is that member's type, not `never`. Assigning it to a `never` variable fails at compile time — the error names the value you forgot to handle."
+explain: "With a case unhandled, `default` is now reachable by the new member, so the narrowed value there is that member's type, not `never`. Assigning it to a `never` variable fails at compile time: the error names the value you forgot to handle."
 ```
 
 ```mistakes
@@ -186,7 +186,7 @@ solution: |
 id: nu-catch-missing-case
 title: Let never catch a missing case
 goal: |
-  Still in `~/lab/unions-and-literals/never-in-unions`, write `broken.ts` with `type Signal = "stop" | "go" | "slow"` — three members — but a switch that handles only `"stop"` and `"go"`, still capped with `const exhaustive: never = s` in `default`. Run `tsc --noEmit broken.ts`, capture the output into `err.txt`, and confirm `TS2322` — the exhaustiveness check catching the unhandled `"slow"`.
+  Still in `~/lab/unions-and-literals/never-in-unions`, write `broken.ts` with `type Signal = "stop" | "go" | "slow"` (three members), but a switch that handles only `"stop"` and `"go"`, still capped with `const exhaustive: never = s` in `default`. Run `tsc --noEmit broken.ts`, capture the output into `err.txt`, and confirm `TS2322`, the exhaustiveness check catching the unhandled `"slow"`.
 setup: |
   mkdir -p /home/learner/lab/unions-and-literals/never-in-unions
 hints:

@@ -1,7 +1,7 @@
 ---
 id: error-reporting
 title: "Error reporting"
-summary: "A validator that answers only `invalid` is barely better than a crash: the whole value of checking at the boundary is telling whoever sent the data exactly which field was wrong and why. This lesson reads a `ZodError` the way a human would — iterating `error.issues` for a flat `path: message` list, grouping with `z.flattenError` for a form, and drilling into nested data with `z.treeifyError` — then writes a hand-rolled validator that collects a list of path-and-message issues instead of returning a bare boolean, so the principle survives even without a library."
+summary: "A validator that answers only `invalid` is barely better than a crash: the whole value of checking at the boundary is telling whoever sent the data exactly which field was wrong and why. This lesson reads a `ZodError` the way a human would (iterating `error.issues` for a flat `path: message` list, grouping with `z.flattenError` for a form, and drilling into nested data with `z.treeifyError`), then writes a hand-rolled validator that collects a list of path-and-message issues instead of returning a bare boolean, so the principle survives even without a library."
 minutes: 22
 objectives:
   - "Explain why a boolean or a thrown stack trace is a poor validation error"
@@ -29,7 +29,7 @@ resources:
 
 ## "Invalid" is not an error message
 
-When data fails validation, someone needs to fix it — a user correcting a form, a developer reading a log, an operator who mistyped a config. A validator that returns `false`, or throws a raw stack trace, tells them nothing about *what* was wrong or *where*. The job of error reporting is to answer both: which field, and why.
+When data fails validation, someone needs to fix it: a user correcting a form, a developer reading a log, an operator who mistyped a config. A validator that returns `false`, or throws a raw stack trace, tells them nothing about *what* was wrong or *where*. The job of error reporting is to answer both: which field, and why.
 
 Zod collects every problem in one pass and hands it to you as a `ZodError`, whose `.issues` is an array. Each issue has a `path` (the location in the data, as an array of keys and indices), a `message` (a human-readable description), and a `code` (a machine-readable tag). Iterate the issues and you have a flat report:
 
@@ -81,11 +81,11 @@ tags.1: Invalid input: expected string, received number
 }
 ```
 
-Three bad fields, three issues. The `path` for the array element is `["tags", 1]`, which `join(".")` renders as `tags.1` — the exact index that failed, not just "tags is wrong". That specificity is the whole point: a caller can jump straight to the broken value.
+Three bad fields, three issues. The `path` for the array element is `["tags", 1]`, which `join(".")` renders as `tags.1`, the exact index that failed, not just "tags is wrong". That specificity is the whole point: a caller can jump straight to the broken value.
 
 ## `flattenError` for a form, `treeifyError` for a tree
 
-Iterating `.issues` is the most flexible view, but Zod ships two shapers for common needs. `z.flattenError(error)` returns `{ formErrors, fieldErrors }`: `fieldErrors` maps each top-level field to its list of messages, which is precisely what a flat form wants — put each list under its input. That is the second block above.
+Iterating `.issues` is the most flexible view, but Zod ships two shapers for common needs. `z.flattenError(error)` returns `{ formErrors, fieldErrors }`: `fieldErrors` maps each top-level field to its list of messages, which is precisely what a flat form wants. Put each list under its input. That is the second block above.
 
 When the data is nested, a flat map loses the structure. `z.treeifyError(error)` mirrors the shape of the data, so each level carries its own `errors` and its children:
 
@@ -184,7 +184,7 @@ age: expected a number
 valid: false
 ```
 
-`checkUser` returns an empty array for valid input and one issue per problem otherwise — a shape that reads the same as Zod's `.issues`. An empty list means "valid", and the caller decides whether to throw, log, or show the messages. Whether you use Zod or roll your own, the rule is the same: report every problem, say where it is, and say it in words a person can act on.
+`checkUser` returns an empty array for valid input and one issue per problem otherwise, a shape that reads the same as Zod's `.issues`. An empty list means "valid", and the caller decides whether to throw, log, or show the messages. Whether you use Zod or roll your own, the rule is the same: report every problem, say where it is, and say it in words a person can act on.
 
 ```quiz
 id: er-issue-shape
@@ -195,7 +195,7 @@ options:
   - "Only a boolean saying whether that field passed"
   - "The full original input value and nothing else"
   - "A line and column number in the source file"
-explain: "`path` locates the bad value — `['tags', 1]` for the second element of `tags` — `message` describes the problem, and `code` is a stable tag you can branch on. Joining `path` gives a readable location like `tags.1`."
+explain: "`path` locates the bad value (`['tags', 1]` for the second element of `tags`), `message` describes the problem, and `code` is a stable tag you can branch on. Joining `path` gives a readable location like `tags.1`."
 ```
 
 ```quiz
@@ -207,13 +207,13 @@ options:
   - "When you want the errors as a single string"
   - "`treeifyError` is faster, so always prefer it"
   - "They are identical; the names are aliases"
-explain: "`flattenError` gives `{ formErrors, fieldErrors }`, a flat map of top-level fields — ideal for a flat form. `treeifyError` mirrors the data's shape, so a nested object or array keeps its structure and each message sits at the right place."
+explain: "`flattenError` gives `{ formErrors, fieldErrors }`, a flat map of top-level fields, ideal for a flat form. `treeifyError` mirrors the data's shape, so a nested object or array keeps its structure and each message sits at the right place."
 ```
 
 ```mistakes
 - **Returning `false` with no detail.** A boolean cannot tell the caller which field broke. Collect issues with a path and a message; an empty list means valid.
 - **Showing a raw stack trace to a user.** A thrown `ZodError`'s stack is for a developer, not a form. Catch it, read `.issues`, and render the messages where the user can see them.
-- **Reporting only the first error.** Zod collects every problem in one pass; `.issues` holds all of them. Stopping at the first makes a user fix one thing, resubmit, and discover the next — report them all at once.
+- **Reporting only the first error.** Zod collects every problem in one pass; `.issues` holds all of them. Stopping at the first makes a user fix one thing, resubmit, and discover the next. Report them all at once.
 - **Using `flattenError` on nested data.** It only groups by top-level field, so a problem three levels down collapses to the top key and loses its location. Use `treeifyError` (or iterate `.issues` and read each `path`) when the data has depth.
 ```
 
@@ -229,7 +229,7 @@ setup: |
 hints:
   - "Each issue's location is `issue.path.join('.')`."
   - "`[...new Set(list)].sort().join(',')` dedupes, sorts, and joins in one line."
-  - "Return `''` when `result.success` is true — there are no issues."
+  - "Return `''` when `result.success` is true. There are no issues."
 checks:
   - name: it names exactly the failed fields, sorted
     run: 'cd /home/learner/lab/runtime-validation/report && printf ''import { fieldsInError } from "./report.ts"\nconsole.log(fieldsInError({ email: "nope", age: -1, name: "Ada" }))\n'' > _probe.ts && tsx _probe.ts'
@@ -263,7 +263,7 @@ solution: |
 id: er-collect-issues
 title: Collect issues in a hand-written validator
 goal: |
-  Work in `~/lab/runtime-validation/issues`. Create `issues.ts` that defines `type Issue = { path: string; message: string }` and exports `checkPoint(v: unknown): Issue[]`. A valid point is an object with numeric `x` and numeric `y`. Return one issue per problem — `{ path: "(root)", message: "expected an object" }` for a non-object, and a `{ path: "x" | "y", message: "expected a number" }` for each bad coordinate. Return an empty array when the point is valid.
+  Work in `~/lab/runtime-validation/issues`. Create `issues.ts` that defines `type Issue = { path: string; message: string }` and exports `checkPoint(v: unknown): Issue[]`. A valid point is an object with numeric `x` and numeric `y`. Return one issue per problem: `{ path: "(root)", message: "expected an object" }` for a non-object, and a `{ path: "x" | "y", message: "expected a number" }` for each bad coordinate. Return an empty array when the point is valid.
 
   A probe will check `{ x: 1, y: "two" }` and print the number of issues, then check `{ x: 1, y: 2 }` and print its count.
 setup: |

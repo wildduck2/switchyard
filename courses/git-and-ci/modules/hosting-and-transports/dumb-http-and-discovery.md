@@ -31,11 +31,11 @@ resources:
 
 ## The protocol with no server
 
-Every transport so far has had a program on the other end: `git-upload-pack` over SSH, `git daemon` on its own port, `git-http-backend` behind a web server. The dumb protocol has none. The other end is a web server handing out files, and the client does all the work — it reads a file to find out which commits exist, then asks for objects by their paths and walks the history itself, one request at a time.
+Every transport so far has had a program on the other end: `git-upload-pack` over SSH, `git daemon` on its own port, `git-http-backend` behind a web server. The dumb protocol has none. The other end is a web server handing out files, and the client does all the work: it reads a file to find out which commits exist, then asks for objects by their paths and walks the history itself, one request at a time.
 
 That is what *dumb* means here. It is not an insult to the server; it is a description of how little it has to know. Any static web server will do, and so will a file share, a CD-ROM or an S3 bucket. Nothing on the server has to be able to run Git, and nothing has to be installed. The price is paid by the client, which cannot ask a question and so has to fetch and read everything it might need, and by whoever maintains the server, who has to keep two small listings up to date or the whole thing stops working.
 
-Nobody should choose this for a service people use. It is here because it still works, because old hosts and archive mirrors still run it, and because it shows the repository format doing the job of a protocol — which is exactly what makes a Git repository a thing you can copy with any tool that copies directories.
+Nobody should choose this for a service people use. It is here because it still works, because old hosts and archive mirrors still run it, and because it shows the repository format doing the job of a protocol, which is exactly what makes a Git repository a thing you can copy with any tool that copies directories.
 
 ## What is on the machine
 
@@ -66,7 +66,7 @@ $ ss -ltn sport = :8085
 State Recv-Q Send-Q Local Address:Port Peer Address:Port
 ```
 
-Two bare repositories in a folder, each with the layout of any Git repository: `HEAD`, `config`, `refs`, `objects`. Ten files under `objects` in a two-letter directory, each one a loose object — three commits, three trees, three blobs and the tag object for `v1`.
+Two bare repositories in a folder, each with the layout of any Git repository: `HEAD`, `config`, `refs`, `objects`. Ten files under `objects` in a two-letter directory, each one a loose object: three commits, three trees, three blobs and the tag object for `v1`.
 
 What is missing is in `info`: the only file there is `exclude`, the one every repository has. There is no `info/refs`, and no web server. Both are this lesson's work.
 
@@ -87,7 +87,7 @@ $ curl -sS -o /dev/null -w '%{http_code} %{content_type}\n' 'http://127.0.0.1:80
 
 `python3 -m http.server` serves a directory over HTTP and logs a line per request, which is why it stands in here for Apache or nginx. `--bind 127.0.0.1` keeps it on the loopback address, `--directory` names what it serves, and the port is the first argument. The log goes to a file in the lab folder, and the program goes into the background, so the terminal comes back.
 
-The last command asks for the URL a smart client tries first — the one from the previous lesson — and gets a 404 and an HTML error page. There is no `git-http-backend` here to answer it, and no file of that name either. A smart client cannot work with this server at all.
+The last command asks for the URL a smart client tries first (the one from the previous lesson) and gets a 404 and an HTML error page. There is no `git-http-backend` here to answer it, and no file of that name either. A smart client cannot work with this server at all.
 
 ## A clone with nothing to discover
 
@@ -105,7 +105,7 @@ code 404, message File not found
 
 `fatal: repository not found` is the message, and the log says why: Git asked for the service URL twice, and twice it was not there. The `code 404` lines are the server saying it looked for a file and did not find one; the lines in quotes are the requests themselves, with the timestamps trimmed off the front so the output is the same every run.
 
-What Git does *not* do is try `objects/` on its own. A client that gets a 404 for the service URL falls back to the dumb protocol, and the first thing the dumb protocol asks for is `info/refs` — a plain file, with no query string. That is missing too, so there is nothing to clone and Git stops. The repository is right there on disk, complete; what is missing is the listing that says so.
+What Git does *not* do is try `objects/` on its own. A client that gets a 404 for the service URL falls back to the dumb protocol, and the first thing the dumb protocol asks for is `info/refs`, a plain file, with no query string. That is missing too, so there is nothing to clone and Git stops. The repository is right there on disk, complete; what is missing is the listing that says so.
 
 ## The listing a dumb client reads
 
@@ -135,9 +135,9 @@ aeb0449fb740e20ba15bd1254d4b85486a1bc5a5	refs/tags/v1^{}
 
 `git update-server-info` writes that listing. It is one line per ref: the object's full hash, a tab, and the ref's name. An annotated tag gets a second line with `^{}` after the name, carrying the commit the tag points at, so that a client can resolve the tag without downloading the tag object first.
 
-The second file, `objects/info/packs`, lists the packfiles. There are none yet — all ten objects are loose — so the file exists and is empty. Both files are written by that one command, and both are plain files under the document root. Nothing generates them on request; they are as current as the last time somebody ran it.
+The second file, `objects/info/packs`, lists the packfiles. There are none yet (all ten objects are loose) so the file exists and is empty. Both files are written by that one command, and both are plain files under the document root. Nothing generates them on request; they are as current as the last time somebody ran it.
 
-Now the service URL answers 200, and the content type is the whole story: `application/octet-stream` is what a web server says about a file it cannot name, and it is not `application/x-git-upload-pack-advertisement`. Git looks at that header, sees that nothing on the other end spoke the smart protocol, and falls back. The last command fetches the same URL without the query string and gets the same bytes, because the query string was never for the server — it was for the program the server does not have.
+Now the service URL answers 200, and the content type is the whole story: `application/octet-stream` is what a web server says about a file it cannot name, and it is not `application/x-git-upload-pack-advertisement`. Git looks at that header, sees that nothing on the other end spoke the smart protocol, and falls back. The last command fetches the same URL without the query string and gets the same bytes, because the query string was never for the server: it was for the program the server does not have.
 
 ## Cloning object by object
 
@@ -170,7 +170,7 @@ $ tail -n +$((N+1)) dumb.log | sed -nE 's/.*] //p'
 "GET /yard.git/objects/a4/ac052a2457fcd89be57a0a7bd905a1ddda9aca HTTP/1.1" 200 -
 ```
 
-Twelve requests for a three-commit repository. The first two are discovery: `info/refs` for the refs, then `HEAD` to find out which branch to check out — a plain file holding `ref: refs/heads/main`. After that it is one GET per object, at the path the object lives at on disk: `objects/` plus the first two characters of its hash, a slash, and the other thirty-eight.
+Twelve requests for a three-commit repository. The first two are discovery: `info/refs` for the refs, then `HEAD` to find out which branch to check out, a plain file holding `ref: refs/heads/main`. After that it is one GET per object, at the path the object lives at on disk: `objects/` plus the first two characters of its hash, a slash, and the other thirty-eight.
 
 Read the order and you can watch the client walk the history. It asks for the tip commit, then the tag object, then a tree, then the commits and trees and blobs behind them. Each answer tells it what to ask for next, because a commit names its tree and its parent and a tree names its entries. A smart server would have sent one packfile after one round of negotiation; here the client discovers the shape of the history by reading it, which is why the number of requests grows with the size of the history rather than with the size of the fetch. [[protocols-and-negotiation]] has the conversation a smart client has instead.
 
@@ -194,7 +194,7 @@ $ tail -n +$((N+1)) dumb.log | sed -nE 's/.*] //p'
 
 Two requests, and the answer is the listing plus one line for `HEAD`. `git ls-remote` over a dumb server is cheap because the listing is a file: the server reads it off disk and sends it, and no process starts anywhere. The `HEAD` line comes from the `HEAD` file, resolved against the refs it just read.
 
-This is the one thing dumb HTTP is genuinely good at. A mirror that is only ever polled — *has the tip moved?* — costs the server two file reads.
+This is the one thing dumb HTTP is genuinely good at. A mirror that is only ever polled (*has the tip moved?*) costs the server two file reads.
 
 ## Nothing to push into
 
@@ -215,9 +215,9 @@ fatal: git-http-push failed
 error: failed to push some refs to 'http://127.0.0.1:8085/yard.git'
 ```
 
-A clone made over HTTP has that URL as its `origin`, so `git push` tries it, and `git-http-push` is the program Git uses for that: it is a WebDAV client, and it expects the server to accept `PROPFIND`, `MKCOL`, `PUT` and `MOVE` requests so it can write objects and refs as files. Python's web server answers none of them, so the attempt stops at the first one with curl's `return code 22` — an HTTP response the client calls an error.
+A clone made over HTTP has that URL as its `origin`, so `git push` tries it, and `git-http-push` is the program Git uses for that: it is a WebDAV client, and it expects the server to accept `PROPFIND`, `MKCOL`, `PUT` and `MOVE` requests so it can write objects and refs as files. Python's web server answers none of them, so the attempt stops at the first one with curl's `return code 22`, an HTTP response the client calls an error.
 
-Almost nothing serves WebDAV any more, and nothing should: a client writing objects and refs into a repository as files cannot be told no, cannot be made atomic, and leaves no reflog. Treat a dumb server as read-only. The repositories behind one are fed another way — over the filesystem, over SSH, or by whatever process builds the mirror.
+Almost nothing serves WebDAV any more, and nothing should: a client writing objects and refs into a repository as files cannot be told no, cannot be made atomic, and leaves no reflog. Treat a dumb server as read-only. The repositories behind one are fed another way: over the filesystem, over SSH, or by whatever process builds the mirror.
 
 ## A listing that has gone stale
 
@@ -251,7 +251,7 @@ $ git -C other log --format="%s" -1 origin/main
 Note the compost day
 ```
 
-The push worked: the repository's `main` is the new commit, and its objects are all there. The listing still names the commit before it, because nothing told it otherwise — `git push` updates refs, and `info/refs` is not a ref. It is a copy of the refs, made once.
+The push worked: the repository's `main` is the new commit, and its objects are all there. The listing still names the commit before it, because nothing told it otherwise: `git push` updates refs, and `info/refs` is not a ref. It is a copy of the refs, made once.
 
 So a fresh clone gets the old commit and says nothing about it. A `fetch` in that clone reads the same listing, sees the ref where it already is, and reports nothing to do. Neither client is broken and neither is lied to exactly; they are reading a file that is out of date, and from the outside there is no way to tell. One `git update-server-info` on the server fixes both, and the same `fetch`, run again, moves `origin/main` to the commit that was there all along.
 
@@ -289,7 +289,7 @@ $ git -C /srv/git/dumb/yard.git log --format="%H %s" -1 main
 0bca615c9cd9b9954e75be3753a8d57e8831fe22 Note the rye day
 ```
 
-Every repository ships a sample hook for this, and the comment at the top says what it is for. Rename it — or copy it, as here — make it executable, and `git update-server-info` runs after every push. The next push proves it: the listing moves on its own, with nothing run by hand.
+Every repository ships a sample hook for this, and the comment at the top says what it is for. Rename it (or copy it, as here), make it executable, and `git update-server-info` runs after every push. The next push proves it: the listing moves on its own, with nothing run by hand.
 
 `post-update` is the right hook for the job because it runs once, after all the refs have been updated, and its output goes to the pusher. It is the only hook Git ships enabled-by-example in this way, which says something about how often people have been bitten. [[hooks-and-policy]] covers the rest of them, and when each one runs.
 
@@ -365,11 +365,11 @@ code 404, message File not found
 "GET /yard.git/objects/pack/pack-0a5aa6f199fb62bb907cc631e54f7c0e491530c6.pack HTTP/1.1" 200 -
 ```
 
-`git repack -ad` rewrites the loose objects into one packfile: `-a` puts everything in one pack and `-d` removes what is then redundant, loose objects included. The `-n` on the first run is the interesting part — it tells the repack *not* to refresh the server info — and that leaves the repository in the one state a dumb client cannot read. The objects are no longer where the listing says they are, and the listing of packs is still empty.
+`git repack -ad` rewrites the loose objects into one packfile: `-a` puts everything in one pack and `-d` removes what is then redundant, loose objects included. The `-n` on the first run is the interesting part (it tells the repack *not* to refresh the server info) and that leaves the repository in the one state a dumb client cannot read. The objects are no longer where the listing says they are, and the listing of packs is still empty.
 
 The failure is worth reading twice. The client asks for the tip commit by path and gets a 404; it asks for the tag object and gets a 404; it tries `objects/info/http-alternates` and `objects/info/alternates`, in case the objects live in another repository; and then it reads `objects/info/packs`, which is empty, and gives up with `Cannot obtain needed object`. It had nowhere left to look.
 
-The second repack, without `-n`, refreshes the listing itself — `repack.updateServerInfo` defaults to true, and that is what `-n` turns off. Now the pack is listed, and the same clone works: the client tries the loose paths, 404s, reads the listing, downloads the pack's index and then the pack itself, and has the whole history in two requests. The name of the pack is its own checksum, so it changes whenever the pack is rebuilt — which is why the listing has to be rewritten with it, and why a repack that skips that step breaks the server. [[packs-and-performance]] is about what is inside that file.
+The second repack, without `-n`, refreshes the listing itself: `repack.updateServerInfo` defaults to true, and that is what `-n` turns off. Now the pack is listed, and the same clone works: the client tries the loose paths, 404s, reads the listing, downloads the pack's index and then the pack itself, and has the whole history in two requests. The name of the pack is its own checksum, so it changes whenever the pack is rebuilt, which is why the listing has to be rewritten with it, and why a repack that skips that step breaks the server. [[packs-and-performance]] is about what is inside that file.
 
 Note what a dumb client *cannot* do here: ask for part of the pack. It takes the whole thing, however much of it it already has. For a first clone that is a good trade; for a daily fetch of one commit it is a terrible one, and it is the reason a dumb mirror of a large repository is painful to keep up to date.
 
@@ -389,7 +389,7 @@ href="yard.git/"
 
 A dumb server has no idea which files are Git's business. It serves `config`, it serves `description`, it serves the hooks directory, and here it serves a directory listing of the repositories too, because Python's server generates one for a folder with no `index.html`. That is how a client discovers a second repository, and it is also the whole of the access control: everything under the document root is readable by everybody who can reach it.
 
-Two consequences worth remembering. A served `config` is readable, so nothing private may go in it — no URLs with credentials in them, no notes about internal hosts. And a `.git` directory left under a web root — the one inside a working tree, deployed by copying the project onto the server — is a complete repository that anybody can clone, with every commit ever made. Hosting providers block the name for that reason; the better fix is not to put it there.
+Two consequences worth remembering. A served `config` is readable, so nothing private may go in it: no URLs with credentials in them, no notes about internal hosts. And a `.git` directory left under a web root (the one inside a working tree, deployed by copying the project onto the server) is a complete repository that anybody can clone, with every commit ever made. Hosting providers block the name for that reason; the better fix is not to put it there.
 
 ## Where this leaves the service
 
@@ -413,7 +413,7 @@ try
 
 The server is stopped, the port is free, and the clone keeps the three commits it collected. Everything the service needed lived in two files that any program can write, which is the point: a Git repository is a directory, and a protocol that only copies directories is enough to read one.
 
-What you give up is everything the smart protocols do — negotiation, one packfile, writing. [[maintenance-and-integrity]] has the housekeeping that keeps a served repository small, and the next lesson puts a real front end on one.
+What you give up is everything the smart protocols do: negotiation, one packfile, writing. [[maintenance-and-integrity]] has the housekeeping that keeps a served repository small, and the next lesson puts a real front end on one.
 
 ```quiz
 id: dumb-what-server

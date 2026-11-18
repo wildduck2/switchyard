@@ -1,7 +1,7 @@
 ---
 id: coverage-and-ci
 title: "Coverage and CI"
-summary: "Coverage measures which lines of your code a test run actually executed, and a continuous-integration job runs the whole suite on every push so a regression never reaches a reviewer. This lesson adds the `@vitest/coverage-v8` reporter (it is not bundled), reads the per-file table and the uncovered-line column, closes a gap by writing the missing test, turns coverage into a gate with a threshold that fails the run, and wires `vitest run` into a GitHub Actions workflow — while keeping clear that a covered line is an executed line, not a correct one."
+summary: "Coverage measures which lines of your code a test run actually executed, and a continuous-integration job runs the whole suite on every push so a regression never reaches a reviewer. This lesson adds the `@vitest/coverage-v8` reporter (it is not bundled), reads the per-file table and the uncovered-line column, closes a gap by writing the missing test, turns coverage into a gate with a threshold that fails the run, and wires `vitest run` into a GitHub Actions workflow, while keeping clear that a covered line is an executed line, not a correct one."
 minutes: 26
 objectives:
   - "Add the `@vitest/coverage-v8` reporter and run `vitest run --coverage`"
@@ -20,9 +20,9 @@ sources:
 
 ## What coverage measures
 
-Coverage answers one narrow question: when the tests ran, which parts of the code ran with them? A line a test executed is **covered**; a line no test reached is **uncovered**. It is reported four ways — statements, branches, functions, and lines — and the useful one is usually **branches**, because an `if` with an untested arm is exactly the gap where bugs hide.
+Coverage answers one narrow question: when the tests ran, which parts of the code ran with them? A line a test executed is **covered**; a line no test reached is **uncovered**. It is reported four ways (statements, branches, functions, and lines) and the useful one is usually **branches**, because an `if` with an untested arm is exactly the gap where bugs hide.
 
-What coverage does *not* tell you is whether the code is correct. A line can be executed by a test that asserts nothing about it, and it still counts as covered. So read coverage as a map of your blind spots — the places no test looks at all — and never as a score to maximise. The last section comes back to this; keep it in mind from the start.
+What coverage does *not* tell you is whether the code is correct. A line can be executed by a test that asserts nothing about it, and it still counts as covered. So read coverage as a map of your blind spots (the places no test looks at all) and never as a score to maximise. The last section comes back to this; keep it in mind from the start.
 
 Vitest can collect coverage, but the engine that does it is a separate package. Vitest ships without a coverage provider, so the first `--coverage` run in a fresh project tells you to install one:
 
@@ -30,7 +30,7 @@ Vitest can collect coverage, but the engine that does it is a separate package. 
 $ npm install -D @vitest/coverage-v8
 ```
 
-The version must match your Vitest version — `@vitest/coverage-v8` and `vitest` are released together, and mixing a `4.x` runner with a `5.x` provider prints `Running mixed versions is not supported` and produces a broken, zero-percent report. Install the one that matches, and pin both.
+The version must match your Vitest version: `@vitest/coverage-v8` and `vitest` are released together, and mixing a `4.x` runner with a `5.x` provider prints `Running mixed versions is not supported` and produces a broken, zero-percent report. Install the one that matches, and pin both.
 
 ## Reading the report
 
@@ -80,23 +80,23 @@ All files |   57.14 |       50 |     100 |      50 |
 ----------|---------|----------|---------|---------|-------------------
 ```
 
-Both tests pass, but the table tells a second story. `% Branch` is `50` — half the `if` arms ran. `% Funcs` is `100`, because the one function was called. And the column that points you at the fix is the last one: **`Uncovered Line #s` is `4-5`** — lines 4 and 5 of `grade.ts`, the `"C"` and `"F"` cases, were never executed, because no test passed a score below 80. Coverage did not guess; it recorded exactly which lines your two tests missed.
+Both tests pass, but the table tells a second story. `% Branch` is `50`. Half the `if` arms ran. `% Funcs` is `100`, because the one function was called. And the column that points you at the fix is the last one: **`Uncovered Line #s` is `4-5`**. Lines 4 and 5 of `grade.ts`, the `"C"` and `"F"` cases, were never executed, because no test passed a score below 80. Coverage did not guess; it recorded exactly which lines your two tests missed.
 
 ```quiz
 id: cac-uncovered
 question: "A coverage report shows `grade.ts` at 100% functions but 50% branches, with `Uncovered Line #s` of `4-5`. What does that mean?"
 options:
-  - text: "The function was called, but the branches on lines 4-5 never ran — no test exercised those paths"
+  - text: "The function was called, but the branches on lines 4-5 never ran: no test exercised those paths"
     correct: true
   - "Lines 4-5 have a syntax error the tests skipped over"
   - "The function is only half-written"
   - "Coverage could not parse lines 4-5"
-explain: "100% functions means every function was entered at least once; 50% branches with lines 4-5 uncovered means specific conditional arms were never taken. The fix is a test whose input drives execution into those lines — here, a score below 80."
+explain: "100% functions means every function was entered at least once; 50% branches with lines 4-5 uncovered means specific conditional arms were never taken. The fix is a test whose input drives execution into those lines: here, a score below 80."
 ```
 
 ## Closing the gap
 
-The uncovered column is a to-do list. Add the two tests it points at — a score in the 70s and one below:
+The uncovered column is a to-do list. Add the two tests it points at (a score in the 70s and one below):
 
 ```console
 $ vitest run --coverage --coverage.include='grade.ts'
@@ -121,7 +121,7 @@ Lines        : 100% ( 4/4 )
 ================================================================================
 ```
 
-Every branch now runs, and the per-file rows vanish — a fully covered run lists no files to fix, leaving only the summary. The counts in parentheses, like `Branches 100% ( 6/6 )`, are the raw numbers behind the percentage: six branch paths, all six taken.
+Every branch now runs, and the per-file rows vanish. A fully covered run lists no files to fix, leaving only the summary. The counts in parentheses, like `Branches 100% ( 6/6 )`, are the raw numbers behind the percentage: six branch paths, all six taken.
 
 ## Making coverage a gate
 
@@ -144,7 +144,7 @@ All files |   57.14 |       50 |     100 |      50 |
 ERROR: Coverage for lines (50%) does not meet global threshold (90%)
 ```
 
-The tests all passed, but the command still **fails** — `ERROR: Coverage for lines (50%) does not meet global threshold (90%)`, and the process exits non-zero. That non-zero exit is the whole point: a CI job reads it and marks the build red. In a real project you set thresholds in `vitest.config.ts` under `test.coverage.thresholds` so every run enforces the same floor, rather than passing the flag by hand.
+The tests all passed, but the command still **fails**: `ERROR: Coverage for lines (50%) does not meet global threshold (90%)`, and the process exits non-zero. That non-zero exit is the whole point: a CI job reads it and marks the build red. In a real project you set thresholds in `vitest.config.ts` under `test.coverage.thresholds` so every run enforces the same floor, rather than passing the flag by hand.
 
 ```quiz
 id: cac-threshold
@@ -160,7 +160,7 @@ explain: "Thresholds are a separate gate from the tests. When measured coverage 
 
 ## Coverage is a floor, not a finish line
 
-Push back on the number. 100% coverage means every line was *executed* during the suite — it says nothing about whether the assertions were meaningful. A test that calls `grade(95)` and asserts nothing still covers that line. You can reach 100% with tests that would pass no matter what the code returns. So treat a high number as necessary, not sufficient: it rules out "this code was never run," which is worth ruling out, but the quality of the assertions is still on you. Chasing the last few percent often means testing trivially-correct lines while a genuine bug sits behind an assertion that was too weak to catch it. Set a threshold you can hold, aim it at branches, and spend the saved effort on better assertions — the work of [[linting-and-formatting]] and careful test design does more for correctness than the last 3% of coverage.
+Push back on the number. 100% coverage means every line was *executed* during the suite. It says nothing about whether the assertions were meaningful. A test that calls `grade(95)` and asserts nothing still covers that line. You can reach 100% with tests that would pass no matter what the code returns. So treat a high number as necessary, not sufficient: it rules out "this code was never run," which is worth ruling out, but the quality of the assertions is still on you. Chasing the last few percent often means testing trivially-correct lines while a genuine bug sits behind an assertion that was too weak to catch it. Set a threshold you can hold, aim it at branches, and spend the saved effort on better assertions: the work of [[linting-and-formatting]] and careful test design does more for correctness than the last 3% of coverage.
 
 ## Running it in CI
 
@@ -186,14 +186,14 @@ jobs:
       - run: npx vitest run --coverage
 ```
 
-Two details make it work. `vitest run` — never bare `vitest` — is the one-shot form whose exit code the job reads; bare `vitest` would start watch mode and hang the runner forever. And `npm ci` installs exactly what the lockfile pins, including `@vitest/coverage-v8`, so the coverage step finds its provider. When the suite passes and coverage clears its threshold, the step exits `0` and the check goes green; a failed test or a missed threshold exits non-zero and the pull request is marked red before anyone reviews it. The same pattern carries the type tests, the linter, and the build you met in [[building-and-bundling]] — each is one more `run:` step, and the job is green only when all of them pass.
+Two details make it work. `vitest run`, never bare `vitest`, is the one-shot form whose exit code the job reads; bare `vitest` would start watch mode and hang the runner forever. And `npm ci` installs exactly what the lockfile pins, including `@vitest/coverage-v8`, so the coverage step finds its provider. When the suite passes and coverage clears its threshold, the step exits `0` and the check goes green; a failed test or a missed threshold exits non-zero and the pull request is marked red before anyone reviews it. The same pattern carries the type tests, the linter, and the build you met in [[building-and-bundling]]. Each is one more `run:` step, and the job is green only when all of them pass.
 
 ```mistakes
 - **Expecting `--coverage` to work out of the box.** Vitest ships without a provider; `@vitest/coverage-v8` is a separate install, and it must match the Vitest version. A mismatched pair prints `Running mixed versions is not supported` and reports zero.
 - **Reading 100% as "well tested."** Coverage counts executed lines, not meaningful assertions. A test that asserts nothing still covers its lines. High coverage rules out untested code; it does not prove correct code.
-- **Chasing statements instead of branches.** Statement coverage hits 100% easily while an untested `else` hides a bug. Watch the branch column — that is where the missed paths are.
+- **Chasing statements instead of branches.** Statement coverage hits 100% easily while an untested `else` hides a bug. Watch the branch column: that is where the missed paths are.
 - **Running bare `vitest` in CI.** It starts watch mode and the job hangs until it times out. CI always uses `vitest run`.
-- **Thinking a passing suite means a green build.** A coverage threshold is a separate gate. The tests can all pass and the run still fail — and should — when coverage is under the floor.
+- **Thinking a passing suite means a green build.** A coverage threshold is a separate gate. The tests can all pass and the run still fail, and should, when coverage is under the floor.
 ```
 
 ## Practice
@@ -202,7 +202,7 @@ Two details make it work. `vitest run` — never bare `vitest` — is the one-sh
 id: cac-close-the-gap
 title: Cover every branch
 goal: |
-  Work in `~/lab/testing/cov`. A module `sign.ts` exports `sign(n: number): string` returning `"positive"` for `n > 0`, `"negative"` for `n < 0`, and `"zero"` otherwise — three branches. Write `sign.test.ts` with enough tests that every branch runs, and confirm the whole suite passes.
+  Work in `~/lab/testing/cov`. A module `sign.ts` exports `sign(n: number): string` returning `"positive"` for `n > 0`, `"negative"` for `n < 0`, and `"zero"` otherwise, three branches. Write `sign.test.ts` with enough tests that every branch runs, and confirm the whole suite passes.
 
   Running `vitest run` must report three (or more) passing tests.
 setup: |
@@ -256,7 +256,7 @@ setup: |
   mkdir -p /home/learner/lab/testing/cov
 hints:
   - 'Workflows live under `.github/workflows/`; create that directory first.'
-  - 'The run step is `- run: npx vitest run` — watch mode (bare `vitest`) would hang the job.'
+  - 'The run step is `- run: npx vitest run`. Watch mode (bare `vitest`) would hang the job.'
   - 'A job needs `runs-on:` and a `steps:` list; use `actions/checkout` and `actions/setup-node`.'
 checks:
   - name: The workflow runs the one-shot suite

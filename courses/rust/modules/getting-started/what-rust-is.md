@@ -433,7 +433,7 @@ explain: 101 marks a panic. 139 is what a shell reports for a C program killed b
 id: no-garbage-collector
 question: "Most memory-safe languages use a garbage collector. What does Rust do instead?"
 options:
-  - text: "Frees each value at a point the compiler knows — when its owner goes out of scope — and checks before the program runs that nothing uses the value after that"
+  - text: "Frees each value at a point the compiler knows (when its owner goes out of scope) and checks before the program runs that nothing uses the value after that"
     correct: true
   - text: "Counts references at run time and frees a value when the count reaches zero"
     why: "That is what `Rc` does for the cases that need it, not how ordinary values are freed."
@@ -459,7 +459,7 @@ options:
 explain: "That split is what makes Rust usable where there is no operating system at all. The no-std module is where it is spent."
 ```
 
-"By striving for zero-cost abstractions—higher-level features that compile to lower-level code as fast as code written manually—Rust endeavors to make safe code be fast code as well" (from the Book, *Introduction*). The bounds check costs a comparison; [[performance]] shows how the compiler removes it when it can prove the index is in range.
+"By striving for zero-cost abstractions, higher-level features that compile to lower-level code as fast as code written manually, Rust endeavors to make safe code be fast code as well" (from the Book, *Introduction*). The bounds check costs a comparison; [[performance]] shows how the compiler removes it when it can prove the index is in range.
 
 ```mistakes Common mistakes
 - **Typing `println` without the `!`.** rustc stops with E0423, cannot find function `println` in this scope, notes that "a macro named `println` exists in another namespace", and shows the fix: the same line with a `+` under the `!` it adds.

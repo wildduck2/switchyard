@@ -1,7 +1,7 @@
 ---
 id: cancellation-with-abortcontroller
 title: "Cancellation with AbortController"
-summary: "Once async work is in flight there is no built-in way to stop it — unless it was given an `AbortSignal` to watch. An `AbortController` owns a signal; calling `controller.abort(reason)` flips `signal.aborted` to true and fires the signal's `abort` event, and any operation holding that signal can react by rejecting with the reason. This lesson wires a cancellable delay to a signal, aborts it, reads the default `AbortError` you get from a reasonless abort, and uses `signal.throwIfAborted()` to bail out of work early — the one standard the whole platform (including `fetch` and timers) agrees on."
+summary: "Once async work is in flight there is no built-in way to stop it, unless it was given an `AbortSignal` to watch. An `AbortController` owns a signal; calling `controller.abort(reason)` flips `signal.aborted` to true and fires the signal's `abort` event, and any operation holding that signal can react by rejecting with the reason. This lesson wires a cancellable delay to a signal, aborts it, reads the default `AbortError` you get from a reasonless abort, and uses `signal.throwIfAborted()` to bail out of work early, the one standard the whole platform (including `fetch` and timers) agrees on."
 minutes: 25
 objectives:
   - "Create an `AbortController` and read its `signal`"
@@ -18,16 +18,16 @@ resources:
   - title: "MDN: AbortSignal abort event"
     url: https://developer.mozilla.org/en-US/docs/Web/API/AbortSignal/abort_event
     kind: docs
-    note: "The event a cancellable operation listens for — the hook used in this lesson's `delay` to reject when the signal fires."
+    note: "The event a cancellable operation listens for, the hook used in this lesson's `delay` to reject when the signal fires."
   - title: "MDN: AbortSignal.timeout()"
     url: https://developer.mozilla.org/en-US/docs/Web/API/AbortSignal/timeout_static
     kind: reference
-    note: "A ready-made signal that aborts itself after a time — the idiomatic way to put a deadline on any signal-aware operation."
+    note: "A ready-made signal that aborts itself after a time, the idiomatic way to put a deadline on any signal-aware operation."
 ---
 
 ## A controller and its signal
 
-An `AbortController` is a small object with two parts: a `signal` you hand to the work you want to control, and an `abort()` method you call to cancel it. The signal is read-only from the work's side — it can look at `signal.aborted` and listen for the `abort` event, but only the controller can trigger it.
+An `AbortController` is a small object with two parts: a `signal` you hand to the work you want to control, and an `abort()` method you call to cancel it. The signal is read-only from the work's side: it can look at `signal.aborted` and listen for the `abort` event, but only the controller can trigger it.
 
 To make an operation cancellable, it has to *watch* the signal. Here is a `delay` that resolves after a time, but rejects immediately if its signal aborts first:
 
@@ -72,7 +72,7 @@ aborted: timed out
 signal.aborted: true
 ```
 
-The 1000ms timer never fires: at 10ms the controller aborts, the `abort` listener clears the timeout and rejects with the reason, and `main`'s `catch` prints it. `signal.aborted` is now `true` forever — a signal is one-shot. Notice the first lines of `delay`: if the signal was *already* aborted when the work started, it rejects at once instead of scheduling anything. A correct cancellable operation checks both the current state and future aborts.
+The 1000ms timer never fires: at 10ms the controller aborts, the `abort` listener clears the timeout and rejects with the reason, and `main`'s `catch` prints it. `signal.aborted` is now `true` forever. A signal is one-shot. Notice the first lines of `delay`: if the signal was *already* aborted when the work started, it rejects at once instead of scheduling anything. A correct cancellable operation checks both the current state and future aborts.
 
 ## The default reason is an AbortError
 
@@ -94,7 +94,7 @@ reason name: AbortError
 reason message: This operation was aborted
 ```
 
-`controller.signal.reason` holds whatever you passed to `abort(...)`, or this default `AbortError` when you passed nothing. Code that cancels for an ordinary reason (a user navigated away, a newer request superseded this one) often treats an `AbortError` as "not really an error" — it catches it, checks `err.name === "AbortError"`, and stays quiet instead of logging a failure.
+`controller.signal.reason` holds whatever you passed to `abort(...)`, or this default `AbortError` when you passed nothing. Code that cancels for an ordinary reason (a user navigated away, a newer request superseded this one) often treats an `AbortError` as "not really an error": it catches it, checks `err.name === "AbortError"`, and stays quiet instead of logging a failure.
 
 ```quiz
 id: ca-abort-default
@@ -102,7 +102,7 @@ question: "You call `controller.abort()` with no argument. What is `controller.s
 options:
   - text: "A `DOMException` whose `name` is `\"AbortError\"`"
     correct: true
-  - "`undefined` — you passed no reason"
+  - "`undefined`: you passed no reason"
   - "The string `\"aborted\"`"
   - "A `TypeError`"
 explain: "A reasonless `abort()` sets the signal's reason to a standard `AbortError` DOMException with the message \"This operation was aborted\". Pass an argument to `abort(reason)` to use your own reason instead."
@@ -138,15 +138,15 @@ blocked: stop now
 
 `step("one")` runs because the signal is still live. After `abort`, `step("two")` throws at its `throwIfAborted()` and never reaches its `console.log`. Between the `abort` event for asynchronous work and `throwIfAborted()` for synchronous checkpoints, a signal lets you stop cleanly at whatever granularity your job allows.
 
-The same signal plugs into the platform's own cancellable APIs. `fetch(url, { signal })` aborts an in-flight request, `setTimeout` has a signal-aware cousin, and `AbortSignal.timeout(ms)` hands you a signal that aborts itself after a deadline — so you rarely wire the timer by hand in real code.
+The same signal plugs into the platform's own cancellable APIs. `fetch(url, { signal })` aborts an in-flight request, `setTimeout` has a signal-aware cousin, and `AbortSignal.timeout(ms)` hands you a signal that aborts itself after a deadline, so you rarely wire the timer by hand in real code.
 
 ```quiz
 id: ca-make-cancellable
 question: "What must a long-running async operation do to be cancellable with an `AbortSignal`?"
 options:
-  - text: "Watch the signal — check `signal.aborted`/`throwIfAborted()` and/or listen for the `abort` event — and reject or stop when it fires"
+  - text: "Watch the signal: check `signal.aborted`/`throwIfAborted()` and/or listen for the `abort` event, and reject or stop when it fires"
     correct: true
-  - "Nothing — `abort()` force-kills any promise automatically"
+  - "Nothing: `abort()` force-kills any promise automatically"
   - "Return the `AbortController` from the function"
   - "Call `controller.abort()` on itself"
 explain: "`abort()` only flips the signal and fires its event; it cannot reach inside arbitrary work. The operation must cooperate by watching the signal and stopping when it aborts. Built-ins like `fetch` already do this when you pass `{ signal }`."
@@ -156,7 +156,7 @@ explain: "`abort()` only flips the signal and fires its event; it cannot reach i
 - **Thinking `abort()` stops any promise.** It only signals. Work that does not watch the signal keeps running. Make the operation cooperate.
 - **Ignoring the already-aborted case.** If the signal aborted before the work began, scheduling a timer and only listening for future `abort` events misses it. Check `signal.aborted` (or `throwIfAborted()`) at the start.
 - **Treating an `AbortError` as a real failure.** A deliberate cancellation surfaces as an `AbortError`. Check `err.name === "AbortError"` and handle it as "cancelled", not as a crash.
-- **Reusing one controller after it has aborted.** A signal is one-shot — once `aborted` is true it stays true. Create a fresh `AbortController` for each new cancellable operation.
+- **Reusing one controller after it has aborted.** A signal is one-shot: once `aborted` is true it stays true. Create a fresh `AbortController` for each new cancellable operation.
 ```
 
 ## Practice

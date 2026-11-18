@@ -27,7 +27,7 @@ resources:
 
 "The three most recent movements for every account" is the most-asked window question after the
 running total, and it is the one where a window function is not automatically the right answer. This
-lesson writes it both ways, checks them against each other, and then reads the two plans — because
+lesson writes it both ways, checks them against each other, and then reads the two plans, because
 the choice between them is a question about indexes, not about taste.
 
 Ten movements across three accounts, with two on the same day in account `a`:
@@ -53,7 +53,7 @@ $ psql -c "select * from mv order by acct, at desc, id"
 (10 rows)
 ```
 
-Account `a` has five movements, `b` has three and `c` has only two — so a correct answer returns
+Account `a` has five movements, `b` has three and `c` has only two, so a correct answer returns
 eight rows, not nine.
 
 ## Number, then filter
@@ -76,7 +76,7 @@ $ psql -c "select acct, at, amt, row_number() over (partition by acct order by a
 ```
 
 Every row now carries its position within its account, newest first. The three newest are the rows
-whose position is 1, 2 or 3 — and that filter has to happen one level up:
+whose position is 1, 2 or 3, and that filter has to happen one level up:
 
 ```console runnable
 $ psql -c "select acct, at, amt, rn from (select acct, at, amt, row_number() over (partition by acct order by at desc, id desc) as rn from mv) s where rn <= 3 order by acct, rn"
@@ -93,7 +93,7 @@ $ psql -c "select acct, at, amt, rn from (select acct, at, amt, row_number() ove
 (8 rows)
 ```
 
-Eight rows: three, three and two. Account `c` was not padded out to three, which is right — there is
+Eight rows: three, three and two. Account `c` was not padded out to three, which is right: there is
 no third movement to show.
 
 The subquery is not decoration. WHERE runs before the window functions do, so the numbering does not
@@ -112,7 +112,7 @@ more level of nesting than people expect the first time.
 ## Third place, and the tie
 
 Account `a` has two movements on April 3rd. Which of them is the third newest? The three numbering
-functions disagree, exactly as the ranking lesson measured — here it decides how many rows come
+functions disagree, exactly as the ranking lesson measured: here it decides how many rows come
 back:
 
 ```console runnable
@@ -141,14 +141,14 @@ dense_rank|9
 
 Eight against nine. Pick deliberately: `row_number` for "no more than three rows, I do not mind
 which", `rank` for "the top three places, however many rows that is". And whichever you pick, give
-the window's ORDER BY a tiebreaker — the numbering above uses `id desc`, so the newer of the two
+the window's ORDER BY a tiebreaker: the numbering above uses `id desc`, so the newer of the two
 April 3rd rows wins the third slot every time. Without one, which row gets cut is whatever the sort
 felt like.
 
 ## The LATERAL version
 
 The other way to read the question is "for each account, run a query that returns its three newest
-rows". That is literally what `LATERAL` does — a subquery that may refer to the row of the table
+rows". That is literally what `LATERAL` does: a subquery that may refer to the row of the table
 beside it:
 
 ```console runnable
@@ -184,7 +184,7 @@ result sets are the same set of rows. It is the cheapest regression test there i
 ## The group list matters
 
 `select distinct acct from mv` is a list of the accounts that have movements. If you have a real
-table of accounts, use it — and then the two forms stop agreeing, in a way that is usually a
+table of accounts, use it, and then the two forms stop agreeing, in a way that is usually a
 feature:
 
 ```console runnable
@@ -221,7 +221,7 @@ $ psql -c "select a.acct, x.at, x.amt from ac a left join lateral (select at, am
 (7 rows)
 ```
 
-`ON TRUE` is the idiom — a lateral join has its condition inside the subquery, so there is nothing
+`ON TRUE` is the idiom: a lateral join has its condition inside the subquery, so there is nothing
 left to put in the ON clause, and `LEFT JOIN ... ON TRUE` means "keep the outer row whatever the
 subquery says". Delta comes back with nulls.
 
@@ -241,7 +241,7 @@ $ psql -c "select acct, at, amt from (select acct, at, amt, row_number() over (p
 ```
 
 A window function only ever decorates rows that exist. There is no row for delta anywhere in `mv`,
-so no partition for delta, so no output — and no amount of frame or filter will invent one. If the
+so no partition for delta, so no output, and no amount of frame or filter will invent one. If the
 answer has to list every account, the group list has to come from the accounts table, which means a
 join, which means LATERAL is already most of the way there.
 
@@ -274,7 +274,7 @@ $ psql -c "select at, amt from mv where acct = 'a' order by at desc fetch first 
 (4 rows)
 ```
 
-`FETCH FIRST n ROWS WITH TIES` is `LIMIT n` that refuses to split a tie in the ORDER BY — the `rank`
+`FETCH FIRST n ROWS WITH TIES` is `LIMIT n` that refuses to split a tie in the ORDER BY: the `rank`
 of the LIMIT family, and four rows come back. Across all four accounts the two forms differ by
 exactly the tie:
 
@@ -354,7 +354,7 @@ Nested Loop (actual rows=150.00 loops=1)
 
 This is the bad case. `loops=50` on a `Seq Scan` that removes 19600 rows each time: the table was
 read fifty times, a million rows in all, to find 150. Without an index, numbering everything once
-beats scanning everything per group — which is the opposite of what people expect from a query with
+beats scanning everything per group, which is the opposite of what people expect from a query with
 `LIMIT 3` in it.
 
 Now add the index the lateral form has been asking for:
@@ -388,18 +388,18 @@ Subquery Scan on s (actual rows=150.00 loops=1)
               Index Searches: 1
 ```
 
-The sort is gone — the index already has the rows in `(acct, at desc, id desc)` order — but the scan
+The sort is gone (the index already has the rows in `(acct, at desc, id desc)` order), but the scan
 still reads all 20000 of them. It cannot skip: a window function has to walk its partitions in order,
 and the `Run Condition` only lets it stop *numbering*, not stop reading. One index search against
 fifty; 20000 rows against 150.
 
 So the rule, and it is not about elegance:
 
-- **Few groups, many rows each, and an index on `(group, sort keys)`** — the LATERAL form wins,
+- **Few groups, many rows each, and an index on `(group, sort keys)`**: the LATERAL form wins,
   often by orders of magnitude, because it never touches the rows it does not return.
-- **No such index, or groups as numerous as the rows** — the window form wins: one scan and one
+- **No such index, or groups as numerous as the rows**, the window form wins: one scan and one
   sort beats one scan per group.
-- **You need the numbering anyway** (a rank column in the output, or "number 4 onwards") — the
+- **You need the numbering anyway** (a rank column in the output, or "number 4 onwards"): the
   window form, because it already computed what you want.
 
 [[indexes]] is where the index above belongs, and [[explain-and-the-planner]] is where `loops` and
@@ -482,7 +482,7 @@ $ psql -c "select acct, (array_agg(amt order by at desc, id desc))[1:3] as newes
 
 One row per account with the three newest amounts in an array, built by an ordered aggregate and
 sliced. `c` has two elements rather than three padded with nulls. This is the shape an API response
-usually wants, and it is a plain GROUP BY — no window, no lateral, one pass.
+usually wants, and it is a plain GROUP BY: no window, no lateral, one pass.
 
 ## The other engines
 

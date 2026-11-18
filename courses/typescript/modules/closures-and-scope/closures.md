@@ -1,7 +1,7 @@
 ---
 id: closures
 title: "Closures"
-summary: "A closure is a function bundled together with the variables it captured from the scope where it was defined — and because those variables stay alive as long as the function does, a closure can carry private, persistent state. This lesson builds a counter factory whose count survives between calls, shows that each call to the factory captures a fresh independent variable, and uses a closure to hide state so the only way to touch it is through the functions you choose to return — the pattern that gave JavaScript private state long before the `#` fields of a class."
+summary: "A closure is a function bundled together with the variables it captured from the scope where it was defined, and because those variables stay alive as long as the function does, a closure can carry private, persistent state. This lesson builds a counter factory whose count survives between calls, shows that each call to the factory captures a fresh independent variable, and uses a closure to hide state so the only way to touch it is through the functions you choose to return, the pattern that gave JavaScript private state long before the `#` fields of a class."
 minutes: 26
 objectives:
   - "Define a closure as a function plus its captured variables"
@@ -24,12 +24,12 @@ resources:
   - title: "You Don't Know JS: Scope & Closures"
     url: https://github.com/getify/You-Dont-Know-JS/blob/2nd-ed/scope-closures/README.md
     kind: docs
-    note: "A book-length treatment of exactly this chain — lexical scope, hoisting, and closures — if you want the deep version of what this module covers in six lessons."
+    note: "A book-length treatment of exactly this chain (lexical scope, hoisting, and closures) if you want the deep version of what this module covers in six lessons."
 ---
 
 ## A function remembers where it was born
 
-A **closure** is a function together with the variables it captured from the scope where it was defined. When a function is created inside another scope and then survives past that scope — by being returned, stored, or passed along — it keeps a live reference to the variables it used. They do not disappear when the outer function returns; the closure holds them open.
+A **closure** is a function together with the variables it captured from the scope where it was defined. When a function is created inside another scope and then survives past that scope (by being returned, stored, or passed along), it keeps a live reference to the variables it used. They do not disappear when the outer function returns; the closure holds them open.
 
 The clearest example is a factory that returns a function:
 
@@ -61,11 +61,11 @@ $ node counter.ts
 1
 ```
 
-`makeCounter` declares `count` and returns an inner function that reads and writes it. By the time you call `next()`, `makeCounter` has already returned — yet `count` is still there, because the returned function closed over it. Each call bumps the same captured `count`: `1`, `2`, `3`. The variable outlived the function that declared it.
+`makeCounter` declares `count` and returns an inner function that reads and writes it. By the time you call `next()`, `makeCounter` has already returned, yet `count` is still there, because the returned function closed over it. Each call bumps the same captured `count`: `1`, `2`, `3`. The variable outlived the function that declared it.
 
 ## Each call captures a fresh variable
 
-Look at the last two lines. `other = makeCounter()` calls the factory again, and `other()` prints `1`, not `4`. Every call to `makeCounter` runs the body afresh, creating a **new** `count` and a **new** inner function closed over that new variable. `next` and `other` are two independent closures with two separate counts — they share nothing.
+Look at the last two lines. `other = makeCounter()` calls the factory again, and `other()` prints `1`, not `4`. Every call to `makeCounter` runs the body afresh, creating a **new** `count` and a **new** inner function closed over that new variable. `next` and `other` are two independent closures with two separate counts. They share nothing.
 
 A closure can capture a parameter just as easily, which makes a factory for configured functions:
 
@@ -91,10 +91,10 @@ $ node adder.ts
 id: cl-fresh-capture
 question: "Calling `makeCounter()` twice gives `next` and `other`. After `next()` returns `3`, what does the first `other()` return?"
 options:
-  - text: "`1` — each `makeCounter()` call captures its own fresh `count`"
+  - text: "`1`: each `makeCounter()` call captures its own fresh `count`"
     correct: true
-  - "`4` — both closures share one `count`"
-  - "`0` — `other` has not been initialized"
+  - "`4`: both closures share one `count`"
+  - "`0`: `other` has not been initialized"
   - "It throws, because `count` is out of scope"
 explain: "Every call to the factory runs its body again, creating a new `count` and a new inner function closed over it. `next` and `other` are independent closures with separate state, so `other()` starts from its own `count` at `1`."
 ```
@@ -125,7 +125,7 @@ $ node account.ts
 150
 ```
 
-`balance` is a plain `let` inside `openAccount`. The returned object exposes a `deposit` method and a `balance` reader, both closed over it, but there is no property that *is* `balance` — the variable is sealed inside the closure. Outside code can deposit and read, and nothing else. Start at `100`, deposit `50`, read `150`.
+`balance` is a plain `let` inside `openAccount`. The returned object exposes a `deposit` method and a `balance` reader, both closed over it, but there is no property that *is* `balance`: the variable is sealed inside the closure. Outside code can deposit and read, and nothing else. Start at `100`, deposit `50`, read `150`.
 
 This is genuine privacy, and before classes had real `#private` fields (covered in [[classes]]), closures were *the* way to get it in JavaScript. The two approaches solve the same problem: `#balance` on a class and a captured `let balance` in a closure both make state that outside code cannot reach except through methods you provide.
 
@@ -138,13 +138,13 @@ options:
   - "`balance` is marked `private` with a keyword"
   - "`balance` is deleted after the function returns"
   - "`balance` is a global that outside code simply chooses not to touch"
-explain: "The closure seals `balance` inside `openAccount`'s scope. The returned `deposit` and `balance` functions closed over it, but there is no handle to the variable itself from outside — closure-based privacy, the pre-`#` way to hide state."
+explain: "The closure seals `balance` inside `openAccount`'s scope. The returned `deposit` and `balance` functions closed over it, but there is no handle to the variable itself from outside: closure-based privacy, the pre-`#` way to hide state."
 ```
 
 ```mistakes
-- **Thinking a captured variable is a snapshot.** A closure holds a live reference, not a copy. If the variable changes, the closure sees the new value — that is how the counter accumulates.
+- **Thinking a captured variable is a snapshot.** A closure holds a live reference, not a copy. If the variable changes, the closure sees the new value: that is how the counter accumulates.
 - **Expecting two factory calls to share state.** Each call captures a fresh variable. `makeCounter()` twice gives two independent counts.
-- **Assuming the captured variable dies when the outer function returns.** It stays alive as long as a closure references it — that is the whole point, and also why a forgotten closure can keep large objects in memory.
+- **Assuming the captured variable dies when the outer function returns.** It stays alive as long as a closure references it: that is the whole point, and also why a forgotten closure can keep large objects in memory.
 - **Reaching for a closure's captured variable from outside.** There is no name for it out there; the returned functions are the only door in.
 ```
 
@@ -167,7 +167,7 @@ setup: |
   mkdir -p /home/learner/lab/closures-and-scope/closures
 hints:
   - 'Capture a `let current = start` inside `counterFrom`.'
-  - 'The returned function returns `current`, then increments it — or increments after returning.'
+  - 'The returned function returns `current`, then increments it, or increments after returning.'
   - 'Call the returned function three times, each inside a `console.log`.'
 checks:
   - name: The counter runs from its starting value

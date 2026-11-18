@@ -313,7 +313,7 @@ test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fini
 
 ## A round trip
 
-The last property is that dates are read correctly. "Now, we can't do this by generating strings — we'd end up just reimplementing the date parser in the test! Instead, we start from the expected output, generate the string, and check that it gets parsed back." The inputs are the three numbers; the test writes them as a date, parses it, and compares:
+The last property is that dates are read correctly. "Now, we can't do this by generating strings. We'd end up just reimplementing the date parser in the test! Instead, we start from the expected output, generate the string, and check that it gets parsed back." The inputs are the three numbers; the test writes them as a date, parses it, and compares:
 
 ```console runnable
 $ sed -n '56,61p' src/lib.rs

@@ -1,7 +1,7 @@
 ---
 id: inferring-function-parts
 title: "Inferring function parts"
-summary: "A function type has two parts worth capturing — its parameters and its return type — and `infer` reaches both. Put `infer R` in the return position of the pattern `(...args: any[]) => infer R` and you recover what the function returns; put `...args: infer P` in the parameter position and you recover its parameters as a labeled tuple. This lesson builds both from scratch, reads the captured types back, and then shows the two standard-library types — `ReturnType` and `Parameters` — that are defined exactly this way and that you should reach for instead of rewriting them."
+summary: "A function type has two parts worth capturing, its parameters and its return type, and `infer` reaches both. Put `infer R` in the return position of the pattern `(...args: any[]) => infer R` and you recover what the function returns; put `...args: infer P` in the parameter position and you recover its parameters as a labeled tuple. This lesson builds both from scratch, reads the captured types back, and then shows the two standard-library types, `ReturnType` and `Parameters`, that are defined exactly this way and that you should reach for instead of rewriting them."
 minutes: 24
 objectives:
   - "Recover a function's return type with `(...args: any[]) => infer R`"
@@ -18,7 +18,7 @@ resources:
   - title: "TypeScript Handbook: More on Functions"
     url: https://www.typescriptlang.org/docs/handbook/2/functions.html
     kind: docs
-    note: "Function types — parameters, rest parameters, return types — the raw material these patterns take apart. If a signature here is unfamiliar, this chapter is where functions are typed in the first place."
+    note: "Function types (parameters, rest parameters, return types), the raw material these patterns take apart. If a signature here is unfamiliar, this chapter is where functions are typed in the first place."
   - title: "MDN: Spread syntax"
     url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Operators/Spread_syntax
     kind: reference
@@ -27,7 +27,7 @@ resources:
 
 ## Capturing the return type
 
-The most common thing to pull out of a function type is what it returns. The pattern is a function signature with `infer R` in the return position: `F extends (...args: any[]) => infer R ? R : never`. The parameter list is `...args: any[]` — a signature that accepts any function — and `infer R` captures whatever follows the arrow:
+The most common thing to pull out of a function type is what it returns. The pattern is a function signature with `infer R` in the return position: `F extends (...args: any[]) => infer R ? R : never`. The parameter list is `...args: any[]`, a signature that accepts any function, and `infer R` captures whatever follows the arrow:
 
 ```console runnable
 $ mkdir -p ~/lab/infer-and-inference
@@ -45,23 +45,23 @@ ret.ts(2,7): error TS2322: Type 'string' is not assignable to type 'number'.
 ret.ts(3,7): error TS2322: Type 'string' is not assignable to type 'number'.
 ```
 
-Both results come straight from the arrow: `Return<() => number>` captured `number`, and `Return<(n: number) => string>` captured `string`, so assigning a string to the first and a number to the second both fail. The parameters of the function being inspected do not matter here — `...args: any[]` accepts any of them — because the pattern only cares about the return slot.
+Both results come straight from the arrow: `Return<() => number>` captured `number`, and `Return<(n: number) => string>` captured `string`, so assigning a string to the first and a number to the second both fail. The parameters of the function being inspected do not matter here (`...args: any[]` accepts any of them), because the pattern only cares about the return slot.
 
 ```quiz
 id: fn-return
 question: "What is `Return<(a: string) => boolean>` for `type Return<F> = F extends (...args: any[]) => infer R ? R : never`?"
 options:
-  - text: "`boolean` — `infer R` captures the return type"
+  - text: "`boolean`: `infer R` captures the return type"
     correct: true
-  - "`string` — the parameter type"
-  - "`[string]` — the parameters as a tuple"
+  - "`string`: the parameter type"
+  - "`[string]`: the parameters as a tuple"
   - "`never`"
-explain: "`infer R` sits in the return position of the pattern, so it binds to what the function returns — `boolean` — regardless of the parameters, which `...args: any[]` accepts freely."
+explain: "`infer R` sits in the return position of the pattern, so it binds to what the function returns, `boolean`, regardless of the parameters, which `...args: any[]` accepts freely."
 ```
 
 ## Capturing the parameters
 
-Move the `infer` to the parameter position and you capture the parameters instead. The pattern `(...args: infer P) => any` binds `P` to the whole parameter list, and — as with any spread capture — it comes back as a tuple:
+Move the `infer` to the parameter position and you capture the parameters instead. The pattern `(...args: infer P) => any` binds `P` to the whole parameter list, and (as with any spread capture) it comes back as a tuple:
 
 ```console runnable
 $ cat > params.ts <<'EOF'
@@ -74,7 +74,7 @@ params.ts(2,7): error TS2322: Type '[]' is not assignable to type '[a: string, b
   Source has 0 element(s) but target requires 2.
 ```
 
-`Params<(a: string, b: number) => void>` is the tuple `[a: string, b: number]`. Notice the parameter *names* survive — the tuple is labeled `a` and `b`, the names from the original signature. Those labels are cosmetic, for readable errors and tooltips; the types and their order are what matter.
+`Params<(a: string, b: number) => void>` is the tuple `[a: string, b: number]`. Notice the parameter *names* survive: the tuple is labeled `a` and `b`, the names from the original signature. Those labels are cosmetic, for readable errors and tooltips; the types and their order are what matter.
 
 You can capture a single parameter by giving the pattern that exact shape. Put `infer A` in the first slot and a rest for everything after it:
 
@@ -92,7 +92,7 @@ first.ts(2,7): error TS2322: Type 'string' is not assignable to type 'number'.
 
 ## The built-ins: ReturnType and Parameters
 
-You almost never need to write `Return` or `Params` yourself, because the standard library already ships them — `ReturnType<F>` and `Parameters<F>` — defined with exactly the patterns above. Reach for those:
+You almost never need to write `Return` or `Params` yourself, because the standard library already ships them, `ReturnType<F>` and `Parameters<F>`, defined with exactly the patterns above. Reach for those:
 
 ```console runnable
 $ cat > builtin.ts <<'EOF'
@@ -107,7 +107,7 @@ builtin.ts(2,7): error TS2322: Type '[string, number, number]' is not assignable
 builtin.ts(3,7): error TS2322: Type 'number' is not assignable to type 'boolean'.
 ```
 
-`Parameters<typeof send>` is `[url: string, retries: number]` and `ReturnType<typeof send>` is `boolean` — the same results your hand-written versions would give, from types the library maintains. The `typeof send` turns the *value* `send` into its function type first; the module [[typeof-and-type-queries]] is where that type query comes from.
+`Parameters<typeof send>` is `[url: string, retries: number]` and `ReturnType<typeof send>` is `boolean`, the same results your hand-written versions would give, from types the library maintains. The `typeof send` turns the *value* `send` into its function type first; the module [[typeof-and-type-queries]] is where that type query comes from.
 
 Because a captured parameter list is a real tuple type, you can hold the arguments in a value and spread them into the call. The value's type stays locked to the function's parameters:
 
@@ -125,7 +125,7 @@ $ node spread.ts
 Ada! Ada!
 ```
 
-`args` is typed `Parameters<typeof greet>`, so it must be a `[string, number]` tuple — exactly what `greet` expects — and `greet(...args)` spreads it back in. Change `greet`'s signature and the `args` tuple stops type-checking, which is the point: the arguments can never drift out of sync with the function.
+`args` is typed `Parameters<typeof greet>`, so it must be a `[string, number]` tuple, exactly what `greet` expects, and `greet(...args)` spreads it back in. Change `greet`'s signature and the `args` tuple stops type-checking, which is the point: the arguments can never drift out of sync with the function.
 
 ```quiz
 id: fn-builtin
@@ -143,7 +143,7 @@ explain: "`ReturnType` and `Parameters` are built in, defined with exactly the `
 - **Putting `infer` in the wrong position.** `infer R` in the return slot captures the return type; `infer P` in the parameter slot captures the parameters. Swapping them captures the wrong half.
 - **Expecting `Parameters<F>` to be a single type.** It is a *tuple* of the parameters, labeled with their names. A one-parameter function gives a one-element tuple, not a bare type.
 - **Reimplementing `ReturnType` and `Parameters`.** They already exist. Write your own only to learn how they work; use the built-ins in real code.
-- **Forgetting `typeof` on a value.** `ReturnType<send>` is an error — `send` is a value. You want `ReturnType<typeof send>`, the function's type.
+- **Forgetting `typeof` on a value.** `ReturnType<send>` is an error: `send` is a value. You want `ReturnType<typeof send>`, the function's type.
 ```
 
 ## Practice

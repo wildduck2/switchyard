@@ -414,7 +414,7 @@ $ psql -c "CREATE SEQUENCE toobig AS smallint MAXVALUE 100000"
 ERROR:  MAXVALUE (100000) is out of range for sequence data type smallint
 ```
 
-`AS smallint` does not save space — the sequence is one page whatever its type — it only caps the
+`AS smallint` does not save space (the sequence is one page whatever its type). It only caps the
 counter, which is occasionally what you want and is otherwise a trap waiting for the table to grow.
 
 ## Restarting

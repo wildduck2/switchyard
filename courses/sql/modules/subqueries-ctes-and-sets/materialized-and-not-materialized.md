@@ -70,7 +70,7 @@ Aggregate
 ```
 
 `MATERIALIZED` says: compute this exactly as written, store the result, and read it back. The outer
-`WHERE` can no longer move inside — the index is unusable, because by the time the filter runs the
+`WHERE` can no longer move inside: the index is unusable, because by the time the filter runs the
 rows are in a tuplestore rather than in a table. With `ANALYZE` the difference is in rows rather
 than in node names:
 
@@ -105,7 +105,7 @@ $ psql -tA -F '|' -c "with all_events as materialized (select * from event) sele
 ```
 
 That is the shape to recognise: a CTE that selects everything, a filter on the outside, and a
-keyword that forbids them meeting. Before Postgres 12 this was not a keyword — it was simply what a
+keyword that forbids them meeting. Before Postgres 12 this was not a keyword. It was simply what a
 CTE did, and the fix was to move the condition inside by hand.
 
 ## Where the stored rows go
@@ -169,7 +169,7 @@ Result
 ```
 
 No `CTE` node, and two quite different plans. The count became an index-only scan, which never
-touches the table. The maximum became a backward scan of the primary key with a `Limit` on top —
+touches the table. The maximum became a backward scan of the primary key with a `Limit` on top,
 the standard trick for `max` of an indexed column, which stops at the first row it finds. Neither
 of those was available while both readers had to share one stored result.
 
@@ -180,7 +180,7 @@ shared result was never what either reader wanted.
 ## When the keyword is ignored
 
 `NOT MATERIALIZED` is a request, and folding has to be safe before it can be granted. On a plain
-CTE the request is honoured — the whole thing collapses to a single `Result` node:
+CTE the request is honoured. The whole thing collapses to a single `Result` node:
 
 ```console runnable
 $ psql -tAq -c "explain (costs off) with r as not materialized (select 1 as x) select x = x as same from r"
@@ -199,7 +199,7 @@ CTE Scan on r
 Folding a volatile expression could change how many times it is evaluated, so the fence stays.
 There are three such cases, and in all of them `NOT MATERIALIZED` has no effect: a CTE containing a
 volatile function, a `WITH RECURSIVE` query, and a data-modifying CTE. All three are accepted
-without complaint — including on a recursive query, where both keywords parse and neither changes
+without complaint, including on a recursive query, where both keywords parse and neither changes
 the result:
 
 ```console runnable
@@ -218,7 +218,7 @@ about before you put one in a comment claiming it fixed something.
 ## The fence hides more than a filter
 
 Pushing a condition down is the obvious loss. It is not the only one. Postgres 18 can remove a join
-that it can prove adds nothing — here, a join from the CTE back to the same table on its primary
+that it can prove adds nothing: here, a join from the CTE back to the same table on its primary
 key:
 
 ```console runnable
@@ -311,11 +311,11 @@ Twenty thousand loops, a hundred index rows each: two million rows read, and twe
 searches. The fenced version reads the table once and then filters two hundred stored rows twenty
 thousand times, which is four million comparisons but no index work at all. Neither is good. The
 honest conclusion is the one the loop count points at: when a correlated reference is running your
-step thousands of times, the keyword is the wrong lever — a join, or a window function, removes the
+step thousands of times, the keyword is the wrong lever: a join, or a window function, removes the
 loop instead of re-pricing it.
 
 So, in order: get the shape right, then let the planner fold, and reach for `MATERIALIZED` when you
-have measured a reason — a step the parent would otherwise re-run, or an expensive computation
+have measured a reason: a step the parent would otherwise re-run, or an expensive computation
 whose result every reader needs in full. Reach for `NOT MATERIALIZED` when a stored result is
 serving two readers who each want something different out of it. [[explain-and-the-planner]] and
 [[query-tuning]] are the tools for the measuring.
@@ -350,7 +350,7 @@ SQLite extension. [[other-engines]] has the rest.
 id: mat-what-materialized-does
 question: "What does MATERIALIZED do to a CTE that would otherwise be folded?"
 options:
-  - text: "It computes the CTE exactly as written, stores the result, and reads it back — so outer conditions cannot be pushed into it"
+  - text: "It computes the CTE exactly as written, stores the result, and reads it back, so outer conditions cannot be pushed into it"
     correct: true
   - text: "It stores the result in a temporary table that survives the statement"
   - text: "It caches the result for later statements in the session"
@@ -410,7 +410,7 @@ explain: "It is the tuplestore spilling. The remedies are to store fewer rows, t
 id: mat-correlated-loops
 question: "A folded CTE appears inside a correlated subquery, and its GroupAggregate reports `loops=20000`. What is the best first move?"
 options:
-  - text: "Change the shape — a join or a window function removes the loop, which is better than choosing where to pay for it"
+  - text: "Change the shape (a join or a window function removes the loop), which is better than choosing where to pay for it"
     correct: true
   - text: "Add MATERIALIZED, which always makes this case faster"
   - text: "Add NOT MATERIALIZED, so each loop gets its own plan"
@@ -432,7 +432,7 @@ explain: "In the lesson, a join from the CTE back to the same table on its prima
 
 ```mistakes
 - mistake: "Adding MATERIALIZED to make a CTE faster"
-  fix: "It makes the step a fence, which usually costs more than it saves — the filter stops moving inwards, and the rows have to be stored. Measure both plans before choosing; the keyword is for a reason you can point at."
+  fix: "It makes the step a fence, which usually costs more than it saves. The filter stops moving inwards, and the rows have to be stored. Measure both plans before choosing; the keyword is for a reason you can point at."
 - mistake: "Assuming NOT MATERIALIZED always forces folding"
   fix: "It is ignored for a volatile, recursive or data-modifying CTE, with no warning. Check the plan for a CTE node rather than trusting the keyword."
 - mistake: "Treating MATERIALIZED as a cache"
@@ -465,7 +465,7 @@ goal: |
   3. Write `read.txt`: the `rows=` figure the fenced plan reports on its sequential scan of `ev`,
      measured with `explain (analyze, timing off, summary off, costs off, buffers off)`. Report it
      as the `rows=5000.00` form that the plan prints.
-  4. Write `answer.txt`: one line, `folded|fenced` — the count each of the two statements returns,
+  4. Write `answer.txt`: one line, `folded|fenced`, the count each of the two statements returns,
      which must be the same number twice.
 folder: /home/learner/lab/subqueries/mat
 setup: |
@@ -512,7 +512,7 @@ goal: |
   answer is one line, read from `explain (costs off)`.
 
   1. Write `shared.txt`: the number of `CTE Scan` lines for a CTE of the `k7` rows that is
-     referenced twice — once for a count, once for a maximum id.
+     referenced twice: once for a count, once for a maximum id.
   2. Write `forced.txt`: the same count with `NOT MATERIALIZED` on that CTE.
   3. Write `ignored.txt`: the number of `CTE Scan` lines for `with r as not materialized (select
      random() as x) select x from r`, where the request cannot be granted.

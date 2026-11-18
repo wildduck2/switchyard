@@ -1,7 +1,7 @@
 ---
 id: migrations
 title: "Migrations"
-summary: "The schema `store` has been using was a `CREATE TABLE IF NOT EXISTS` run at startup, which can make a table and nothing else: it cannot add a column, it leaves no record of what the database has been through, and it gives a second developer nothing to read. This lesson replaces it with migrations — numbered files of SQL, a table in the database recording which of them have run, and a checksum that refuses to let a file change after the fact. By the end `store` builds its own schema from the folder, you have changed a live table twice, and you know why a migration a database has already applied is no longer yours to edit."
+summary: "The schema `store` has been using was a `CREATE TABLE IF NOT EXISTS` run at startup, which can make a table and nothing else: it cannot add a column, it leaves no record of what the database has been through, and it gives a second developer nothing to read. This lesson replaces it with migrations: numbered files of SQL, a table in the database recording which of them have run, and a checksum that refuses to let a file change after the fact. By the end `store` builds its own schema from the folder, you have changed a live table twice, and you know why a migration a database has already applied is no longer yours to edit."
 minutes: 50
 objectives:
   - "Write a migration with `cargo sqlx migrate add` and apply it with `migrate run`"
@@ -25,7 +25,7 @@ resources:
   - title: "SQLite, Making other kinds of table schema changes"
     url: https://www.sqlite.org/lang_altertable.html#otheralter
     kind: reference
-    note: "The twelve-step procedure for a change SQLite's own ALTER TABLE cannot make — the second task of this lesson is a short version of it."
+    note: "The twelve-step procedure for a change SQLite's own ALTER TABLE cannot make. The second task of this lesson is a short version of it."
   - title: "sqlx, Enum sqlx::migrate::MigrateError"
     url: https://docs.rs/sqlx/0.9.0/sqlx/migrate/enum.MigrateError.html
     kind: docs
@@ -49,7 +49,7 @@ CREATE TABLE event (
         );
 ```
 
-That is enough for a program with one table that never changes, and nothing beyond it. Adding a column cannot be written that way — there is no ALTER TABLE IF THE COLUMN IS NOT THERE. Neither can a rename, an index, or a constraint. Worse, the database has no idea what it has been through: a file that came from a colleague and a file that came from last year's release look the same, and the only way to find out which is which is to read the tables and guess.
+That is enough for a program with one table that never changes, and nothing beyond it. Adding a column cannot be written that way: there is no ALTER TABLE IF THE COLUMN IS NOT THERE. Neither can a rename, an index, or a constraint. Worse, the database has no idea what it has been through: a file that came from a colleague and a file that came from last year's release look the same, and the only way to find out which is which is to read the tables and guess.
 
 A **migration** is the other way round. The schema lives in a folder of small SQL files, each with a number; the database keeps a table of which numbers it has run; and bringing a database up to date means running the ones it has not. The history is the folder, it is in the commit, and it is reviewed like any other code.
 
@@ -70,9 +70,9 @@ CREATE TABLE event (
 );
 ```
 
-The name is a **version** and a **description**, split at the first underscore. The version is the moment the file was made, as a number — year, month, day, hour, minute, second — so that files sort into the order they were written no matter who wrote them or on which branch. The file arrives holding a single placeholder comment, which is the 29 bytes `wc` counted, and replacing it with the real statement is the whole of writing a migration.
+The name is a **version** and a **description**, split at the first underscore. The version is the moment the file was made, as a number (year, month, day, hour, minute, second) so that files sort into the order they were written no matter who wrote them or on which branch. The file arrives holding a single placeholder comment, which is the 29 bytes `wc` counted, and replacing it with the real statement is the whole of writing a migration.
 
-Applying it is one more command. SQLite needs the file to exist before anything can connect to it, and `sqlx database create` is the command for that — it reads the same `DATABASE_URL` the macros read:
+Applying it is one more command. SQLite needs the file to exist before anything can connect to it, and `sqlx database create` is the command for that. It reads the same `DATABASE_URL` the macros read:
 
 ```console runnable
 $ rm store.db
@@ -160,7 +160,7 @@ $ cargo build -q 2>&1 && echo built
 built
 ```
 
-The `schema` function is gone, and with it the `CREATE TABLE IF NOT EXISTS` that stood in for a schema. In its place one line, which applies whatever the database is missing and does nothing at all when it is up to date. Because the files are inside the binary, it works anywhere — a folder with nothing in it gets the whole schema:
+The `schema` function is gone, and with it the `CREATE TABLE IF NOT EXISTS` that stood in for a schema. In its place one line, which applies whatever the database is missing and does nothing at all when it is up to date. Because the files are inside the binary, it works anywhere. A folder with nothing in it gets the whole schema:
 
 ```console runnable
 $ cd /var/tmp/elsewhere && ls
@@ -211,7 +211,7 @@ create event
 index by level
 ```
 
-The first build printed that it was finished without compiling anything — nothing cargo watches had changed, and a `.sql` file in a folder is not one of the crate's inputs. So the binary that ran was the one from before, with one migration in it, and it left the database one short. Touching the source made cargo rebuild, the macro read the folder again, and running the same binary against the same database applied what was missing. After adding a migration, build on purpose: touch the file the macro is in, or run `cargo clean -p` on the crate.
+The first build printed that it was finished without compiling anything: nothing cargo watches had changed, and a `.sql` file in a folder is not one of the crate's inputs. So the binary that ran was the one from before, with one migration in it, and it left the database one short. Touching the source made cargo rebuild, the macro read the folder again, and running the same binary against the same database applied what was missing. After adding a migration, build on purpose: touch the file the macro is in, or run `cargo clean -p` on the crate.
 
 ## A migration that has run is not yours to edit
 
@@ -229,7 +229,7 @@ nothing to apply, nothing printed
 
 The database recorded a hash of what it ran. The file no longer hashes to that, so sqlx cannot tell whether the change is harmless or a schema it never applied, and it stops rather than guess. Taking the line back out makes the hashes agree again, and the run goes back to doing nothing.
 
-This is a rule about everyone else, not about you. Your own database could be dropped and rebuilt in a second. The colleague who applied that file last week, and the server that applied it in March, cannot be — they have the old version and no way to learn about the new one. So a migration is append-only once it has left your machine: the fix for a mistake in an applied migration is another migration, and the fix for a mistake in one you have not pushed yet is to edit it and rebuild your database.
+This is a rule about everyone else, not about you. Your own database could be dropped and rebuilt in a second. The colleague who applied that file last week, and the server that applied it in March, cannot be: they have the old version and no way to learn about the new one. So a migration is append-only once it has left your machine: the fix for a mistake in an applied migration is another migration, and the fix for a mistake in one you have not pushed yet is to edit it and rebuild your database.
 
 ## Undoing one
 
@@ -260,13 +260,13 @@ $ sqlx migrate info
 
 `migrate revert` runs the down file of the last applied migration and takes its row out of `_sqlx_migrations`, which is why `info` then shows it pending again. Revert undoes one migration per command, newest first.
 
-Down migrations are worth less than they look. A down file that drops a column loses the data in that column, which makes it a destructive operation dressed as an undo, and the last thing a service with real traffic wants is an automated way to run it. In practice they are a development convenience — a way to test a migration twice without rebuilding the database — and production goes forward: a mistake in a deployed schema is fixed by writing the next migration.
+Down migrations are worth less than they look. A down file that drops a column loses the data in that column, which makes it a destructive operation dressed as an undo, and the last thing a service with real traffic wants is an automated way to run it. In practice they are a development convenience (a way to test a migration twice without rebuilding the database) and production goes forward: a mistake in a deployed schema is fixed by writing the next migration.
 
 ## What SQLite will and will not alter
 
 The last thing to know is what the SQL in these files can say, and it depends on the database. SQLite's `ALTER TABLE` can rename a table, rename a column, add a column and drop a column, and that is the whole list. There is no way to add a constraint, change a column's type, or make an existing column NOT NULL.
 
-What SQLite's own documentation prescribes instead is a rebuild: create a new table with the schema you want, copy the rows across with an INSERT from a SELECT, drop the old table, and rename the new one into its place. Everything attached to the old table — its indexes above all — goes with it and has to be made again. It is four or five statements in one migration file, and because they are in one file they either all run or, if one fails, the run stops with the row never written. The second task of this lesson is exactly that rebuild.
+What SQLite's own documentation prescribes instead is a rebuild: create a new table with the schema you want, copy the rows across with an INSERT from a SELECT, drop the old table, and rename the new one into its place. Everything attached to the old table (its indexes above all) goes with it and has to be made again. It is four or five statements in one migration file, and because they are in one file they either all run or, if one fails, the run stops with the row never written. The second task of this lesson is exactly that rebuild.
 
 PostgreSQL, in the fifth lesson of this module, alters tables properly, and the question there becomes which alterations take a lock that blocks every reader while they run.
 
@@ -282,7 +282,7 @@ options:
     correct: false
   - text: "To lock the database while a migration runs, so two programs cannot apply the same file"
     correct: false
-explain: "It is a list of what has happened: one row per applied version, with the description, when it ran, whether it succeeded, how long it took, and the checksum. sqlx never reads your tables to work out what is missing — it compares the folder against that list, and the checksum is what lets it notice that a file has changed since it ran."
+explain: "It is a list of what has happened: one row per applied version, with the description, when it ran, whether it succeeded, how long it took, and the checksum. sqlx never reads your tables to work out what is missing. It compares the folder against that list, and the checksum is what lets it notice that a file has changed since it ran."
 ```
 
 ```quiz
@@ -299,7 +299,7 @@ options:
     correct: false
   - text: "A migration added after the program was built has to be applied with the command-line tool"
     correct: false
-explain: "The macro bakes the folder's contents into the binary, so the binary you ran is the one built before the file existed. Touch the source or `cargo clean -p` the crate, and the next build reads the folder again. Nothing is wrong with the file, and running the command-line tool would apply it — to the database, not to the binary, which would still be one migration short the next time it ran somewhere new."
+explain: "The macro bakes the folder's contents into the binary, so the binary you ran is the one built before the file existed. Touch the source or `cargo clean -p` the crate, and the next build reads the folder again. Nothing is wrong with the file, and running the command-line tool would apply it, to the database, not to the binary, which would still be one migration short the next time it ran somewhere new."
 ```
 
 ```quiz
@@ -314,14 +314,14 @@ options:
     correct: false
   - text: "Run with the flag that ignores checksums, since the schema in the file is the one you want"
     correct: false
-explain: "Every other database that applied the old file is unreachable from your terminal, and all three of the other answers quietly make your database disagree with those. Appending is the only change that reaches them too. On a database only you have — your own development copy — there is a fourth way out: drop it and let the migrations build it again from nothing."
+explain: "Every other database that applied the old file is unreachable from your terminal, and all three of the other answers quietly make your database disagree with those. Appending is the only change that reaches them too. On a database only you have (your own development copy) there is a fourth way out: drop it and let the migrations build it again from nothing."
 ```
 
 ```quiz
 id: revert-is-destructive
 question: "`sqlx migrate revert` is run on a database where the last migration added a column. What happens, and why is this worth less than it looks?"
 options:
-  - text: "The down file runs and the row leaves `_sqlx_migrations`, so `info` shows the migration pending again — but a down file that drops a column loses what was in it, which is a destructive operation dressed as an undo"
+  - text: "The down file runs and the row leaves `_sqlx_migrations`, so `info` shows the migration pending again, but a down file that drops a column loses what was in it, which is a destructive operation dressed as an undo"
     correct: true
   - text: "Every migration is reverted, newest first, until the folder is empty"
     correct: false
@@ -351,7 +351,7 @@ explain: "SQLite's `ALTER TABLE` can rename a table, rename a column, add a colu
 id: migrate-macro-at-start-up
 question: "The program calls `sqlx::migrate!().run(&pool)` at start-up instead of running the command by hand. What does that line do on a database that is already up to date, and where does the shape stop working?"
 options:
-  - text: "Nothing at all — and it stops being obviously right once several copies of the program start at the same time, each wanting to apply the same files"
+  - text: "Nothing at all, and it stops being obviously right once several copies of the program start at the same time, each wanting to apply the same files"
     correct: true
   - text: "It reapplies every migration, which is why the files have to be idempotent"
     correct: false
@@ -366,12 +366,12 @@ explain: "For a command-line program with a file beside it, applying its own mig
 id: a-column-for-the-source
 title: Where the event came from
 goal: |
-  Events will soon arrive from more than one place, so `event` needs a column saying where each one came from: `source`, text, never NULL, and `cli` when nothing says otherwise — which is every row that exists today and every row `store add` writes.
+  Events will soon arrive from more than one place, so `event` needs a column saying where each one came from: `source`, text, never NULL, and `cli` when nothing says otherwise, which is every row that exists today and every row `store add` writes.
 
   Do it as a migration, not by editing the migration that made the table: that one has been applied already. Nothing in `src/main.rs` has to change.
 hints:
   - "`cargo sqlx migrate add add_source` writes the file; the SQL goes in it."
-  - "`ALTER TABLE event ADD COLUMN source TEXT NOT NULL DEFAULT 'cli';` — a default is what makes NOT NULL possible on a table that already has rows."
+  - "`ALTER TABLE event ADD COLUMN source TEXT NOT NULL DEFAULT 'cli';`: a default is what makes NOT NULL possible on a table that already has rows."
   - "To try it against your own database, `sqlx migrate run`. The grader builds a fresh one from the folder."
 folder: /home/learner/lab/store
 setup: |
@@ -413,11 +413,11 @@ title: A level the database will accept
 goal: |
   `store add` will write any level at all, including nonsense. Make the database refuse one: after your migration, `level` may only be `info`, `warn` or `error`, and an insert with anything else must fail.
 
-  SQLite cannot add a constraint to a table that exists, so this is the rebuild its documentation prescribes: a new table with the constraint on it, the old rows copied across, the old table dropped, the new one renamed into its place — and the index on `level` made again, because dropping a table takes its indexes with it. All of it in one migration file.
+  SQLite cannot add a constraint to a table that exists, so this is the rebuild its documentation prescribes: a new table with the constraint on it, the old rows copied across, the old table dropped, the new one renamed into its place, and the index on `level` made again, because dropping a table takes its indexes with it. All of it in one migration file.
 hints:
   - "`CHECK (level IN ('info', 'warn', 'error'))` goes on the column in the new table's CREATE TABLE."
   - "`INSERT INTO event_new (id, level, message) SELECT id, level, message FROM event;` carries the rows, ids and all."
-  - "`DROP TABLE event;` then `ALTER TABLE event_new RENAME TO event;` — and then `CREATE INDEX event_level ON event (level);` again."
+  - "`DROP TABLE event;` then `ALTER TABLE event_new RENAME TO event;`, and then `CREATE INDEX event_level ON event (level);` again."
   - "The program needs no change: a refused insert comes back as a database error, which `main` already returns."
 folder: /home/learner/lab/store
 setup: |

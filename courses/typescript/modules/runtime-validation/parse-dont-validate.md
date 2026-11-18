@@ -1,7 +1,7 @@
 ---
 id: parse-dont-validate
 title: "Parse, don't validate"
-summary: "A validating function checks a value and returns a boolean, which throws the knowledge away the instant it returns — the caller still holds the loose type and can forget to check again; a parsing function checks the value and returns it at a narrower type, so the proof is captured in the type and cannot be lost. This lesson builds both shapes against the same data, watches the compiler reject code that skipped the parse step, and settles on the rule every validator in this module follows: take `unknown`, return a precise type or throw, and do it once at the edge."
+summary: "A validating function checks a value and returns a boolean, which throws the knowledge away the instant it returns. The caller still holds the loose type and can forget to check again; a parsing function checks the value and returns it at a narrower type, so the proof is captured in the type and cannot be lost. This lesson builds both shapes against the same data, watches the compiler reject code that skipped the parse step, and settles on the rule every validator in this module follows: take `unknown`, return a precise type or throw, and do it once at the edge."
 minutes: 22
 objectives:
   - "State the difference between validating (returns a boolean) and parsing (returns a narrower type)"
@@ -39,7 +39,7 @@ function isNonEmpty(arr: string[]): boolean {
 }
 ```
 
-It returns a `boolean`. That boolean is true knowledge at the moment it is produced — but it is attached to nothing. The caller learns "yes, non-empty", uses it in an `if`, and the instant the function returns, the type of `arr` is still `string[]`. Nothing about the array's type records that you checked. A second function, further along, gets the array and has to check all over again — or forgets to, and reads `arr[0]` on an empty array.
+It returns a `boolean`. That boolean is true knowledge at the moment it is produced, but it is attached to nothing. The caller learns "yes, non-empty", uses it in an `if`, and the instant the function returns, the type of `arr` is still `string[]`. Nothing about the array's type records that you checked. A second function, further along, gets the array and has to check all over again, or forgets to, and reads `arr[0]` on an empty array.
 
 The second is **parsing**: a function that returns the value at a type that is only reachable by passing the check.
 
@@ -52,7 +52,7 @@ function parseNonEmpty<T>(arr: T[]): NonEmptyArray<T> {
 }
 ```
 
-`NonEmptyArray<T>` is a tuple type: at least one `T`, then zero or more. A value of that type is guaranteed to have an element at index `0`. `parseNonEmpty` is the only way to get one from an ordinary array — it checks, and on success hands back the **same array at a better type**. The knowledge "this is non-empty" now lives in the type, where it cannot leak out.
+`NonEmptyArray<T>` is a tuple type: at least one `T`, then zero or more. A value of that type is guaranteed to have an element at index `0`. `parseNonEmpty` is the only way to get one from an ordinary array: it checks, and on success hands back the **same array at a better type**. The knowledge "this is non-empty" now lives in the type, where it cannot leak out.
 
 ## The compiler enforces the parse step
 
@@ -88,7 +88,7 @@ parse-error.ts(13,18): error TS2345: Argument of type 'string[]' is not assignab
   Source provides no match for required element at position 0 in target.
 ```
 
-The compiler refuses. A `string[]` might be empty, so it is not a `NonEmptyArray<string>`, so you may not call `head` with it. The only way to get the code to compile is to route the array through `parseNonEmpty` first. The check is no longer something a caller can forget — the type system will not let the program build until the parse has happened.
+The compiler refuses. A `string[]` might be empty, so it is not a `NonEmptyArray<string>`, so you may not call `head` with it. The only way to get the code to compile is to route the array through `parseNonEmpty` first. The check is no longer something a caller can forget: the type system will not let the program build until the parse has happened.
 
 Fix it by parsing, and `head` becomes safe:
 
@@ -126,7 +126,7 @@ Error: expected a non-empty array
     …
 ```
 
-The good array prints `ada`. The empty one does not reach `head` at all — `parseNonEmpty` throws first, at the boundary, with a message that says exactly what was wrong. That is the shape you want: bad data stops at the gate, and everything past the gate is trustworthy.
+The good array prints `ada`. The empty one does not reach `head` at all. `parseNonEmpty` throws first, at the boundary, with a message that says exactly what was wrong. That is the shape you want: bad data stops at the gate, and everything past the gate is trustworthy.
 
 ## The rule for the rest of this module
 
@@ -136,9 +136,9 @@ A parser has one signature, and you will see it everywhere from here on:
 function parse(input: unknown): T   // returns a T, or throws
 ```
 
-It takes `unknown` — the honest type for data you have not checked, from the last lesson — and returns a precise `T`, or throws if the input cannot be one. Run it **once**, at the edge where the data enters, and hand the clean `T` to the rest of the program. Everything inside the boundary then works with real types and never re-checks.
+It takes `unknown` (the honest type for data you have not checked, from the last lesson) and returns a precise `T`, or throws if the input cannot be one. Run it **once**, at the edge where the data enters, and hand the clean `T` to the rest of the program. Everything inside the boundary then works with real types and never re-checks.
 
-The alternative spelling is an **assertion function**, `function assert(input: unknown): asserts input is T`, which narrows the variable in place and throws on failure instead of returning a new value. It is the same idea — check once, capture the result in the type — and the handbook link above has the details. Either way, the principle is the title: parse, don't validate. Turn the check into a type, not a boolean, so the knowledge survives.
+The alternative spelling is an **assertion function**, `function assert(input: unknown): asserts input is T`, which narrows the variable in place and throws on failure instead of returning a new value. It is the same idea (check once, capture the result in the type) and the handbook link above has the details. Either way, the principle is the title: parse, don't validate. Turn the check into a type, not a boolean, so the knowledge survives.
 
 The next lesson stops hand-writing these parsers one field at a time and reaches for a schema library that generates them, with the static type thrown in.
 
@@ -185,7 +185,7 @@ setup: |
 hints:
   - "Guard the type first: `if (typeof raw !== \"string\") throw ...`."
   - "`Number(raw)` turns the string into a number (or `NaN`); check `Number.isInteger(n)` and `n > 0`."
-  - "`Number(\"80.5\")` is `80.5`, which `Number.isInteger` rejects — good."
+  - "`Number(\"80.5\")` is `80.5`, which `Number.isInteger` rejects. Good."
 checks:
   - name: a valid port string parses to the number
     run: 'cd /home/learner/lab/runtime-validation/port && printf ''import { parsePort } from "./port.ts"\nconsole.log(parsePort("8080"))\n'' > _probe.ts && tsx _probe.ts'
@@ -218,7 +218,7 @@ setup: |
   mkdir -p /home/learner/lab/runtime-validation/email
 hints:
   - "The brand is a compile-time tag: `string & { readonly __brand: \"Email\" }`. No such property exists at runtime."
-  - "In `parseEmail`, after checking, return `raw as Email` — the cast is sound because you checked first."
+  - "In `parseEmail`, after checking, return `raw as Email`: the cast is sound because you checked first."
   - "`send` must take `Email`, not `string`, so that an unparsed string is rejected by the compiler."
 checks:
   - name: parse-then-send prints the address

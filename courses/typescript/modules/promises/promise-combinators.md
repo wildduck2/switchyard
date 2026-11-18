@@ -1,7 +1,7 @@
 ---
 id: promise-combinators
 title: "Promise combinators"
-summary: "Four static methods combine several promises into one: `Promise.all` waits for every promise and fails fast if any rejects, `Promise.allSettled` waits for every promise and never rejects, `Promise.race` settles with the first promise to finish either way, and `Promise.any` settles with the first to succeed. This lesson runs all four, reads the exact shape each result takes — an array of values, an array of status objects, a single value, an `AggregateError` — and reveals the precise TypeScript types the compiler gives each one."
+summary: "Four static methods combine several promises into one: `Promise.all` waits for every promise and fails fast if any rejects, `Promise.allSettled` waits for every promise and never rejects, `Promise.race` settles with the first promise to finish either way, and `Promise.any` settles with the first to succeed. This lesson runs all four, reads the exact shape each result takes (an array of values, an array of status objects, a single value, an `AggregateError`) and reveals the precise TypeScript types the compiler gives each one."
 minutes: 28
 objectives:
   - "Wait for every promise and collect the values with `Promise.all`"
@@ -20,7 +20,7 @@ resources:
   - title: "MDN: Promise.race()"
     url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Promise/race
     kind: docs
-    note: "The fourth combinator — settles as soon as any input settles, fulfilled or rejected. The reference for the timeout pattern, where you race real work against a rejecting timer."
+    note: "The fourth combinator: it settles as soon as any input settles, fulfilled or rejected. The reference for the timeout pattern, where you race real work against a rejecting timer."
   - title: "MDN: AggregateError"
     url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/AggregateError
     kind: reference
@@ -29,7 +29,7 @@ resources:
 
 ## all: everything, or the first failure
 
-`Promise.all` takes an iterable of promises and returns one promise. It fulfils with an **array of all the values**, in input order, once every input has fulfilled. But if **any** input rejects, the returned promise rejects immediately with that reason — it does not wait for the rest. That is the "fail fast" behaviour you want when you need all of the results or none of them:
+`Promise.all` takes an iterable of promises and returns one promise. It fulfils with an **array of all the values**, in input order, once every input has fulfilled. But if **any** input rejects, the returned promise rejects immediately with that reason. It does not wait for the rest. That is the "fail fast" behaviour you want when you need all of the results or none of them:
 
 ```console runnable
 $ mkdir -p ~/lab/promises/combine
@@ -58,7 +58,7 @@ all: [ 1, 2, 3 ]
 all rejected: boom
 ```
 
-The first `Promise.all` fulfils with `[ 1, 2, 3 ]` — every value, in the order the promises were listed, regardless of which settled first. The second contains a rejecting promise, so the whole thing rejects with `boom`; the `.then` never runs. Use `Promise.all` for fan-out work where a single failure means the batch is a failure — loading all the pieces a page needs, for instance.
+The first `Promise.all` fulfils with `[ 1, 2, 3 ]`: every value, in the order the promises were listed, regardless of which settled first. The second contains a rejecting promise, so the whole thing rejects with `boom`; the `.then` never runs. Use `Promise.all` for fan-out work where a single failure means the batch is a failure, such as loading all the pieces a page needs, for instance.
 
 ```quiz
 id: pcmb-all
@@ -74,7 +74,7 @@ explain: "`Promise.all` is fail-fast: the first rejection rejects the combined p
 
 ## allSettled: every outcome, never a rejection
 
-When you want to wait for everything and see each result — successes *and* failures — reach for `Promise.allSettled`. It never rejects. It fulfils with an array of **status objects**: `{ status: "fulfilled", value }` for each success and `{ status: "rejected", reason }` for each failure:
+When you want to wait for everything and see each result (successes *and* failures), reach for `Promise.allSettled`. It never rejects. It fulfils with an array of **status objects**: `{ status: "fulfilled", value }` for each success and `{ status: "rejected", reason }` for each failure:
 
 ```console runnable
 $ cat > settled.ts <<'EOF'
@@ -93,7 +93,7 @@ $ node settled.ts
 ]
 ```
 
-Both outcomes come back, in input order, each tagged with its `status`. Nothing is lost and nothing throws — you decide per item what to do. This is the combinator for "do all of these independent things and tell me how each one went," like sending a batch of notifications where one failure should not hide the others.
+Both outcomes come back, in input order, each tagged with its `status`. Nothing is lost and nothing throws: you decide per item what to do. This is the combinator for "do all of these independent things and tell me how each one went," like sending a batch of notifications where one failure should not hide the others.
 
 ```quiz
 id: pcmb-settled
@@ -109,7 +109,7 @@ explain: "`allSettled` always fulfils. Each input becomes a status object: fulfi
 
 ## race and any: the first to finish
 
-`Promise.race` settles as soon as the **first** input settles — with its value if it fulfilled, or its reason if it rejected. Whichever crosses the line first wins, success or failure:
+`Promise.race` settles as soon as the **first** input settles, with its value if it fulfilled, or its reason if it rejected. Whichever crosses the line first wins, success or failure:
 
 ```console runnable
 $ cat > race.ts <<'EOF'
@@ -145,7 +145,7 @@ $ node any.ts
 any value: first ok
 ```
 
-The first input rejects, but `any` steps over it and fulfils with `"first ok"` — the first *success*. `any` only rejects when **every** input rejects, and then it rejects with an `AggregateError` whose `.errors` array holds all the reasons:
+The first input rejects, but `any` steps over it and fulfils with `"first ok"`, the first *success*. `any` only rejects when **every** input rejects, and then it rejects with an `AggregateError` whose `.errors` array holds all the reasons:
 
 ```console runnable
 $ cat > anyfail.ts <<'EOF'
@@ -163,7 +163,7 @@ name: AggregateError
 errors: [ 'a', 'b' ]
 ```
 
-Every input failed, so `any` rejects. The reason is an `AggregateError` (not a plain `Error`), and its `.errors` property collects each rejection in input order — `[ 'a', 'b' ]`.
+Every input failed, so `any` rejects. The reason is an `AggregateError` (not a plain `Error`), and its `.errors` property collects each rejection in input order: `[ 'a', 'b' ]`.
 
 ## The types the compiler gives them
 
@@ -196,11 +196,11 @@ declare const raced: Promise<string | number>;
 declare const anyOf: Promise<string | number>;
 ```
 
-Read the results. From a plain array of `Promise<number>`, `all` gives `Promise<number[]>`. From a **tuple** of mixed promises it does better: `allMixed` is `Promise<[number, string]>`, preserving each position's type. `allSettled` wraps each in `PromiseSettledResult<T>` — the status-object type. `race` and `any` can produce any one of the inputs, so both are the **union** `Promise<string | number>`. The compiler knows the shape of every combinator's output, which is why destructuring `all`'s result or switching on a settled entry's `status` is fully typed.
+Read the results. From a plain array of `Promise<number>`, `all` gives `Promise<number[]>`. From a **tuple** of mixed promises it does better: `allMixed` is `Promise<[number, string]>`, preserving each position's type. `allSettled` wraps each in `PromiseSettledResult<T>`, the status-object type. `race` and `any` can produce any one of the inputs, so both are the **union** `Promise<string | number>`. The compiler knows the shape of every combinator's output, which is why destructuring `all`'s result or switching on a settled entry's `status` is fully typed.
 
 ```mistakes
 - **Reaching for `Promise.all` when one failure should not sink the batch.** `all` rejects on the first failure. If you want every outcome, use `allSettled`.
-- **Expecting `Promise.race` to ignore rejections.** `race` settles on the first to finish *either way* — a fast rejection wins the race. `Promise.any` is the one that waits for the first success.
+- **Expecting `Promise.race` to ignore rejections.** `race` settles on the first to finish *either way*, so a fast rejection wins the race. `Promise.any` is the one that waits for the first success.
 - **Treating `Promise.any`'s rejection as a normal `Error`.** It is an `AggregateError`; the individual reasons live on `err.errors`, not `err.message`.
 - **Assuming the result array is in completion order.** `all` and `allSettled` return values in *input* order, not the order they settled.
 ```

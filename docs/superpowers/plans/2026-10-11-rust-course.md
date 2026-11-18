@@ -1159,7 +1159,7 @@ that don't, questions in each module's exam, and the lesson ids in `course.yaml`
   `std::arch::aarch64` intrinsics, `is_aarch64_feature_detected!`, `#[target_feature]`, `target-cpu`,
   and `std::simd` on nightly.
 - [x] `testing/fuzzing-and-model-checking`: a fuzz harness built by hand over `arbitrary`, `loom` over
-  a lock-free structure, and what `cargo-fuzz` and `kani` need (clang/LLVM, CBMC), named not shown —
+  a lock-free structure, and what `cargo-fuzz` and `kani` need (clang/LLVM, CBMC), named not shown,
   the node has no clang, so nothing in the lesson shows output it did not produce.
 - [x] `tooling/debugging`: two sections on `#[debugger_visualizer]` and `#[collapse_debuginfo]`.
 - [x] `wasm-and-no-std/no-std-libraries`: a section on `#[used]`, kept statics and the `#[lang]` items
@@ -1172,7 +1172,7 @@ that don't, questions in each module's exam, and the lesson ids in `course.yaml`
 ## Part 9: Applications
 
 A new part, "Applications", between "Tooling and production" and the capstones: the three domains
-the course names but never teaches. Each module follows the course's shape — one project carried
+the course names but never teaches. Each module follows the course's shape: one project carried
 across its lessons, a diagram, quizzes, an `exam.yaml` with a practical, and every console block
 from a real capture in the node.
 

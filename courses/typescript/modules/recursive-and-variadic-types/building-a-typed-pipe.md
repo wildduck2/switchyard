@@ -1,7 +1,7 @@
 ---
 id: building-a-typed-pipe
 title: "Building a typed pipe"
-summary: "A `pipe` threads a value through a chain of functions, each one's output feeding the next; typing it well means the compiler works out the final result type on its own, by walking the tuple of functions with a recursive conditional type that uses `infer` to pull each stage's output and feed it in as the next stage's input. This capstone lesson assembles everything in the module — variadic tuples, a recursive conditional type, and `infer` — into a working `pipe`, confirms the computed output type with the error probe, and is honest about what this simple version does and does not check."
+summary: "A `pipe` threads a value through a chain of functions, each one's output feeding the next; typing it well means the compiler works out the final result type on its own, by walking the tuple of functions with a recursive conditional type that uses `infer` to pull each stage's output and feed it in as the next stage's input. This capstone lesson assembles everything in the module (variadic tuples, a recursive conditional type, and `infer`) into a working `pipe`, confirms the computed output type with the error probe, and is honest about what this simple version does and does not check."
 minutes: 28
 objectives:
   - "Write a `pipe(input, ...fns)` that threads a value through a chain of functions"
@@ -29,7 +29,7 @@ resources:
 
 A `pipe` takes a starting value and a list of functions, and runs the value through each function in turn: the first function's output is the second's input, and so on. At runtime that is a one-line `reduce`. The interesting part is the type: we want the compiler to figure out, on its own, what type comes out the far end.
 
-Here is the whole thing. Read the runtime first — `fns.reduce((acc, fn) => fn(acc), input)` — then the type machinery above it:
+Here is the whole thing. Read the runtime first, `fns.reduce((acc, fn) => fn(acc), input)`, then the type machinery above it:
 
 ```console runnable
 $ mkdir -p ~/lab/recursive-and-variadic-types
@@ -66,7 +66,7 @@ $ node pipe.ts
 2
 ```
 
-The value `5` goes in. `n + 1` makes `6`, `` `#${n}` `` makes the string `"#6"`, and `s.length` makes `2` — so the program prints `2`. The runtime is a plain reduction; everything else is the compiler computing the output type.
+The value `5` goes in. `n + 1` makes `6`, `` `#${n}` `` makes the string `"#6"`, and `s.length` makes `2`, so the program prints `2`. The runtime is a plain reduction; everything else is the compiler computing the output type.
 
 ## How the result type is computed
 
@@ -79,9 +79,9 @@ type PipeResult<In, Fns extends readonly Fn[]> =
     : In
 ```
 
-Read the pattern on the second line. It asks: is `Fns` a tuple whose **first** element is a function taking the current input `In` and returning some `infer Out`, followed by a **rest** `infer Rest` of the remaining functions? If yes, recurse with `Out` as the new input and `Rest` as the remaining functions — the output of this stage becomes the input of the next. If no (the tuple is empty), stop and return `In`, which by then is the type after the last function ran.
+Read the pattern on the second line. It asks: is `Fns` a tuple whose **first** element is a function taking the current input `In` and returning some `infer Out`, followed by a **rest** `infer Rest` of the remaining functions? If yes, recurse with `Out` as the new input and `Rest` as the remaining functions: the output of this stage becomes the input of the next. If no (the tuple is empty), stop and return `In`, which by then is the type after the last function ran.
 
-Trace the example: start with `In = number`. First function returns `number`, recurse with `number`. Second returns `string`, recurse with `string`. Third returns `number` (`s.length`), recurse with `number`. No functions left, return `number`. That is the computed output type — and you can read it straight off the compiler with the assignability probe. Copy `pipe.ts`, append a line that assigns `out` to a `string`, and let the error name the real type:
+Trace the example: start with `In = number`. First function returns `number`, recurse with `number`. Second returns `string`, recurse with `string`. Third returns `number` (`s.length`), recurse with `number`. No functions left, return `number`. That is the computed output type, and you can read it straight off the compiler with the assignability probe. Copy `pipe.ts`, append a line that assigns `out` to a `string`, and let the error name the real type:
 
 ```console runnable
 $ cp pipe.ts reveal.ts
@@ -92,7 +92,7 @@ $ tsc --noEmit reveal.ts
 reveal.ts(23,7): error TS2322: Type 'number' is not assignable to type 'string'.
 ```
 
-`out` is `number` — exactly what the walk computed. The pipe's final type was never written down by hand; the recursive conditional type derived it from the chain of functions.
+`out` is `number`, exactly what the walk computed. The pipe's final type was never written down by hand; the recursive conditional type derived it from the chain of functions.
 
 ```quiz
 id: tp-infer-role
@@ -103,19 +103,19 @@ options:
   - "The argument type of the first function"
   - "The entire function tuple"
   - "The number of functions left"
-explain: "`infer Out` binds the return type of the current first function. The recursion then feeds that `Out` in as the new `In`, so each stage's output becomes the next stage's input — exactly how the value flows at runtime."
+explain: "`infer Out` binds the return type of the current first function. The recursion then feeds that `Out` in as the new `In`, so each stage's output becomes the next stage's input, exactly how the value flows at runtime."
 ```
 
 ```quiz
 id: tp-base-case
-question: "What is the base case of `PipeResult` — the `: In` branch?"
+question: "What is the base case of `PipeResult`, the `: In` branch?"
 options:
   - text: "When no functions remain, the result is the current `In`, which is the type after the last function ran"
     correct: true
   - "When the first function returns `never`"
   - "When `In` is `any`"
   - "There is no base case; it recurses forever"
-explain: "When `Fns` no longer matches `[firstFn, ...rest]` — i.e. the tuple is empty — the conditional takes the `: In` branch and returns the accumulated input type. That `In` has been updated at every step, so it is the final output type."
+explain: "When `Fns` no longer matches `[firstFn, ...rest]` (i.e. the tuple is empty) the conditional takes the `: In` branch and returns the accumulated input type. That `In` has been updated at every step, so it is the final output type."
 ```
 
 ```mistakes
@@ -131,7 +131,7 @@ explain: "When `Fns` no longer matches `[firstFn, ...rest]` — i.e. the tuple i
 id: tp-numeric-pipe
 title: Build the pipe and run a numeric chain
 goal: |
-  Work in `~/lab/recursive-and-variadic-types`. Write `numpipe.ts` containing the full `Fn`, `PipeResult` and `pipe` definitions from the lesson. Then thread `3` through two functions — double it, then add one — and print the result:
+  Work in `~/lab/recursive-and-variadic-types`. Write `numpipe.ts` containing the full `Fn`, `PipeResult` and `pipe` definitions from the lesson. Then thread `3` through two functions (double it, then add one) and print the result:
 
   ```
   7
@@ -192,7 +192,7 @@ goal: |
   5
   ```
 
-  The chain starts as `string` and ends as `number` — the pipe follows the type through the change of stage, just as the value changes at runtime.
+  The chain starts as `string` and ends as `number`: the pipe follows the type through the change of stage, just as the value changes at runtime.
 setup: |
   mkdir -p /home/learner/lab/recursive-and-variadic-types
 hints:

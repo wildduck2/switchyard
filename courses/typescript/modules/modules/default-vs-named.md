@@ -18,18 +18,18 @@ resources:
   - title: "MDN: import"
     url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Statements/import
     kind: docs
-    note: "The import side of the contrast — default imports take a bare name you choose, named imports take braces that must match. Seeing both syntaxes together is half the decision."
+    note: "The import side of the contrast: default imports take a bare name you choose, named imports take braces that must match. Seeing both syntaxes together is half the decision."
   - title: "TypeScript Handbook: Modules Reference"
     url: https://www.typescriptlang.org/docs/handbook/modules/reference.html
     kind: reference
-    note: "The full reference for export forms, including how `export =` and default interoperate with older module systems — the edge cases behind the rule of thumb."
+    note: "The full reference for export forms, including how `export =` and default interoperate with older module systems, the edge cases behind the rule of thumb."
 ---
 
 ## The one difference that matters
 
 You have used both. A **named** export is imported in braces, under its exact name: `import { area } from "./math"`. A **default** export is imported with no braces, under a name the importer invents: `import anything from "./logger"`. Everything else about the two follows from that: a named export dictates the name, a default export leaves it open.
 
-That openness is a real convenience — and the source of every problem with defaults. Because each importer names a default freely, the *same* export can go by different names in different files, and nothing complains:
+That openness is a real convenience, and the source of every problem with defaults. Because each importer names a default freely, the *same* export can go by different names in different files, and nothing complains:
 
 ```console runnable
 $ mkdir -p ~/lab/modules/defaults
@@ -59,13 +59,13 @@ $ tsx useB.ts
 <widget/>
 ```
 
-One function, `render`, imported as `Button` in one file and `Thingy` in another — both type-check and run. Across a large codebase a single default export can accumulate a dozen different names, and grepping for any one of them finds only some of its uses. The export's real name (`render`) is not even what the callers wrote.
+One function, `render`, imported as `Button` in one file and `Thingy` in another, and both type-check and run. Across a large codebase a single default export can accumulate a dozen different names, and grepping for any one of them finds only some of its uses. The export's real name (`render`) is not even what the callers wrote.
 
 ```quiz
 id: dn-default-naming
 question: "A module has `export default function render() {...}`. How many names can importers use for it?"
 options:
-  - text: "Any name they like — each import site chooses its own, and none has to match `render`"
+  - text: "Any name they like: each import site chooses its own, and none has to match `render`"
     correct: true
   - "Only `render`"
   - "Only `default`"
@@ -75,7 +75,7 @@ explain: "A default export has no enforced name at the import site. Every import
 
 ## Named exports enforce the name
 
-A named export is the opposite. The importer must use the exported name — misspell it, get the case wrong, and the compiler stops you:
+A named export is the opposite. The importer must use the exported name. Misspell it, get the case wrong, and the compiler stops you:
 
 ```console runnable
 $ cat > panel.ts <<'EOF'
@@ -93,7 +93,7 @@ $ tsc --noEmit use-panel.ts
 use-panel.ts(1,10): error TS2724: '"./panel"' has no exported member named 'Render'. Did you mean 'render'?
 ```
 
-`import { Render }` with a capital `R` is rejected — the named export is `render`, and the compiler knows it, down to suggesting the fix. That strictness is exactly what makes named exports safe to refactor: rename the export in its source and *every* importer breaks at compile time, so your editor's "rename symbol" can update them all and nothing is silently left behind. A default export, named freshly at each site, gives the tooling no single name to track, so rename-across-files and auto-import both work worse. If you do need a different local name for a named export, you ask for it on purpose with `as` — `import { render as panelRender }` — which is visible and intentional, not an accident of each importer's choice.
+`import { Render }` with a capital `R` is rejected: the named export is `render`, and the compiler knows it, down to suggesting the fix. That strictness is exactly what makes named exports safe to refactor: rename the export in its source and *every* importer breaks at compile time, so your editor's "rename symbol" can update them all and nothing is silently left behind. A default export, named freshly at each site, gives the tooling no single name to track, so rename-across-files and auto-import both work worse. If you do need a different local name for a named export, you ask for it on purpose with `as` (`import { render as panelRender }`), which is visible and intentional, not an accident of each importer's choice.
 
 ```quiz
 id: dn-named-rename
@@ -109,15 +109,15 @@ explain: "Because named imports must match the export name, the compiler ties ev
 
 ## The rule of thumb
 
-Put the two behaviors together and a guideline falls out, one most TypeScript codebases now follow: **prefer named exports.** They keep one consistent name everywhere, refactor cleanly, and get the best editor support. Reach for a default only when a module has a single, obvious thing it exists to provide — a React component in its own file, a class that is the whole point of the module — and even then many teams use a named export for the consistency. Some projects ban default exports in their lint rules for exactly this reason.
+Put the two behaviors together and a guideline falls out, one most TypeScript codebases now follow: **prefer named exports.** They keep one consistent name everywhere, refactor cleanly, and get the best editor support. Reach for a default only when a module has a single, obvious thing it exists to provide (a React component in its own file, a class that is the whole point of the module), and even then many teams use a named export for the consistency. Some projects ban default exports in their lint rules for exactly this reason.
 
 When you *do* import a default, keep the import name stable and honest: name it after the thing it is. `import Button from "./Button"`, not `import x from "./Button"`. A default gives you naming freedom; spend it on the one obvious, matching name, so your code reads as if the name had been enforced all along.
 
 ```mistakes
-- **Scattering names for one default export.** `import Btn`, `import Button`, `import TheButton` for the same module across files. Pick one name convention — or use a named export, which enforces it for you.
+- **Scattering names for one default export.** `import Btn`, `import Button`, `import TheButton` for the same module across files. Pick one name convention, or use a named export, which enforces it for you.
 - **Expecting an editor to rename a default across files.** It often cannot, because each import chose its own name. Named exports rename cleanly; prefer them when refactoring matters.
 - **Using a default just to save two braces.** The braces are cheap; the consistency and tooling you give up are not. Default is for the one-obvious-thing case, not a shortcut.
-- **Giving a default a throwaway import name.** `import x from "./parser"` hides what `x` is. Name it `parser` — a default's freedom is best spent on the clearest matching name.
+- **Giving a default a throwaway import name.** `import x from "./parser"` hides what `x` is. Name it `parser`: a default's freedom is best spent on the clearest matching name.
 ```
 
 ## Practice
@@ -134,7 +134,7 @@ goal: |
 setup: |
   mkdir -p /home/learner/lab/modules/convert
 hints:
-  - 'A named export is `export function format(...)` — drop the `default` keyword.'
+  - 'A named export is `export function format(...)`: drop the `default` keyword.'
   - 'Import it in braces: `import { format } from "./money"`.'
   - 'Call `format(42)` and log it.'
 checks:
@@ -162,7 +162,7 @@ solution: |
 id: dn-catch-the-typo
 title: Let a named import catch a typo
 goal: |
-  Work in `~/lab/modules/typo`. Write `api.ts` exporting a named function `fetchUser(): string` returning `"user"`. Then write `caller.ts` that imports it with the **wrong case** — `{ FetchUser }` — and confirm `tsc --noEmit caller.ts` reports `TS2724`. Then fix `caller.ts` so it type-checks and prints:
+  Work in `~/lab/modules/typo`. Write `api.ts` exporting a named function `fetchUser(): string` returning `"user"`. Then write `caller.ts` that imports it with the **wrong case** (`{ FetchUser }`) and confirm `tsc --noEmit caller.ts` reports `TS2724`. Then fix `caller.ts` so it type-checks and prints:
 
   ```
   user
@@ -172,7 +172,7 @@ setup: |
 hints:
   - 'First import `{ FetchUser }` (capital F) and run the check to see `TS2724`.'
   - 'Fix the case to `{ fetchUser }`.'
-  - 'This catch is the whole point of named exports — the compiler knows the real name.'
+  - 'This catch is the whole point of named exports: the compiler knows the real name.'
 checks:
   - name: The fixed caller type-checks and runs
     run: cd /home/learner/lab/modules/typo && tsx caller.ts

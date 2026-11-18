@@ -59,7 +59,7 @@ $ psql -c "select count(*) as all_rows, count(*) filter (where status = 'done') 
 (1 row)
 ```
 
-Five numbers about five different sets of rows, from one query over one group. **`FILTER (WHERE …)` restricts the rows that aggregate sees, and nothing else in the query is affected.** The condition is an ordinary `WHERE` predicate and may mention any column of the table, grouped or not — it is evaluated per row, before the aggregate consumes it.
+Five numbers about five different sets of rows, from one query over one group. **`FILTER (WHERE …)` restricts the rows that aggregate sees, and nothing else in the query is affected.** The condition is an ordinary `WHERE` predicate and may mention any column of the table, grouped or not: it is evaluated per row, before the aggregate consumes it.
 
 The syntax is `aggregate(args) FILTER (WHERE predicate)`, and the `WHERE` keyword is required inside the parentheses.
 
@@ -79,7 +79,7 @@ $ psql -c "select team, count(*) as total, count(*) filter (where status = 'open
 
 Rows into columns, one column per status, in a single pass. The alternative without `FILTER` is four separate queries joined together, or a `CASE` per column, and the alternative with `FILTER` is this.
 
-Note the zeros. `ops` has no open tickets and the cell says `0`, not blank — because `count` of an empty set is zero, as the aggregate-functions lesson of this module established. That is exactly what a pivot table wants.
+Note the zeros. `ops` has no open tickets and the cell says `0`, not blank, because `count` of an empty set is zero, as the aggregate-functions lesson of this module established. That is exactly what a pivot table wants.
 
 A percentage comes out of the same pass:
 
@@ -120,7 +120,7 @@ $ psql -c "select count(case when status = 'done' then 1 end) as c_case, count(*
 
 Identical. The `CASE` versions work by exploiting the fact that aggregates skip nulls: `CASE` with no `ELSE` is null where nothing matched, so `count` ignores those rows, and `ELSE 0` adds nothing to a sum. They are not wrong, and you will read a great deal of SQL written this way.
 
-`FILTER` is better for three reasons. It says what it means. It works with `count(*)`, which no `CASE` can — `count(case when … then 1 end)` is counting a literal, and `count(*)` filtered is counting rows. And it does not need you to pick a neutral element for every aggregate, which is where the `CASE` form goes wrong.
+`FILTER` is better for three reasons. It says what it means. It works with `count(*)`, which no `CASE` can: `count(case when … then 1 end)` is counting a literal, and `count(*)` filtered is counting rows. And it does not need you to pick a neutral element for every aggregate, which is where the `CASE` form goes wrong.
 
 ## Where they differ
 
@@ -144,7 +144,7 @@ The first two are the average hours of an open ticket, 5.5. The third is 1.5714,
 
 If you learn one thing from this lesson, learn that. It is the commonest arithmetic bug in reporting SQL, and the output looks plausible.
 
-Incidentally, 1.5714 rather than 1.375 because the open ticket with no hours produced a null from the `CASE`, which the average then skipped — the zero substitution and the null skipping interact, and reasoning about the result takes two steps where `FILTER` takes none.
+Incidentally, 1.5714 rather than 1.375 because the open ticket with no hours produced a null from the `CASE`, which the average then skipped. The zero substitution and the null skipping interact, and reasoning about the result takes two steps where `FILTER` takes none.
 
 ## What FILTER attaches to
 
@@ -164,7 +164,7 @@ $ psql -tA -F '|' -c "select count(*) filter (where urgent), count(*) filter (wh
 3|5|7|t
 ```
 
-Three urgent, five not-definitely-urgent — note `IS NOT TRUE` rather than `= false`, which would have skipped the row whose urgency is unknown — seven rows with an answer at all, and yes, at least one done ticket was urgent. The `FILTER` predicate obeys the ordinary three-valued logic from [[filtering-in-depth]]: a row for which it is unknown is not included.
+Three urgent, five not-definitely-urgent (note `IS NOT TRUE` rather than `= false`, which would have skipped the row whose urgency is unknown), seven rows with an answer at all, and yes, at least one done ticket was urgent. The `FILTER` predicate obeys the ordinary three-valued logic from [[filtering-in-depth]]: a row for which it is unknown is not included.
 
 An ordered-set aggregate takes it after the `WITHIN GROUP` clause:
 
@@ -195,7 +195,7 @@ $ psql -c "select id, team, count(*) filter (where status = 'done') over (partit
 (8 rows)
 ```
 
-Every row keeps its identity and gains a count of its team's done tickets. That is [[window-functions]] territory, and `FILTER` works there for the aggregate window functions — `count`, `sum`, `avg` and the rest — though not for the ranking ones such as `row_number`, which have nothing to filter.
+Every row keeps its identity and gains a count of its team's done tickets. That is [[window-functions]] territory, and `FILTER` works there for the aggregate window functions (`count`, `sum`, `avg` and the rest), though not for the ranking ones such as `row_number`, which have nothing to filter.
 
 ## What it cannot hold
 
@@ -369,7 +369,7 @@ title: "The empty subset, and the average that is wrong"
 goal: |
   In `/home/learner/lab/grouping/differ`, the setup has created the same `ticket` table.
 
-  1. Write `empty.txt`: one line, `a|b|c|d`, over a status that no ticket has — the filtered count,
+  1. Write `empty.txt`: one line, `a|b|c|d`, over a status that no ticket has, the filtered count,
      the `CASE` count, the filtered sum printed as `(null)` when it has no value, and the `CASE`
      sum with an `ELSE 0`.
   2. Write `avg.txt`: one line, `a|b|c`, the average hours of an open ticket written with `FILTER`,

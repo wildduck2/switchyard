@@ -1,7 +1,7 @@
 ---
 id: the-compiler-api-surface
 title: "The compiler API surface"
-summary: "The same program that `tsc` runs is available as a library you can call — it will parse your code, type-check it, and hand you the tree and the types it built — but TypeScript 7 moved that library: the native `tsc` is a Go binary, so the `typescript` package on npm is now just a version shim, its JavaScript API split into new `typescript/unstable/*` entry points, while the complete classic API still ships as the 6.x package; this lesson probes all three, then creates a real in-memory `Program` from strings and reads its diagnostics."
+summary: "The same program that `tsc` runs is available as a library you can call (it will parse your code, type-check it, and hand you the tree and the types it built), but TypeScript 7 moved that library: the native `tsc` is a Go binary, so the `typescript` package on npm is now just a version shim, its JavaScript API split into new `typescript/unstable/*` entry points, while the complete classic API still ships as the 6.x package; this lesson probes all three, then creates a real in-memory `Program` from strings and reads its diagnostics."
 minutes: 26
 objectives:
   - "Explain that the compiler is also a callable library, not only a command"
@@ -13,7 +13,7 @@ sources:
     url: https://github.com/microsoft/TypeScript/wiki/Using-the-Compiler-API
   - title: "A 10x Faster TypeScript (TypeScript Blog)"
     url: https://devblogs.microsoft.com/typescript/typescript-native-port/
-  - title: "microsoft/typescript-go — the native port"
+  - title: "microsoft/typescript-go: the native port"
     url: https://github.com/microsoft/typescript-go
 resources:
   - title: "TypeScript AST Viewer"
@@ -34,7 +34,7 @@ There is one thing to settle before importing anything, because TypeScript 7 cha
 
 ## In TypeScript 7 the `typescript` package is a shim
 
-For a decade the `typescript` package was the compiler: `import ts from "typescript"` gave you `ts.createProgram`, `ts.createSourceFile`, the type checker, the transformer API — everything. TypeScript 7 rewrote the compiler in Go and ships it as a native binary (see [[the-native-compiler-and-migration]]). A Go binary is not a JavaScript module, so the `typescript` package on npm is now a thin shim: it carries the version number and little else. Prove it:
+For a decade the `typescript` package was the compiler: `import ts from "typescript"` gave you `ts.createProgram`, `ts.createSourceFile`, the type checker, the transformer API, everything. TypeScript 7 rewrote the compiler in Go and ships it as a native binary (see [[the-native-compiler-and-migration]]). A Go binary is not a JavaScript module, so the `typescript` package on npm is now a thin shim: it carries the version number and little else. Prove it:
 
 ```console runnable
 $ cat > surface-probe.cjs <<'EOF'
@@ -76,19 +76,19 @@ The native compiler does expose a JavaScript API, but not on the package root. T
 "./unstable/fs"          → an in-memory file system
 ```
 
-The last probe line called into one of them for real: `require("typescript/unstable/ast")` resolved, `SyntaxKind.CallExpression` is `214`, and `tokenToString` turned the `=` token kind back into the string `"="`. These are genuine, callable pieces of the native compiler. The word **unstable** is the compiler team's promise that the names may still move before 7.1 freezes them — so you pin a TypeScript version when you build on them, and you read the release notes before you upgrade.
+The last probe line called into one of them for real: `require("typescript/unstable/ast")` resolved, `SyntaxKind.CallExpression` is `214`, and `tokenToString` turned the `=` token kind back into the string `"="`. These are genuine, callable pieces of the native compiler. The word **unstable** is the compiler team's promise that the names may still move before 7.1 freezes them, so you pin a TypeScript version when you build on them, and you read the release notes before you upgrade.
 
-The synchronous entry point is where `Program` and `Checker` live, but it is built around a stateful `API` object that drives the native binary — a heavier thing than the classic one-call `createProgram`. For learning the concepts — a tree, a checker, a transformer, a codemod — the classic API is clearer and complete, so that is what the rest of this module uses.
+The synchronous entry point is where `Program` and `Checker` live, but it is built around a stateful `API` object that drives the native binary, a heavier thing than the classic one-call `createProgram`. For learning the concepts (a tree, a checker, a transformer, a codemod), the classic API is clearer and complete, so that is what the rest of this module uses.
 
 ## The classic API: the `typescript6` package
 
-The probe showed `typescript6` still has `createProgram` as a function, at version `6.0.3`. The 6.x line is the last JavaScript-based compiler, and it ships the entire classic API unchanged. Real tooling leans on it today for exactly this reason: typescript-eslint parses with it (see [[linting-and-formatting]]), and wrappers like ts-morph are built on it. The sandbox installs it as `typescript6` beside the native `typescript`, so you can `import ts from "typescript6"` from anywhere under your lab with no extra install — the same way you keep TypeScript 6 around for the linter.
+The probe showed `typescript6` still has `createProgram` as a function, at version `6.0.3`. The 6.x line is the last JavaScript-based compiler, and it ships the entire classic API unchanged. Real tooling leans on it today for exactly this reason: typescript-eslint parses with it (see [[linting-and-formatting]]), and wrappers like ts-morph are built on it. The sandbox installs it as `typescript6` beside the native `typescript`, so you can `import ts from "typescript6"` from anywhere under your lab with no extra install, the same way you keep TypeScript 6 around for the linter.
 
 So the rule for this module: **`import ts from "typescript6"`** in every file that drives the compiler.
 
 ## Creating a Program from strings
 
-A `Program` is the compiler's model of a whole compilation: the set of files, the options, and the type information tying them together. You usually give `createProgram` a list of file names and let it read disk, but you can also feed it files from memory by overriding the compiler host's `readFile`. That makes a self-contained demo — no files on disk, nothing to clean up:
+A `Program` is the compiler's model of a whole compilation: the set of files, the options, and the type information tying them together. You usually give `createProgram` a list of file names and let it read disk, but you can also feed it files from memory by overriding the compiler host's `readFile`. That makes a self-contained demo, no files on disk, nothing to clean up:
 
 ```console runnable
 $ cat > surface.ts <<'EOF'
@@ -117,7 +117,7 @@ syntactic diagnostics: 0
 semantic diagnostics: 0
 ```
 
-Four things happened. `createCompilerHost` built the object the compiler uses to touch the outside world — read a file, check it exists, write output — and overriding `readFile` fed it `main.ts` from the record instead of disk. `createProgram` then parsed and bound the program. `getSourceFiles()` returns every file the program loaded, including the built-in `lib.d.ts` declarations, so the filter drops those to show just `main.ts`. And the two diagnostics calls are the compiler's two phases of error-finding: **syntactic** diagnostics are parse errors (a missing brace), **semantic** diagnostics are type errors (calling a function with the wrong argument). Both are zero here because the program is valid.
+Four things happened. `createCompilerHost` built the object the compiler uses to touch the outside world (read a file, check it exists, write output) and overriding `readFile` fed it `main.ts` from the record instead of disk. `createProgram` then parsed and bound the program. `getSourceFiles()` returns every file the program loaded, including the built-in `lib.d.ts` declarations, so the filter drops those to show just `main.ts`. And the two diagnostics calls are the compiler's two phases of error-finding: **syntactic** diagnostics are parse errors (a missing brace), **semantic** diagnostics are type errors (calling a function with the wrong argument). Both are zero here because the program is valid.
 
 Run it with `tsx`, which strips the types and runs the file directly. Every file in this module imports `typescript6` and runs the same way.
 

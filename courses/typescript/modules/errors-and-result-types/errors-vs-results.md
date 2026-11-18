@@ -1,7 +1,7 @@
 ---
 id: errors-vs-results
 title: "Errors versus results"
-summary: "Throwing and returning a `Result` are two ways to report failure, and the choice is about whether the failure is expected and recoverable. This lesson sets out the rule — throw for bugs and unrecoverable states, return a `Result` for failures the caller will branch on — and shows the two adapters that convert between the styles at a boundary: a `toResult` that wraps a throwing call into a value, and an `unwrap` that turns a `Result` back into a throw once you have decided the failure cannot be handled here."
+summary: "Throwing and returning a `Result` are two ways to report failure, and the choice is about whether the failure is expected and recoverable. This lesson sets out the rule (throw for bugs and unrecoverable states, return a `Result` for failures the caller will branch on) and shows the two adapters that convert between the styles at a boundary: a `toResult` that wraps a throwing call into a value, and an `unwrap` that turns a `Result` back into a throw once you have decided the failure cannot be handled here."
 minutes: 25
 objectives:
   - "Decide between throwing and returning a `Result` by the nature of the failure"
@@ -20,19 +20,19 @@ resources:
   - title: "TypeScript Handbook: Narrowing"
     url: https://www.typescriptlang.org/docs/handbook/2/narrowing.html
     kind: docs
-    note: "The narrowing that a returned `Result` relies on — the caller branches on the tag, where a thrown error relies on `try`/`catch` instead."
+    note: "The narrowing that a returned `Result` relies on: the caller branches on the tag, where a thrown error relies on `try`/`catch` instead."
   - title: "MDN: Promise.prototype.catch"
     url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Promise/catch
     kind: reference
-    note: "How a thrown (rejected) failure is handled in async code — the counterpart to a caller branching on a returned `Result`, revisited in the async modules."
+    note: "How a thrown (rejected) failure is handled in async code, the counterpart to a caller branching on a returned `Result`, revisited in the async modules."
 ---
 
 ## The rule: expected, recoverable failure returns
 
 You now have both styles. A thrown `Error` travels up the stack until a `try`/`catch` stops it; a returned `Result` sits in the type signature and forces the caller to branch. Neither is always right. The deciding question is simple:
 
-- **Throw** when the failure is a *bug* or an *unrecoverable state* — an impossible argument, a broken invariant, a missing file the program cannot run without. The caller near the failure usually cannot do anything useful; let it unwind to a top-level handler that logs and exits.
-- **Return a `Result`** when the failure is *expected* and the immediate caller will *act* on it — a user typed an invalid age, a lookup missed, a parse failed. These are not bugs; they are ordinary outcomes, and a `Result` makes handling them a compile-time obligation.
+- **Throw** when the failure is a *bug* or an *unrecoverable state*: an impossible argument, a broken invariant, a missing file the program cannot run without. The caller near the failure usually cannot do anything useful; let it unwind to a top-level handler that logs and exits.
+- **Return a `Result`** when the failure is *expected* and the immediate caller will *act* on it: a user typed an invalid age, a lookup missed, a parse failed. These are not bugs; they are ordinary outcomes, and a `Result` makes handling them a compile-time obligation.
 
 A rough table:
 
@@ -53,9 +53,9 @@ The test is "will the caller branch on this, or just log it?" Branch → return.
 id: evr-which-style
 question: "A function validates a user-submitted form field. An invalid field is a normal, expected outcome the caller shows to the user. Which style fits?"
 options:
-  - text: "Return a `Result` — the failure is expected and the caller will branch on it to show a message"
+  - text: "Return a `Result`: the failure is expected and the caller will branch on it to show a message"
     correct: true
-  - "Throw — all failures should throw"
+  - "Throw: all failures should throw"
   - "Return `undefined` and let the caller guess"
   - "Either; there is no meaningful difference"
 explain: "Invalid input is an expected outcome the caller handles, so a `Result` makes that handling a checked obligation. Throwing would hide the common case in an exception path meant for the exceptional."
@@ -157,7 +157,7 @@ threw: not a valid port: 70000
 id: evr-unwrap
 question: "What does an `unwrap(result)` helper do with a `{ ok: false }` result?"
 options:
-  - text: "Throws — it converts a handled-as-value failure back into an exception for when no caller can recover"
+  - text: "Throws: it converts a handled-as-value failure back into an exception for when no caller can recover"
     correct: true
   - "Returns `undefined`"
   - "Returns the error as a value"
@@ -169,7 +169,7 @@ explain: "`unwrap` is the Result-to-throw adapter: it returns the value on succe
 - **Throwing for every failure.** Expected outcomes buried in exceptions are easy to forget and invisible in the signature. Return a `Result` where the caller will branch.
 - **Returning a `Result` everywhere, including for bugs.** A broken invariant that no caller can fix becomes noise every caller must thread through. Throw it and let a top-level handler deal with it.
 - **Mixing styles with no boundary.** Half the functions throw and half return, with no `toResult`/`unwrap` seam. Pick a default per layer and convert only at the edges.
-- **`unwrap`ping a `Result` in every caller.** If every call site immediately unwraps, the failure was never recoverable there — it should have thrown in the first place.
+- **`unwrap`ping a `Result` in every caller.** If every call site immediately unwraps, the failure was never recoverable there. It should have thrown in the first place.
 ```
 
 ## Practice

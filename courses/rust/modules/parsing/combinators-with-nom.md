@@ -1,7 +1,7 @@
 ---
 id: combinators-with-nom
 title: "Combinators with nom"
-summary: "A combinator parser is the hand-written one from the first lesson, cut into functions small enough to name and then glued back together. `nom` provides the small ones — a literal, a run of digits, a field name — and the glue: one after another, one of several, as many as there are, nothing left over. This lesson rebuilds the whole filter language that way, in a third of the code, and shows what the glue costs: an error that knows where it stopped and almost nothing else."
+summary: "A combinator parser is the hand-written one from the first lesson, cut into functions small enough to name and then glued back together. `nom` provides the small ones (a literal, a run of digits, a field name) and the glue: one after another, one of several, as many as there are, nothing left over. This lesson rebuilds the whole filter language that way, in a third of the code, and shows what the glue costs: an error that knows where it stopped and almost nothing else."
 minutes: 55
 objectives:
   - "Read `IResult` and say what the two halves of a successful parse are"
@@ -43,7 +43,7 @@ resources:
 
 ## Small parsers, glued together
 
-The parser in this module's first lesson was one struct with a cursor in it and a method per rule. A combinator parser is the same grammar with the cursor taken out: every rule becomes a function that takes the input, eats the part it understands, and hands back what it did not touch. Nothing holds state, so the rules can be built out of each other — which is what a combinator is, a function that takes parsers and gives back a parser.
+The parser in this module's first lesson was one struct with a cursor in it and a method per rule. A combinator parser is the same grammar with the cursor taken out: every rule becomes a function that takes the input, eats the part it understands, and hands back what it did not touch. Nothing holds state, so the rules can be built out of each other, which is what a combinator is, a function that takes parsers and gives back a parser.
 
 `nom` is the oldest and most used of these libraries in Rust. It provides the leaves, the glue, and a trait that ties them together.
 
@@ -92,7 +92,7 @@ Err(Error(Error { input: "bytes > 500", code: Tag }))
 
 That type is the whole idea. `IResult<&str, &str>` is `Result<(&str, &str), nom::Err<Error<&str>>>`: on success a pair of what is left and what was taken, in that order, and on failure an error holding the input the parser choked on. The rest comes first because it is what the next parser gets.
 
-`tag` is the literal: the parser that matches exactly those characters. In nom 8 every parser is a value implementing the `Parser` trait, and running it is `.parse(input)` — the version-7 examples all over the internet call the parser as a function, which no longer compiles.
+`tag` is the literal: the parser that matches exactly those characters. In nom 8 every parser is a value implementing the `Parser` trait, and running it is `.parse(input)`. The version-7 examples all over the internet call the parser as a function, which no longer compiles.
 
 Notice what failure did not do: it did not say where. The error carries the input from the point it stopped, and `Tag` names the combinator that refused. Keep that in mind; it comes back at the end of this lesson, and it is why the lesson after this one is about nothing else.
 
@@ -132,7 +132,7 @@ Ok((" and more", 500))
 Err(Error(Error { input: "99999999999999999999", code: MapRes }))
 ```
 
-`take_while1` takes characters as long as the test holds, and fails if it takes none — the `1` is the minimum, and `take_while0`'s equivalent `take_while` succeeds on nothing at all, which inside a loop is how a combinator parser hangs.
+`take_while1` takes characters as long as the test holds, and fails if it takes none: the `1` is the minimum, and `take_while0`'s equivalent `take_while` succeeds on nothing at all, which inside a loop is how a combinator parser hangs.
 
 `digit1` is the same thing for digits, and `map_res` runs a function that can fail over whatever the inner parser took: `parse::<i64>` on twenty digits returns an error, and `map_res` turns that into a parse failure with the code `MapRes` rather than a panic. A number too big for the machine is a parse error, exactly as it was in the hand-written lexer.
 
@@ -181,7 +181,7 @@ Err(Error(Error { input: " == error", code: Tag }))
 Ok((" and more", "the disk is full"))
 ```
 
-A tuple of parsers is itself a parser, and it gives back a tuple of what each one took. Most of the time the separators are noise, which is what `separated_pair` is for: three parsers in, the first and the third out. `delimited` is the same shape for something with a bracket on each side — here a quoted string, where `take_while1` eats everything that is not a quote.
+A tuple of parsers is itself a parser, and it gives back a tuple of what each one took. Most of the time the separators are noise, which is what `separated_pair` is for: three parsers in, the first and the third out. `delimited` is the same shape for something with a bracket on each side, here a quoted string, where `take_while1` eats everything that is not a quote.
 
 And a sequence fails the moment one of its parts does, leaving the input where the whole sequence started. That is the behaviour that makes `alt` possible: a branch that fails costs nothing.
 
@@ -296,7 +296,7 @@ word first, error:   the text error
 
 `alt` tries the branches left to right and keeps the first that succeeds. That is the whole of it, and it is also the whole of the trap: a field name is letters and digits, so the word parser matches `500` perfectly well. With the word first, no number is ever a number.
 
-The rule that falls out of it: inside an `alt`, the more specific branch goes first — the quoted string before the number, the number before the bare word, the two-character operator before the one-character one. A parser that reads strangely is very often an `alt` in the wrong order.
+The rule that falls out of it: inside an `alt`, the more specific branch goes first (the quoted string before the number, the number before the bare word, the two-character operator before the one-character one). A parser that reads strangely is very often an `alt` in the wrong order.
 
 ## As many as there are
 
@@ -341,7 +341,7 @@ Ok(("level", ["and"]))
 
 `separated_list1` runs an item parser, then a separator, and keeps going for as long as both match, giving back a `Vec`. The `1` means at least one item, and `many0`, `many1`, `separated_list0` and `fold_many0` in the same module are the variations.
 
-The third and fourth lines are the two things to understand about it. A trailing separator is not an error: the list simply ends before it, and `and` is left in the input for whoever comes next — which is what makes `all_consuming` in the next section necessary rather than decorative. And in the last line the item parser ate the separator, because a field name and the word `and` are the same shape; in the real grammar the keyword has to be ruled out of the field name, or parsed before it.
+The third and fourth lines are the two things to understand about it. A trailing separator is not an error: the list simply ends before it, and `and` is left in the input for whoever comes next, which is what makes `all_consuming` in the next section necessary rather than decorative. And in the last line the item parser ate the separator, because a field name and the word `and` are the same shape; in the real grammar the keyword has to be ruled out of the field name, or parsed before it.
 
 ## Nothing left over
 
@@ -602,7 +602,7 @@ $ cargo run -q -- "level = error OOPS" level=error
 the filter stops making sense at byte 14
 ```
 
-That is the same grammar as the first lesson — the same operators, the same quoted strings, the same `and`, the same output — in about a hundred and forty lines against two hundred and fifty, and with no cursor, no token list and no index arithmetic anywhere in it. `rhs` holds the `alt` ordering that matters, `cmp` is a tuple, `expr` is a `separated_list1`, and `parse` is `all_consuming(ws(expr))` with the offset computed by subtraction.
+That is the same grammar as the first lesson (the same operators, the same quoted strings, the same `and`, the same output) in about a hundred and forty lines against two hundred and fifty, and with no cursor, no token list and no index arithmetic anywhere in it. `rhs` holds the `alt` ordering that matters, `cmp` is a tuple, `expr` is a `separated_list1`, and `parse` is `all_consuming(ws(expr))` with the offset computed by subtraction.
 
 What it gives up is in the last three runs. `level == error` stops at byte 7, `level = error and` at byte 14, `level = error OOPS` at byte 14, and not one of them says what was wanted there. The hand-written parser said that a comparison ends with a value, and named the field that needed an operator after it. Getting that back out of a combinator parser is work, and it is the next lesson.
 
@@ -670,7 +670,7 @@ explain: "It is the span of this module's first lesson, reconstructed by subtrac
 id: sequence-rewinds
 question: "A tuple of three parsers is given input where the second one fails. Where is the input left?"
 options:
-  - text: "Where the whole sequence started — which is what makes `alt` work at all, because a branch that fails costs nothing"
+  - text: "Where the whole sequence started, which is what makes `alt` work at all, because a branch that fails costs nothing"
     correct: true
   - text: "After the first parser, which succeeded"
     correct: false
@@ -707,7 +707,7 @@ goal: |
   - `level in ()` is not a filter, and gives the same message as any other mistake.
   - Everything that parsed before still parses, and `and` still joins comparisons of either shape.
 hints:
-  - "This is a new variant of `Expr` — a field and a `Vec<Value>` — not a new operator, because an operator here is one character."
+  - "This is a new variant of `Expr`, a field and a `Vec<Value>`, not a new operator, because an operator here is one character."
   - "`delimited` for the parentheses, `separated_list1` for the values, and the comma as the separator."
   - "`cmp` becomes an `alt` of the two shapes, and the rest of the parser does not change."
   - "In `eval`, the list holds when any of its values matches the field, which is `any` against the same comparison `Op::Eq` already does."
@@ -939,7 +939,7 @@ goal: |
   - Nothing else about the grammar changes.
 hints:
   - "`opt(..)` is a parser that succeeds whether or not its inner parser matched."
-  - "A sequence gives back a tuple of its parts, and `recognize` throws that tuple away and gives back the text the whole sequence covered — which is what `parse::<i64>` wants."
+  - "A sequence gives back a tuple of its parts, and `recognize` throws that tuple away and gives back the text the whole sequence covered, which is what `parse::<i64>` wants."
   - "The pieces go together as `recognize((opt(char('-')), digit1))`, with `map_res` around it as before."
 folder: /home/learner/lab/nomq
 setup: |

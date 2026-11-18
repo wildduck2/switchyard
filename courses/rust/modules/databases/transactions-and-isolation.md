@@ -1,7 +1,7 @@
 ---
 id: transactions-and-isolation
 title: "Transactions and isolation"
-summary: "Some changes are only correct together. Moving a row from one table to another is two statements, and a program that runs them one at a time has a moment in the middle where the row is in both tables, or in neither — and a failure in that moment leaves it there for good. This lesson wraps statements in a transaction with `pool.begin`, commits it, watches a dropped one roll back, and looks at what another connection can see while it is open. It ends with the other half of the subject: what SQLite does when two writers meet, why the second one waits five seconds and then gives up, and what the settings are that decide it."
+summary: "Some changes are only correct together. Moving a row from one table to another is two statements, and a program that runs them one at a time has a moment in the middle where the row is in both tables, or in neither, and a failure in that moment leaves it there for good. This lesson wraps statements in a transaction with `pool.begin`, commits it, watches a dropped one roll back, and looks at what another connection can see while it is open. It ends with the other half of the subject: what SQLite does when two writers meet, why the second one waits five seconds and then gives up, and what the settings are that decide it."
 minutes: 50
 objectives:
   - "Begin a transaction with `pool.begin`, run statements on it, and commit or roll back"
@@ -40,7 +40,7 @@ resources:
 
 `store` now has a second table. The migration that came with this lesson added `archive`, which holds the same three columns, and the idea is the ordinary one: events that are no longer interesting move out of `event` so that the table people read stays small.
 
-Moving a row is two statements — copy it in, then take it out — and here is a database where one event has been archived already:
+Moving a row is two statements (copy it in, then take it out) and here is a database where one event has been archived already:
 
 ```console runnable
 $ sqlite3 store.db "SELECT id FROM event ORDER BY id" | tr "\n" " "
@@ -92,7 +92,7 @@ $ sqlite3 store.db "SELECT id FROM archive ORDER BY id" | tr "\n" " "
 1 2 
 ```
 
-Event 1 moved. Event 2 was already in the archive, the insert hit the primary key, and the program stopped. Read the two listings again: `event` holds 2 and 3, `archive` holds 1 and 2. For the event that finished, that is right — and it is also a database left half way through a job nobody is coming back to, with three events to move, one moved and two not. Had the delete been the statement that failed rather than the insert, event 1 would now be in both tables instead. Either way the database spent a moment in a state the program never meant, and a crash in that moment would have made it permanent.
+Event 1 moved. Event 2 was already in the archive, the insert hit the primary key, and the program stopped. Read the two listings again: `event` holds 2 and 3, `archive` holds 1 and 2. For the event that finished, that is right, and it is also a database left half way through a job nobody is coming back to, with three events to move, one moved and two not. Had the delete been the statement that failed rather than the insert, event 1 would now be in both tables instead. Either way the database spent a moment in a state the program never meant, and a crash in that moment would have made it permanent.
 
 ## One transaction
 
@@ -143,9 +143,9 @@ $ sqlite3 store.db "SELECT id FROM archive ORDER BY id" | tr "\n" " "
 2 
 ```
 
-The first move ran. The second failed. Nothing changed. `pool.begin()` takes a connection out of the pool, sends BEGIN on it, and gives back a `Transaction`. Every statement inside is given `&mut *tx` instead of `&pool` — the star takes the transaction's connection out of the wrapper, and the `&mut` is sqlx's way of saying that a connection runs one statement at a time.
+The first move ran. The second failed. Nothing changed. `pool.begin()` takes a connection out of the pool, sends BEGIN on it, and gives back a `Transaction`. Every statement inside is given `&mut *tx` instead of `&pool`: the star takes the transaction's connection out of the wrapper, and the `&mut` is sqlx's way of saying that a connection runs one statement at a time.
 
-The ending is the part worth remembering. A `Transaction` that is dropped rolls back: its `Drop` sends the rollback for you, so an early return, a `?` that propagates, or a panic all leave the database as it was. There is no path out of the function that forgets. What there is no default for is the other ending — a transaction only commits if you say so:
+The ending is the part worth remembering. A `Transaction` that is dropped rolls back: its `Drop` sends the rollback for you, so an early return, a `?` that propagates, or a panic all leave the database as it was. There is no path out of the function that forgets. What there is no default for is the other ending. A transaction only commits if you say so:
 
 ```console runnable
 $ cat src/main.rs
@@ -188,7 +188,7 @@ $ sqlite3 store.db "SELECT id FROM archive ORDER BY id" | tr "\n" " "
 
 ## What the rest of the program sees
 
-An open transaction is private to the connection it is on. Anything else holding a connection — another task, another process, the pool handing one to the next caller — sees the database as it was before:
+An open transaction is private to the connection it is on. Anything else holding a connection (another task, another process, the pool handing one to the next caller) sees the database as it was before:
 
 ```console runnable
 $ cat src/main.rs
@@ -260,7 +260,7 @@ inside the transaction: 0
 after the rollback: 3
 ```
 
-`&mut SqliteConnection` is what both sides can produce. A pooled connection derefs to one; a transaction derefs to one; so the same function serves a caller who wants a single statement and a caller who is in the middle of five. That `held.begin()` is the other half of it — the `Acquire` trait puts `begin` on a connection as well as on the pool, so a function given a connection can start a transaction of its own.
+`&mut SqliteConnection` is what both sides can produce. A pooled connection derefs to one; a transaction derefs to one; so the same function serves a caller who wants a single statement and a caller who is in the middle of five. That `held.begin()` is the other half of it: the `Acquire` trait puts `begin` on a connection as well as on the pool, so a function given a connection can start a transaction of its own.
 
 This is the shape to reach for when the work spreads over several functions: pass the connection, let the caller decide whether there is a transaction around it, and keep `begin` and `commit` in one place at the top where the unit of work is actually known.
 
@@ -312,7 +312,7 @@ max connections 10
 with options:       journal wal, busy timeout 10000 ms, foreign keys 1
 ```
 
-Three of those come from sqlx rather than from SQLite's own defaults. The journal is `delete`, SQLite's traditional rollback journal. The busy timeout is five seconds — SQLite's own default is zero. Foreign keys are on, which SQLite leaves off for compatibility, and which the next lesson depends on. The pool holds up to ten connections, all to the same file.
+Three of those come from sqlx rather than from SQLite's own defaults. The journal is `delete`, SQLite's traditional rollback journal. The busy timeout is five seconds. SQLite's own default is zero. Foreign keys are on, which SQLite leaves off for compatibility, and which the next lesson depends on. The pool holds up to ten connections, all to the same file.
 
 Now two writers, both from that pool:
 
@@ -354,13 +354,13 @@ The second transaction waited the whole busy timeout and then failed with code 5
 
 Three things follow, and they are the practical content of this lesson:
 
-- **Hold a write transaction for as little time as possible.** Everything that can be prepared before BEGIN should be. Never await something slow — a network call, a prompt, a sleep — with a transaction open.
+- **Hold a write transaction for as little time as possible.** Everything that can be prepared before BEGIN should be. Never await something slow (a network call, a prompt, a sleep) with a transaction open.
 - **Never open a second transaction while holding the first**, on the same database, in the same task. It cannot work and the timeout turns it into a five-second pause before the error.
 - **Turn WAL on** for anything with more than one process, as the second half of the settings example does. It does not make two writers possible, but it stops readers and the writer from blocking each other, which is where most of the contention in a read-heavy program actually is.
 
 ## Isolation, in one paragraph
 
-Isolation is the rule for what one transaction may see of another's unfinished work, and the names come from SQL's four levels: read uncommitted, read committed, repeatable read, and serializable. SQLite has effectively one — a transaction sees the database as it was when it started, and writers do not overlap, which is serializable by having nothing to interleave. PostgreSQL, where many transactions really do run at once, defaults to read committed, where each statement sees everything committed before it began; asks for repeatable read when a transaction needs the same answer twice; and offers serializable, which detects the cases where concurrent transactions would have produced a result no serial order could, and makes one of them fail so it can be retried. The fifth lesson of this module is where that becomes real. The rule it brings with it is already visible here: a transaction that can fail for reasons outside your code is a transaction the program has to be able to run again.
+Isolation is the rule for what one transaction may see of another's unfinished work, and the names come from SQL's four levels: read uncommitted, read committed, repeatable read, and serializable. SQLite has effectively one: a transaction sees the database as it was when it started, and writers do not overlap, which is serializable by having nothing to interleave. PostgreSQL, where many transactions really do run at once, defaults to read committed, where each statement sees everything committed before it began; asks for repeatable read when a transaction needs the same answer twice; and offers serializable, which detects the cases where concurrent transactions would have produced a result no serial order could, and makes one of them fail so it can be retried. The fifth lesson of this module is where that becomes real. The rule it brings with it is already visible here: a transaction that can fail for reasons outside your code is a transaction the program has to be able to run again.
 
 ```quiz
 id: a-dropped-transaction
@@ -370,11 +370,11 @@ options:
     correct: true
   - text: "The first statement's work, because it succeeded before the error"
     correct: false
-  - text: "Neither, but only because sqlx noticed the error — a plain early return would have committed"
+  - text: "Neither, but only because sqlx noticed the error: a plain early return would have committed"
     correct: false
   - text: "It is undefined until the connection is returned to the pool and reused"
     correct: false
-explain: "`Transaction` rolls back in its `Drop`, so every way out of the function that is not an explicit `commit` leaves the database as it was — the error path, an early `return`, a panic. Committing is the only ending you have to write."
+explain: "`Transaction` rolls back in its `Drop`, so every way out of the function that is not an explicit `commit` leaves the database as it was (the error path, an early `return`, a panic). Committing is the only ending you have to write."
 ```
 
 ```quiz
@@ -404,7 +404,7 @@ options:
     correct: false
   - text: "WAL mode is off, and in WAL mode two writers can proceed at once"
     correct: false
-explain: "The five seconds is the busy timeout sqlx sets, spent retrying. The fix is to stop having two write transactions open at the same time — shorten them, and never begin one while holding another. WAL is worth turning on, but it separates readers from the writer; two writers still take turns."
+explain: "The five seconds is the busy timeout sqlx sets, spent retrying. The fix is to stop having two write transactions open at the same time: shorten them, and never begin one while holding another. WAL is worth turning on, but it separates readers from the writer; two writers still take turns."
 ```
 
 ```quiz
@@ -426,7 +426,7 @@ explain: "That is the shape for work spread over several functions: pass the con
 id: wal-does-not-add-writers
 question: "A SQLite database is switched to WAL. What changes about two tasks writing at the same time?"
 options:
-  - text: "Nothing: there is still one writer for the whole file — what WAL buys is that readers and the writer stop blocking each other"
+  - text: "Nothing: there is still one writer for the whole file; what WAL buys is that readers and the writer stop blocking each other"
     correct: true
   - text: "Both writes proceed, because WAL gives each writer its own log"
     correct: false
@@ -434,12 +434,12 @@ options:
     correct: false
   - text: "Writes are serialized by the pool rather than by SQLite"
     correct: false
-explain: "Turn WAL on for anything with more than one process — most of what looks like contention in a mixed read-and-write program is a reader and the writer, and that is the part it fixes."
+explain: "Turn WAL on for anything with more than one process. Most of what looks like contention in a mixed read-and-write program is a reader and the writer, and that is the part it fixes."
 ```
 
 ```quiz
 id: isolation-in-sqlite
-question: "Where does SQLite sit among the four isolation levels — read uncommitted, read committed, repeatable read, serializable?"
+question: "Where does SQLite sit among the four isolation levels (read uncommitted, read committed, repeatable read, serializable)?"
 options:
   - text: "Effectively serializable, and it gets there the blunt way: one writer at a time for the whole database, so there is no unfinished work of another writer to see"
     correct: true
@@ -449,14 +449,14 @@ options:
     correct: false
   - text: "It has no isolation level, because it has no transactions"
     correct: false
-explain: "The levels are a rule for what one transaction may see of another's unfinished work. With a single writer the question barely arises — which is also why the server in the next lesson has more to say about it."
+explain: "The levels are a rule for what one transaction may see of another's unfinished work. With a single writer the question barely arises, which is also why the server in the next lesson has more to say about it."
 ```
 
 ```task
 id: archive-a-level
 title: Archive a level
 goal: |
-  Give `store` a command `store archive LEVEL` that moves every event of that level into the `archive` table — inserting them there and deleting them from `event` — and prints `archived N`, where N is how many rows moved.
+  Give `store` a command `store archive LEVEL` that moves every event of that level into the `archive` table (inserting them there and deleting them from `event`) and prints `archived N`, where N is how many rows moved.
 
   The two statements are one change: if either fails, the database must look exactly as it did before. The folder's migrations already made `archive`, with the same three columns as `event` and the same primary key.
 hints:
@@ -589,7 +589,7 @@ goal: |
 hints:
   - "`[\"add-many\", ref pairs @ ..] => { .. }` matches the command and binds the rest as a slice."
   - "`pair.split_once(':')` gives `Option<(&str, &str)>`; `let Some((level, message)) = .. else { .. }` is the shape that handles the mistake and leaves."
-  - "Returning from inside the loop drops the transaction, which rolls it back — there is nothing to undo by hand."
+  - "Returning from inside the loop drops the transaction, which rolls it back: there is nothing to undo by hand."
   - "The commit goes after the loop, and `added N` after that."
 folder: /home/learner/lab/store
 setup: |

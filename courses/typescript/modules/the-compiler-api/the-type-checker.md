@@ -1,7 +1,7 @@
 ---
 id: the-type-checker
 title: "The type checker"
-summary: "A bare syntax tree knows a node's shape but not its type — for that you need a full `Program`, because a type can depend on any other file, and from it `getTypeChecker` hands you the same checker `tsc` uses: ask it `getTypeAtLocation` for the type of any node, `typeToString` to render a type the way the editor does, and `getSignatureFromDeclaration` for a function's call signature; this lesson reads the inferred types of a file's declarations."
+summary: "A bare syntax tree knows a node's shape but not its type. For that you need a full `Program`, because a type can depend on any other file, and from it `getTypeChecker` hands you the same checker `tsc` uses: ask it `getTypeAtLocation` for the type of any node, `typeToString` to render a type the way the editor does, and `getSignatureFromDeclaration` for a function's call signature; this lesson reads the inferred types of a file's declarations."
 minutes: 26
 objectives:
   - "Explain why type information needs a `Program`, not just a `SourceFile`"
@@ -9,7 +9,7 @@ objectives:
   - "Read a node's type with `getTypeAtLocation` and render it with `typeToString`"
   - "Read a function's signature with `getSignatureFromDeclaration` and `signatureToString`"
 sources:
-  - title: "Using the Compiler API — Type Checker (TypeScript wiki)"
+  - title: "Using the Compiler API: Type Checker (TypeScript wiki)"
     url: https://github.com/microsoft/TypeScript/wiki/Using-the-Compiler-API#using-the-type-checker
   - title: "TypeScript AST Viewer"
     url: https://ts-ast-viewer.com/
@@ -26,7 +26,7 @@ resources:
 
 ## Why a tree is not enough
 
-The last lesson parsed a string and read node names with no `Program` at all. That works because a name is right there in the syntax. A **type** is not. The type of `const total = add(2, 3)` depends on what `add` returns, which depends on how `add` is declared, which might be in another file, which might import from a third. Working out a type means resolving every name across the whole compilation — exactly the job a `Program` does. So the checker only exists on a `Program`, and a `SourceFile` you got from `createSourceFile` has no types attached.
+The last lesson parsed a string and read node names with no `Program` at all. That works because a name is right there in the syntax. A **type** is not. The type of `const total = add(2, 3)` depends on what `add` returns, which depends on how `add` is declared, which might be in another file, which might import from a third. Working out a type means resolving every name across the whole compilation, exactly the job a `Program` does. So the checker only exists on a `Program`, and a `SourceFile` you got from `createSourceFile` has no types attached.
 
 Build the program, ask it for the checker, and the checker will tell you the type of any node in it:
 
@@ -75,11 +75,11 @@ const user: { id: number; name: string; }
 
 Three answers, each one the checker doing real inference:
 
-`const count: 42` — not `number`, but the literal type `42`. The checker inferred the same narrow type an editor shows when you hover a `const`, because `const` bindings of a literal keep the literal type. If the source had said `let count = 42`, you would have seen `number`. This is the genuine checker, not a guess from the syntax.
+`const count: 42`, not `number`, but the literal type `42`. The checker inferred the same narrow type an editor shows when you hover a `const`, because `const` bindings of a literal keep the literal type. If the source had said `let count = 42`, you would have seen `number`. This is the genuine checker, not a guess from the syntax.
 
-`function greet: (name: string): string` — the full call signature, rendered the way you would write it. `getSignatureFromDeclaration` returned a `Signature` object with the parameters and return type resolved, and `signatureToString` printed it. Here the return type was annotated, but drop the `: string` and the checker would infer `string` from the body and print the same thing.
+`function greet: (name: string): string`, the full call signature, rendered the way you would write it. `getSignatureFromDeclaration` returned a `Signature` object with the parameters and return type resolved, and `signatureToString` printed it. Here the return type was annotated, but drop the `: string` and the checker would infer `string` from the body and print the same thing.
 
-`const user: { id: number; name: string; }` — the object literal's inferred type, with each property's type worked out. Note `name` is `string`, not the literal `"ada"`, because a property of a mutable object literal widens. The checker made every one of these decisions using the same rules that produce your red squiggles.
+`const user: { id: number; name: string; }`, the object literal's inferred type, with each property's type worked out. Note `name` is `string`, not the literal `"ada"`, because a property of a mutable object literal widens. The checker made every one of these decisions using the same rules that produce your red squiggles.
 
 ## The three method families
 
@@ -93,7 +93,7 @@ getSignatureFromDeclaration(fn) → the call Signature of a function-like declar
 signatureToString(sig)          → that Signature rendered as (params): return
 ```
 
-A **type** describes a value's shape (`string`, `42`, `{ id: number }`). A **symbol** is the named thing a reference points at — the `greet` you call and the `greet` you declared share one symbol, which is how "go to definition" works. `getTypeAtLocation` is the workhorse here; `getSymbolAtLocation` is how editor features like rename and find-references start, and it feeds the language service you meet later in this module. The `*ToString` methods exist because a `Type` is an opaque object — the only honest way to show it is to ask the checker to render it.
+A **type** describes a value's shape (`string`, `42`, `{ id: number }`). A **symbol** is the named thing a reference points at: the `greet` you call and the `greet` you declared share one symbol, which is how "go to definition" works. `getTypeAtLocation` is the workhorse here; `getSymbolAtLocation` is how editor features like rename and find-references start, and it feeds the language service you meet later in this module. The `*ToString` methods exist because a `Type` is an opaque object: the only honest way to show it is to ask the checker to render it.
 
 ```quiz
 id: ca-checker-needs-program
@@ -116,7 +116,7 @@ options:
   - "`typeToString` always prints the initial value, not the type."
   - "`strict: true` turns every number into a literal type."
   - "The checker could not resolve `number` and fell back to the literal."
-explain: "`const` with a literal initialiser is inferred as the literal type — the same narrowing you see on hover in an editor. `let` widens it to the base type."
+explain: "`const` with a literal initialiser is inferred as the literal type, the same narrowing you see on hover in an editor. `let` widens it to the base type."
 ```
 
 ```mistakes

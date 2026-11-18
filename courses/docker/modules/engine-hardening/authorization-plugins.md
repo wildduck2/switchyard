@@ -121,7 +121,7 @@ def decide(method, path, body):
     return None
 ```
 
-Then run one command for each way to the host — an ordinary container, `exec --privileged`, `--privileged`, `-v /:/host`, `--mount`, `--cap-add`, `--pid host`, `--network host` — and read the file:
+Then run one command for each way to the host (an ordinary container, `exec --privileged`, `--privileged`, `-v /:/host`, `--mount`, `--cap-add`, `--pid host`, `--network host`) and read the file:
 
 ```console runnable
 $ jq -c 'select(.host != {} or .top != {})' seen.jsonl
@@ -139,7 +139,7 @@ Five things in there will decide how a policy has to be written:
 
 - **`exec` carries `Privileged` at the top level**, not under `HostConfig`, and it is a different request. A policy that reads `HostConfig.Privileged` sees nothing on that line.
 - **The path holds whatever the client wrote.** It is `/containers/app/exec` here because the command said `app`; with an id it would be the id. A policy that matches paths has to accept both.
-- **`-v` and `--mount` arrive in different fields and different shapes** — `Binds` is a list of strings, `Mounts` a list of objects. Both have to be checked.
+- **`-v` and `--mount` arrive in different fields and different shapes**: `Binds` is a list of strings, `Mounts` a list of objects. Both have to be checked.
 - **`--cap-add SYS_ADMIN` arrives as `CAP_SYS_ADMIN`.** The daemon normalizes the name, so a policy comparing against what people type will miss it.
 - **`NetworkMode` is always set**, to `default` when nothing asked for anything. "Is this field present" is not a usable test; the value has to be read.
 
@@ -254,14 +254,14 @@ $ docker run --rm alpine:3.22 true
 Error response from daemon: plugin no-privileged failed with error: Post "http://plugin.moby.localhost/AuthZPlugin.AuthZReq": dial unix /run/docker/plugins/no-privileged.sock: connect: connection refused
 ```
 
-The socket is still there — `s` in the mode, so a socket, with nothing listening on the other end. Remove it too and only the last few words change:
+The socket is still there: `s` in the mode, so a socket, with nothing listening on the other end. Remove it too and only the last few words change:
 
 ```console runnable
 $ docker run --rm alpine:3.22 true
 Error response from daemon: plugin no-privileged failed with error: Post "http://plugin.moby.localhost/AuthZPlugin.AuthZReq": dial unix /run/docker/plugins/no-privileged.sock: connect: no such file or directory
 ```
 
-Nothing runs. That is the right behaviour — a check that cannot be made is not a check — but it means every container on the host depends on this plugin being up.
+Nothing runs. That is the right behaviour (a check that cannot be made is not a check) but it means every container on the host depends on this plugin being up.
 
 **A starting daemon** does not start at all, and `--validate` will not warn you first:
 
@@ -275,7 +275,7 @@ failed to validate authorization plugin: plugin "no-privileged" not found
 
 `--validate` reads the file and checks its syntax and types; it does not go looking for the plugins the file names. So a configuration that is `configuration OK` can still be one the daemon refuses to start with, and the only test that covers this is starting it. The message here is `not found` because the socket was gone; with a socket present but nothing answering, the daemon gets as far as `Plugin.Activate` and the error says `connect: connection refused` instead.
 
-**A plugin that crashes on a request** gives `... AuthZPlugin.AuthZReq": EOF`. `plugin.py` catches its own errors and refuses instead, so a mistake in `policy.py` — here a missing colon on the `def` line — shows up at once, on the next command, as a refusal rather than a crash:
+**A plugin that crashes on a request** gives `... AuthZPlugin.AuthZReq": EOF`. `plugin.py` catches its own errors and refuses instead, so a mistake in `policy.py` (here a missing colon on the `def` line) shows up at once, on the next command, as a refusal rather than a crash:
 
 ```console runnable
 $ docker run --rm alpine:3.22 true

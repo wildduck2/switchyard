@@ -1,7 +1,7 @@
 ---
 id: opaque-types
 title: "Opaque types"
-summary: "An opaque type hides its representation behind a module boundary: the module declares the brand symbol but never exports it, so the branded type can be named by consumers but never constructed by them — the only way in is a constructor the module exports. This lesson builds a `Cents` money type across two files, runs it with tsx, and shows a consumer unable to pass a bare number where the opaque type is required, giving a value whose underlying `number` is sealed off except through the module's own functions."
+summary: "An opaque type hides its representation behind a module boundary: the module declares the brand symbol but never exports it, so the branded type can be named by consumers but never constructed by them. The only way in is a constructor the module exports. This lesson builds a `Cents` money type across two files, runs it with tsx, and shows a consumer unable to pass a bare number where the opaque type is required, giving a value whose underlying `number` is sealed off except through the module's own functions."
 minutes: 24
 objectives:
   - "Declare a brand symbol in a module and deliberately not export it"
@@ -15,10 +15,10 @@ sources:
   - title: "TypeScript Handbook: unique symbol"
     url: https://www.typescriptlang.org/docs/handbook/symbols.html#unique-symbol
 resources:
-  - title: "TypeScript Handbook: Modules — Reference"
+  - title: "TypeScript Handbook: Modules (Reference)"
     url: https://www.typescriptlang.org/docs/handbook/modules/reference.html
     kind: docs
-    note: "The reference for how exports draw the boundary this lesson relies on. An opaque type works precisely because the brand symbol is a non-exported binding — the module controls what crosses out, which the module on [[modules]] covers in full."
+    note: "The reference for how exports draw the boundary this lesson relies on. An opaque type works precisely because the brand symbol is a non-exported binding. The module controls what crosses out, which the module on [[modules]] covers in full."
   - title: "Microsoft/TypeScript issue 15807: nominal typing"
     url: https://github.com/microsoft/TypeScript/issues/15807
     kind: reference
@@ -27,7 +27,7 @@ resources:
 
 ## Hiding the representation
 
-A brand makes a type distinct. An **opaque** type goes one step further: it makes the underlying representation *unreachable* to anyone outside the module that defines it. Consumers can hold a `Cents`, pass it around, and feed it back to the module's functions — but they cannot see that it is "really" a `number`, and more importantly they cannot *make* one from a number on their own. The only doorway is a constructor the module chooses to export.
+A brand makes a type distinct. An **opaque** type goes one step further: it makes the underlying representation *unreachable* to anyone outside the module that defines it. Consumers can hold a `Cents`, pass it around, and feed it back to the module's functions, but they cannot see that it is "really" a `number`, and more importantly they cannot *make* one from a number on their own. The only doorway is a constructor the module chooses to export.
 
 The mechanism is the `unique symbol` brand from the last lesson, with one deliberate choice: the brand symbol is declared in the module and **not exported**. Because naming the brand key requires the symbol, and the symbol never leaves the module, no outside file can construct the branded shape. Here is the module:
 
@@ -54,7 +54,7 @@ $ echo "wrote money.ts"
 wrote money.ts
 ```
 
-`money.ts` exports the *type* `Cents` and two functions — `cents_of` to make one and `format` to use one — but it keeps `cents`, the brand symbol, to itself. The lone `as Cents` lives inside `cents_of`, after the rounding. Everything a consumer is allowed to do with money goes through this module's surface.
+`money.ts` exports the *type* `Cents` and two functions (`cents_of` to make one and `format` to use one), but it keeps `cents`, the brand symbol, to itself. The lone `as Cents` lives inside `cents_of`, after the rounding. Everything a consumer is allowed to do with money goes through this module's surface.
 
 ## Using it from another file
 
@@ -74,13 +74,13 @@ $ tsx main.ts
 $19.99
 ```
 
-`tsc --noEmit main.ts` type-checks both files and is silent; `tsx main.ts` runs it and prints `$19.99`. The consumer never names a `number` where `Cents` is wanted — it gets its `Cents` from `cents_of` and hands it straight to `format`. From `main.ts`'s point of view, `Cents` is an abstract token: it knows the type exists and which functions accept it, but not that it is a number underneath.
+`tsc --noEmit main.ts` type-checks both files and is silent; `tsx main.ts` runs it and prints `$19.99`. The consumer never names a `number` where `Cents` is wanted: it gets its `Cents` from `cents_of` and hands it straight to `format`. From `main.ts`'s point of view, `Cents` is an abstract token: it knows the type exists and which functions accept it, but not that it is a number underneath.
 
 ```quiz
 id: ot-what-opaque
 question: "What makes `Cents` opaque to `main.ts` rather than merely branded?"
 options:
-  - text: "The brand symbol is declared in `money.ts` and not exported, so `main.ts` cannot construct a `Cents` at all — only `money.ts`'s functions can"
+  - text: "The brand symbol is declared in `money.ts` and not exported, so `main.ts` cannot construct a `Cents` at all: only `money.ts`'s functions can"
     correct: true
   - "`Cents` is declared with the `opaque` keyword"
   - "`main.ts` imports `Cents` as a type-only import"
@@ -105,7 +105,7 @@ sneaky.ts(4,20): error TS2345: Argument of type 'number' is not assignable to pa
   Type 'number' is not assignable to type '{ [cents]: true; }'.
 ```
 
-`TS2345`. The consumer has a `number` and no way to turn it into a `Cents`, because the only constructor is `cents_of` and the brand symbol is out of reach. The representation is genuinely sealed: money enters the type system exactly once, through `cents_of`, where the dollars-to-cents conversion is guaranteed to happen. No caller can fabricate a `Cents` that skipped the conversion — which is the invariant an opaque money type exists to protect.
+`TS2345`. The consumer has a `number` and no way to turn it into a `Cents`, because the only constructor is `cents_of` and the brand symbol is out of reach. The representation is genuinely sealed: money enters the type system exactly once, through `cents_of`, where the dollars-to-cents conversion is guaranteed to happen. No caller can fabricate a `Cents` that skipped the conversion, which is the invariant an opaque money type exists to protect.
 
 This is the strongest form of the pattern. A plain brand keeps types distinct within a file; an opaque type enforces, across a whole codebase, that a value of this type can only have come from one trusted place.
 
@@ -123,9 +123,9 @@ explain: "The brand key is the private `cents` symbol. Since it is not exported,
 
 ```mistakes
 - **Exporting the brand symbol.** The moment `cents` is exported, any consumer can name the key and forge the type, and opacity is lost. Keep the symbol private to the module.
-- **Forgetting to export a constructor.** If the module exports the opaque type but no way to make one, the type is unusable from outside — sealed shut rather than opaque. Export at least one constructor.
+- **Forgetting to export a constructor.** If the module exports the opaque type but no way to make one, the type is unusable from outside, sealed shut rather than opaque. Export at least one constructor.
 - **Running a multi-file module with `node file.ts`.** Strip-only mode stumbles on relative imports without extensions. Use `tsx`, which resolves and runs them.
-- **Thinking opacity adds runtime protection.** It does not — at runtime a `Cents` is a `number` and any code could misuse it if it had one. Opacity is a compile-time boundary enforced by the module's exports.
+- **Thinking opacity adds runtime protection.** It does not. At runtime a `Cents` is a `number` and any code could misuse it if it had one. Opacity is a compile-time boundary enforced by the module's exports.
 ```
 
 ## Practice
@@ -183,7 +183,7 @@ title: Prove the seal rejects a raw value
 goal: |
   Still in `~/lab/branded-and-nominal-types/opaque` (with `celsius.ts` from the previous task in place), write `break.ts` that imports only `show` from `./celsius`, declares `const raw = 21`, and calls `show(raw)` with the bare number. Confirm the compiler rejects it with `TS2345`.
 
-  Capture the error by running `tsc --noEmit break.ts` — it must mention `TS2345`.
+  Capture the error by running `tsc --noEmit break.ts`. It must mention `TS2345`.
 setup: |
   mkdir -p /home/learner/lab/branded-and-nominal-types/opaque
 hints:

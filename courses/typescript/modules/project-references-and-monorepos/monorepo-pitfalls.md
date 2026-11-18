@@ -1,7 +1,7 @@
 ---
 id: monorepo-pitfalls
 title: "Monorepo pitfalls"
-summary: "A project graph has a handful of failure modes that look baffling until you know them: a circular reference the compiler refuses outright, a missing reference that leaves a dependency unbuilt, and a stale `.tsbuildinfo` that reports a project up to date when its output is gone. This lesson reproduces each one with the real error — `TS6202` for a cycle, `TS2307` for an unbuilt dependency — shows the up-to-date trap where `tsc -b` skips a project whose output you deleted, recovers with `--force` and `--clean`, and turns on `declarationMap` so jumping to a symbol lands in the source instead of the declaration."
+summary: "A project graph has a handful of failure modes that look baffling until you know them: a circular reference the compiler refuses outright, a missing reference that leaves a dependency unbuilt, and a stale `.tsbuildinfo` that reports a project up to date when its output is gone. This lesson reproduces each one with the real error (`TS6202` for a cycle, `TS2307` for an unbuilt dependency), shows the up-to-date trap where `tsc -b` skips a project whose output you deleted, recovers with `--force` and `--clean`, and turns on `declarationMap` so jumping to a symbol lands in the source instead of the declaration."
 minutes: 25
 objectives:
   - "Recognize `TS6202` and break a circular reference"
@@ -10,7 +10,7 @@ objectives:
   - "Turn on `declarationMap` so cross-project navigation reaches the source"
   - "Keep a monorepo's build state honest day to day"
 sources:
-  - title: "TypeScript Handbook: Project References — Caveats"
+  - title: "TypeScript Handbook: Project References (Caveats)"
     url: https://www.typescriptlang.org/docs/handbook/project-references.html#caveats-for-project-references
   - title: "TSConfig Reference: declarationMap"
     url: https://www.typescriptlang.org/tsconfig/#declarationMap
@@ -27,7 +27,7 @@ resources:
 
 ## The graph must not have a cycle
 
-References form a directed graph, and the compiler requires it to be acyclic — `a` may depend on `b`, but then `b` may not depend back on `a`. Build two composite projects that reference each other and the compiler refuses before it compiles anything:
+References form a directed graph, and the compiler requires it to be acyclic: `a` may depend on `b`, but then `b` may not depend back on `a`. Build two composite projects that reference each other and the compiler refuses before it compiles anything:
 
 ```console runnable
 $ mkdir -p ~/lab/project-references-and-monorepos/pitfalls/a/src ~/lab/project-references-and-monorepos/pitfalls/b/src
@@ -59,7 +59,7 @@ error TS6202: Project references may not form a circular graph. Cycle detected: 
 /home/learner/lab/project-references-and-monorepos/pitfalls/b/tsconfig.json
 ```
 
-`TS6202` lists the two projects in the cycle. There is no flag that allows it — a cycle means there is no order to build in, so the graph is simply invalid. The fix is always to break the loop: find the shared thing both projects need and pull it down into a third project they both reference, so the dependencies point one way again. Remove one back-edge and the build is fine:
+`TS6202` lists the two projects in the cycle. There is no flag that allows it: a cycle means there is no order to build in, so the graph is simply invalid. The fix is always to break the loop: find the shared thing both projects need and pull it down into a third project they both reference, so the dependencies point one way again. Remove one back-edge and the build is fine:
 
 ```console runnable
 $ cat > b/tsconfig.json <<'EOF'
@@ -75,11 +75,11 @@ $ echo "exit $?"
 exit 0
 ```
 
-Now `a` depends on `b` and `b` depends on nothing — a line, not a loop.
+Now `a` depends on `b` and `b` depends on nothing: a line, not a loop.
 
 ## A missing reference leaves a dependency unbuilt
 
-The opposite mistake: a project imports another's output but forgets to *reference* it. Build mode only builds what the references name, so the dependency never gets built, and its declaration — the file the import needs — is never emitted. Set up an `app` that imports `core` but lists no reference to it, and build only `app`:
+The opposite mistake: a project imports another's output but forgets to *reference* it. Build mode only builds what the references name, so the dependency never gets built, and its declaration (the file the import needs) is never emitted. Set up an `app` that imports `core` but lists no reference to it, and build only `app`:
 
 ```console runnable
 $ rm -rf ~/lab/project-references-and-monorepos/pitfalls/miss
@@ -107,7 +107,7 @@ $ tsc -b app
 app/src/index.ts(1,19): error TS2307: Cannot find module '../../core/dist/index.js' or its corresponding type declarations.
 ```
 
-`TS2307` — the module is not found. The import points at `core/dist`, but `core` was never built, so `core/dist` does not exist and there is nothing to resolve. The error reads like a resolution problem, and it is one, but the *cause* is the missing reference: with no `references` entry, `tsc -b app` had no reason to build `core` first. Add the reference and build mode builds `core` before `app`, so the output the import needs is there:
+`TS2307`: the module is not found. The import points at `core/dist`, but `core` was never built, so `core/dist` does not exist and there is nothing to resolve. The error reads like a resolution problem, and it is one, but the *cause* is the missing reference: with no `references` entry, `tsc -b app` had no reason to build `core` first. Add the reference and build mode builds `core` before `app`, so the output the import needs is there:
 
 ```console runnable
 $ cat > app/tsconfig.json <<'EOF'
@@ -131,12 +131,12 @@ options:
   - "`core` has a syntax error that stopped it compiling"
   - "The import must use a `.ts` extension, not `.js`"
   - "`node_modules` is missing and needs reinstalling"
-explain: "Build mode only builds the projects a reference names. Without a `references` entry for `core`, `tsc -b app` does not build `core`, so `core/dist` — the output the import resolves to — is never produced, and the import fails with `TS2307`. Adding the reference makes build mode build `core` first."
+explain: "Build mode only builds the projects a reference names. Without a `references` entry for `core`, `tsc -b app` does not build `core`, so `core/dist` (the output the import resolves to) is never produced, and the import fails with `TS2307`. Adding the reference makes build mode build `core` first."
 ```
 
 ## The up-to-date trap
 
-Incremental builds trust the `.tsbuildinfo`: if the recorded inputs are older than the outputs, the project is skipped. That is almost always right — but it trusts the record, not the disk. Delete an emitted file by hand and leave the `.tsbuildinfo`, and the build still thinks the project is done. Build a project, remove its JavaScript output, and run `tsc -b` again:
+Incremental builds trust the `.tsbuildinfo`: if the recorded inputs are older than the outputs, the project is skipped. That is almost always right, but it trusts the record, not the disk. Delete an emitted file by hand and leave the `.tsbuildinfo`, and the build still thinks the project is done. Build a project, remove its JavaScript output, and run `tsc -b` again:
 
 ```console runnable
 $ rm -rf ~/lab/project-references-and-monorepos/pitfalls/stale
@@ -164,7 +164,7 @@ $ tsc -b --verbose
 10:40:02 AM - Project 'tsconfig.json' is up to date because newest input 'src/index.ts' is older than output 'tsconfig.tsbuildinfo'
 ```
 
-The compiler says "up to date" and emits nothing — but `dist/index.js` is gone:
+The compiler says "up to date" and emits nothing, but `dist/index.js` is gone:
 
 ```console runnable
 $ ls dist
@@ -185,11 +185,11 @@ index.d.ts
 index.js
 ```
 
-`--clean` is the heavier hammer — it deletes all outputs and the `.tsbuildinfo`, so the next plain build starts fresh. Reach for `--force` when a single build looks wrong, and `--clean` when you want to wipe the incremental state entirely, such as after switching branches leaves a `.tsbuildinfo` that describes a different tree.
+`--clean` is the heavier hammer: it deletes all outputs and the `.tsbuildinfo`, so the next plain build starts fresh. Reach for `--force` when a single build looks wrong, and `--clean` when you want to wipe the incremental state entirely, such as after switching branches leaves a `.tsbuildinfo` that describes a different tree.
 
 ## declarationMap: navigating to source
 
-One setting is worth turning on in every composite project: `declarationMap`. Because a project is consumed through its `.d.ts`, "go to definition" on a symbol from another project lands in that declaration file by default — the generated `.d.ts`, not the code you wrote. A declaration map connects the `.d.ts` back to the source, so the jump reaches the real `.ts`. Turning it on emits a `.d.ts.map` beside each declaration:
+One setting is worth turning on in every composite project: `declarationMap`. Because a project is consumed through its `.d.ts`, "go to definition" on a symbol from another project lands in that declaration file by default: the generated `.d.ts`, not the code you wrote. A declaration map connects the `.d.ts` back to the source, so the jump reaches the real `.ts`. Turning it on emits a `.d.ts.map` beside each declaration:
 
 ```console runnable
 $ rm -rf ~/lab/project-references-and-monorepos/pitfalls/dmap
@@ -214,12 +214,12 @@ index.d.ts.map
 index.js
 ```
 
-The `index.d.ts.map` is what an editor follows to take you from a use of `hi` in another package straight to `src/index.ts` in `dmap`, not to the generated `index.d.ts`. It costs a small file per module and makes cross-project navigation behave the way single-project navigation does. In a monorepo where you are constantly jumping between packages, it is worth the bytes — put it in the shared base so every package gets it.
+The `index.d.ts.map` is what an editor follows to take you from a use of `hi` in another package straight to `src/index.ts` in `dmap`, not to the generated `index.d.ts`. It costs a small file per module and makes cross-project navigation behave the way single-project navigation does. In a monorepo where you are constantly jumping between packages, it is worth the bytes: put it in the shared base so every package gets it.
 
 ```mistakes
 - **Letting two projects reference each other.** A cycle is `TS6202` and there is no override. Break it by moving the shared code into a third project both depend on, so dependencies point one way.
 - **Reading `TS2307` as only an import-path problem.** In a monorepo it usually means the dependency was never built because nothing referenced it. Check the `references` array before the import string.
-- **Trusting a build that looks up to date after deleting output by hand.** The `.tsbuildinfo` records the build, not the disk. If you removed or corrupted an output, `tsc -b` will still skip the project — recover with `--force` or `--clean`.
+- **Trusting a build that looks up to date after deleting output by hand.** The `.tsbuildinfo` records the build, not the disk. If you removed or corrupted an output, `tsc -b` will still skip the project. Recover with `--force` or `--clean`.
 - **Leaving `declarationMap` off in a monorepo.** Without it, cross-project go-to-definition lands in the generated `.d.ts` instead of the source. Turn it on in the base config so every package navigates to real code.
 ```
 
@@ -229,7 +229,7 @@ The `index.d.ts.map` is what an editor follows to take you from a use of `hi` in
 id: mp-break-cycle
 title: Break a circular reference
 goal: |
-  Work in `~/lab/project-references-and-monorepos/cycle-task`. The setup has already written two composite projects, `alpha` and `beta`, that reference each other — a cycle. Running `tsc --build alpha` fails with `TS6202`.
+  Work in `~/lab/project-references-and-monorepos/cycle-task`. The setup has already written two composite projects, `alpha` and `beta`, that reference each other: a cycle. Running `tsc --build alpha` fails with `TS6202`.
 
   Break the cycle so the build succeeds: `alpha` may keep its reference to `beta`, but `beta` must no longer reference `alpha`. After your fix, `tsc --build alpha` must exit cleanly.
 setup: |
@@ -276,7 +276,7 @@ setup: |
   echo 'console.log(42)' > /home/learner/lab/project-references-and-monorepos/stale-task/src/index.ts
   cd /home/learner/lab/project-references-and-monorepos/stale-task && tsc --build >/dev/null 2>&1 && rm -f dist/index.js
 hints:
-  - "A plain `tsc --build` sees the `.tsbuildinfo` and skips the project — it will not notice the deleted output."
+  - "A plain `tsc --build` sees the `.tsbuildinfo` and skips the project: it will not notice the deleted output."
   - "`tsc --build --force` rebuilds regardless of the incremental state."
   - "`--clean` then `--build` would also work, by wiping the state first."
 checks:

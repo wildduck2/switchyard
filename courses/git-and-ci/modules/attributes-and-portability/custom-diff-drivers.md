@@ -86,11 +86,11 @@ index 2c9b1f2..dedb68e 100644
 +Out on Thursday and Sunday.
 ```
 
-The change is under the heading `## Compost`, and the default guess was the line `Stall 2: jam.` — the nearest line starting with a letter. With `diff=markdown`, the candidates are restricted to headings, and the header becomes `## Stalls`.
+The change is under the heading `## Compost`, and the default guess was the line `Stall 2: jam.`, the nearest line starting with a letter. With `diff=markdown`, the candidates are restricted to headings, and the header becomes `## Stalls`.
 
 `## Stalls` is still not `## Compost`, and that is not a bug. The header names the last matching line **before the hunk starts**, not the section containing the change: the hunk begins at line 12, inside the previous section, and three lines of context carry it into the next one. Read the `@@` line as *where this hunk begins*, and it is always right.
 
-Git ships drivers for around thirty formats — ada, bash, cpp, csharp, css, dts, elixir, fortran, fountain, golang, html, java, kotlin, markdown, matlab, objc, pascal, perl, php, python, ruby, rust, scheme, tex and more — and none of them is switched on by default. A path has to ask, which is one line in `.gitattributes`.
+Git ships drivers for around thirty formats (ada, bash, cpp, csharp, css, dts, elixir, fortran, fountain, golang, html, java, kotlin, markdown, matlab, objc, pascal, perl, php, python, ruby, rust, scheme, tex and more) and none of them is switched on by default. A path has to ask, which is one line in `.gitattributes`.
 
 ## The driver earns its keep
 
@@ -149,7 +149,7 @@ index c1223bd..e3f3fea 100644
          return minutes + trays
 ```
 
-`git diff -W` — `--function-context` in full — extends every hunk to the whole function it falls in, using the same pattern. The change is three lines bigger and considerably easier to judge.
+`git diff -W` (`--function-context` in full) extends every hunk to the whole function it falls in, using the same pattern. The change is three lines bigger and considerably easier to judge.
 
 ```console runnable
 $ git log --oneline -L :deck:oven.py
@@ -236,7 +236,7 @@ The **attribute** says which driver a path uses: `*.conf diff=yardconf`. It live
 
 The **configuration** says what that driver is: `diff.yardconf.xfuncname` is a regular expression matching the lines that may be used as a header. It lives in a config file and is not committed.
 
-That split is not an accident, and it matters most for the next section. A `.gitattributes` arriving from somebody else can name a driver; it cannot say what the driver does. Cloning a repository never gives it the ability to run anything on your machine — the command half always has to be set up locally, by the person who owns the machine.
+That split is not an accident, and it matters most for the next section. A `.gitattributes` arriving from somebody else can name a driver; it cannot say what the driver does. Cloning a repository never gives it the ability to run anything on your machine: the command half always has to be set up locally, by the person who owns the machine.
 
 `xfuncname` uses extended POSIX regular expressions. The pattern `^\[.*\]$` matches a whole line that is a bracketed section heading, which is the structure of this format. Git also understands a leading `!` to mean *never use a line like this*, which is how the built-in drivers exclude things like C labels.
 
@@ -275,7 +275,7 @@ $ git diff --stat -- prices.csv.gz
  1 file changed, 0 insertions(+), 0 deletions(-)
 ```
 
-A gzipped file is bytes, and Git says so. `Binary files a/... and b/... differ` is as much as it can offer, and `--stat` counts the change in bytes rather than lines. Nothing is wrong — Git simply has no way to know that this file has lines at all.
+A gzipped file is bytes, and Git says so. `Binary files a/... and b/... differ` is as much as it can offer, and `--stat` counts the change in bytes rather than lines. Nothing is wrong: Git simply has no way to know that this file has lines at all.
 
 ```console runnable
 $ git config set --local diff.gz.textconv "gzip -dc"
@@ -304,7 +304,7 @@ Binary files a/prices.csv.gz and b/prices.csv.gz differ
 
 The diff is now about prices rather than bytes. Note what has not changed: the `index` line still names the two real blobs, and `--no-textconv` brings the original answer back. Nothing has been converted in the repository; a view was added on top.
 
-This is the technique for every format that is readable with the right program: `pdftotext` for PDFs, `exiftool` for photographs, `unzip -p` for an archive member, `strings` for a last resort. The requirement is only that the command be deterministic — two runs over identical input must produce identical output, or every diff will show spurious changes.
+This is the technique for every format that is readable with the right program: `pdftotext` for PDFs, `exiftool` for photographs, `unzip -p` for an archive member, `strings` for a last resort. The requirement is only that the command be deterministic: two runs over identical input must produce identical output, or every diff will show spurious changes.
 
 ## Where the conversion applies, and where it has to be asked for
 
@@ -366,7 +366,7 @@ cheese,tomme,6.00
 $ git config unset --local diff.gz.cachetextconv
 ```
 
-`diff.gz.cachetextconv true` tells Git to keep each conversion, keyed by the blob it converted. The results live in a notes ref, `refs/notes/textconv/<driver>`, and `git notes --ref=textconv/gz` reads them like any other notes ref — the note's content is the converted text, and the object it is attached to is the blob.
+`diff.gz.cachetextconv true` tells Git to keep each conversion, keyed by the blob it converted. The results live in a notes ref, `refs/notes/textconv/<driver>`, and `git notes --ref=textconv/gz` reads them like any other notes ref: the note's content is the converted text, and the object it is attached to is the blob.
 
 The cache is local, it is never pushed, and it is safe to throw away: `git notes --ref=textconv/gz prune` or deleting the ref outright costs only the time to convert again.
 
@@ -389,7 +389,7 @@ recipes.md: text: unset
 
 The `binary` attribute is the opposite move, and it is the macro from the first lesson of this module: `-diff -merge -text`. With `diff` unset, Git will not attempt a comparison even for a file that is plainly text, and prints the binary message instead.
 
-That is worth doing for a file where a line-by-line diff is noise rather than information — a minified bundle, a generated lockfile with one enormous line, a dump that changes completely every time. The change still goes into the commit intact; only the display changes.
+That is worth doing for a file where a line-by-line diff is noise rather than information: a minified bundle, a generated lockfile with one enormous line, a dump that changes completely every time. The change still goes into the commit intact; only the display changes.
 
 ## Where that leaves the lab
 
@@ -405,7 +405,7 @@ diff.yardconf.xfuncname
 diff.gz.textconv
 ```
 
-Every edit is undone and the attributes file is gone. The two config entries remain, because they are local settings rather than part of the project — which is the division to remember.
+Every edit is undone and the attributes file is gone. The two config entries remain, because they are local settings rather than part of the project, which is the division to remember.
 
 What to take away. A diff driver has two halves: `diff=<name>` on a path in `.gitattributes`, and `diff.<name>.*` in a config file. `xfuncname` improves the `@@` header and makes `git log -L :function:` and `git diff -W` work. `textconv` replaces the file's content with the output of a command for comparison purposes, and must be asked for explicitly by `log`, `show` and `grep`; `cachetextconv` keeps the results in a notes ref. And the `binary` attribute turns comparison off, for files where a diff would say nothing useful.
 
@@ -419,7 +419,7 @@ title: Name the thing being changed
 goal: |
   In the lab's `book`, make two changes: in `recipes.md`, replace the line `Out on Thursday.` with `Out on Thursday and Sunday.`, and in `oven.py`, replace `minutes += 5` with `minutes += 8`.
 
-  Then add a `.gitattributes` that points both file types at the built-in driver for their format, and write `../headers.txt` with the hunk-header lines of `git diff` — the lines that begin with two at-signs — for the whole repository, in the order Git prints them.
+  Then add a `.gitattributes` that points both file types at the built-in driver for their format, and write `../headers.txt` with the hunk-header lines of `git diff` (the lines that begin with two at-signs) for the whole repository, in the order Git prints them.
 
   Finally write `../deck.txt` with the commit lines, and only the commit lines, that `git log --oneline -L :deck:oven.py` prints.
 hints:

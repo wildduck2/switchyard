@@ -95,7 +95,7 @@ networks:
 The file had five lines in it. Two things appeared that nobody wrote:
 
 - **A network.** Compose adds `default` to every service that does not name one, and the `networks:` block at the bottom says it will be called `hello_default`. This is why services can reach each other by name without a `docker network create`.
-- **The port, in full.** `"8110:80"` became four fields. `target` is the port inside the container, `published` the one on the host, and `mode: ingress` is how a published port behaves in Swarm — meaningless here, but part of the same shared schema.
+- **The port, in full.** `"8110:80"` became four fields. `target` is the port inside the container, `published` the one on the host, and `mode: ingress` is how a published port behaves in Swarm: meaningless here, but part of the same shared schema.
 
 ### up is not a start button
 
@@ -116,7 +116,7 @@ $ docker compose up -d
  Container hello-web-1 Started
 ```
 
-`Running`, `Recreated`, `Started` — the verb in that output is Compose telling you how much it had to do. Watching it is the quickest way to notice that an edit you thought was harmless replaces a container.
+`Running`, `Recreated`, `Started`: the verb in that output is Compose telling you how much it had to do. Watching it is the quickest way to notice that an edit you thought was harmless replaces a container.
 
 ## Projects and names
 
@@ -165,7 +165,7 @@ $ COMPOSE_PROJECT_NAME=fromenv docker compose -p fromflag up -d
  Container fromflag-web-1 Started
 ```
 
-Note also that every command after `up` needs the same answer. `docker compose ps` with the variable unset would look in the project named after the folder and report nothing running — the containers are fine, you are asking about a different project.
+Note also that every command after `up` needs the same answer. `docker compose ps` with the variable unset would look in the project named after the folder and report nothing running. The containers are fine, you are asking about a different project.
 
 The name is not free-form, since it becomes part of container, network and volume names:
 
@@ -224,10 +224,10 @@ explain: Without `name:`, the folder name becomes the project name.
 id: project-name-order
 question: 'A file contains `name: web-app`, and `COMPOSE_PROJECT_NAME=staging` is exported. What is the project called?'
 options:
-  - text: "`staging` — the environment variable is checked before the file's `name:` key"
+  - text: "`staging`: the environment variable is checked before the file's `name:` key"
     correct: true
-  - "`web-app` — the file is always the source of truth"
-  - "`web-app-staging` — the two are combined"
+  - "`web-app`: the file is always the source of truth"
+  - "`web-app-staging`: the two are combined"
   - Compose refuses to start, because the two disagree
 explain: The order is `-p`, then `COMPOSE_PROJECT_NAME`, then `name:`, then the folder name. An exported variable quietly overrides the file, which is the one case where the file is not the answer.
 ```
@@ -275,7 +275,7 @@ hello               running(1)          /home/learner/lab/m08/hello/compose.yaml
 shop                running(2)          /home/learner/lab/m08/shop/compose.yaml
 ```
 
-`running(2)` is the number of containers, not services — a scaled service counts once per replica. Stopped projects are hidden unless asked for, which is how a project you forgot about goes unnoticed:
+`running(2)` is the number of containers, not services: a scaled service counts once per replica. Stopped projects are hidden unless asked for, which is how a project you forgot about goes unnoticed:
 
 ```console runnable
 $ docker compose stop
@@ -297,7 +297,7 @@ web-1  | 2026/10/08 11:24:42 [notice] 1#1: start worker process 32
 web-1  | 2026/10/08 11:24:42 [notice] 1#1: start worker process 33
 ```
 
-The prefix is `web-1`, the service and replica number, not the container's full name — the same shortening Compose uses in its own progress output.
+The prefix is `web-1`, the service and replica number, not the container's full name, the same shortening Compose uses in its own progress output.
 
 ```quiz
 id: down-keeps

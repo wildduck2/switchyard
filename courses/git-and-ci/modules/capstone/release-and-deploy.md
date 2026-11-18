@@ -44,7 +44,7 @@ So the origin gets two more rules, both about tags, and the pipeline gets a seco
 
 ## What the lab starts with
 
-`~/lab/capstone/releasing` is the project at the end of the previous lesson. `main` holds the merge, the contribution carries its pipeline note and its review, and the registry this project deploys to — a container of the course's own on `127.0.0.1:5001` — is empty.
+`~/lab/capstone/releasing` is the project at the end of the previous lesson. `main` holds the merge, the contribution carries its pipeline note and its review, and the registry this project deploys to (a container of the course's own on `127.0.0.1:5001`) is empty.
 
 ```console runnable
 $ git log --oneline --graph -3
@@ -68,7 +68,7 @@ $ crane ls 127.0.0.1:5001/yard/app
 
 The graph shows the merge commit `187ae73` with two parents: the first is the previous tip of `main`, the second is the contribution. `VERSION` says `0.1.0`, which is the version this project is about to release. The branch line of `git status` says `main...origin/main` with nothing after it, so the clone and the origin agree.
 
-`tools/reviews.sh main^2` reads the two notes the previous lesson attached. `main^2` is the second parent of the merge — the contribution's own commit — and the notes are on that commit, not on the merge. Hold on to that; it is the reason for a refusal later.
+`tools/reviews.sh main^2` reads the two notes the previous lesson attached. `main^2` is the second parent of the merge (the contribution's own commit) and the notes are on that commit, not on the merge. Hold on to that; it is the reason for a refusal later.
 
 `crane ls` prints nothing. The repository `yard/app` has no tags in the registry, so there is nothing deployed and nothing to promote. Every digest you see from here on was produced during this lesson.
 
@@ -94,13 +94,13 @@ namespace, and it never lets a note move backwards. The keys it verifies tags ag
 
 Rule 7 is five tests, and it is worth saying why each one is there rather than treating the list as ceremony.
 
-The signature has to verify *against a key the origin holds*. Not against the pusher's keyring — the pusher is the one being checked. Rule 7 says the origin keeps its own copy of the public keys in `origin.git/release-keys`.
+The signature has to verify *against a key the origin holds*. Not against the pusher's keyring: the pusher is the one being checked. Rule 7 says the origin keeps its own copy of the public keys in `origin.git/release-keys`.
 
 The key has to be on the authorized list. A keyring is not a policy: it says *this signature is by this key*, not *this key may release*. The list of fingerprints in `origin.git/release-keys/authorized` is the policy, and it is one line per key.
 
 The commit has to be on `main`, because a release cut from work nobody integrated is a release of something that was never reviewed.
 
-The commit has to carry green pipeline evidence — the note from the previous lesson, for that exact commit.
+The commit has to carry green pipeline evidence: the note from the previous lesson, for that exact commit.
 
 And `VERSION` on the tree the tag names has to be the version in the tag's name, so that the thing inside the release agrees with what the release is called.
 
@@ -132,9 +132,9 @@ uid         [ unknown] Yard Robot <robot@yard.example>
 
 Two secret keys, both made for this lab: `Day Baker <day@yard.example>`, the maintainer, and `Yard Robot <robot@yard.example>`, a key that exists so the next section has something real to refuse. `git config get user.signingkey` says day's full fingerprint, `E744FFA058023DE321E9E906CB04DA23876FEBDF`, so `git tag -s` in this clone signs with that key without being told which one.
 
-The last two commands are the origin's side. `origin.git/release-keys/authorized` holds one fingerprint, day's. The origin's own keyring holds *both* public keys, and both show `[ unknown]` trust, because the origin never signed anybody's key and does not need to: trust in the web-of-trust sense is not what the origin is asking. It is asking a much smaller question — which key made this signature — and then comparing the answer against a list it wrote down itself. That separation is the whole design. Importing a key into the keyring lets the origin *identify* a signature; adding a fingerprint to `authorized` is what lets that key *release*.
+The last two commands are the origin's side. `origin.git/release-keys/authorized` holds one fingerprint, day's. The origin's own keyring holds *both* public keys, and both show `[ unknown]` trust, because the origin never signed anybody's key and does not need to: trust in the web-of-trust sense is not what the origin is asking. It is asking a much smaller question (which key made this signature) and then comparing the answer against a list it wrote down itself. That separation is the whole design. Importing a key into the keyring lets the origin *identify* a signature; adding a fingerprint to `authorized` is what lets that key *release*.
 
-The configuration side of signing — `user.signingkey`, `gpg.format`, the program git calls — is in [[configuration-and-credentials]]. Here it is already set, and the interesting half is on the receiving end.
+The configuration side of signing (`user.signingkey`, `gpg.format`, the program git calls) is in [[configuration-and-credentials]]. Here it is already set, and the interesting half is on the receiving end.
 
 ## What the hook asks of a tag
 
@@ -196,13 +196,13 @@ The verification is the line to look at twice:
 
 `raw=$(GNUPGHOME=$PWD/release-keys git verify-tag --raw "$new" 2>&1 || true)`
 
-Three things are deliberate. `GNUPGHOME` is set on the command, naming the origin's own keyring, because a push over a local transport runs the hook as the pusher with the pusher's environment — including whatever `GNUPGHOME` they had exported. A hook that inherited it would be verifying against the keyring of the person it is checking. `--raw` asks gpg for its machine-readable status lines instead of the human text, so the fingerprint can be cut out of `VALIDSIG` rather than scraped from a sentence. And the `|| true` keeps a failed verification from killing the hook, because a bad signature is a case to handle, not an accident.
+Three things are deliberate. `GNUPGHOME` is set on the command, naming the origin's own keyring, because a push over a local transport runs the hook as the pusher with the pusher's environment, including whatever `GNUPGHOME` they had exported. A hook that inherited it would be verifying against the keyring of the person it is checking. `--raw` asks gpg for its machine-readable status lines instead of the human text, so the fingerprint can be cut out of `VALIDSIG` rather than scraped from a sentence. And the `|| true` keeps a failed verification from killing the hook, because a bad signature is a case to handle, not an accident.
 
 If no `VALIDSIG` line came back there is no verified signature, and the tag is refused. If there is one, `grep -qx` looks for that exact fingerprint as a whole line in `authorized`.
 
-Then the three questions about the commit. `git merge-base --is-ancestor "$c" refs/heads/main` is the integration test, and it is an ancestor test rather than an equality test so that a release can be cut from a commit `main` has already moved past. `git notes --ref=pipeline list "$c"` asks whether any evidence arrived for that commit at all, and `check-evidence.py` — the reader from the previous lesson — asks whether it is green. Last, `git cat-file -p "$c:VERSION"` reads `VERSION` out of the tree the tag names, which is not the same thing as reading the file in the working directory of whoever is pushing.
+Then the three questions about the commit. `git merge-base --is-ancestor "$c" refs/heads/main` is the integration test, and it is an ancestor test rather than an equality test so that a release can be cut from a commit `main` has already moved past. `git notes --ref=pipeline list "$c"` asks whether any evidence arrived for that commit at all, and `check-evidence.py` (the reader from the previous lesson) asks whether it is green. Last, `git cat-file -p "$c:VERSION"` reads `VERSION` out of the tree the tag names, which is not the same thing as reading the file in the working directory of whoever is pushing.
 
-The hook refuses five different ways in this lesson — the kind of object, the signature, the key, the integration test and the evidence — and only the version test goes undemonstrated, which is the one you meet when a version bump lands in a commit the release does not name. The objects a tag is made of are in [[refs-and-storage]], and the `cat-file` plumbing used here is from [[git-internals]].
+The hook refuses five different ways in this lesson (the kind of object, the signature, the key, the integration test and the evidence) and only the version test goes undemonstrated, which is the one you meet when a version bump lands in a commit the release does not name. The objects a tag is made of are in [[refs-and-storage]], and the `cat-file` plumbing used here is from [[git-internals]].
 
 ## A tag that is not a tag
 
@@ -242,7 +242,7 @@ $ git tag -d v0.1.0
 Deleted tag 'v0.1.0' (was b4011d9)
 ```
 
-`-a` makes a real tag object — `git cat-file -t` now says `tag` — with a tagger, a date and a message. It is still refused, this time by the signature test: `v0.1.0 carries no signature this origin can verify, and a release is signed`. The message is worded that way on purpose. The hook cannot tell the difference between a tag with no signature and a tag signed by a key it has never seen. Both produce no `VALIDSIG` line, and the honest thing to say is that it has nothing it can verify.
+`-a` makes a real tag object (`git cat-file -t` now says `tag`) with a tagger, a date and a message. It is still refused, this time by the signature test: `v0.1.0 carries no signature this origin can verify, and a release is signed`. The message is worded that way on purpose. The hook cannot tell the difference between a tag with no signature and a tag signed by a key it has never seen. Both produce no `VALIDSIG` line, and the honest thing to say is that it has nothing it can verify.
 
 ## A signature from the wrong key
 
@@ -265,7 +265,7 @@ Deleted tag 'v0.1.0' (was fb5e4d2)
 
 This one is signed, and signed correctly: `git tag -v` in the clone says `Good signature from "Yard Robot <robot@yard.example>"`, because the robot's key is in the clone's keyring and the signature is genuine.
 
-The origin refuses it anyway, and names the fingerprint: `v0.1.0 is signed by 74F83C149A38A0888062CC61E677A2ACCF54258D, which is not a key this project releases with`. The origin can identify the key — it imported both public keys — and that is exactly what makes the refusal useful. A verified signature by an unauthorized key is a different situation from an unverifiable one, and the log will show which it was.
+The origin refuses it anyway, and names the fingerprint: `v0.1.0 is signed by 74F83C149A38A0888062CC61E677A2ACCF54258D, which is not a key this project releases with`. The origin can identify the key (it imported both public keys) and that is exactly what makes the refusal useful. A verified signature by an unauthorized key is a different situation from an unverifiable one, and the log will show which it was.
 
 This is the case worth remembering from the whole lesson. "The signature is valid" and "this key may release" are two questions. Systems that answer only the first one ship whatever anybody with a key can push.
 
@@ -288,7 +288,7 @@ Deleted tag 'v0.2.0' (was 46ab71a)
 
 Here the version is bumped to `0.2.0` on a commit that is only in this clone, and the tag is signed by the authorized key. The signature tests pass. The refusal comes from the integration test: `v0.2.0 names 618d58ede2f5, which is not on main; a release is cut from integrated work`.
 
-`git reset --hard origin/main` throws the local commit away, and `cat VERSION` shows `0.1.0` again — the bump went with the commit, because `VERSION` is a tracked file and `reset --hard` restores the tree the origin's `main` has.
+`git reset --hard origin/main` throws the local commit away, and `cat VERSION` shows `0.1.0` again: the bump went with the commit, because `VERSION` is a tracked file and `reset --hard` restores the tree the origin's `main` has.
 
 ## The tag the project means
 
@@ -319,7 +319,7 @@ object 187ae733bb3b8532e9074330d2dad56dbb0d7369
 
 `git tag -s` signs with `user.signingkey`, so no `-u` is needed. `git cat-file -p v0.1.0` prints the whole tag object, and it is worth naming every line:
 
-`object` is the commit the tag points at. `type commit` says what kind of object that is — tags can point at any object, including other tags. `tag v0.1.0` is the name recorded *inside* the object, which is why renaming the ref does not rename the tag. `tagger` is the identity and the moment. Then a blank line, the message, and the signature, which is an ASCII-armoured block covering everything above it.
+`object` is the commit the tag points at. `type commit` says what kind of object that is: tags can point at any object, including other tags. `tag v0.1.0` is the name recorded *inside* the object, which is why renaming the ref does not rename the tag. `tagger` is the identity and the moment. Then a blank line, the message, and the signature, which is an ASCII-armoured block covering everything above it.
 
 That last point is what makes a signed tag useful: the signature covers the tag object's text, and the tag object's text names the commit by id. You cannot keep the signature and change which commit is released.
 
@@ -345,7 +345,7 @@ $ sh tools/reviews.sh HEAD
 
 The tag is annotated, signed, by the authorized key, and the commit is `main`. It is still refused: `no pipeline evidence has arrived for 187ae733bb3b, and v0.1.0 names it`.
 
-`tools/evidence.sh HEAD` says why in the clone's own words: nobody has published a run for the merge commit. And `tools/reviews.sh HEAD` shows both notes missing for it — `pipeline  nothing published`, `review    nobody has read it`.
+`tools/evidence.sh HEAD` says why in the clone's own words: nobody has published a run for the merge commit. And `tools/reviews.sh HEAD` shows both notes missing for it: `pipeline  nothing published`, `review    nobody has read it`.
 
 This is not a bug in the fixture. The previous lesson published evidence for `a5e13ef`, the contribution's commit, and the origin checked that evidence before letting `main` move onto a merge of it. The merge commit is a *different commit*, with a different tree: it is the first time the contribution's code and `main`'s code exist together. Nothing has ever tested that combination. The reviews from the previous lesson are on the contribution for the same reason.
 
@@ -384,9 +384,9 @@ $ sh tools/evidence.sh HEAD
 evidence: 187ae733bb3b is green on lint, test, build and scan [build: app:187ae733bb3b is sha256:36384b7c5e66030ff803e95392e5adfd05876cd4f200c9045d8ff7bea03de60a]
 ```
 
-Nothing here is new; it is the previous two lessons used on a different commit. `tools/event.sh` writes an event file naming `187ae733bb3b` on `main`. `act` runs the pipeline against it, with `-W .github/workflows/ci.yml` selecting the workflow — a detail that matters now that the project has two, and one that [[github-actions]] explains: `act` does not apply a workflow's `on` filters, so without `-W` it would run the release workflow against a branch push as well.
+Nothing here is new; it is the previous two lessons used on a different commit. `tools/event.sh` writes an event file naming `187ae733bb3b` on `main`. `act` runs the pipeline against it, with `-W .github/workflows/ci.yml` selecting the workflow, a detail that matters now that the project has two, and one that [[github-actions]] explains: `act` does not apply a workflow's `on` filters, so without `-W` it would run the release workflow against a branch push as well.
 
-The four jobs pass, each printing the commit it is testing and the conclusion it recorded. `tools/publish.sh HEAD` turns the four records into a note and attaches it to the merge. Pushing `refs/notes/pipeline` is accepted — the origin takes that ref by name — and the fast-forward line shows the notes ref moving from one commit to the next, because a notes ref is a branch of its own with a history.
+The four jobs pass, each printing the commit it is testing and the conclusion it recorded. `tools/publish.sh HEAD` turns the four records into a note and attaches it to the merge. Pushing `refs/notes/pipeline` is accepted (the origin takes that ref by name) and the fast-forward line shows the notes ref moving from one commit to the next, because a notes ref is a branch of its own with a history.
 
 `tools/evidence.sh HEAD` is now green for the merge, and it quotes the build's own record: `build: app:187ae733bb3b is sha256:36384b7c...`. That digest is the image the *pipeline* built, in the node's local image store. It is not what gets released. The release builds again, deliberately, and the difference is the subject of a later section.
 
@@ -412,7 +412,7 @@ Two `remote:` lines, both from the hook: `policy: v0.1.0 accepted, signed by day
 
 The policy log keeps all of it: the refusal from a minute ago, the notes push that fixed it, and the acceptance, which records the tag object's id `6436e7938593`, the commit `187ae733bb3b`, and who signed it.
 
-The last command reads the origin's tags. `%(objecttype)` is `tag`, so the origin holds a tag object rather than a ref to a commit. `%(*objectname:short=12)` is the *peeled* object — the asterisk means "follow the tag to what it eventually points at" — which is the merge commit. And `%(taggeremail)` comes out of the object the origin now stores, so the origin can answer "who released this" without asking anybody.
+The last command reads the origin's tags. `%(objecttype)` is `tag`, so the origin holds a tag object rather than a ref to a commit. `%(*objectname:short=12)` is the *peeled* object. The asterisk means "follow the tag to what it eventually points at", which is the merge commit. And `%(taggeremail)` comes out of the object the origin now stores, so the origin can answer "who released this" without asking anybody.
 
 ## What the release run asks
 
@@ -440,7 +440,7 @@ fi
 printf 'releasable: %s is %s, on main, green, and the tree it names says %s\n' "$tag" "$short" "$v"
 ```
 
-`tools/releasable.sh` is the same three questions about the commit that the hook asks, in the pipeline's voice: on `main`, green, and `VERSION` matching. It does not re-check the signature, because by the time this runs the origin has already refused anything unsigned — the gate lives in one place and the run states what it is relying on.
+`tools/releasable.sh` is the same three questions about the commit that the hook asks, in the pipeline's voice: on `main`, green, and `VERSION` matching. It does not re-check the signature, because by the time this runs the origin has already refused anything unsigned: the gate lives in one place and the run states what it is relying on.
 
 Its last line, when everything holds, names all three facts at once: `v0.1.0 is 187ae733bb3b, on main, green, and the tree it names says 0.1.0`.
 
@@ -508,7 +508,7 @@ jobs:
 
 Three jobs, chained with `needs`: `check` asks whether the tag may be released, `publish` builds and pushes the image, `record` writes down what was published and points staging at it. Nothing downstream runs if `check` fails, which is the whole reason `check` is a job and not a step.
 
-Every job repeats the same first step — read the ref from `$GITHUB_EVENT_PATH`, put `TAG` into `$GITHUB_ENV`. It has to, because jobs do not share environment: `$GITHUB_ENV` carries values from step to step *within* a job and nowhere else. The repetition is honest about what a job is.
+Every job repeats the same first step: read the ref from `$GITHUB_EVENT_PATH`, put `TAG` into `$GITHUB_ENV`. It has to, because jobs do not share environment: `$GITHUB_ENV` carries values from step to step *within* a job and nowhere else. The repetition is honest about what a job is.
 
 And every `run` starts with `cd "$REPO"`, because `act` runs a self-hosted job in a copy of the repository under its own cache directory, not in the checkout you are standing in. `--env REPO=$PWD` is what makes the real working tree reachable, and [[github-actions]] has the detail.
 
@@ -531,7 +531,7 @@ $ cat events/tag.json
 
 `tools/release-event.sh v0.1.0` writes the event file a tag push would produce and prints what it says: `v0.1.0 is the tag 6436e7938593 on 187ae733bb3b`. Both ids matter, and they are different kinds of thing: the tag object, and the commit it points at.
 
-In the file, `ref` is `refs/tags/v0.1.0` — the thing the workflow filters on and the first step reads — and `before` is all zeros, because the tag did not exist before this push. `after` is the tag *object*, which is what the ref now points at. `head_commit.id` is the commit. A release run that confused those two would build the right source and record the wrong id.
+In the file, `ref` is `refs/tags/v0.1.0` (the thing the workflow filters on and the first step reads) and `before` is all zeros, because the tag did not exist before this push. `after` is the tag *object*, which is what the ref now points at. `head_commit.id` is the commit. A release run that confused those two would build the right source and record the wrong id.
 
 ## The run
 
@@ -585,7 +585,7 @@ $ sh tools/released.sh v0.1.0
 released: v0.1.0 is 187ae733bb3b, 127.0.0.1:5001/yard/app at sha256:fef0d7e84ca7e14ee03de90c4f2cedd801cdae2c827c46dc8ee1d5a76a79f794
 ```
 
-`releases/v0.1.0.json` is what the run wrote: the tag, the version, the full commit, the image repository, the digest, and when. It is in `.gitignore` — like `status/` and `logs/` before it, a run's output is not a commit — so on its own it would stay on the machine that made it.
+`releases/v0.1.0.json` is what the run wrote: the tag, the version, the full commit, the image repository, the digest, and when. It is in `.gitignore` (like `status/` and `logs/` before it, a run's output is not a commit) so on its own it would stay on the machine that made it.
 
 Which is why the next line exists. `git notes --ref=releases list` shows one note: the note blob's id, then the commit it is attached to. The manifest is now a git object, attached to the commit it describes, and it can travel.
 
@@ -607,7 +607,7 @@ sha256:fef0d7e84ca7e14ee03de90c4f2cedd801cdae2c827c46dc8ee1d5a76a79f794
 
 The registry now has two tags, `0.1.0` and `staging`, and `crane digest` says they are the same bytes: `sha256:fef0d7e8...` for both.
 
-That is what `crane tag` did — it pointed another name at an existing manifest. Nothing was rebuilt, nothing was re-uploaded, and there is no copy. Two names, one digest, and the digest is the thing that was actually built.
+That is what `crane tag` did: it pointed another name at an existing manifest. Nothing was rebuilt, nothing was re-uploaded, and there is no copy. Two names, one digest, and the digest is the thing that was actually built.
 
 ## Sending the manifest where everybody can read it
 
@@ -664,7 +664,7 @@ printf 'promote: %s now serves %s, which is %s\n' "$env" "$d" "$tag"
 
 The environment name is checked against a list, so a typo cannot create a third environment that looks real.
 
-The digest comes from `tools/released.sh "$tag" digest` — the note, not the registry, and not an argument. There is no way to promote a digest that no release claims, because the only digest this tool can reach is one that is written down.
+The digest comes from `tools/released.sh "$tag" digest`: the note, not the registry, and not an argument. There is no way to promote a digest that no release claims, because the only digest this tool can reach is one that is written down.
 
 `crane tag "$REGISTRY/yard/app@$d" "$env"` points the environment's name at that digest. The `@` form is the digest form of an image reference, and it is what makes this a promotion rather than a rebuild.
 
@@ -689,7 +689,7 @@ $ sh tools/promote.sh preprod v0.1.0
 promote: the environments are staging and production, and preprod is neither
 ```
 
-Before the promotion, `tools/deployed.sh production` says nothing is deployed there — `crane digest` has no `production` tag to resolve.
+Before the promotion, `tools/deployed.sh production` says nothing is deployed there: `crane digest` has no `production` tag to resolve.
 
 After it, both environments answer with the digest and the release: `production serves sha256:fef0d7e8..., which is v0.1.0 from 187ae733bb3b`. Read that as a chain, because that is what it is: the registry answers which digest, the note answers which release claimed that digest, and the tag answers which commit. Three independent records that agree.
 
@@ -711,7 +711,7 @@ $ sh tools/released.sh v0.1.0 digest
 sha256:fef0d7e84ca7e14ee03de90c4f2cedd801cdae2c827c46dc8ee1d5a76a79f794
 ```
 
-Nothing about the source changed. The same commit, the same build arguments, the same `Dockerfile` — with `--no-cache`, which makes the build run its layers again instead of reusing cached ones.
+Nothing about the source changed. The same commit, the same build arguments, the same `Dockerfile`, with `--no-cache`, which makes the build run its layers again instead of reusing cached ones.
 
 The digest is different: `sha256:ad98115a...` where the release recorded `sha256:fef0d7e8...`. Timestamps inside the layers differ, so the bytes differ, so the digest differs. The id `docker build -q` printed is the same value the registry reports, because this node keeps images in its containerd store, where an image's identity *is* its manifest digest.
 
@@ -757,7 +757,7 @@ exit 1
 
 Production did not move. It is still `sha256:fef0d7e8...`, still `v0.1.0`, still from `187ae733bb3b`, because it was promoted to a digest and a digest cannot be repointed.
 
-The proof is the last two commands. Running the image that `production` names pulls it from the registry — the pull prints the digest it resolved, which is the released one — and the page inside it says `app 0.1.0 187ae733bb3b`. The revision baked into the artefact is the commit the signed tag names. Source, record and bytes agree.
+The proof is the last two commands. Running the image that `production` names pulls it from the registry (the pull prints the digest it resolved, which is the released one) and the page inside it says `app 0.1.0 187ae733bb3b`. The revision baked into the artefact is the commit the signed tag names. Source, record and bytes agree.
 
 `tools/deployed.sh` is how that answer is built. It asks the registry for the environment's digest, then walks the release notes looking for one that claims it, and prints the tag and commit from the note that does. Its last line is the interesting one: an environment serving a digest no release claims is reported as exactly that, rather than silently passing. If the rebuild had been promoted, that is the line this lesson would end on.
 
@@ -782,7 +782,7 @@ error: failed to push some refs to '/home/learner/lab/capstone/releasing/origin.
 
 An empty commit, then `git tag -f -s` moves the local tag to it: `Updated tag 'v0.1.0' (was 6436e79)`. The local tag now names a different commit than the origin's.
 
-The plain push does not even reach the origin. Git refuses it client-side — `! [rejected] v0.1.0 -> v0.1.0 (already exists)` with a hint — because git treats a tag as a name that does not move, and will not update one on a remote without being told to.
+The plain push does not even reach the origin. Git refuses it client-side (`! [rejected] v0.1.0 -> v0.1.0 (already exists)` with a hint) because git treats a tag as a name that does not move, and will not update one on a remote without being told to.
 
 `--force` tells it to, and that is what reaches the hook. The refusal comes back from the origin: `v0.1.0 already names 187ae733bb3b here; a release tag is written once`. Two layers, two different mechanisms. The client's rule is a convention you can override; the origin's rule is a rule.
 
@@ -809,9 +809,9 @@ tag v0.1.0
 tagger Day Baker <day@yard.example> 1792607666 +0000
 ```
 
-`git push origin :refs/tags/v0.1.0` is the delete form — an empty source for that destination — and the hook catches it on the all-zero new value: `v0.1.0 is a release; a release tag is written once and this origin does not delete one`.
+`git push origin :refs/tags/v0.1.0` is the delete form (an empty source for that destination) and the hook catches it on the all-zero new value: `v0.1.0 is a release; a release tag is written once and this origin does not delete one`.
 
-Then the clone is put back. `git reset --hard origin/main` drops the empty commit, `git tag -d` removes the moved local tag, and `git fetch origin --tags` brings the origin's tag back: `* [new tag] v0.1.0`. Reading the object again shows it naming `187ae733bb3b` with day as the tagger — the release, unchanged, recovered from the one place that refused to let it change.
+Then the clone is put back. `git reset --hard origin/main` drops the empty commit, `git tag -d` removes the moved local tag, and `git fetch origin --tags` brings the origin's tag back: `* [new tag] v0.1.0`. Reading the object again shows it naming `187ae733bb3b` with day as the tagger: the release, unchanged, recovered from the one place that refused to let it change.
 
 ## The whole story in one log
 
@@ -855,7 +855,7 @@ $ git log --oneline --graph --decorate -2
 
 `v0.1.0` is a signed tag on `187ae73`, the origin holds it and will not let it change, the release note says which image was published, production serves that image, and the image says which commit it came from.
 
-That is a provenance chain with no gaps in it, built from a bare repository, a hook, two workflows and a registry on loopback. The hosted versions of all of this — release pages, signed attestations, environment protection — are in [[hosted-project-workflows]] and [[delivery]], and they are the same four records with better buttons.
+That is a provenance chain with no gaps in it, built from a bare repository, a hook, two workflows and a registry on loopback. The hosted versions of all of this (release pages, signed attestations, environment protection) are in [[hosted-project-workflows]] and [[delivery]], and they are the same four records with better buttons.
 
 ## What to remember
 
@@ -1098,7 +1098,7 @@ goal: |
 
   Ship `v0.1.0` the way the previous task did, with production promoted to it. Then show the two things the rules are for.
 
-  First the registry: rebuild the same commit with `--no-cache` and push it as `127.0.0.1:5001/yard/app:0.1.0`, so the version's name in the registry moves. Write two lines to `drift.txt` in the lab directory — the digest the registry now serves for `0.1.0`, then the digest the release recorded — and leave production serving the release.
+  First the registry: rebuild the same commit with `--no-cache` and push it as `127.0.0.1:5001/yard/app:0.1.0`, so the version's name in the registry moves. Write two lines to `drift.txt` in the lab directory (the digest the registry now serves for `0.1.0`, then the digest the release recorded) and leave production serving the release.
 
   Then the origin: move the local tag to a new commit and try to push it with `--force`, and try to delete the release at the origin. Save both streams of both pushes to `refusals.txt`, in that order. Put the clone back afterwards, with `main` and the tag the origin has.
 hints:
@@ -1196,9 +1196,9 @@ options:
   - text: "Because the keys have to live inside the repository for `git push` to send them with the tag"
     correct: false
 explain: |
-  A hook is a program the receiving side runs, but over a local transport it is started by the pushing process and inherits that process's environment — `GNUPGHOME` included. A hook that let gpg find its own keyring would be asking the person it is checking which keys to trust, which is no check at all. Naming the origin's own `release-keys` directory on the command is what makes the verification the origin's.
+  A hook is a program the receiving side runs, but over a local transport it is started by the pushing process and inherits that process's environment: `GNUPGHOME` included. A hook that let gpg find its own keyring would be asking the person it is checking which keys to trust, which is no check at all. Naming the origin's own `release-keys` directory on the command is what makes the verification the origin's.
 
-  B is wrong: gpg has a default home, and `git verify-tag` works fine without the variable — that default is the problem here, not a limitation. C is wrong for the same reason: a bare repository is a directory like any other and the process still has a home; the issue is *whose* home it would be. D is wrong because keys are never sent by a push: the origin holds its copy of the public keys because somebody put them there, and the push carries only objects and refs.
+  B is wrong: gpg has a default home, and `git verify-tag` works fine without the variable. That default is the problem here, not a limitation. C is wrong for the same reason: a bare repository is a directory like any other and the process still has a home; the issue is *whose* home it would be. D is wrong because keys are never sent by a push: the origin holds its copy of the public keys because somebody put them there, and the push carries only objects and refs.
 ```
 
 ```quiz
@@ -1214,9 +1214,9 @@ options:
   - text: "Because the tag was signed, and a signed tag needs its own signed evidence note"
     correct: false
 explain: |
-  Evidence in this project is attached to one commit by id, and the merge is its own commit: the first object in which the contribution's code and `main`'s code exist together. No run had ever seen that tree. The answer is the one the lesson takes — run the pipeline on `main` after the merge lands, publish it, and cut the release from a commit whose run has arrived.
+  Evidence in this project is attached to one commit by id, and the merge is its own commit: the first object in which the contribution's code and `main`'s code exist together. No run had ever seen that tree. The answer is the one the lesson takes: run the pipeline on `main` after the merge lands, publish it, and cut the release from a commit whose run has arrived.
 
-  B is wrong: nothing in the hook or the readers looks at a note's age. C sounds right but is not what happened — the note on the contribution is exactly where it was, and `git notes --ref=pipeline list` still finds it; the merge simply never had one. D is wrong because the hook asks nothing about the evidence note's signature; it asks whether a note exists for that commit and whether `check-evidence.py` says it is green.
+  B is wrong: nothing in the hook or the readers looks at a note's age. C sounds right but is not what happened: the note on the contribution is exactly where it was, and `git notes --ref=pipeline list` still finds it; the merge simply never had one. D is wrong because the hook asks nothing about the evidence note's signature; it asks whether a note exists for that commit and whether `check-evidence.py` says it is green.
 ```
 
 ```quiz
@@ -1234,7 +1234,7 @@ options:
 explain: |
   A tag in a registry is a mutable pointer, and the rebuild proved it: the same commit and the same build arguments produced `sha256:ad98115a...` where the release had recorded `sha256:fef0d7e8...`, and pushing it as `0.1.0` made that name mean something the project never released. Production was promoted to the digest, so it kept serving the released bytes, and `tools/deployed.sh` could still name the release it was serving.
 
-  B is about speed, which is not the point and not true in any way that matters. C is wrong: the registry served `0.1.0` perfectly well after the overwrite — it just served something else, which is worse than breaking. D is wrong because `crane tag` never builds anything: promotion by either reference only adds a name, and the difference is whether that name can later be made to point elsewhere.
+  B is about speed, which is not the point and not true in any way that matters. C is wrong: the registry served `0.1.0` perfectly well after the overwrite. It just served something else, which is worse than breaking. D is wrong because `crane tag` never builds anything: promotion by either reference only adds a name, and the difference is whether that name can later be made to point elsewhere.
 ```
 
 ```quiz
@@ -1250,7 +1250,7 @@ options:
   - text: "The hook refused the first push too, but git hides a hook's output unless the push was forced"
     correct: false
 explain: |
-  Two layers, two different kinds of thing. The client knows a tag is meant to be a name that does not move, so it rejects the update itself with `! [rejected] (already exists)` and a hint — and `--force` is how you tell it you meant it. That forced push does reach the origin, where the hook compares the old value against zero, finds the tag already exists, and refuses. The convention lives in your copy of git; the rule lives at the origin.
+  Two layers, two different kinds of thing. The client knows a tag is meant to be a name that does not move, so it rejects the update itself with `! [rejected] (already exists)` and a hint, and `--force` is how you tell it you meant it. That forced push does reach the origin, where the hook compares the old value against zero, finds the tag already exists, and refuses. The convention lives in your copy of git; the rule lives at the origin.
 
-  B is wrong: the local tag pointed at a new commit, so there was certainly something to send — the client declined to send it. C is wrong because `pre-receive` runs for every ref a push updates, tags included, as the four earlier refusals in this lesson show. D is wrong because a hook's `remote:` output is printed whenever a hook produces it, which is exactly how every other refusal in this lesson was read.
+  B is wrong: the local tag pointed at a new commit, so there was certainly something to send. The client declined to send it. C is wrong because `pre-receive` runs for every ref a push updates, tags included, as the four earlier refusals in this lesson show. D is wrong because a hook's `remote:` output is printed whenever a hook produces it, which is exactly how every other refusal in this lesson was read.
 ```

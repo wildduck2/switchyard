@@ -96,7 +96,7 @@ in-pack: 16
 
 A single commit. Three things record what happened.
 
-`git log --decorate` marks it **grafted**: a commit whose parents are not here and which Git is to treat as a root. The real commit has a parent — its object says so — and Git is deliberately ignoring that line.
+`git log --decorate` marks it **grafted**: a commit whose parents are not here and which Git is to treat as a root. The real commit has a parent, its object says so, and Git is deliberately ignoring that line.
 
 `.git/shallow` is the file that says so. It holds one id per line: the commits at which the history has been cut. Everything in it is a graft point, and the file is the whole of the mechanism.
 
@@ -135,11 +135,11 @@ $ git blame README.md
 ^ec8c9f3 (Day Baker 2026-09-12 07:00:00 +0000 1) The yard book.
 ```
 
-Start with the honest ones. `HEAD~1` does not exist, and Git says so rather than inventing a parent. The `nightwork` branch is not here at all — more on that in a moment. `git describe --tags` cannot work, because no tag is in this history and describe has nothing to count back to.
+Start with the honest ones. `HEAD~1` does not exist, and Git says so rather than inventing a parent. The `nightwork` branch is not here at all (more on that in a moment). `git describe --tags` cannot work, because no tag is in this history and describe has nothing to count back to.
 
 Now the dishonest one, which is the first command. `git log --since=2026-09-01` is a question about eleven days of history, and the answer is one commit with no warning, no exit code and nothing in the output to suggest the question was not fully answered. Any script that counts commits, lists authors, finds when something changed or checks whether a commit is an ancestor will get a confident wrong answer from a shallow clone.
 
-`git blame` is the same failure in a nicer costume. Every line of `README.md` is attributed to `ec8c9f3`, a commit that did not write any of them, with a caret in front of the id. The caret means boundary — blame got to the edge of what it has and stopped — and it is the only indication you are given.
+`git blame` is the same failure in a nicer costume. Every line of `README.md` is attributed to `ec8c9f3`, a commit that did not write any of them, with a caret in front of the id. The caret means boundary: blame got to the edge of what it has and stopped, and it is the only indication you are given.
 
 ```console runnable
 $ git config --get remote.origin.fetch
@@ -197,7 +197,7 @@ $ git -C four describe --tags
 v2-6-gec8c9f3
 ```
 
-Two more along each of the merge's parents: the main line gained `docs: the numbers` and `yard: note the hose`, the side branch gained both of its commits, and `.git/shallow` now holds the two new boundaries. The `v2` tag arrived with them — tags come when the commit they point at does, which is why a shallow clone's tag list grows as you deepen.
+Two more along each of the merge's parents: the main line gained `docs: the numbers` and `yard: note the hose`, the side branch gained both of its commits, and `.git/shallow` now holds the two new boundaries. The `v2` tag arrived with them: tags come when the commit they point at does, which is why a shallow clone's tag list grows as you deepen.
 
 `git describe --tags` works now, and counts six commits from `v2` to the tip. It would have been wrong rather than absent a moment ago, had a nearer tag happened to be inside the boundary; describe reports distance from the nearest tag it can see, and a shallow clone sees fewer tags than exist.
 
@@ -230,7 +230,7 @@ v2
 
 Fourteen commits, the shallow file gone, the answer to `--is-shallow-repository` now false, and `v1` arriving with the last of the history. This is an ordinary repository again.
 
-With one exception: the refspec. `--unshallow` restores history, not branches, so `origin/nightwork` is still not here and will not appear at any depth. Widening that is a separate step — `git remote set-branches origin '*'` and fetch again — and forgetting it is why people conclude the branch was deleted.
+With one exception: the refspec. `--unshallow` restores history, not branches, so `origin/nightwork` is still not here and will not appear at any depth. Widening that is a separate step: `git remote set-branches origin '*'` and fetch again, and forgetting it is why people conclude the branch was deleted.
 
 ## Cutting by date and by ref
 
@@ -289,7 +289,7 @@ ec8c9f36edbe62cf0a03e65f5b9e1e1df0efc0ea
 fb4e4eebb1256d735fe89aa90dd8f8af3db41cac
 ```
 
-`--no-single-branch` turns off the half of `--depth` that narrows the refspec. All the branches are here, each cut to one commit, each grafted, with four entries in the shallow file — one per tip, including the two tags, which are branch-like enough to be fetched and cut the same way.
+`--no-single-branch` turns off the half of `--depth` that narrows the refspec. All the branches are here, each cut to one commit, each grafted, with four entries in the shallow file: one per tip, including the two tags, which are branch-like enough to be fetched and cut the same way.
 
 This is the shape most build systems want: every ref available to check out, none of the history.
 
@@ -326,7 +326,7 @@ The first push worked. The server already has every commit below the boundary, s
 
 The second did not. A repository that has none of this history cannot be given a commit whose parents are missing, so the receiving end refuses: **shallow update not allowed**. There is no flag on your side that fixes this; the history has to exist somewhere on theirs, or you have to unshallow first and send all of it.
 
-That is the rule to carry away. A shallow clone is for reading and for building. The moment the work has to go somewhere new — a mirror, a fork, a fresh server — the missing history is missing for real.
+That is the rule to carry away. A shallow clone is for reading and for building. The moment the work has to go somewhere new (a mirror, a fork, a fresh server) the missing history is missing for real.
 
 ## Where that leaves the lab
 
@@ -399,7 +399,7 @@ title: Deepen until a tag is in reach
 goal: |
   Work in `~/lab/sparse-and-partial/deepen`, which holds `mine`: a clone two commits deep, with no tags in it.
 
-  Extend the history until `git describe --tags` can name the tip, and write what it says into `described.txt` in the lab folder. Leave the clone shallow — do not restore the whole history to get there.
+  Extend the history until `git describe --tags` can name the tip, and write what it says into `described.txt` in the lab folder. Leave the clone shallow: do not restore the whole history to get there.
 hints:
   - '`git fetch --deepen=<n>` extends the boundary by n commits along each cut line.'
   - 'A tag arrives when the commit it points at does.'
@@ -473,7 +473,7 @@ title: Put the whole repository back
 goal: |
   Work in `~/lab/sparse-and-partial/restore`, which holds `mine`: a clone one commit deep, tracking one branch.
 
-  Turn it into an ordinary full clone — all fourteen commits, both tags, and the `nightwork` branch as a remote-tracking branch. Restoring the history is one command; the branch is a second.
+  Turn it into an ordinary full clone: all fourteen commits, both tags, and the `nightwork` branch as a remote-tracking branch. Restoring the history is one command; the branch is a second.
 hints:
   - '`git fetch --unshallow` brings back everything below the boundary.'
   - '`--depth` implied `--single-branch`, so the refspec still names one branch.'
@@ -520,7 +520,7 @@ options:
     correct: true
   - text: "`git log --oneline --decorate` marks the tip as grafted"
 explain: |
-  The first two fail loudly and the last one tells you the truth. The third answers a question about eleven days with one commit, says nothing about the boundary and exits successfully — which is exactly what a script checks. Counting commits, listing contributors, finding when a line changed: all of them come back confidently wrong from a shallow clone.
+  The first two fail loudly and the last one tells you the truth. The third answers a question about eleven days with one commit, says nothing about the boundary and exits successfully, which is exactly what a script checks. Counting commits, listing contributors, finding when a line changed: all of them come back confidently wrong from a shallow clone.
 ```
 
 ```quiz
@@ -546,7 +546,7 @@ options:
   - text: "Unshallowing only fetches the branch that HEAD is on"
   - text: "The branch is below the old shallow boundary"
 explain: |
-  Two defaults travelled together at clone time and only one of them was undone. `remote.origin.fetch` still names a single branch, so every fetch — unshallowing or not — asks for that branch alone. `git remote set-branches origin "*"` widens it, and the next fetch brings the rest.
+  Two defaults travelled together at clone time and only one of them was undone. `remote.origin.fetch` still names a single branch, so every fetch, unshallowing or not, asks for that branch alone. `git remote set-branches origin "*"` widens it, and the next fetch brings the rest.
 ```
 
 ```quiz

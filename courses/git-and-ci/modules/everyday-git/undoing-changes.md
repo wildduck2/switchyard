@@ -38,7 +38,7 @@ resources:
 
 ## Undo is four questions, not one
 
-*Undo* in Git is never a single operation, because there are three places a change can be: the working file, the index and the commit. Before reaching for a command, answer one question — **which of those do I want to change?** — and the choice follows.
+*Undo* in Git is never a single operation, because there are three places a change can be: the working file, the index and the commit. Before reaching for a command, answer one question: **which of those do I want to change?** Then the choice follows.
 
 This lesson walks through the four commands that cover almost all day-to-day undoing, and ends with a table you can use as the lookup. Pro Git covers the same ground in [Undoing Things](https://git-scm.com/book/en/v2/Git-Basics-Undoing-Things), and its [Reset Demystified](https://git-scm.com/book/en/v2/Git-Tools-Reset-Demystified) chapter is the longer treatment of the hardest one.
 
@@ -124,7 +124,7 @@ olive 3
 
 `git restore recipes.txt` copies the file's content from the index back over the working file, and prints nothing. Status and `git diff` are then both empty, and `cat` shows `rye 8` again.
 
-That result is worth pausing on. The edit is **gone** — it was not in a commit, not in the index, and not in a stash, so Git has no copy of it. This is the one command in the lesson with no undo of its own, which is why it asks for a path rather than acting on everything by default. *Stashing* covers the way to set an unfinished edit aside instead of destroying it.
+That result is worth pausing on. The edit is **gone**: it was not in a commit, not in the index, and not in a stash, so Git has no copy of it. This is the one command in the lesson with no undo of its own, which is why it asks for a path rather than acting on everything by default. *Stashing* covers the way to set an unfinished edit aside instead of destroying it.
 
 ## Unstage, keeping the edit
 
@@ -217,7 +217,7 @@ $ git restore --source=HEAD --staged --worktree recipes.txt
 $ git status --short
 ```
 
-**`--source=HEAD~2`** names the commit to read from — here the first commit, two back from the tip. The working file loses its `olive 3` line, because that line did not exist yet in that commit, and status reports an unstaged modification.
+**`--source=HEAD~2`** names the commit to read from, here the first commit, two back from the tip. The working file loses its `olive 3` line, because that line did not exist yet in that commit, and status reports an unstaged modification.
 
 `git show :recipes.txt` is the check that makes the scope clear: the **index** still holds the five-line version. With no `--staged`, `--source` affected only the working file. You are not on an old commit and the branch has not moved; one file in your working tree has old content, which is a perfectly ordinary state to be in while you compare.
 
@@ -267,7 +267,7 @@ $ git log --oneline
 6a1f381 Record the first order sheet
 ```
 
-`git reset` with no commit and no mode means `--mixed` against HEAD: reset the index, keep the working tree. `prices.csv` becomes **`??`**, untracked — the index no longer lists it, while the file itself is untouched on disk. The branch did not move this time, because no commit was named.
+`git reset` with no commit and no mode means `--mixed` against HEAD: reset the index, keep the working tree. `prices.csv` becomes **`??`**, untracked. The index no longer lists it, while the file itself is untouched on disk. The branch did not move this time, because no commit was named.
 
 That is the mode behind the hint Git prints in a long status listing when it suggests unstaging a path. Here the two commands together have walked the removed commit all the way back out to an untracked file, without losing a byte of content.
 

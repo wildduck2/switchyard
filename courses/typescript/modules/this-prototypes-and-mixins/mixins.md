@@ -1,7 +1,7 @@
 ---
 id: mixins
 title: "Mixins"
-summary: "A mixin is a function that takes a base class and returns a new class extending it with extra members — a way to compose behaviour from several sources when single inheritance only lets a class extend one parent. TypeScript types the pattern with a `Constructor` helper type (`new (...args: any[]) => T`) and a generic base parameter, so the returned class carries every mixed-in member with full type-checking. This lesson builds a `Constructor` helper, writes two mixins, stacks them onto a base class, and uses a constrained `Constructor<{...}>` to require that the base already has the members a mixin depends on."
+summary: "A mixin is a function that takes a base class and returns a new class extending it with extra members, a way to compose behaviour from several sources when single inheritance only lets a class extend one parent. TypeScript types the pattern with a `Constructor` helper type (`new (...args: any[]) => T`) and a generic base parameter, so the returned class carries every mixed-in member with full type-checking. This lesson builds a `Constructor` helper, writes two mixins, stacks them onto a base class, and uses a constrained `Constructor<{...}>` to require that the base already has the members a mixin depends on."
 minutes: 27
 objectives:
   - "Define the `Constructor<T>` helper type for a class constructor"
@@ -20,16 +20,16 @@ resources:
   - title: "TypeScript Handbook: class expressions"
     url: https://www.typescriptlang.org/docs/handbook/2/classes.html#class-expressions
     kind: docs
-    note: "A mixin returns an anonymous `class extends Base {}` — a class expression. This is the reference for the unnamed-class syntax at the heart of the pattern."
+    note: "A mixin returns an anonymous `class extends Base {}`, a class expression. This is the reference for the unnamed-class syntax at the heart of the pattern."
   - title: "MDN: new operator"
     url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Operators/new
     kind: reference
-    note: "The construct signature `new (...args) => T` that the `Constructor` helper type describes — what it means for a value to be callable with `new`."
+    note: "The construct signature `new (...args) => T` that the `Constructor` helper type describes, what it means for a value to be callable with `new`."
 ---
 
 ## Why mixins
 
-A class can `extend` only one parent. When a type needs behaviour from several independent sources — say, "it can be serialized" *and* "it can be greeted" — single inheritance forces you to pick one and copy the rest. A **mixin** sidesteps that: it is a function that takes a base class and returns a subclass with extra members bolted on. Because the base is a parameter, you can feed the output of one mixin into the next and stack them. The pattern rests on one helper type that describes "a thing you can call with `new`":
+A class can `extend` only one parent. When a type needs behaviour from several independent sources (say, "it can be serialized" *and* "it can be greeted"), single inheritance forces you to pick one and copy the rest. A **mixin** sidesteps that: it is a function that takes a base class and returns a subclass with extra members bolted on. Because the base is a parameter, you can feed the output of one mixin into the next and stack them. The pattern rests on one helper type that describes "a thing you can call with `new`":
 
 ```console runnable
 $ cd ~/lab/this-prototypes-and-mixins
@@ -70,13 +70,13 @@ hi Ada
 {"name":"Ada"}
 ```
 
-`Constructor<T>` is the key type: `new (...args: any[]) => T` means "anything you can call with `new` and any arguments, producing a `T`." Each mixin is generic over `TBase extends Constructor`, takes a `Base` class, and returns `class extends Base { … }` — an anonymous class expression that keeps everything the base had and adds its own method. `Serializable` adds `serialize`; `Greetable` adds `greet`. `Greetable(Serializable(Animal))` stacks them: the result `Fancy` is a class with `name` (from `Animal`), `serialize` (from `Serializable`), and `greet` (from `Greetable`), all type-checked. `new Fancy("Ada").greet()` is `hi Ada`, and `serialize()` turns the instance into `{"name":"Ada"}`.
+`Constructor<T>` is the key type: `new (...args: any[]) => T` means "anything you can call with `new` and any arguments, producing a `T`." Each mixin is generic over `TBase extends Constructor`, takes a `Base` class, and returns `class extends Base { … }`, an anonymous class expression that keeps everything the base had and adds its own method. `Serializable` adds `serialize`; `Greetable` adds `greet`. `Greetable(Serializable(Animal))` stacks them: the result `Fancy` is a class with `name` (from `Animal`), `serialize` (from `Serializable`), and `greet` (from `Greetable`), all type-checked. `new Fancy("Ada").greet()` is `hi Ada`, and `serialize()` turns the instance into `{"name":"Ada"}`.
 
 ```quiz
 id: mx-constructor-type
 question: "What does the helper type `type Constructor<T = {}> = new (...args: any[]) => T` describe?"
 options:
-  - text: "Any value callable with `new` and any arguments, producing a `T` — i.e. a class/constructor function"
+  - text: "Any value callable with `new` and any arguments, producing a `T`, i.e. a class/constructor function"
     correct: true
   - "An instance of class `T`"
   - "A function that returns a `T` without `new`"
@@ -86,7 +86,7 @@ explain: "`new (...args: any[]) => T` is a construct signature: it matches anyth
 
 ## Requiring members from the base
 
-The `Serializable` mixin worked on any base, but `Greetable` read `this.name` — it only makes sense on a base that *has* a `name`. The constraint `TBase extends Constructor<{ name: string }>` encodes exactly that requirement: the mixin accepts only bases whose instances have a `name: string`. Hand it a base without one and the compiler rejects the call before anything runs:
+The `Serializable` mixin worked on any base, but `Greetable` read `this.name`. It only makes sense on a base that *has* a `name`. The constraint `TBase extends Constructor<{ name: string }>` encodes exactly that requirement: the mixin accepts only bases whose instances have a `name: string`. Hand it a base without one and the compiler rejects the call before anything runs:
 
 ```console runnable
 $ cat > mixin-bad.ts <<'EOF'
@@ -121,7 +121,7 @@ options:
   - "Add a runtime `if (!this.id) throw` check"
   - "Cast `this` to `any` inside the mixin"
   - "Nothing can check it; mixins are untyped"
-explain: "Constraining the generic base to `Constructor<{ id: string }>` tells TypeScript the mixin only accepts bases whose instances have `id`. Applying it to a base without `id` is `TS2345` at the call site — checked, not hoped."
+explain: "Constraining the generic base to `Constructor<{ id: string }>` tells TypeScript the mixin only accepts bases whose instances have `id`. Applying it to a base without `id` is `TS2345` at the call site, checked, not hoped."
 ```
 
 ```mistakes

@@ -1003,7 +1003,7 @@ error: could not compile `wrapper` (bin "wrapper") due to 1 previous error
 > - the type has methods that are likely to collide with methods on the target type; or
 > - committing to deref coercion as part of the public API is not desirable.
 
-A newtype often exists to be a different type: one with fewer operations, or checks the inner type doesn't make. The Book: "If we didn’t want the Wrapper type to have all the methods of the inner type—for example, to restrict the Wrapper type’s behavior—we would have to implement just the methods we do want manually." A `Deref` to a slice, `[String]`, instead of the `Vec`, is a middle way: it gives the reading methods, `len`, indexing, `iter`, `join`, and no `push`, since a slice can't grow, even with `DerefMut`. The third practice task builds such a type.
+A newtype often exists to be a different type: one with fewer operations, or checks the inner type doesn't make. The Book: "If we didn’t want the Wrapper type to have all the methods of the inner type (for example, to restrict the Wrapper type’s behavior) we would have to implement just the methods we do want manually." A `Deref` to a slice, `[String]`, instead of the `Vec`, is a middle way: it gives the reading methods, `len`, indexing, `iter`, `join`, and no `push`, since a slice can't grow, even with `DerefMut`. The third practice task builds such a type.
 
 ## Check yourself
 

@@ -376,7 +376,7 @@ explain: "`#[path]` changes which file holds the body, never the module's name."
 id: a-module-file-in-src-bin
 question: "A binary in `src/bin` grows to need a second file of its own. Where does that file go?"
 options:
-  - text: "In a subdirectory of `src/bin` with a `main.rs` beside it, because Cargo treats every file directly in `src/bin` as its own binary — and a module file there would be a binary with no `main`"
+  - text: "In a subdirectory of `src/bin` with a `main.rs` beside it, because Cargo treats every file directly in `src/bin` as its own binary, and a module file there would be a binary with no `main`"
     correct: true
   - text: "Beside it in `src/bin`, declared with `mod` from the binary"
     correct: false

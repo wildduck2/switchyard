@@ -156,7 +156,7 @@ curl connects to 127.0.0.1 and sends `Host: Example.TEST:80`, odd case and a por
 
 Whatever reaches the application from the client's `Host` is the client's choice. A server that is the `default_server` gets every name nobody else claims, and its `$host` is then whatever the client typed. An application that writes password reset links from `Host` will write them to the attacker's domain. Give a proxying server explicit `server_name`s, and keep a default server that refuses the rest ([[servers-and-locations]]).
 
-Other proxies choose differently. Apache httpd sends the host from its `ProxyPass` URL, like nginx, unless `ProxyPreserveHost On`; Caddy "passes through incoming headers—including Host—to the backend without modifications". Moving a site between them changes what the application sees.
+Other proxies choose differently. Apache httpd sends the host from its `ProxyPass` URL, like nginx, unless `ProxyPreserveHost On`; Caddy "passes through incoming headers, including Host, to the backend without modifications". Moving a site between them changes what the application sees.
 
 ## Who the client was
 

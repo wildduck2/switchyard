@@ -102,7 +102,7 @@ $ psql -c "select coalesce(region,'(none)') as region, count(*) from sale group 
 (3 rows)
 ```
 
-Two things happened there worth noticing. `GROUP BY region` still groups by the *table's* column, not by the `coalesce` — inside `GROUP BY`, a name that exists in the table always means the table's column. And `ORDER BY region NULLS LAST` did nothing, because by the time `ORDER BY` runs, the output column called `region` is the `coalesce`, which is never null. `(none)` sorts before `north` because `(` sorts before a letter, and the `NULLS LAST` is dead text.
+Two things happened there worth noticing. `GROUP BY region` still groups by the *table's* column, not by the `coalesce`. Inside `GROUP BY`, a name that exists in the table always means the table's column. And `ORDER BY region NULLS LAST` did nothing, because by the time `ORDER BY` runs, the output column called `region` is the `coalesce`, which is never null. `(none)` sorts before `north` because `(` sorts before a letter, and the `NULLS LAST` is dead text.
 
 ## Every selected column must be grouped or aggregated
 
@@ -132,7 +132,7 @@ $ psql -c "select region, rep, count(*), sum(amount) from sale group by region, 
 (6 rows)
 ```
 
-Six groups now, one per distinct pair. `ana` appears twice because she sold in two regions, and each of her two groups has its own total. **Adding a column to `GROUP BY` can only make the groups smaller and more numerous**, never fewer — up to the limit of one group per row.
+Six groups now, one per distinct pair. `ana` appears twice because she sold in two regions, and each of her two groups has its own total. **Adding a column to `GROUP BY` can only make the groups smaller and more numerous**, never fewer, up to the limit of one group per row.
 
 ## Grouping by an expression
 
@@ -149,7 +149,7 @@ $ psql -c "select qty > 2 as big, count(*), sum(amount) from sale group by qty >
 
 Two groups, because the expression has two values here. Had any row's `qty` been null, the comparison would have been unknown and there would have been a third group printing as a blank.
 
-Repeating the expression in two places is tedious, and here — unlike in `WHERE` — the output name works:
+Repeating the expression in two places is tedious, and here (unlike in `WHERE`) the output name works:
 
 ```console runnable
 $ psql -c "select qty > 2 as big, count(*) from sale group by big order by 1"
@@ -192,7 +192,7 @@ $ psql -c "select id, region, rep, count(*) from sale group by id order by id"
 (7 rows)
 ```
 
-`region` and `rep` are neither grouped nor aggregated, and the query is accepted. Grouping by the primary key means each group holds exactly one row of `sale`, so every other column of that table does have a single value per group — the server knows this from the key declaration and allows it. This is the only such case: a `UNIQUE` constraint on a nullable column is not enough, and the dependency does not reach through a join to another table.
+`region` and `rep` are neither grouped nor aggregated, and the query is accepted. Grouping by the primary key means each group holds exactly one row of `sale`, so every other column of that table does have a single value per group. The server knows this from the key declaration and allows it. This is the only such case: a `UNIQUE` constraint on a nullable column is not enough, and the dependency does not reach through a join to another table.
 
 Remove the key from the grouping and the exception goes with it:
 
@@ -203,7 +203,7 @@ LINE 1: select id, count(*) from sale group by region
                ^
 ```
 
-In practice this exception is what makes `select p.*, count(c.id) from parent p left join child c on … group by p.id` legal, which is a common and useful shape — see [[joins]] for the join half of it.
+In practice this exception is what makes `select p.*, count(c.id) from parent p left join child c on … group by p.id` legal, which is a common and useful shape. See [[joins]] for the join half of it.
 
 ## Grouping by what you do not select
 
@@ -236,7 +236,7 @@ south
 
 ```
 
-The blank third line in each is the null group, and the two outputs are identical — they are two spellings of the same operation, and the planner produces much the same plan for both. Prefer `DISTINCT` when you want distinct rows and `GROUP BY` when you want groups to aggregate; writing `SELECT DISTINCT` over an aggregate query is usually a sign that the grouping is wrong, as [[joins]] showed for a fanned-out report.
+The blank third line in each is the null group, and the two outputs are identical: they are two spellings of the same operation, and the planner produces much the same plan for both. Prefer `DISTINCT` when you want distinct rows and `GROUP BY` when you want groups to aggregate; writing `SELECT DISTINCT` over an aggregate query is usually a sign that the grouping is wrong, as [[joins]] showed for a fanned-out report.
 
 Four ways of counting the same column, which are four different questions:
 
@@ -271,7 +271,7 @@ LINE 1: select region, count(*) from sale where count(*) > 1 group b...
                                                 ^
 ```
 
-And why an aggregate inside another aggregate is too — there is only one level of grouping per query, and summing the counts of groups means grouping twice, which takes a subquery:
+And why an aggregate inside another aggregate is too. There is only one level of grouping per query, and summing the counts of groups means grouping twice, which takes a subquery:
 
 ```console runnable
 $ psql -c "select sum(count(*)) from sale group by region"
@@ -291,7 +291,7 @@ $ psql -tA -F '|' -c "select (select count(*) from (select count(*), sum(amount)
 1|0
 ```
 
-No region is `west`, so no rows reach either aggregate. The query without `GROUP BY` still returns **one row** — its single group exists whether or not anything fell into it — holding `0` for the count and null for the sum. The query with `GROUP BY` returns **no rows at all**, because there are no values to form a group from.
+No region is `west`, so no rows reach either aggregate. The query without `GROUP BY` still returns **one row** (its single group exists whether or not anything fell into it), holding `0` for the count and null for the sum. The query with `GROUP BY` returns **no rows at all**, because there are no values to form a group from.
 
 This is behind a whole class of reports that come back empty when they should show a zero. The fix is an outer join from a table that does have the rows you want to see, with `coalesce` over the aggregate, which is the shape the fan-out lesson in [[joins]] ends on.
 
@@ -304,7 +304,7 @@ HashAggregate  (cost=1.11..1.13 rows=2 width=14)
   ->  Seq Scan on sale  (cost=0.00..1.07 rows=7 width=6)
 ```
 
-`HashAggregate` builds one hash entry per group and is the usual choice; `GroupAggregate` appears instead when the input is already sorted by the grouping key, which an index can arrange. The `Group Key` line is worth checking when a report is wrong — it says what the server thinks the groups are.
+`HashAggregate` builds one hash entry per group and is the usual choice; `GroupAggregate` appears instead when the input is already sorted by the grouping key, which an index can arrange. The `Group Key` line is worth checking when a report is wrong: it says what the server thinks the groups are.
 
 Without `GROUP BY` the node is a plain `Aggregate`, since there is nothing to key on:
 
@@ -314,7 +314,7 @@ Aggregate  (cost=1.09..1.10 rows=1 width=8)
   ->  Seq Scan on sale  (cost=0.00..1.07 rows=7 width=0)
 ```
 
-Per-row ranking and running totals need neither node, because they do not collapse rows at all — that is [[window-functions]], and the distinction between collapsing and not collapsing is the one thing to carry into it.
+Per-row ranking and running totals need neither node, because they do not collapse rows at all. That is [[window-functions]], and the distinction between collapsing and not collapsing is the one thing to carry into it.
 
 ```quiz
 id: gb-shape

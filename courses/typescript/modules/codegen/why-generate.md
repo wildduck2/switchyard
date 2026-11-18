@@ -1,7 +1,7 @@
 ---
 id: why-generate
 title: "Why generate"
-summary: "When a server already describes its shapes and endpoints in a schema, hand-writing the matching TypeScript types and a client is copying a source of truth by hand — and every copy drifts the moment the server changes. Code generation reads that one schema and emits the types and the client from it, so they move in lockstep with the API; this lesson shows the schema this module turns into TypeScript, the generated result it is heading for, and the honest trade you make by adding a generator to your build."
+summary: "When a server already describes its shapes and endpoints in a schema, hand-writing the matching TypeScript types and a client is copying a source of truth by hand, and every copy drifts the moment the server changes. Code generation reads that one schema and emits the types and the client from it, so they move in lockstep with the API; this lesson shows the schema this module turns into TypeScript, the generated result it is heading for, and the honest trade you make by adding a generator to your build."
 minutes: 22
 objectives:
   - "Explain what a code generator is: a program whose input is a schema and whose output is source code"
@@ -24,16 +24,16 @@ resources:
   - title: "TypeScript: everyday types"
     url: https://www.typescriptlang.org/docs/handbook/2/everyday-types.html
     kind: docs
-    note: "The type syntax the generator emits — interfaces, arrays, optional members. Worth a glance so the emitted output reads as familiar."
+    note: "The type syntax the generator emits (interfaces, arrays, optional members). Worth a glance so the emitted output reads as familiar."
 ---
 
 ## A generator is a program that writes code
 
-A **code generator** is an ordinary program. Its input is a *schema* — a machine-readable description of some shapes and operations — and its output is *source code*: files you commit and import like any other. Nothing magical happens. The generator reads the schema, walks it, and prints TypeScript text that matches it.
+A **code generator** is an ordinary program. Its input is a *schema* (a machine-readable description of some shapes and operations) and its output is *source code*: files you commit and import like any other. Nothing magical happens. The generator reads the schema, walks it, and prints TypeScript text that matches it.
 
-The reason to bother is drift. A backend that exposes a REST API almost always has a description of it somewhere — an OpenAPI document, a JSON-Schema file, a Protobuf definition. That description is the source of truth for what the API accepts and returns. If you then sit down and hand-write a `User` interface and a `getUser` function in your frontend, you have made a *second* copy of that truth, in a different language, maintained by a different person, updated on a different schedule. The first time the server adds a field or renames one, your hand-written copy is wrong and the compiler cannot tell, because it only knows about your copy, not the server's.
+The reason to bother is drift. A backend that exposes a REST API almost always has a description of it somewhere: an OpenAPI document, a JSON-Schema file, a Protobuf definition. That description is the source of truth for what the API accepts and returns. If you then sit down and hand-write a `User` interface and a `getUser` function in your frontend, you have made a *second* copy of that truth, in a different language, maintained by a different person, updated on a different schedule. The first time the server adds a field or renames one, your hand-written copy is wrong and the compiler cannot tell, because it only knows about your copy, not the server's.
 
-Generation removes the second copy. You keep one source — the schema — and derive the types and the client from it with a command. Change the schema, re-run the command, and the types and client change with it. The compiler now catches a mismatch, because the types it checks against were produced from the same description the server honors.
+Generation removes the second copy. You keep one source, the schema, and derive the types and the client from it with a command. Change the schema, re-run the command, and the types and client change with it. The compiler now catches a mismatch, because the types it checks against were produced from the same description the server honors.
 
 ## The schema this module starts from
 
@@ -93,11 +93,11 @@ $ cat > api.schema.json <<'EOF'
 EOF
 ```
 
-Each property names a JSON-Schema type: `"integer"`, `"string"`, `"boolean"`, an `"array"` with an `items` subschema, or a `"$ref"` pointing at one of the `$defs`. The `required` list says which properties must be present. An endpoint has an `operationId` (the function name to generate), an HTTP `method` and `path`, optional `params` and `body`, and a `response` — each of those a type node the same as a property's. A real OpenAPI document is richer than this (content types, status codes, references across files), and production tools like openapi-typescript parse the whole specification. This trimmed shape keeps the parsing readable while staying recognizably JSON Schema.
+Each property names a JSON-Schema type: `"integer"`, `"string"`, `"boolean"`, an `"array"` with an `items` subschema, or a `"$ref"` pointing at one of the `$defs`. The `required` list says which properties must be present. An endpoint has an `operationId` (the function name to generate), an HTTP `method` and `path`, optional `params` and `body`, and a `response`, each of those a type node the same as a property's. A real OpenAPI document is richer than this (content types, status codes, references across files), and production tools like openapi-typescript parse the whole specification. This trimmed shape keeps the parsing readable while staying recognizably JSON Schema.
 
 ## Where this module is going
 
-By the end of the module, one command turns that schema into this file — interfaces for the entities and a typed client for the endpoints:
+By the end of the module, one command turns that schema into this file (interfaces for the entities and a typed client for the endpoints):
 
 ```ts
 // GENERATED by generate.ts — do not edit by hand.
@@ -140,7 +140,7 @@ Generation is not free, so it is not always worth it.
 
 It earns its place when the schema is large or changes often, when more than one consumer needs the same types (a web app and a mobile app and a server-to-server client), when the API already publishes an OpenAPI or JSON-Schema document you can consume directly, and when a drift between your types and the server is a bug you keep paying for. In those cases the generator pays back its setup many times over.
 
-It is overkill when the surface is two endpoints and one shape that never change — hand-writing a `User` interface there is less work than wiring up a generator, a build step, and a file nobody is allowed to edit. And it is the wrong tool when there is no schema to generate *from*: if the truth lives only in the server's code and is never written down, generation has nothing to read, and you are back to hand-writing (or extracting a schema first).
+It is overkill when the surface is two endpoints and one shape that never change: hand-writing a `User` interface there is less work than wiring up a generator, a build step, and a file nobody is allowed to edit. And it is the wrong tool when there is no schema to generate *from*: if the truth lives only in the server's code and is never written down, generation has nothing to read, and you are back to hand-writing (or extracting a schema first).
 
 ```quiz
 id: why-gen-drift
@@ -158,7 +158,7 @@ explain: "A hand-written type is a second copy of a truth that lives in the sche
 id: why-gen-cost
 question: "When is adding a code generator NOT worth it?"
 options:
-  - text: "When the API is a couple of stable endpoints with one shape — hand-writing the type is less work than a generator, a build step, and a no-edit file"
+  - text: "When the API is a couple of stable endpoints with one shape: hand-writing the type is less work than a generator, a build step, and a no-edit file"
     correct: true
   - "Whenever the project uses a build step already"
   - "Whenever the API returns JSON"
@@ -168,7 +168,7 @@ explain: "Codegen pays off on large, evolving, or shared schemas. For a tiny sta
 
 ```mistakes
 - **Generating what you could hand-write in a minute.** A generator is machinery: a build step, generated files, a tool to keep current. For two stable shapes that is more moving parts than the problem has. Reach for codegen when the schema is big, shared, or changing.
-- **Generating with no schema to generate from.** Codegen needs a source of truth it can read — OpenAPI, JSON Schema, a database schema. If the only description of the API is the server's handwritten code, there is nothing to consume; extract a schema first or hand-write.
+- **Generating with no schema to generate from.** Codegen needs a source of truth it can read: OpenAPI, JSON Schema, a database schema. If the only description of the API is the server's handwritten code, there is nothing to consume; extract a schema first or hand-write.
 - **Treating generated files as editable.** The output is a derived artifact, like compiled JavaScript. Edit it and your change vanishes the next time anyone regenerates. The later lessons give the generated file a banner and a drift check precisely so nobody is tempted.
 - **Thinking the generator replaces understanding the types.** You still read, review, and type-check the output. Generation writes the boilerplate; it does not excuse you from knowing what `User[]` or `Promise<User>` means.
 ```
@@ -179,7 +179,7 @@ title: Read the schema as data
 goal: |
   Work in `~/lab/codegen/intro` (the schema you wrote above is there). Create `count.ts` that reads `api.schema.json` with `readFileSync` from `node:fs`, parses it with `JSON.parse`, and prints one line: the number of entity definitions under `$defs` and the number of `endpoints`, in the exact form `2 types, 3 endpoints`.
 
-  No generator yet — this is just reading the input as data, to prove the schema is a plain JSON document.
+  No generator yet. This is just reading the input as data, to prove the schema is a plain JSON document.
 setup: |
   mkdir -p /home/learner/lab/codegen/intro
   cat > /home/learner/lab/codegen/intro/api.schema.json <<'EOF'
@@ -198,7 +198,7 @@ setup: |
 hints:
   - "`JSON.parse(readFileSync(\"api.schema.json\", \"utf8\"))` gives you a plain object."
   - "`Object.keys(doc.$defs).length` counts the entities; `doc.endpoints.length` counts the endpoints."
-  - "Run it with `tsx count.ts` — the node globals exist at runtime, no `@types/node` needed."
+  - "Run it with `tsx count.ts`: the node globals exist at runtime, no `@types/node` needed."
 checks:
   - name: counts the types and endpoints
     run: 'cd /home/learner/lab/codegen/intro && tsx count.ts'

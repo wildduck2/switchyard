@@ -1,7 +1,7 @@
 ---
 id: custom-and-context-hooks
 title: Custom and context hooks
-summary: "A custom hook is a function that calls other hooks, and the compiler types it from what it returns — with `as const` turning a returned pair into a fixed `readonly` tuple so the two elements keep their own types. Context is the other half: `createContext<T | null>(null)` gives a typed context whose value is nullable until a provider supplies it, and a small `useContext` wrapper that throws on `null` hands the rest of your app a non-null value. This lesson types both, and watches the compiler force the null check that makes a context safe to use."
+summary: "A custom hook is a function that calls other hooks, and the compiler types it from what it returns, with `as const` turning a returned pair into a fixed `readonly` tuple so the two elements keep their own types. Context is the other half: `createContext<T | null>(null)` gives a typed context whose value is nullable until a provider supplies it, and a small `useContext` wrapper that throws on `null` hands the rest of your app a non-null value. This lesson types both, and watches the compiler force the null check that makes a context safe to use."
 minutes: 26
 objectives:
   - "Write a custom hook and read its inferred return type"
@@ -29,7 +29,7 @@ resources:
 
 ## A custom hook is typed by what it returns
 
-A custom hook is just a function whose name starts with `use` and which calls other hooks. There is no special type for it — the compiler infers its type from its body and its return, exactly like any function. The one subtlety is *how you return more than one value*. Return a bare array and the compiler widens it to a union array; add `as const` and it stays a fixed tuple, each slot keeping its own type:
+A custom hook is just a function whose name starts with `use` and which calls other hooks. There is no special type for it: the compiler infers its type from its body and its return, exactly like any function. The one subtlety is *how you return more than one value*. Return a bare array and the compiler widens it to a union array; add `as const` and it stays a fixed tuple, each slot keeping its own type:
 
 ```console runnable
 $ mkdir -p ~/lab/typing-react/customhooks
@@ -62,7 +62,7 @@ declare const result: readonly [boolean, () => void];
 export { useToggle, result };
 ```
 
-`useToggle` returns `readonly [boolean, () => void]` — a two-element tuple: the current flag, and a function that flips it. That is what the caller wants, so they can destructure `const [on, toggle] = useToggle(false)` and have `on` typed `boolean` and `toggle` typed `() => void`. Without `as const`, `[on, toggle]` would widen to `(boolean | (() => void))[]` — an array where each element is *either* type, and destructuring would give you the useless union on both. The `as const` from [[variables-and-operators]] is what makes a returned pair behave like `useState`'s tuple. Return an *object* instead (`{ on, toggle }`) and you get named fields with their own types for free — either shape is fine; the tuple just needs the `as const`.
+`useToggle` returns `readonly [boolean, () => void]`, a two-element tuple: the current flag, and a function that flips it. That is what the caller wants, so they can destructure `const [on, toggle] = useToggle(false)` and have `on` typed `boolean` and `toggle` typed `() => void`. Without `as const`, `[on, toggle]` would widen to `(boolean | (() => void))[]`: an array where each element is *either* type, and destructuring would give you the useless union on both. The `as const` from [[variables-and-operators]] is what makes a returned pair behave like `useState`'s tuple. Return an *object* instead (`{ on, toggle }`) and you get named fields with their own types for free. Either shape is fine; the tuple just needs the `as const`.
 
 ```quiz
 id: tr-custom-asconst
@@ -73,7 +73,7 @@ options:
   - "`as const` makes the hook run only once"
   - "It is required syntax for any hook"
   - "It converts the array to an object"
-explain: "A plain returned array is inferred as an array of the union of its element types, so destructuring gives the union on every slot. `as const` makes it a `readonly` tuple, so slot 0 is the value's type and slot 1 is the setter's — the shape `useState` returns. Returning an object avoids the issue a different way."
+explain: "A plain returned array is inferred as an array of the union of its element types, so destructuring gives the union on every slot. `as const` makes it a `readonly` tuple, so slot 0 is the value's type and slot 1 is the setter's, the shape `useState` returns. Returning an object avoids the issue a different way."
 ```
 
 ## A typed context, nullable by default
@@ -110,11 +110,11 @@ declare function useTheme(): Theme;
 export { ThemeContext, useTheme };
 ```
 
-`ThemeContext` is `Context<Theme | null>` — its value is `Theme` once a provider supplies one, or `null` before that. Rather than make every consumer check for `null`, you write a small custom hook, `useTheme`, that does the check once: it reads the context, throws if it is `null` (which means someone forgot the provider), and otherwise returns a `Theme`. Read its declared type — `useTheme(): Theme`, with the `null` gone. Every component calls `useTheme()` and gets a guaranteed `Theme`; the nullability is handled in exactly one place.
+`ThemeContext` is `Context<Theme | null>`: its value is `Theme` once a provider supplies one, or `null` before that. Rather than make every consumer check for `null`, you write a small custom hook, `useTheme`, that does the check once: it reads the context, throws if it is `null` (which means someone forgot the provider), and otherwise returns a `Theme`. Read its declared type: `useTheme(): Theme`, with the `null` gone. Every component calls `useTheme()` and gets a guaranteed `Theme`; the nullability is handled in exactly one place.
 
 ## The compiler forces the null check
 
-The reason to wrap `useContext` is that the compiler will not let you skip the check. Read the raw context value and touch a property, and the `| null` stops you — the narrowing lesson [[narrowing]] in action:
+The reason to wrap `useContext` is that the compiler will not let you skip the check. Read the raw context value and touch a property, and the `| null` stops you, the narrowing lesson [[narrowing]] in action:
 
 ```console runnable
 $ cat > badcontext.tsx <<'EOF'
@@ -135,7 +135,7 @@ $ tsc --noEmit --jsx react-jsx badcontext.tsx
 badcontext.tsx(9,17): error TS18047: 'theme' is possibly 'null'.
 ```
 
-`TS18047` — `theme` is `Theme | null`, and reading `.color` on a possible `null` is exactly the runtime crash strict null checking exists to prevent. The fix is not `theme!` to assert the `null` away; it is the `useTheme` wrapper above, which checks once and hands back a non-null value. That is the whole payoff of the `T | null` context pattern: the type makes "did you wrap this in a provider?" a question the compiler asks for you.
+`TS18047`: `theme` is `Theme | null`, and reading `.color` on a possible `null` is exactly the runtime crash strict null checking exists to prevent. The fix is not `theme!` to assert the `null` away; it is the `useTheme` wrapper above, which checks once and hands back a non-null value. That is the whole payoff of the `T | null` context pattern: the type makes "did you wrap this in a provider?" a question the compiler asks for you.
 
 ```mistakes
 - **Returning a bare array from a hook.** `return [a, b]` widens to `(A | B)[]`. Add `as const`, or return an object with named fields.

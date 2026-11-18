@@ -92,7 +92,7 @@ false
 
 `attr/` is the **attributes** that apply, which is empty for every file here.
 
-The values are `lf`, `crlf`, `mixed` for a file with both, and `-text` for content Git considers binary. `logo.png` gets `-text` without any rule being written, because it contains a NUL byte — that is the automatic test, and it is the same one `git diff` uses to decide whether to print a file.
+The values are `lf`, `crlf`, `mixed` for a file with both, and `-text` for content Git considers binary. `logo.png` gets `-text` without any rule being written, because it contains a NUL byte. That is the automatic test, and it is the same one `git diff` uses to decide whether to print a file.
 
 `core.autocrlf` is `false`, so no conversion is happening in either direction. Whatever bytes a file has go in, and the same bytes come out.
 
@@ -125,7 +125,7 @@ $ git status --short
 ?? .gitattributes
 ```
 
-One line in `.gitattributes`, and the `attr/` column fills in — but nothing has moved yet. The index still holds CRLF, and `git status` has suddenly found two modified files.
+One line in `.gitattributes`, and the `attr/` column fills in, but nothing has moved yet. The index still holds CRLF, and `git status` has suddenly found two modified files.
 
 Nothing was edited. What changed is how Git compares: with `text` set, it converts the working-tree file to LF before comparing it to the index, and for `windows.txt` and `mixed.txt` the converted content no longer matches what was committed. The attribute has made Git notice a difference that was always there.
 
@@ -155,7 +155,7 @@ Stall 2: jam^M$
 Stall 3: cheese^M$
 ```
 
-`git add --renormalize` is `git add` with one difference: instead of taking the working-tree file as it is, it takes the content that is **already in the index**, runs it through the conversion the attributes now ask for, and stages the result. It is the command for exactly this moment — the rules changed, and the stored content has to catch up.
+`git add --renormalize` is `git add` with one difference: instead of taking the working-tree file as it is, it takes the content that is **already in the index**, runs it through the conversion the attributes now ask for, and stages the result. It is the command for exactly this moment: the rules changed, and the stored content has to catch up.
 
 The staged diff is the whole of both files, because every line's ending changed. `git show :windows.txt` reads the staged content, and it is LF now. The working-tree file has not been touched: it is still CRLF on disk, and that is fine, because Git is converting when it compares.
 
@@ -184,7 +184,7 @@ i/lf    w/lf    attr/text             	windows.txt
 i/lf    w/lf    attr/                 	yard.md
 ```
 
-The hash of that commit will not be the one printed above: you are making it now, with your own clock. Commit the conversion and the `.gitattributes` that caused it together — they belong in one commit, because the rule and the content it requires are the same change. Delete the file, check it out again, and the working tree now gets LF as well: the index has LF, `core.eol` is unset so native is used, and on this machine native is LF.
+The hash of that commit will not be the one printed above: you are making it now, with your own clock. Commit the conversion and the `.gitattributes` that caused it together: they belong in one commit, because the rule and the content it requires are the same change. Delete the file, check it out again, and the working tree now gets LF as well: the index has LF, `core.eol` is unset so native is used, and on this machine native is LF.
 
 ```quiz
 id: eol-renormalize
@@ -220,7 +220,7 @@ i/lf    w/crlf  attr/                 	yard.md
 $ git status --short
 ```
 
-`core.autocrlf true` is the Windows setting: convert to CRLF on checkout, convert back to LF on the way in. `yard.md` is CRLF on disk now, the index still has LF, and `git status` is clean — which is the whole point. The conversion is invisible as long as it is symmetrical.
+`core.autocrlf true` is the Windows setting: convert to CRLF on checkout, convert back to LF on the way in. `yard.md` is CRLF on disk now, the index still has LF, and `git status` is clean, which is the whole point. The conversion is invisible as long as it is symmetrical.
 
 ```console runnable
 $ git config set --local core.autocrlf input
@@ -273,7 +273,7 @@ $ git config unset --local core.autocrlf
 
 ## Overriding what the working tree gets
 
-A local setting is the wrong tool when a particular file has to have particular endings wherever it is checked out — a fixture a test compares byte for byte, a script a Windows tool reads. The `eol` attribute says so in the project.
+A local setting is the wrong tool when a particular file has to have particular endings wherever it is checked out: a fixture a test compares byte for byte, a script a Windows tool reads. The `eol` attribute says so in the project.
 
 ```console runnable
 $ printf "windows.txt eol=crlf\n" >> .gitattributes
@@ -310,7 +310,7 @@ windows.txt: text: set
 windows.txt: eol: crlf
 ```
 
-Two things in one block. `eol=crlf` implies `text` — setting an ending only makes sense for a file being converted, so Git sets the attribute that makes it one. That is why the `attr/` column says `text eol=crlf` when the file only mentions one of them.
+Two things in one block. `eol=crlf` implies `text`: setting an ending only makes sense for a file being converted, so Git sets the attribute that makes it one. That is why the `attr/` column says `text eol=crlf` when the file only mentions one of them.
 
 And the first command is a trap worth meeting once. `git check-attr` takes **one** attribute name followed by paths, so `eol` was read as a path and asked about `text`. Separate the two lists with `--` whenever you want more than one attribute, which is also the habit that keeps a file called `text` from being read as an attribute name.
 
@@ -372,7 +372,7 @@ $ git blame -- windows.txt
 ^0b31f97 (Day Baker 2026-09-20 07:00:00 +0000 3) Stall 3: cheese
 ```
 
-Every line of `windows.txt` is now attributed to the conversion commit — your own hash and date, from a moment ago — and the person who actually wrote those lines has vanished from the output. The fix is a file listing the commits blame should look straight through.
+Every line of `windows.txt` is now attributed to the conversion commit (your own hash and date, from a moment ago) and the person who actually wrote those lines has vanished from the output. The fix is a file listing the commits blame should look straight through.
 
 `.git-blame-ignore-revs` is the conventional name, one full hash per line, committed to the repository. `blame.ignoreRevsFile` points at it, and with that set, `git blame` skips the conversion and reaches the commit underneath. The caret on `^0b31f97` means that commit is the boundary of the search, which is the first commit here.
 
@@ -398,7 +398,7 @@ $ cat .gitattributes
 *.txt text
 ```
 
-`windows.txt` is `i/lf w/crlf`, stored as LF and checked out as CRLF, which is the attribute still in the working copy of `.gitattributes` from the experiment above — the committed version has only the `*.txt text` line.
+`windows.txt` is `i/lf w/crlf`, stored as LF and checked out as CRLF, which is the attribute still in the working copy of `.gitattributes` from the experiment above. The committed version has only the `*.txt text` line.
 
 What to take away. Line endings are two layers: `text` says a file is text and belongs to the project, `core.autocrlf` and `core.eol` say what this machine wants and belong to the person. Store LF, check out whatever is asked for. `git ls-files --eol` shows the index, the working tree and the rules side by side, and is the only way to see all three at once. After changing the rules, `git add --renormalize .` converts what is already stored, and the resulting commit wants a line in `.git-blame-ignore-revs`. `core.safecrlf true` refuses a conversion that would lose something.
 

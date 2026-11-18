@@ -38,7 +38,7 @@ $ cargo new lock
 note: see more `Cargo.toml` keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
 ```
 
-The second part is the one the language fights. A `&T` promises the compiler that nothing writes through it, and a lock's whole job is to write through one. `UnsafeCell<T>` is the opt-out — the standard library calls it "The core primitive for interior mutability in Rust", and every other interior-mutability type is built on it. What it does not do is make the writes safe: "UnsafeCell does nothing to avoid data races; they are still undefined behavior", and for threads the rule is that "conflicting non-synchronized accesses must be done via the APIs in core::sync::atomic".
+The second part is the one the language fights. A `&T` promises the compiler that nothing writes through it, and a lock's whole job is to write through one. `UnsafeCell<T>` is the opt-out: the standard library calls it "The core primitive for interior mutability in Rust", and every other interior-mutability type is built on it. What it does not do is make the writes safe: "UnsafeCell does nothing to avoid data races; they are still undefined behavior", and for threads the rule is that "conflicting non-synchronized accesses must be done via the APIs in core::sync::atomic".
 
 The compiler keeps its side of that bargain by refusing to share the cell at all:
 
@@ -103,7 +103,7 @@ error: could not compile `lock` (bin "lock") due to 1 previous error
 
 Read the chain from the bottom. `Scope::spawn` wants its closure to be `Send`. The closure captures `&lock`, so the closure is `Send` only if `&Lock<u32>` is, and a shared reference is `Send` only if what it points at is `Sync`. `Lock<u32>` is `Sync` only if all of its fields are, and `UnsafeCell<u32>` is not: it is the one type in the language that is deliberately not `Sync`, exactly so that this error happens.
 
-Nothing in the struct so far justifies overruling that. The flag and the guard are what will justify it, and the overruling is written `unsafe impl<T: Send> Sync for SpinLock<T> {}` — a promise, made by hand, that the accesses through the cell are synchronized after all. The `T: Send` on it is not decoration: a `&SpinLock<T>` lets another thread take the lock and get a `&mut T`, which is enough to move the value out, so the value has to be one that may cross threads. [[unsafe-rust]] is where the shape of such a promise was introduced; here is one worth making.
+Nothing in the struct so far justifies overruling that. The flag and the guard are what will justify it, and the overruling is written `unsafe impl<T: Send> Sync for SpinLock<T> {}`, a promise, made by hand, that the accesses through the cell are synchronized after all. The `T: Send` on it is not decoration: a `&SpinLock<T>` lets another thread take the lock and get a `&mut T`, which is enough to move the value out, so the value has to be one that may cross threads. [[unsafe-rust]] is where the shape of such a promise was introduced; here is one worth making.
 
 ## The lock that spins
 
@@ -191,13 +191,13 @@ $ cargo run -q --release
 
 Four lines carry the lock.
 
-`compare_exchange_weak(false, true, Ordering::Acquire, Ordering::Relaxed)` reads the flag and, if it is `false`, writes `true` — in one step that no other thread can interleave. The first argument is the value it must find, the second is what it writes, the third is the ordering if the swap happens, the fourth the ordering if it does not. The weak form is allowed to fail even when the flag was `false`, which on a machine with load-linked/store-conditional instructions, aarch64 among them, compiles to a tighter loop than the strong form; in a loop that retries anyway, a spurious failure costs one more turn. The failure ordering is `Relaxed` because a failed attempt learns nothing worth ordering.
+`compare_exchange_weak(false, true, Ordering::Acquire, Ordering::Relaxed)` reads the flag and, if it is `false`, writes `true`, in one step that no other thread can interleave. The first argument is the value it must find, the second is what it writes, the third is the ordering if the swap happens, the fourth the ordering if it does not. The weak form is allowed to fail even when the flag was `false`, which on a machine with load-linked/store-conditional instructions, aarch64 among them, compiles to a tighter loop than the strong form; in a loop that retries anyway, a spurious failure costs one more turn. The failure ordering is `Relaxed` because a failed attempt learns nothing worth ordering.
 
-`Ordering::Acquire` on success and `Ordering::Release` in the guard's `Drop` are the pair that makes the lock a lock. Everything the previous holder wrote before its release store is visible to the next holder after its acquiring swap. Drop one of the two and the flag still works as a flag — but the value it guards is no longer published, which is the mistake Miri catches later in this lesson.
+`Ordering::Acquire` on success and `Ordering::Release` in the guard's `Drop` are the pair that makes the lock a lock. Everything the previous holder wrote before its release store is visible to the next holder after its acquiring swap. Drop one of the two and the flag still works as a flag, but the value it guards is no longer published, which is the mistake Miri catches later in this lesson.
 
 `std::hint::spin_loop()` is the body of the wait. It emits the processor's pause-like instruction, `yield` on aarch64, which tells the core that this loop is a spin and it may lower its effort for a moment. It does not yield to the scheduler and it does not sleep.
 
-`Guard` is what `lock` returns, and it is the only way to the value: `Deref` hands out a `&T`, `DerefMut` a `&mut T`, and both reach the cell with `self.lock.value.get()`, which gives a `*mut T`. The uniqueness rules still apply to the reference made from that pointer — the guard is what makes them true, since only one guard exists at a time and `&mut self` on `deref_mut` means only one reference comes out of this one. `Drop` stores `false` and lets the next thread in.
+`Guard` is what `lock` returns, and it is the only way to the value: `Deref` hands out a `&T`, `DerefMut` a `&mut T`, and both reach the cell with `self.lock.value.get()`, which gives a `*mut T`. The uniqueness rules still apply to the reference made from that pointer: the guard is what makes them true, since only one guard exists at a time and `&mut self` on `deref_mut` means only one reference comes out of this one. `Drop` stores `false` and lets the next thread in.
 
 Four threads, 25_000 increments each, 100000 at the end: every increment landed.
 
@@ -297,7 +297,7 @@ $ cargo run -q --release
 the waiting threads tried the flag 4 times
 ```
 
-`TRIES` is a `static AtomicU64` bumped once per failed attempt, with `Ordering::Relaxed` because nothing is ordered against it — it is a counter, not a signal. The first line is the final value and the elapsed milliseconds: four increments in a little over 300 ms, which is the sleep. The second divides the counter by 1_000_000, so the three waiting threads asked for the flag roughly four million times to wait out one sleep. Both numbers move with the machine and its load; the shape does not.
+`TRIES` is a `static AtomicU64` bumped once per failed attempt, with `Ordering::Relaxed` because nothing is ordered against it: it is a counter, not a signal. The first line is the final value and the elapsed milliseconds: four increments in a little over 300 ms, which is the sleep. The second divides the counter by 1_000_000, so the three waiting threads asked for the flag roughly four million times to wait out one sleep. Both numbers move with the machine and its load; the shape does not.
 
 That is three cores held at full tilt doing nothing. A spin lock is the right tool when the critical section is a handful of instructions and the wait is shorter than the cost of a context switch. For anything longer, the waiter should stop running.
 
@@ -305,7 +305,7 @@ That is three cores held at full tilt doing nothing. A spin lock is the right to
 
 Every thread already has somewhere to sleep. `thread::park` "Blocks unless or until the current thread’s token is made available", and `Thread::unpark` makes that token available. The token is what keeps the pair honest: an unpark that arrives before the park is not lost, it leaves the token present and the next park returns at once.
 
-So the lock needs a place to keep the handles of the threads that are waiting, and the unlocking thread needs to wake them. The wait list is itself shared mutable state, so it gets a lock of its own — the spin lock from above, held for a push and nothing more:
+So the lock needs a place to keep the handles of the threads that are waiting, and the unlocking thread needs to wake them. The wait list is itself shared mutable state, so it gets a lock of its own, the spin lock from above, held for a push and nothing more:
 
 ```console runnable
 $ cat src/main.rs
@@ -511,13 +511,13 @@ $ cargo run -q --release
 
 The `state` is an `AtomicU32` rather than a bool, 0 free and 1 held, because that is the shape a futex wants if the wait list is ever replaced by one.
 
-The registration order in `lock` is the whole correctness argument. A thread that fails the compare-exchange takes the wait-list lock, re-reads the state, and only pushes its handle if the lock still looks held — then releases the wait-list lock and parks. The unlocking thread stores 0 and then drains the list, waking everyone on it. Because the push happens before the park and the drain happens after the store, a thread cannot be on the list without being woken, and a wakeup that arrives between the push and the park is kept by the token. The standard library's own warning is that "the coordination via the shared data structure is crucial" and that you "must not call unknown code between setting up for parking and calling park" — the `println!` in such a window is its example, because printing can park too.
+The registration order in `lock` is the whole correctness argument. A thread that fails the compare-exchange takes the wait-list lock, re-reads the state, and only pushes its handle if the lock still looks held, then releases the wait-list lock and parks. The unlocking thread stores 0 and then drains the list, waking everyone on it. Because the push happens before the park and the drain happens after the store, a thread cannot be on the list without being woken, and a wakeup that arrives between the push and the park is kept by the token. The standard library's own warning is that "the coordination via the shared data structure is crucial" and that you "must not call unknown code between setting up for parking and calling park". The `println!` in such a window is its example, because printing can park too.
 
 The re-read of the state inside the wait-list lock is the other half: without it, a thread could decide to park just as the holder finished draining an empty list, and sleep with the lock free.
 
 Spurious wakeups are handled by the loop. `park` may return without the token, so returning from it proves nothing; the thread goes back to the top and tries the compare-exchange again. Nothing in this lock ever assumes a wake means the lock is free.
 
-The counts tell the story. The same four threads and 100000 increments park 89 times in all — the contended increments are so short that the flag is usually free by the second look. The 300 ms holder costs 3 parks, not four million tries: the waiters stop running and the core is free for something else.
+The counts tell the story. The same four threads and 100000 increments park 89 times in all: the contended increments are so short that the flag is usually free by the second look. The 300 ms holder costs 3 parks, not four million tries: the waiters stop running and the core is free for something else.
 
 What this lock does not have: fairness, so a thread can be passed over repeatedly; a `try_lock`; a timeout; and any protection against being locked twice by the same thread, which parks it forever. Those are the next chapters, and they are why a real implementation is longer than a page.
 
@@ -533,7 +533,7 @@ test tests::every_increment_lands ... ok
 test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.43s
 ```
 
-The test is small on purpose — two threads, fifty increments each — because Miri is slow, and a schedule bug shows up in fifty steps as readily as in 25_000.
+The test is small on purpose (two threads, fifty increments each) because Miri is slow, and a schedule bug shows up in fifty steps as readily as in 25_000.
 
 Now weaken the release. The flag stays atomic, so there is still exactly one holder at a time; only the publishing is gone:
 
@@ -556,9 +556,9 @@ help: and (1) occurred earlier here
     = help: therefore from the perspective of data races, a retag has the same implications as a read or write
 ```
 
-Miri reports a data race between a non-atomic write on one thread and a retag write on another, and names both sides: the `&mut *self.mutex.value.get()` inside `DerefMut`, and the `*counter.lock() += 1` that called it. A retag is what the model does at every borrow — the help text says retags occur on all reborrows and when references are copied or moved, and that a retag carries the same weight as a read or a write for race detection. Without the release store and its matching acquire, the two threads' accesses to the value are unordered, and unordered conflicting accesses are undefined behavior no matter which one wins.
+Miri reports a data race between a non-atomic write on one thread and a retag write on another, and names both sides: the `&mut *self.mutex.value.get()` inside `DerefMut`, and the `*counter.lock() += 1` that called it. A retag is what the model does at every borrow: the help text says retags occur on all reborrows and when references are copied or moved, and that a retag carries the same weight as a read or a write for race detection. Without the release store and its matching acquire, the two threads' accesses to the value are unordered, and unordered conflicting accesses are undefined behavior no matter which one wins.
 
-The flag `-Zmiri-many-seeds=0..8` is doing real work here. Miri runs one schedule per execution, and a single default run can step through the race without hitting it — the same relaxed program passed when it was run once. The range is exclusive, so 0..8 asks for eight of them. A single clean Miri run is weak evidence about a concurrent program; a sweep of seeds is the honest version, and it is what [[capstone-unsafe]] used on the ring buffer.
+The flag `-Zmiri-many-seeds=0..8` is doing real work here. Miri runs one schedule per execution, and a single default run can step through the race without hitting it: the same relaxed program passed when it was run once. The range is exclusive, so 0..8 asks for eight of them. A single clean Miri run is weak evidence about a concurrent program; a sweep of seeds is the honest version, and it is what [[capstone-unsafe]] used on the ring buffer.
 
 ## What std's Mutex adds
 
@@ -600,11 +600,11 @@ poisoned: true
 the value is still there: 1
 ```
 
-Twelve bytes: a 4-byte futex word, a 1-byte poison flag, and the `u32` itself, padded. There is no `Vec` of thread handles, because on Linux the kernel keeps the wait queue — the futex syscall parks the thread against the address of that word, and the unlock wakes one waiter through the same address, only bothering with a syscall when the word says someone is waiting. The guard is 16 bytes: a reference to the mutex and the poison guard it restores on drop.
+Twelve bytes: a 4-byte futex word, a 1-byte poison flag, and the `u32` itself, padded. There is no `Vec` of thread handles, because on Linux the kernel keeps the wait queue: the futex syscall parks the thread against the address of that word, and the unlock wakes one waiter through the same address, only bothering with a syscall when the word says someone is waiting. The guard is 16 bytes: a reference to the mutex and the poison guard it restores on drop.
 
-Poisoning is the other addition, and the reason `lock` returns a `Result`. The strategy is one "where a mutex becomes poisoned if it recognizes that the thread holding it has panicked", so a guard dropped during a panic marks the mutex and every later `lock` returns an error. The value is not gone: "Poisoning is only advisory", and `PoisonError::into_inner` hands over the guard that would otherwise have been returned — which is how the last line prints the increment that the panicking thread had already made. What poisoning says is that an invariant may be half-written, and that the next thread should decide rather than assume.
+Poisoning is the other addition, and the reason `lock` returns a `Result`. The strategy is one "where a mutex becomes poisoned if it recognizes that the thread holding it has panicked", so a guard dropped during a panic marks the mutex and every later `lock` returns an error. The value is not gone: "Poisoning is only advisory", and `PoisonError::into_inner` hands over the guard that would otherwise have been returned, which is how the last line prints the increment that the panicking thread had already made. What poisoning says is that an invariant may be half-written, and that the next thread should decide rather than assume.
 
-Neither addition changes the three parts. A flag, a cell, a guard — the rest is how long a waiter is willing to wait, and what it is told when the last holder left in a hurry.
+Neither addition changes the three parts. A flag, a cell, a guard: the rest is how long a waiter is willing to wait, and what it is told when the last holder left in a hurry.
 
 ## Check yourself
 
@@ -627,7 +627,7 @@ explain: "`UnsafeCell` is the one type in the language that is deliberately not 
 id: the-bound-on-the-promise
 question: "The lock overrules that with `unsafe impl<T: Send> Sync for SpinLock<T> {}`. Why is the `T: Send` not decoration?"
 options:
-  - text: "A shared reference to the lock lets another thread take it and get a `&mut T`, which is enough to move the value out — so the value must be one that may cross threads"
+  - text: "A shared reference to the lock lets another thread take it and get a `&mut T`, which is enough to move the value out, so the value must be one that may cross threads"
     correct: true
   - text: "Without it the compiler would reject the `unsafe impl`"
     why: "An `unsafe impl` is a promise; the compiler checks nothing about it. The bound is there because the promise would otherwise be false."
@@ -640,7 +640,7 @@ explain: "Writing `unsafe impl Sync` is claiming that sharing the lock between t
 
 ```quiz
 id: the-four-arguments
-question: "`compare_exchange_weak(false, true, Ordering::Acquire, Ordering::Relaxed)` — what are the last two arguments, and why are they different?"
+question: "`compare_exchange_weak(false, true, Ordering::Acquire, Ordering::Relaxed)`: what are the last two arguments, and why are they different?"
 options:
   - text: "The ordering if the swap happens and the ordering if it does not; a failed attempt learns nothing worth ordering, so it can be `Relaxed`"
     correct: true
@@ -657,7 +657,7 @@ explain: "The weak form may also fail when the flag was free, which compiles to 
 id: what-the-release-publishes
 question: "`Ordering::Release` in the guard's `Drop` is weakened to `Relaxed`. The flag is still atomic, so there is still one holder at a time. What breaks?"
 options:
-  - text: "Nothing the previous holder wrote is published to the next one, so the two threads' accesses to the value are unordered — and unordered conflicting accesses are undefined behavior"
+  - text: "Nothing the previous holder wrote is published to the next one, so the two threads' accesses to the value are unordered, and unordered conflicting accesses are undefined behavior"
     correct: true
   - text: "Two threads can now hold the lock at once"
     why: "The compare-exchange is still indivisible, so the flag still admits one thread. Only the publishing is gone."
@@ -665,7 +665,7 @@ options:
     why: "A wrong total would be the lucky outcome. The program has undefined behavior, which may also look like the right answer."
   - text: "The guard's `Drop` may now run before the value is written"
     why: "Nothing reorders the body of the critical section past the end of the guard's lifetime in the source; the order that is lost is the one between threads."
-explain: "Miri names both sides of the race: the `&mut *self.mutex.value.get()` in `DerefMut`, and the increment that called it. One clean Miri run is weak evidence here — the same relaxed program passed when it was run once, and the race needed a sweep of seeds to appear."
+explain: "Miri names both sides of the race: the `&mut *self.mutex.value.get()` in `DerefMut`, and the increment that called it. One clean Miri run is weak evidence here: the same relaxed program passed when it was run once, and the race needed a sweep of seeds to appear."
 ```
 
 ```quiz
@@ -680,7 +680,7 @@ options:
     why: "No sleeping happens, which is exactly why the next section can count four million attempts."
   - text: "It inserts a memory fence so the next read of the flag is fresh"
     why: "No ordering is implied. The flag is read by an atomic operation, which does its own ordering."
-explain: "On aarch64 it compiles to a `yield` instruction. The thread is still on the core, still asking for the flag — which is why the measurement that follows is about the cost of waiting while running."
+explain: "On aarch64 it compiles to a `yield` instruction. The thread is still on the core, still asking for the flag, which is why the measurement that follows is about the cost of waiting while running."
 ```
 
 ```quiz
@@ -690,7 +690,7 @@ options:
   - text: "Spin when the critical section is a handful of instructions and the wait is shorter than a context switch; park when it is longer, so the cores are free for other work"
     correct: true
   - text: "Spin locks are always wrong outside the kernel"
-    why: "The same lesson's 100000 contended increments park only 89 times, because the sections are short — that is the case a spin lock is built for."
+    why: "The same lesson's 100000 contended increments park only 89 times, because the sections are short. That is the case a spin lock is built for."
   - text: "The parking mutex is faster, so it should always be used"
     why: "Both finish the 300 ms case in about the same wall time. What differs is what the three cores were doing while they waited."
   - text: "The four million attempts mean the spin lock loses increments"
@@ -710,7 +710,7 @@ options:
     why: "The wait-list lock is held for a push and nothing more, and never while parking."
   - text: "The lost wakeup, which is what the whole ordering is about"
     why: "That is what pushing before the park prevents, together with the drain happening after the store. The re-read is the other half."
-explain: "Parking is also allowed to return without the token, so returning from `park` proves nothing: the thread goes back to the top and tries the compare-exchange again. The standard library's warning is that the coordination via the shared data structure is crucial, and that you must not call unknown code between setting up for parking and calling park — printing, for one, can park too."
+explain: "Parking is also allowed to return without the token, so returning from `park` proves nothing: the thread goes back to the top and tries the compare-exchange again. The standard library's warning is that the coordination via the shared data structure is crucial, and that you must not call unknown code between setting up for parking and calling park: printing, for one, can park too."
 ```
 
 ```quiz
@@ -725,7 +725,7 @@ options:
     why: "Those are real gaps in the hand-built lock, and the standard library does not fill them either."
   - text: "A poison flag that destroys the value, so a panic while holding the lock loses it"
     why: "Poisoning is only advisory: `PoisonError::into_inner` hands over the guard, and the lesson prints the increment the panicking thread had already made."
-explain: "Neither addition changes the three parts. A flag, a cell, a guard — the rest is how long a waiter is willing to wait, and what it is told when the last holder left in a hurry."
+explain: "Neither addition changes the three parts. A flag, a cell, a guard: the rest is how long a waiter is willing to wait, and what it is told when the last holder left in a hurry."
 ```
 
 ## Practice
@@ -869,7 +869,7 @@ goal: |
 
   Put the bound on each impl that makes the promise true, and leave everything else alone. Afterwards the crate's test must still pass, and a type that must not pass the bound must be rejected by the compiler.
 hints:
-  - "A `&Mutex<T>` lets another thread take the lock and get a `&mut T` — enough to move the value out, so the value must be one that may cross threads."
+  - "A `&Mutex<T>` lets another thread take the lock and get a `&mut T`, enough to move the value out, so the value must be one that may cross threads."
   - "A `&Guard<'_, T>` derefs to a `&T`, so two threads holding a reference to one guard both have a reference to the value."
   - "`Send` is the trait for crossing a thread boundary, `Sync` the one for being referenced from two threads at once."
 folder: /home/learner/lab/shared

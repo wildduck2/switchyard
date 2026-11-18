@@ -1,7 +1,7 @@
 ---
 id: the-strict-family
 title: "The strict family"
-summary: "`strict` is one switch that turns on a whole family of checks at once — `noImplicitAny`, `strictNullChecks`, `strictPropertyInitialization`, and several more — and it is the single most important line in a `tsconfig.json`. This lesson compiles one file with `strict` off and then on to watch the errors appear, traces each error back to the family member that raised it, and explains why every new project should start with `strict: true` rather than switch the members on one at a time."
+summary: "`strict` is one switch that turns on a whole family of checks at once (`noImplicitAny`, `strictNullChecks`, `strictPropertyInitialization`, and several more) and it is the single most important line in a `tsconfig.json`. This lesson compiles one file with `strict` off and then on to watch the errors appear, traces each error back to the family member that raised it, and explains why every new project should start with `strict: true` rather than switch the members on one at a time."
 minutes: 28
 objectives:
   - "Explain that `strict` is an umbrella that enables a family of flags"
@@ -20,9 +20,9 @@ sources:
 
 ## One switch, a family of checks
 
-`strict` is a single boolean, but setting it to `true` turns on a group of related checks all at once. Each of those checks has its own name and its own flag, and `strict` is shorthand for "enable the whole set." The set grows over time — a new TypeScript release can add a member — so `strict: true` also means "keep up with the strongest default checking the compiler offers." For a new project this is the one setting you should never leave off.
+`strict` is a single boolean, but setting it to `true` turns on a group of related checks all at once. Each of those checks has its own name and its own flag, and `strict` is shorthand for "enable the whole set." The set grows over time (a new TypeScript release can add a member) so `strict: true` also means "keep up with the strongest default checking the compiler offers." For a new project this is the one setting you should never leave off.
 
-The way to understand the family is to watch it switch on. Here is a file with two ordinary-looking mistakes in it — a function whose parameter has no type, and a function that returns the result of `.find()` without handling the case where nothing is found:
+The way to understand the family is to watch it switch on. Here is a file with two ordinary-looking mistakes in it (a function whose parameter has no type, and a function that returns the result of `.find()` without handling the case where nothing is found):
 
 ```console runnable
 $ mkdir -p ~/lab/tsconfig-in-depth/strict
@@ -58,11 +58,11 @@ $ echo "exit $?"
 exit 0
 ```
 
-`value` was silently given the type `any`, so nothing about it is checked. And `.find()` returns `string | undefined` — it returns `undefined` when no element matches — but with the null checks off, the compiler lets you treat that `undefined` as a plain `string` and return it. The program would compile, ship, and then throw at runtime the first time `first` is handed a list with no long word in it. These are exactly the bugs `strict` exists to catch.
+`value` was silently given the type `any`, so nothing about it is checked. And `.find()` returns `string | undefined` (it returns `undefined` when no element matches), but with the null checks off, the compiler lets you treat that `undefined` as a plain `string` and return it. The program would compile, ship, and then throw at runtime the first time `first` is handed a list with no long word in it. These are exactly the bugs `strict` exists to catch.
 
 ## With strict on, both surface
 
-Change one word — `false` to `true` — and recompile. Two errors appear, one per mistake:
+Change one word (`false` to `true`) and recompile. Two errors appear, one per mistake:
 
 ```console runnable
 $ cat > tsconfig.json <<'EOF'
@@ -77,8 +77,8 @@ code.ts(7,3): error TS2322: Type 'string | undefined' is not assignable to type 
 
 Two different family members raised these:
 
-- **`noImplicitAny`** raised `TS7006`. A parameter with no annotation would default to `any`, and this flag forbids that silent `any` — you must either annotate `value` or let it be inferred from a real context. The "implicitly has an `any` type" wording is its signature.
-- **`strictNullChecks`** raised `TS2322`. With it on, `undefined` is a real, separate value in the type system, so `.find()`'s return type is `string | undefined` and you cannot return that where a `string` is promised. The nested second line — `Type 'undefined' is not assignable to type 'string'` — points at exactly which part of the union is the problem.
+- **`noImplicitAny`** raised `TS7006`. A parameter with no annotation would default to `any`, and this flag forbids that silent `any`: you must either annotate `value` or let it be inferred from a real context. The "implicitly has an `any` type" wording is its signature.
+- **`strictNullChecks`** raised `TS2322`. With it on, `undefined` is a real, separate value in the type system, so `.find()`'s return type is `string | undefined` and you cannot return that where a `string` is promised. The nested second line (`Type 'undefined' is not assignable to type 'string'`) points at exactly which part of the union is the problem.
 
 Both bugs were always there. `strict` is the difference between the compiler telling you now and your users telling you later.
 
@@ -117,7 +117,7 @@ $ tsc
 user.ts(2,3): error TS2564: Property 'name' has no initializer and is not definitely assigned in the constructor.
 ```
 
-`TS2564` says the field has no initializer and the constructor never assigns it, so the compiler cannot promise it is really a `string` by the time anyone reads it. The fix is to initialize it (`name = ""`), assign it in a constructor, or — if you truly set it elsewhere — mark it with the definite-assignment `!`. This is the same lesson as the other two: a value that might not be there, caught before it reaches production.
+`TS2564` says the field has no initializer and the constructor never assigns it, so the compiler cannot promise it is really a `string` by the time anyone reads it. The fix is to initialize it (`name = ""`), assign it in a constructor, or, if you truly set it elsewhere, mark it with the definite-assignment `!`. This is the same lesson as the other two: a value that might not be there, caught before it reaches production.
 
 ## The members, and why together
 
@@ -134,7 +134,7 @@ useUnknownInCatchVariables    catch (e) gives e the type unknown, not any
 alwaysStrict                  emit "use strict" and parse in strict mode
 ```
 
-You could enable these one at a time, and a large old codebase migrating to TypeScript sometimes does, turning members on as it fixes the errors each reveals. But for anything new, set `strict: true` and leave it. Turning the members on individually means every file you write under the weaker setting bakes in assumptions — unchecked `null`, implicit `any` — that you will have to unpick later. The checks are cheapest to satisfy while the code is being written, not bolted on afterward.
+You could enable these one at a time, and a large old codebase migrating to TypeScript sometimes does, turning members on as it fixes the errors each reveals. But for anything new, set `strict: true` and leave it. Turning the members on individually means every file you write under the weaker setting bakes in assumptions (unchecked `null`, implicit `any`) that you will have to unpick later. The checks are cheapest to satisfy while the code is being written, not bolted on afterward.
 
 ```quiz
 id: strict-why-together
@@ -164,7 +164,7 @@ goal: |
   Work in `~/lab/tsconfig-in-depth/strict-task`. A `data.ts` has an un-annotated
   parameter and returns a possibly-`undefined` value. A `tsconfig.json` currently
   has `"strict": false`, so it compiles clean. Change it to `"strict": true` and
-  recompile — the compiler should now report the implicit-`any` error.
+  recompile: the compiler should now report the implicit-`any` error.
 
   Running `tsc` should print a line containing:
 
@@ -208,7 +208,7 @@ title: Fix an uninitialized field
 goal: |
   Still in `~/lab/tsconfig-in-depth/strict-task`, a `account.ts` under
   `"strict": true` reports `TS2564` because its `id` field is never assigned.
-  Fix the class so it compiles — give `id` an initializer (for example `id = ""`)
+  Fix the class so it compiles: give `id` an initializer (for example `id = ""`)
   or assign it in a constructor.
 
   After your fix, compiling should print:

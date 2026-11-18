@@ -35,7 +35,7 @@ resources:
 
 ## What a commit actually records
 
-A commit does not store a file's owner, its group, its access time, or most of its permission bits. It stores a name, a blob, and a mode — and the mode has only a handful of legal values.
+A commit does not store a file's owner, its group, its access time, or most of its permission bits. It stores a name, a blob, and a mode, and the mode has only a handful of legal values.
 
 ```console runnable
 $ cd ~/lab/attributes-and-portability/portable/book
@@ -77,10 +77,10 @@ $ git cat-file -s :latest.md
 
 `git ls-tree` shows the same modes in the commit rather than the index. There are four of them in all of Git:
 
-- `100644` — an ordinary file.
-- `100755` — an ordinary file that is executable.
-- `120000` — a symbolic link. The blob's contents are the link target, which is why `latest.md` holds seven bytes that spell `yard.md`.
-- `160000` — a commit, which is how a submodule is recorded, and which belongs to [[submodules-and-vendoring]].
+- `100644`: an ordinary file.
+- `100755`: an ordinary file that is executable.
+- `120000`: a symbolic link. The blob's contents are the link target, which is why `latest.md` holds seven bytes that spell `yard.md`.
+- `160000`: a commit, which is how a submodule is recorded, and which belongs to [[submodules-and-vendoring]].
 
 That is the whole list. A file is readable or it is not recorded at all; group and other permissions, the setuid bit and the sticky bit are not represented, so there is no way to commit them and no way for a checkout to restore them.
 
@@ -104,7 +104,7 @@ $ git diff --cached --summary
  mode change 100644 => 100755 sweep.sh
 ```
 
-`git update-index --chmod=+x` edits the index entry directly. The blob is untouched — the hash in the second column has not changed, because the contents have not changed. Only the mode has.
+`git update-index --chmod=+x` edits the index entry directly. The blob is untouched: the hash in the second column has not changed, because the contents have not changed. Only the mode has.
 
 `git status --short` prints two columns: the left one is the index against the last commit, the right one the working tree against the index. `MM` says both disagree, which is exactly right: the index now says the file is a program, the last commit says it is not, and the file on disk is still mode 644.
 
@@ -196,7 +196,7 @@ $ git -C nolinks status --short
 $ cd book
 ```
 
-Cloning with `core.symlinks=false` writes a plain file whose contents are the link target, which is the only thing Git can do on a filesystem that cannot make links. The clone is still correct — the blob is the same seven bytes — but `git status` now reports a type change, because this Git was told to disable links for one command and did not record that decision.
+Cloning with `core.symlinks=false` writes a plain file whose contents are the link target, which is the only thing Git can do on a filesystem that cannot make links. The clone is still correct (the blob is the same seven bytes) but `git status` now reports a type change, because this Git was told to disable links for one command and did not record that decision.
 
 That is the difference between the flag and the setting. A real Windows clone without the privilege to create links writes `core.symlinks = false` into its own config, and from then on Git knows not to expect links, which is what the second half of the block shows. A repository full of symbolic links is portable only as far as that setting carries it.
 
@@ -234,7 +234,7 @@ yard.md
 
 Linux has no difficulty with `yard.md` and `Yard.md` in one directory. macOS and Windows, with their usual settings, do: one of the two will overwrite the other on checkout, and `git status` will then report a modification nobody made.
 
-Git cannot fix this after the fact, so the useful move is to detect it. The last command folds every tracked path to lower case and prints the duplicates — one short pipeline that belongs in any repository with contributors on more than one operating system.
+Git cannot fix this after the fact, so the useful move is to detect it. The last command folds every tracked path to lower case and prints the duplicates: one short pipeline that belongs in any repository with contributors on more than one operating system.
 
 `core.ignoreCase` is the related setting. Git sets it to true when it detects a case-insensitive filesystem, and it changes how Git compares paths rather than how it stores them: with it on, `git add YARD.MD` will update the entry for `yard.md` instead of adding a second one. It does not make a repository that already contains both safe to check out.
 
@@ -281,7 +281,7 @@ Those two files have names that look identical and are not. One holds the single
 
 Git prints a path with non-ASCII bytes by quoting it and escaping each byte in octal, which is how the difference becomes visible: `caf\303\251.md` against `cafe\314\201.md`. Setting `core.quotePath` to false prints the bytes as they are, which is friendlier to read and useless for telling these two apart.
 
-macOS is the reason this matters. Its filesystem hands back decomposed names, so a file created there arrives in Git spelled the second way unless `core.precomposeUnicode` is on — which it is by default on macOS, precisely so that the composed spelling is what gets committed. A repository that already contains both spellings has the same problem as a case collision, and the same cure: find it and rename one.
+macOS is the reason this matters. Its filesystem hands back decomposed names, so a file created there arrives in Git spelled the second way unless `core.precomposeUnicode` is on, which it is by default on macOS, precisely so that the composed spelling is what gets committed. A repository that already contains both spellings has the same problem as a case collision, and the same cure: find it and rename one.
 
 ## Names a filesystem will refuse
 
@@ -401,7 +401,7 @@ $ git cat-file -s :wide.md
 86
 ```
 
-Git refuses the file. UTF-32 without a byte order mark is ambiguous — big endian and little endian are both valid readings of the same bytes — so Git will not guess, and it says which two spellings of the attribute remove the ambiguity. Converting again with an encoding that writes the mark makes the add succeed.
+Git refuses the file. UTF-32 without a byte order mark is ambiguous (big endian and little endian are both valid readings of the same bytes), so Git will not guess, and it says which two spellings of the attribute remove the ambiguity. Converting again with an encoding that writes the mark makes the add succeed.
 
 Then look at the last two commands. The blob Git stored for the UTF-32 file is the same hash as `yard.md`, byte for byte, because all three files say the same thing once they are UTF-8. That is the test that the round trip is real rather than hopeful.
 

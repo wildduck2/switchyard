@@ -1,7 +1,7 @@
 ---
 id: adding-and-removing-modifiers
 title: "Adding and removing modifiers"
-summary: "While a mapped type loops over keys it can also change each member's modifiers — the `readonly` that makes a member immutable and the `?` that makes it optional. Write `readonly` or `?` in the map to add them to every member, and write `-readonly` or `-?` to strip them away. This is how `Readonly<T>` locks a type and how `Required<T>` forces every optional member to be present. This lesson adds both modifiers, removes both with the `-` form, and proves the result with a compiler error and a run of `Object.freeze`, whose return type is a `Readonly` mapped type from the standard library."
+summary: "While a mapped type loops over keys it can also change each member's modifiers, the `readonly` that makes a member immutable and the `?` that makes it optional. Write `readonly` or `?` in the map to add them to every member, and write `-readonly` or `-?` to strip them away. This is how `Readonly<T>` locks a type and how `Required<T>` forces every optional member to be present. This lesson adds both modifiers, removes both with the `-` form, and proves the result with a compiler error and a run of `Object.freeze`, whose return type is a `Readonly` mapped type from the standard library."
 minutes: 24
 objectives:
   - "Add `readonly` to every member in a mapped type"
@@ -24,7 +24,7 @@ resources:
   - title: "TypeScript Handbook: Optional Properties"
     url: https://www.typescriptlang.org/docs/handbook/2/objects.html#optional-properties
     kind: reference
-    note: "The `?` modifier and what an optional member means — the value may be present or `undefined`. The map adds or removes exactly this marker."
+    note: "The `?` modifier and what an optional member means, the value may be present or `undefined`. The map adds or removes exactly this marker."
 ---
 
 ## Two modifiers to add
@@ -57,7 +57,7 @@ type PartialUser = {
 };
 ```
 
-`ReadonlyUser` adds `readonly` to every member; `PartialUser` adds `?` to every member. These two maps are the whole of the standard library's `Readonly<T>` and `Partial<T>` — nothing more than a loop that sets one marker.
+`ReadonlyUser` adds `readonly` to every member; `PartialUser` adds `?` to every member. These two maps are the whole of the standard library's `Readonly<T>` and `Partial<T>`: nothing more than a loop that sets one marker.
 
 ```quiz
 id: mt-mod-positions
@@ -93,7 +93,7 @@ type Unlocked = {
 };
 ```
 
-`Unlocked` walks `Locked` and removes both markers: every member is now writable and required. The bare `readonly` and `?` you wrote in the first example are really `+readonly` and `+?` — the `+` is the default and almost always left off. You only ever write the `+` to pair it visibly with a `-` elsewhere; in practice you see `readonly`, `?`, `-readonly`, and `-?`.
+`Unlocked` walks `Locked` and removes both markers: every member is now writable and required. The bare `readonly` and `?` you wrote in the first example are really `+readonly` and `+?`: the `+` is the default and almost always left off. You only ever write the `+` to pair it visibly with a `-` elsewhere; in practice you see `readonly`, `?`, `-readonly`, and `-?`.
 
 ## Proving the modifiers took effect
 
@@ -111,7 +111,7 @@ $ tsc --noEmit locked.ts
 locked.ts(4,3): error TS2540: Cannot assign to 'id' because it is a read-only property.
 ```
 
-And the `-?` map really makes an optional member required — leave it out and the compiler objects:
+And the `-?` map really makes an optional member required. Leave it out and the compiler objects:
 
 ```console runnable
 $ cat > required.ts <<'EOF'
@@ -128,7 +128,7 @@ required.ts(3,7): error TS2741: Property 'name' is missing in type '{ id: number
 
 ## Readonly in the standard library, at runtime
 
-You meet a `Readonly` mapped type the moment you call `Object.freeze`. The library types `Object.freeze(x)` as `Readonly<typeof x>`, so the compiler knows the result is immutable — and the object really is frozen at runtime:
+You meet a `Readonly` mapped type the moment you call `Object.freeze`. The library types `Object.freeze(x)` as `Readonly<typeof x>`, so the compiler knows the result is immutable, and the object really is frozen at runtime:
 
 ```console runnable
 $ cat > freeze.ts <<'EOF'
@@ -157,7 +157,7 @@ localhost
 true
 ```
 
-The declaration shows `frozen` typed `Readonly<{ host: string; port: number }>` — the mapped type applied for you — and the run confirms the object is genuinely frozen. Type and runtime agree: `Object.freeze` is where the `Readonly` map and real immutability meet.
+The declaration shows `frozen` typed `Readonly<{ host: string; port: number }>` (the mapped type applied for you), and the run confirms the object is genuinely frozen. Type and runtime agree: `Object.freeze` is where the `Readonly` map and real immutability meet.
 
 ```mistakes
 - **Putting `?` before the key bracket.** The optional marker goes *after* the `]`: `{ [K in keyof T]?: T[K] }`. Only `readonly` goes in front.
@@ -172,7 +172,7 @@ The declaration shows `frozen` typed `Readonly<{ host: string; port: number }>` 
 id: mt-mod-make-optional
 title: Make every member optional
 goal: |
-  Work in `~/lab/mapped-types`. Write `optional.ts` with a mapped type `AllOptional<T> = { [K in keyof T]?: T[K] }`, apply it to `type Settings = { theme: string; fontSize: number }`, and build a `const partial: AllOptional<Settings> = {}` — an empty object, legal because every member is now optional. Print `partial.theme ?? "default"`.
+  Work in `~/lab/mapped-types`. Write `optional.ts` with a mapped type `AllOptional<T> = { [K in keyof T]?: T[K] }`, apply it to `type Settings = { theme: string; fontSize: number }`, and build a `const partial: AllOptional<Settings> = {}`: an empty object, legal because every member is now optional. Print `partial.theme ?? "default"`.
 
   It must type-check cleanly under strict, and running it must print exactly:
 

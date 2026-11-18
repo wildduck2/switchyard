@@ -1,7 +1,7 @@
 ---
 id: assertion-functions
 title: "Assertion functions"
-summary: "An assertion function has an `asserts` return signature: it throws when its condition is false, and for every line after the call the compiler treats the condition as proven. This lesson writes the two forms — `asserts cond`, which narrows based on a boolean you pass, and `asserts x is T`, which narrows a specific value to a type — shows how they differ from a type guard (a guard you branch on, an assertion you place in the straight line of code), and covers the `TS2775` rule that an assertion function must be called through a name with an explicit type annotation."
+summary: "An assertion function has an `asserts` return signature: it throws when its condition is false, and for every line after the call the compiler treats the condition as proven. This lesson writes the two forms (`asserts cond`, which narrows based on a boolean you pass, and `asserts x is T`, which narrows a specific value to a type), shows how they differ from a type guard (a guard you branch on, an assertion you place in the straight line of code), and covers the `TS2775` rule that an assertion function must be called through a name with an explicit type annotation."
 minutes: 25
 objectives:
   - "Write an assertion function with an `asserts cond` signature"
@@ -29,7 +29,7 @@ resources:
 
 ## Narrowing without a branch
 
-A type guard hands back a boolean, and you narrow by branching on it: `if (isString(v)) { ... }`. An **assertion function** narrows a different way — it throws when the condition is false, so any code that runs *after* the call can assume the condition held. There is no branch; the narrowing applies to the straight line below.
+A type guard hands back a boolean, and you narrow by branching on it: `if (isString(v)) { ... }`. An **assertion function** narrows a different way: it throws when the condition is false, so any code that runs *after* the call can assume the condition held. There is no branch; the narrowing applies to the straight line below.
 
 You mark it with an `asserts` return signature. The simplest form is `asserts cond`, which says "if this function returns at all, the argument named `cond` was truthy":
 
@@ -54,7 +54,7 @@ $ node cond.ts
 8080
 ```
 
-After `assert(!Number.isNaN(n), ...)`, the compiler knows the condition was true — if it had been false, `assert` would have thrown and `return n` would never run. This is the everyday `assert` from other languages, now with a type-level effect: the lines below a passed assertion can rely on it.
+After `assert(!Number.isNaN(n), ...)`, the compiler knows the condition was true: if it had been false, `assert` would have thrown and `return n` would never run. This is the everyday `assert` from other languages, now with a type-level effect: the lines below a passed assertion can rely on it.
 
 ## Asserting a value into a type
 
@@ -90,7 +90,7 @@ explain: "A guard's `x is T` return value feeds an `if`. An assertion's `asserts
 
 ## It really throws
 
-The narrowing is backed by a real runtime throw. When the condition fails, the function raises an error and the program stops — the compiler's assumption that the code below is safe is only sound *because* the alternative is a crash, not a silent continue:
+The narrowing is backed by a real runtime throw. When the condition fails, the function raises an error and the program stops. The compiler's assumption that the code below is safe is only sound *because* the alternative is a crash, not a silent continue:
 
 ```console runnable
 $ cat > throw.ts <<'EOF'
@@ -108,7 +108,7 @@ $ node throw.ts
 Error: not a string
 ```
 
-`42` is not a string, so `assertIsString` throws and `"unreachable"` never prints. That is the contract: an assertion either proves the type or ends the program. Like a guard, the compiler does **not** check that the body matches the `asserts` claim — if you forget the `throw`, the signature still narrows and you have lied to every caller. Keep the body a plain check-and-throw.
+`42` is not a string, so `assertIsString` throws and `"unreachable"` never prints. That is the contract: an assertion either proves the type or ends the program. Like a guard, the compiler does **not** check that the body matches the `asserts` claim: if you forget the `throw`, the signature still narrows and you have lied to every caller. Keep the body a plain check-and-throw.
 
 ## The explicit-type rule
 
@@ -129,7 +129,7 @@ annot.ts(5,1): error TS2775: Assertions require every name in the call target to
 annot.ts(6,13): error TS18046: 'v' is of type 'unknown'.
 ```
 
-`TS2775` at the call, then `TS18046` because the narrowing never took effect. The compiler needs the asserting name's type written out where it can see it. A plain `function` declaration satisfies this automatically — the examples above all used `function assert(...)` and worked. If you prefer an arrow, give the variable an explicit type:
+`TS2775` at the call, then `TS18046` because the narrowing never took effect. The compiler needs the asserting name's type written out where it can see it. A plain `function` declaration satisfies this automatically: the examples above all used `function assert(...)` and worked. If you prefer an arrow, give the variable an explicit type:
 
 ```console runnable
 $ cat > fix.ts <<'EOF'
@@ -148,7 +148,7 @@ $ echo "exit $?"
 exit 0
 ```
 
-The named type `Assert` carries the `asserts cond` signature, the `const` is annotated with it, and the assertion narrows again. The same rule bites if you alias a function — `const check = assertIsString` and then call `check(...)` also trips `TS2775`, because `check` has no explicit annotation. The simplest habit: declare assertion functions with the `function` keyword and call them by their own name.
+The named type `Assert` carries the `asserts cond` signature, the `const` is annotated with it, and the assertion narrows again. The same rule bites if you alias a function: `const check = assertIsString` and then call `check(...)` also trips `TS2775`, because `check` has no explicit annotation. The simplest habit: declare assertion functions with the `function` keyword and call them by their own name.
 
 ```quiz
 id: af-ts2775
@@ -175,7 +175,7 @@ explain: "The compiler requires the call target to have an explicitly annotated 
 id: af-assert-string
 title: Assert a value into a type
 goal: |
-  Work in `~/lab/type-guards-and-assertions/assertion-functions`. Write `assertstr.ts` with an assertion function `assertIsString(x: unknown): asserts x is string` that throws when `x` is not a string. Declare `const raw: unknown = "duck"`, call the assertion, then print `raw.toUpperCase()` on the line after the call — with no `if` branch.
+  Work in `~/lab/type-guards-and-assertions/assertion-functions`. Write `assertstr.ts` with an assertion function `assertIsString(x: unknown): asserts x is string` that throws when `x` is not a string. Declare `const raw: unknown = "duck"`, call the assertion, then print `raw.toUpperCase()` on the line after the call, with no `if` branch.
 
   The output must be exactly:
 

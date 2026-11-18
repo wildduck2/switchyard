@@ -26,7 +26,7 @@ resources:
     note: "row_number, the other way to take the top N per group, and the one to compare against."
 ---
 
-Every table in a `FROM` clause is evaluated independently. A subquery written there is a closed box: it does not know which row of its neighbour is being considered, because in the model there is no such row yet — the join happens afterwards.
+Every table in a `FROM` clause is evaluated independently. A subquery written there is a closed box: it does not know which row of its neighbour is being considered, because in the model there is no such row yet. The join happens afterwards.
 
 ```console runnable
 $ psql -c "select a.name, t.title from authors a, (select title from books where author_id = a.id order by year desc limit 1) t"
@@ -68,7 +68,7 @@ $ psql -c "select a.name, t.title, t.year from authors a cross join lateral (sel
 (2 rows)
 ```
 
-The subquery runs once for each author, with `a.id` bound to that author, and returns at most one row. This is the query people try to write before they know about `LATERAL`, and every workaround for it — a correlated subquery per column, a join against a grouped maximum, a `DISTINCT ON` — is either longer, slower, or breaks when two books share a year.
+The subquery runs once for each author, with `a.id` bound to that author, and returns at most one row. This is the query people try to write before they know about `LATERAL`, and every workaround for it (a correlated subquery per column, a join against a grouped maximum, a `DISTINCT ON`) is either longer, slower, or breaks when two books share a year.
 
 Cy is missing, because the subquery returned no rows for Cy and a cross join of one row with none is none. The fix is the one from the outer-joins lesson, with the condition written as a constant because the correlation is already inside:
 
@@ -120,7 +120,7 @@ Identical. They differ in how they get there, and the difference decides which t
 - The **window function** joins everything, numbers every row within its partition, then throws away the ones numbered above N. It reads all the books.
 - The **lateral** runs a small query per author. With an index on `(author_id, year desc)` each of those is an index scan that stops after N rows, and the books beyond the top N are never read.
 
-So the lateral wins when there are few groups and many rows per group, and the window function wins when there are many groups — because then "a small query per group" is a lot of small queries. For a hundred authors with ten thousand books each, the lateral is the right answer by a wide margin. [[window-functions]] is the module for the other form.
+So the lateral wins when there are few groups and many rows per group, and the window function wins when there are many groups, because then "a small query per group" is a lot of small queries. For a hundred authors with ten thousand books each, the lateral is the right answer by a wide margin. [[window-functions]] is the module for the other form.
 
 ## An aggregate per row
 
@@ -136,7 +136,7 @@ $ psql -c "select a.name, s.cnt, s.pages from authors a cross join lateral (sele
 (3 rows)
 ```
 
-Cy is present with a `CROSS JOIN`, not a `LEFT JOIN`. An aggregate with no `GROUP BY` always returns exactly one row, even over no input rows, so the lateral can never come back empty and the outer join is unnecessary. This is also a neat way to attach several related totals to each row without grouping the outer query at all — the aggregates stay inside, where the fan-out of the next lesson cannot reach them.
+Cy is present with a `CROSS JOIN`, not a `LEFT JOIN`. An aggregate with no `GROUP BY` always returns exactly one row, even over no input rows, so the lateral can never come back empty and the outer join is unnecessary. This is also a neat way to attach several related totals to each row without grouping the outer query at all: the aggregates stay inside, where the fan-out of the next lesson cannot reach them.
 
 ## Computing a value once
 
@@ -189,7 +189,7 @@ $ psql -c "explain (costs off) select a.name, t.title from authors a cross join 
 (7 rows)
 ```
 
-A nested loop, and it can only ever be a nested loop: the inner side depends on the outer row, so there is nothing to hash and nothing to merge. Everything under the loop runs once per outer row — here a scan of `books` and a sort, three times over.
+A nested loop, and it can only ever be a nested loop: the inner side depends on the outer row, so there is nothing to hash and nothing to merge. Everything under the loop runs once per outer row, here a scan of `books` and a sort, three times over.
 
 That is the cost model in one picture. With an index on `(author_id, year desc)` the `Sort` and the `Seq Scan` collapse into an index scan that reads one row, and the lateral becomes very fast. Without one, it is a full scan per outer row, and a lateral over a large outer table is a good way to write an accidental quadratic. [[indexes]] is where the index comes from, and [[explain-and-the-planner]] reads the rest.
 
@@ -229,19 +229,19 @@ explain: "Without LATERAL, every FROM item is computed on its own and then joine
 id: lateral-on-true
 question: "`CROSS JOIN LATERAL (… LIMIT 1)` drops the groups whose subquery returned nothing. What is the fix, and why is it written that way?"
 options:
-  - text: "LEFT JOIN LATERAL … ON TRUE — the grammar requires a condition on a LEFT JOIN, and the matching already happened inside the subquery"
+  - text: "LEFT JOIN LATERAL … ON TRUE: the grammar requires a condition on a LEFT JOIN, and the matching already happened inside the subquery"
     correct: true
   - text: "CROSS JOIN LATERAL … ON TRUE, since a cross join also accepts a condition"
   - text: "Add `OR TRUE` to the subquery's WHERE clause"
   - text: "Wrap the lateral in coalesce, which supplies the missing row"
-explain: "A cross join with an empty right side produces nothing for that row, exactly as with any other product. LEFT JOIN preserves the outer row, and ON TRUE is the placeholder condition — the correlation that would normally go in ON is inside the subquery."
+explain: "A cross join with an empty right side produces nothing for that row, exactly as with any other product. LEFT JOIN preserves the outer row, and ON TRUE is the placeholder condition. The correlation that would normally go in ON is inside the subquery."
 ```
 
 ```quiz
 id: lateral-vs-window
 question: "Top-N-per-group can be written with LATERAL or with row_number(). When is the lateral clearly better?"
 options:
-  - text: "Few groups with many rows each, and an index on (group, sort key) — each subquery stops after N rows instead of reading everything"
+  - text: "Few groups with many rows each, and an index on (group, sort key), so each subquery stops after N rows instead of reading everything"
     correct: true
   - text: "Always, because a window function cannot express top-N"
   - text: "When N is large, since LIMIT is cheaper than numbering"
@@ -277,7 +277,7 @@ explain: "Hash and merge joins both need to see one side independently of the ot
 id: lateral-srf
 question: "`select a.name, g.n from authors a cross join generate_series(1,2) as g(n)` works without the word LATERAL. Why?"
 options:
-  - text: "A function call in FROM may reference earlier FROM items implicitly — it is lateral whether or not you say so"
+  - text: "A function call in FROM may reference earlier FROM items implicitly: it is lateral whether or not you say so"
     correct: true
   - text: "generate_series is uncorrelated here, so no lateral reference is needed"
   - text: "The planner adds LATERAL when the function returns a set"

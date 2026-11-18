@@ -11,10 +11,10 @@ objectives:
 sources:
   - title: "Using the Compiler API (TypeScript wiki)"
     url: https://github.com/microsoft/TypeScript/wiki/Using-the-Compiler-API
-  - title: "ts-morph — a compiler-API wrapper"
+  - title: "ts-morph: a compiler-API wrapper"
     url: https://ts-morph.com/
 resources:
-  - title: "ts-morph — manipulation and codemods"
+  - title: "ts-morph: manipulation and codemods"
     url: https://ts-morph.com/manipulation/
     kind: docs
     note: "For real codemods, ts-morph wraps this toolkit and preserves formatting. Build one by hand first, as here, then reach for it."
@@ -92,25 +92,25 @@ import { sum } from "./math.ts";
 export const total = sum(sum(1, 2), 3);
 ```
 
-It renamed the function declaration in `math.ts` and all three uses in `use.ts` — the import and both calls, including the nested one — and left the file structure otherwise intact. A regex could not have done the nested `add(add(1, 2), 3)` cleanly, and would have had no way to know the `add` in the import binding was the same symbol.
+It renamed the function declaration in `math.ts` and all three uses in `use.ts` (the import and both calls, including the nested one) and left the file structure otherwise intact. A regex could not have done the nested `add(add(1, 2), 3)` cleanly, and would have had no way to know the `add` in the import binding was the same symbol.
 
 ## The loop is the whole codemod
 
-Strip away the transformer and the shape is just a loop over files: read, parse, transform, print, write-if-changed. `ts.sys` is the compiler's own file system — `readFile` returns the text or `undefined` if the file is missing, and `writeFile` writes it back, so the script needs no Node `fs` import. The `renameAddToSum` factory is exactly the transformer you wrote earlier, reused unchanged. And the `out !== text` guard means a file that did not actually change is not rewritten, so the codemod does not touch files it has no business touching and does not churn your git history.
+Strip away the transformer and the shape is just a loop over files: read, parse, transform, print, write-if-changed. `ts.sys` is the compiler's own file system. `readFile` returns the text or `undefined` if the file is missing, and `writeFile` writes it back, so the script needs no Node `fs` import. The `renameAddToSum` factory is exactly the transformer you wrote earlier, reused unchanged. And the `out !== text` guard means a file that did not actually change is not rewritten, so the codemod does not touch files it has no business touching and does not churn your git history.
 
-That guard also makes the codemod roughly idempotent: run it a second time and `math.ts` already says `sum`, so there is no `add` to rename and the printed output matches the file — `files changed: 0`. "Roughly", because of the next point.
+That guard also makes the codemod roughly idempotent: run it a second time and `math.ts` already says `sum`, so there is no `add` to rename and the printed output matches the file, `files changed: 0`. "Roughly", because of the next point.
 
 ## Why this one reformats, and what a real codemod does instead
 
-Look at the output again: `return a + b` came back as `return a + b;` with four-space indent, and the import gained a semicolon. The codemod reformatted both files, for the reason you saw when you first printed a transformed tree — `printer.printFile` rebuilds text from the tree, and the tree has no whitespace. On a fresh project that already uses the printer's style (or that you run a formatter over afterwards, see [[linting-and-formatting]]) this is fine. On a real codebase it is not: you do not want a one-identifier rename to reformat a thousand lines and bury the real change in a diff nobody can review.
+Look at the output again: `return a + b` came back as `return a + b;` with four-space indent, and the import gained a semicolon. The codemod reformatted both files, for the reason you saw when you first printed a transformed tree: `printer.printFile` rebuilds text from the tree, and the tree has no whitespace. On a fresh project that already uses the printer's style (or that you run a formatter over afterwards, see [[linting-and-formatting]]) this is fine. On a real codebase it is not: you do not want a one-identifier rename to reformat a thousand lines and bury the real change in a diff nobody can review.
 
-So a shipping codemod does not print the whole tree. It finds the text span of each node it changed — every node knows its `getStart()` and `getEnd()` offsets in the original source — and splices the new text into the original string at those spans, leaving every other byte exactly as it was. The result is a minimal diff: only the renamed identifiers change. That is more bookkeeping than this lesson shows, and it is what libraries like ts-morph and jscodeshift do for you. The point of building the print version by hand is that you now know precisely what the library is saving you from.
+So a shipping codemod does not print the whole tree. It finds the text span of each node it changed (every node knows its `getStart()` and `getEnd()` offsets in the original source) and splices the new text into the original string at those spans, leaving every other byte exactly as it was. The result is a minimal diff: only the renamed identifiers change. That is more bookkeeping than this lesson shows, and it is what libraries like ts-morph and jscodeshift do for you. The point of building the print version by hand is that you now know precisely what the library is saving you from.
 
 This is also the moment to be clear about the boundary with [[codegen]]: a codemod *edits code that exists*, generation *writes code that did not*. Both end in a printed tree, but a codemod starts by parsing, and codegen starts from a schema or a spec.
 
 ## When a codemod is the right tool
 
-Reach for a codemod when the change is structural and repeated: rename an API across a repo, replace a deprecated call with its successor, add a field to every object of a shape, migrate an import style. The cost is real — writing the transformer takes longer than writing the regex — so it pays off at scale or when correctness matters more than speed. For a one-off edit to three files, do it by hand. For the same edit to three hundred, a codemod is the only sane option, and it is correct in a way text matching never is, because it is working on the same tree the compiler does.
+Reach for a codemod when the change is structural and repeated: rename an API across a repo, replace a deprecated call with its successor, add a field to every object of a shape, migrate an import style. The cost is real: writing the transformer takes longer than writing the regex, so it pays off at scale or when correctness matters more than speed. For a one-off edit to three files, do it by hand. For the same edit to three hundred, a codemod is the only sane option, and it is correct in a way text matching never is, because it is working on the same tree the compiler does.
 
 ```quiz
 id: ca-codemod-reformat
@@ -128,7 +128,7 @@ explain: "Printing the tree reformats everything because whitespace is not in th
 id: ca-codemod-vs-regex
 question: "Why is a codemod more correct than a regex for renaming the identifier `add` to `sum`?"
 options:
-  - text: "It operates on the parsed tree, so it renames only the identifier `add` — not the substring `add` inside `address`, inside a string, or in a comment."
+  - text: "It operates on the parsed tree, so it renames only the identifier `add`, not the substring `add` inside `address`, inside a string, or in a comment."
     correct: true
   - "Regexes cannot match the word `add` at all."
   - "A codemod is faster to write than a regex."

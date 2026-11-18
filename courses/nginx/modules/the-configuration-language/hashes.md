@@ -34,7 +34,7 @@ sources:
 So each table has two limits, set by a pair of directives:
 
 - **The max size**, in buckets: how large nginx may make the table while it looks for a size where every bucket fits.
-- **The bucket size**, in bytes: how much one bucket may hold. It is rounded up to a multiple of the CPU's cache line, 64 bytes on the lab's machine, so that "the number of memory accesses during the key search will be two in the worst case — first to compute the bucket address, and second during the key search inside the bucket."
+- **The bucket size**, in bytes: how much one bucket may hold. It is rounded up to a multiple of the CPU's cache line, 64 bytes on the lab's machine, so that "the number of memory accesses during the key search will be two in the worst case: first to compute the bucket address, and second during the key search inside the bucket."
 
 The search, in `ngx_hash_init()`, starts at a size guessed from the number of keys and tries each size up to the max. At each, it puts every key in bucket `hash % size` and checks that no bucket is over its size. The first size that works is the table. Each key takes 8 bytes, plus its length and 2 more rounded up to a multiple of 8, and each bucket ends in an 8-byte marker. At the usual 64 bytes, a bucket holds one name of up to 46 characters, or three short ones.
 

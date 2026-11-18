@@ -73,7 +73,7 @@ commit: 957bef78f00afc55003222f7c40ce935edee6749
 
 Two details worth keeping.
 
-The import uses `git archive` rather than a clone. A clone would bring a `.git` directory with it, and a `.git` directory inside a project is the beginning of a bad afternoon — Git will not track it, tools will trip over it, and nothing records what it was. An archive is just the files at one commit.
+The import uses `git archive` rather than a clone. A clone would bring a `.git` directory with it, and a `.git` directory inside a project is the beginning of a bad afternoon: Git will not track it, tools will trip over it, and nothing records what it was. An archive is just the files at one commit.
 
 And the manifest. A vendored directory with no record of where it came from is a directory nobody dares to touch: not the upstream version, not the branch, not whether local changes were made. Three lines in a file fix that. This is exactly what the third-party `git subrepo` automates, with a `.gitrepo` file it writes and maintains in the imported directory; the idea is the same whether a tool writes it or you do.
 
@@ -133,7 +133,7 @@ $ git commit -q -m "vendor: keep the local change as a patch"
 
 Saving the local change as a patch, in the project, next to the thing it patches. This is the discipline that makes vendoring survivable, and the next block shows why.
 
-Patches are an entire subject of their own — [[email-and-patches]] covers producing and applying them properly.
+Patches are an entire subject of their own. [[email-and-patches]] covers producing and applying them properly.
 
 ## The failure
 
@@ -160,7 +160,7 @@ $ git -C yardlib.git log --oneline
 e8b190c yardlib: opening times
 ```
 
-Nothing in the project has noticed. A vendored dependency has no link to its origin at all — no remote, no gitlink, nothing to fetch. The only thing that knows an update exists is the person who goes and looks.
+Nothing in the project has noticed. A vendored dependency has no link to its origin at all: no remote, no gitlink, nothing to fetch. The only thing that knows an update exists is the person who goes and looks.
 
 ```console runnable
 $ cd book
@@ -221,7 +221,7 @@ $ git status --short
 UU vendor/yardlib/yardlib.md
 ```
 
-The patch does not apply cleanly — the file it was written against no longer exists — so `--3way` falls back to a merge, using the blob the patch names as the base. That produces an ordinary conflict, with ordinary markers, which is a far better outcome than either half of the change disappearing.
+The patch does not apply cleanly (the file it was written against no longer exists), so `--3way` falls back to a merge, using the blob the patch names as the base. That produces an ordinary conflict, with ordinary markers, which is a far better outcome than either half of the change disappearing.
 
 ```console runnable
 $ printf '%s\n' 'Opening times for the yard.' 'The gate is locked at nine.' 'The side gate opens at six.' 'The bins go out on Friday.' > vendor/yardlib/yardlib.md
@@ -239,7 +239,7 @@ The bins go out on Friday.
 
 Both lines, one commit, and the project is back in a known state: upstream at a recorded commit, local changes recorded as patches that have been re-applied.
 
-That loop — import, patch, re-import, re-apply — is what vendoring actually costs. Done once a year it is nothing. Done weekly, it is the argument for a subtree.
+That loop (import, patch, re-import, re-apply) is what vendoring actually costs. Done once a year it is nothing. Done weekly, it is the argument for a subtree.
 
 ```console runnable
 $ cd ..
@@ -302,7 +302,7 @@ The decision, in one line each:
 
 - **Submodule** when the dependency must stay a separate project with its own releases, and everyone cloning can reach its server.
 - **Subtree** when you want one clone to be enough but still want to exchange commits with upstream.
-- **Vendored copy** when the dependency is small, rarely updated, and possibly patched — and you want no tooling at all.
+- **Vendored copy** when the dependency is small, rarely updated, and possibly patched, and you want no tooling at all.
 - **External tool** when you are doing vendoring often enough that maintaining the manifest by hand has become the job.
 
 [[monorepo-operations]] is the fifth answer: stop having a dependency and put both projects in one repository.
@@ -313,7 +313,7 @@ The decision, in one line each:
 id: vendor-copy-it-in
 title: Copy a dependency in
 goal: |
-  In the lab, work in `book`. Vendor `yardlib.git` into `vendor/yardlib` — the files at `main`, with no `.git` directory anywhere in them — and commit it with the message `vendor: import yardlib`.
+  In the lab, work in `book`. Vendor `yardlib.git` into `vendor/yardlib` (the files at `main`, with no `.git` directory anywhere in them) and commit it with the message `vendor: import yardlib`.
 hints:
   - '`mkdir -p vendor/yardlib` first.'
   - '`git -C ../yardlib.git archive --format=tar main | tar -x -C vendor/yardlib` extracts the files at that commit.'
@@ -459,7 +459,7 @@ title: Keep a local change through an update
 goal: |
   In the lab, vendor `yardlib.git` into `book` at `vendor/yardlib` and commit it with the message `vendor: import yardlib`. Add the line `The bins go out on Friday.` to the vendored `yardlib.md`, commit it with the message `vendor: local bin day note`, and save that change as `patches/0001-bin-day.patch`, committed with the message `vendor: keep the local change as a patch`.
 
-  Then let the dependency move on exactly as before — Night Baker adds `The side gate opens at six.` and pushes — re-import it, commit with the message `vendor: re-import yardlib`, and get the local line back so that the file ends with both new lines, the side gate first.
+  Then let the dependency move on exactly as before (Night Baker adds `The side gate opens at six.` and pushes), re-import it, commit with the message `vendor: re-import yardlib`, and get the local line back so that the file ends with both new lines, the side gate first.
 
   Commit the restored line with the message `vendor: reapply the bin day note`.
 hints:
@@ -541,7 +541,7 @@ id: vendor-the-failure
 question: "A vendored directory holds a local fix. The dependency is re-imported over it. What does Git report?"
 options:
   - text: "A merge conflict in the changed file."
-  - text: "One modified file, with no indication that a local change was removed — the diff shows the removal and the addition together."
+  - text: "One modified file, with no indication that a local change was removed: the diff shows the removal and the addition together."
     correct: true
   - text: "Nothing; the local change is preserved."
   - text: "It refuses the overwrite until the local change is stashed."

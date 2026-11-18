@@ -1,7 +1,7 @@
 ---
 id: dulwich-integration
 title: "Dulwich"
-summary: "Dulwich is Git reimplemented in Python: no subprocess, no C library, just the object format, the pack format and the wire protocol written out again. Working with it is the clearest way to see that a repository is a content-addressed store with some files pointing into it, because the library hands you the objects themselves. This lesson opens the same fixture Git opens, walks its trees, writes a blob, a tree and a commit by hand, moves a branch, fetches from a local bare repository, and then checks every result with Git — including the places where the two disagree."
+summary: "Dulwich is Git reimplemented in Python: no subprocess, no C library, just the object format, the pack format and the wire protocol written out again. Working with it is the clearest way to see that a repository is a content-addressed store with some files pointing into it, because the library hands you the objects themselves. This lesson opens the same fixture Git opens, walks its trees, writes a blob, a tree and a commit by hand, moves a branch, fetches from a local bare repository, and then checks every result with Git, including the places where the two disagree."
 minutes: 110
 objectives:
   - "Open a repository with `dulwich.repo.Repo` and read `head()`, `get_refs()` and a commit's fields"
@@ -105,7 +105,7 @@ the first import
 
 `Repo` takes a path and is a context manager, which matters more than it looks: the object store holds open file handles for pack files, and a long-running process that opens repositories without closing them runs out of descriptors.
 
-`head()` returns the object id of HEAD as a forty-byte ASCII string — bytes, not text, and the same convention runs through the whole library. Every id, every reference name, every path and every commit message is bytes, for exactly the reason the previous lesson gave: these things are not text until somebody decides what encoding they are in.
+`head()` returns the object id of HEAD as a forty-byte ASCII string: bytes, not text, and the same convention runs through the whole library. Every id, every reference name, every path and every commit message is bytes, for exactly the reason the previous lesson gave: these things are not text until somebody decides what encoding they are in.
 
 `get_refs()` is the whole reference namespace as a dictionary, with no distinction between a loose file and a packed entry. `r[sha]` looks an object up by id and gives you a typed object back, and here the commit's fields are the lines of the commit object with the parsing done: `tree` and `parents` as ids, `author` as the raw byte string, `author_time` as a Unix timestamp, `author_timezone` as an offset in seconds.
 
@@ -147,7 +147,7 @@ alpha
 beta
 ```
 
-A tree's entries are name, mode and object id, and `tree.items()` gives them in Git's sort order. The modes print as octal with `oct()`, and `git ls-tree` shows the same numbers with a leading zero on the directory — the first of the small formatting differences this lesson collects.
+A tree's entries are name, mode and object id, and `tree.items()` gives them in Git's sort order. The modes print as octal with `oct()`, and `git ls-tree` shows the same numbers with a leading zero on the directory, the first of the small formatting differences this lesson collects.
 
 Indexing a tree by name gives `(mode, sha)`, and looking that id up in the repository gives the blob, whose `data` is the file's bytes exactly as committed. No working tree is involved; this is the committed content, which is why a library can read a repository that has no checkout at all.
 
@@ -220,7 +220,7 @@ Three objects and one reference assignment, which is all a commit is.
 
 The blob is the new file content. `add_object` writes it into the store and the id comes back, and it is the same id Git would compute, because the id is a hash of the content with its header and there is nothing to disagree about.
 
-The tree is copied from the old one entry by entry, with `core.txt` replaced. A tree is immutable, so there is no editing — a changed directory is a new tree object, and a changed file deep in a hierarchy means a new tree for every directory above it.
+The tree is copied from the old one entry by entry, with `core.txt` replaced. A tree is immutable, so there is no editing: a changed directory is a new tree object, and a changed file deep in a hierarchy means a new tree for every directory above it.
 
 The commit carries the tree, the parent, the author and committer as byte strings, two timestamps and two timezone offsets. The timestamp is pinned so the ids are reproducible. Then `r.refs[b"refs/heads/main"] = commit.id` moves the branch, which is a one-line write to a file.
 
@@ -247,7 +247,7 @@ And here is the bill. `git status` reports `core.txt` as staged-modified, which 
 
 That is not a Dulwich bug. Writing objects and moving a reference is one job; maintaining the index and the working tree is a different one, and `porcelain.commit` does the second as well. The low-level API is deliberately only the first, because the whole point of using it on a bare repository is that there is nothing else to maintain.
 
-`git reset --hard HEAD` brings the index and the working tree into line with the branch, and the file on disk is the new content — the content that has been in the object store since the first line of the script.
+`git reset --hard HEAD` brings the index and the working tree into line with the branch, and the file on disk is the new content, the content that has been in the object store since the first line of the script.
 
 The rule to carry away: anything that writes to a repository with a working tree has to say what it did to the index, and anything that does not say has not done it.
 
@@ -402,7 +402,7 @@ None of these is a bug, and all three will break a test that compares output lit
 
 `porcelain.describe` returns `g528a97d` where `git describe --always` returns `528a97d`. The `g` prefix belongs on the tail of a `v1.0-3-g528a97d`, and Dulwich emits it even when there is no tag to put in front of it.
 
-`porcelain.status` returns a structure rather than text — a `GitStatus` with staged, unstaged and untracked parts — which is better than parsing, and a different shape from everything in the previous lesson.
+`porcelain.status` returns a structure rather than text (a `GitStatus` with staged, unstaged and untracked parts), which is better than parsing, and a different shape from everything in the previous lesson.
 
 The general rule: a reimplementation agrees with Git about the data, because the data is a format, and differs about the presentation, because presentation is a choice. Compare ids, not strings.
 
@@ -459,7 +459,7 @@ title: Read a repository without Git
 goal: |
   `~/lab/embedding-git/reading` holds `origin.git`, `tools` and `work`.
 
-  Using Dulwich from Python — not the `git` command — read four facts out of `work` and write each to a file in the lab directory:
+  Using Dulwich from Python (not the `git` command) read four facts out of `work` and write each to a file in the lab directory:
 
   - `head.txt`: the full object id of HEAD;
   - `tree.txt`: the full object id of the tree that commit points at;
@@ -673,7 +673,7 @@ options:
   - text: "Dulwich writes remote-tracking refs under a different namespace, so they must be read as `refs/dulwich/origin/main`"
   - text: "The objects arrived but the fetch was shallow, so Git refuses to move a ref onto a commit whose history is incomplete"
 explain: |
-  Git's `git fetch` does two jobs at once — move objects, and apply the remote's refspec to your remote-tracking namespace — and doing both is so habitual that the second is invisible. Dulwich's `fetch` does the first and hands you the remote's refs in its result, because it has no opinion about your refspec. Updating `refs/remotes/origin/main` is then one assignment. This split is worth remembering generally: with a library, ask of every operation which of Git's side effects it includes, because a library author's idea of the operation is usually narrower and more honest than the command's.
+  Git's `git fetch` does two jobs at once (move objects, and apply the remote's refspec to your remote-tracking namespace) and doing both is so habitual that the second is invisible. Dulwich's `fetch` does the first and hands you the remote's refs in its result, because it has no opinion about your refspec. Updating `refs/remotes/origin/main` is then one assignment. This split is worth remembering generally: with a library, ask of every operation which of Git's side effects it includes, because a library author's idea of the operation is usually narrower and more honest than the command's.
 ```
 
 ```quiz
@@ -699,5 +699,5 @@ options:
   - text: "A relative remote URL is a Git extension that only `git fetch` implements"
   - text: "The repository has no `refs/remotes/origin/HEAD`, which the library needs in order to resolve a remote by name"
 explain: |
-  The name resolved fine — the error quotes the configured URL, `../origin.git`, so the library found it. What it then did was open that path relative to wherever the process happens to be, which is only right if the process is sitting in the repository's parent. Git resolves relative remote URLs against the repository. This class of bug is worth looking for in any library that takes a repository as an argument rather than requiring you to be inside it: relative paths in configuration, in `.gitmodules` and in `include.path` all have to be resolved against something, and a reimplementation can pick the wrong something. Passing an absolute path is the fix and the habit.
+  The name resolved fine: the error quotes the configured URL, `../origin.git`, so the library found it. What it then did was open that path relative to wherever the process happens to be, which is only right if the process is sitting in the repository's parent. Git resolves relative remote URLs against the repository. This class of bug is worth looking for in any library that takes a repository as an argument rather than requiring you to be inside it: relative paths in configuration, in `.gitmodules` and in `include.path` all have to be resolved against something, and a reimplementation can pick the wrong something. Passing an absolute path is the fix and the habit.
 ```

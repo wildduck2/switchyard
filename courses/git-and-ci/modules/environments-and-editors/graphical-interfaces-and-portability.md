@@ -1,7 +1,7 @@
 ---
 id: graphical-interfaces-and-portability
 title: "Graphical interfaces and portability"
-summary: "Git ships graphical programs it cannot always run. This lesson looks at what a machine with no desktop session actually has — `gitk`, `git gui` and `git citool` absent, `git instaweb` present but without a web server, and a diff-tool list that labels half its entries as needing a window — and then builds the terminal equivalents: `git log --graph` for the history browser, `git show-branch` for the branch comparison, `git add -p` and `git add -i` for the staging pane, and `git difftool --extcmd` for the diff viewer. It ends with the portability question underneath all of it: what Git does when there is no editor, and how `git var` tells you."
+summary: "Git ships graphical programs it cannot always run. This lesson looks at what a machine with no desktop session actually has (`gitk`, `git gui` and `git citool` absent, `git instaweb` present but without a web server, and a diff-tool list that labels half its entries as needing a window), and then builds the terminal equivalents: `git log --graph` for the history browser, `git show-branch` for the branch comparison, `git add -p` and `git add -i` for the staging pane, and `git difftool --extcmd` for the diff viewer. It ends with the portability question underneath all of it: what Git does when there is no editor, and how `git var` tells you."
 minutes: 100
 objectives:
   - "Tell which of Git's graphical commands are installed on a machine and which are not"
@@ -48,7 +48,7 @@ $ git tag --list -n1
 v1              the opening
 ```
 
-A repository with a side branch, a merge, an annotated tag and a dirty working tree — one modified file and one untracked file. Everything in this lesson reads or stages that state.
+A repository with a side branch, a merge, an annotated tag and a dirty working tree: one modified file and one untracked file. Everything in this lesson reads or stages that state.
 
 This is a machine with no desktop session. That is not a limitation of the sandbox so much as the normal case for a server, a build agent or a container, and the first thing to know is which of Git's own commands stop working when there is no window to draw into.
 
@@ -85,11 +85,11 @@ lighttpd not found. Install lighttpd or use --httpd to specify another httpd dae
 
 Four names appear in `git help -a` with graphical descriptions: `citool` is a graphical alternative to `git commit`, `gitk` is the repository browser, `gui` is a portable graphical interface, and `instaweb` browses the working repository in gitweb.
 
-Three of the four are not installed. `git gui` and `git citool` are reported as not a Git command at all, because the `git-gui` package is separate from Git itself and has not been installed; Git even offers `gc` as the nearest name it knows. `gitk` is a separate program on `$PATH` rather than a subcommand, and the shell cannot find it either. The manual pages went with them — `git help gitk` says there is no manual entry.
+Three of the four are not installed. `git gui` and `git citool` are reported as not a Git command at all, because the `git-gui` package is separate from Git itself and has not been installed; Git even offers `gc` as the nearest name it knows. `gitk` is a separate program on `$PATH` rather than a subcommand, and the shell cannot find it either. The manual pages went with them: `git help gitk` says there is no manual entry.
 
 `git instaweb` is different. It is in Git's exec path, so Git finds and runs it, and it fails one step later: it needs a web server, and lighttpd is not installed. That is a much better failure than the other three, because it tells you exactly what to install.
 
-The pattern is worth naming. Git's graphical commands come from three different places — a separate Tcl/Tk package (`gitk`, `git gui`, `git citool`), a script in the exec path that drives other software (`git instaweb`), and the external diff and merge tools, which are nothing to do with Git at all. A machine can have any combination of the three.
+The pattern is worth naming. Git's graphical commands come from three different places: a separate Tcl/Tk package (`gitk`, `git gui`, `git citool`), a script in the exec path that drives other software (`git instaweb`), and the external diff and merge tools, which are nothing to do with Git at all. A machine can have any combination of the three.
 
 ## A history browser made of text
 
@@ -161,7 +161,7 @@ $ git show-branch --list
 
 `git show-branch` is the older, stranger tool, and it answers a question `--graph` does not: which commits are on which branches.
 
-The output has two parts separated by a line of dashes. Above it, one line per branch, each with a marker in its own column — an asterisk for the current branch, an exclamation mark for the others. Below it, one line per commit, with the same columns: a plus means the commit is on that branch, a minus means it is a merge, and a space means it is absent. Reading down a column tells you what one branch has; reading across a row tells you which branches have one commit.
+The output has two parts separated by a line of dashes. Above it, one line per branch, each with a marker in its own column: an asterisk for the current branch, an exclamation mark for the others. Below it, one line per commit, with the same columns: a plus means the commit is on that branch, a minus means it is a merge, and a space means it is absent. Reading down a column tells you what one branch has; reading across a row tells you which branches have one commit.
 
 `--sha1-name` replaces each commit's branch name with an abbreviated object id, which is what you want when you are about to copy one. `--list` drops the commit section and prints only the branch headings.
 
@@ -226,11 +226,11 @@ index f5627b7..facdf93 100644
 
 A graphical client's best feature is usually the staging pane: a diff with a checkbox beside each hunk. `git add -p` is that, in the terminal.
 
-The working tree here has two separate edits to `catalog.txt`, far enough apart to be two hunks. `git add -p` shows the first, asks, shows the second, asks. Answering `y` then `n` stages one and leaves the other, and `git status --short` then reports `MM` — staged changes and unstaged changes in the same file, which is exactly the state a partial stage produces.
+The working tree here has two separate edits to `catalog.txt`, far enough apart to be two hunks. `git add -p` shows the first, asks, shows the second, asks. Answering `y` then `n` stages one and leaves the other, and `git status --short` then reports `MM`: staged changes and unstaged changes in the same file, which is exactly the state a partial stage produces.
 
 `git diff --cached` shows what you staged; `git diff` shows what you did not. Between them they are the review that a graphical client gives you in one pane.
 
-The prompt itself is a menu: `y` and `n` for this hunk, `a` and `d` for all the rest in this file or none of them, `q` to stop, `j` and `k` to move without deciding, `g` to jump to a numbered hunk, `/` to search, `s` to split a hunk that is too big, `e` to edit the patch by hand, and `?` for the list. Note that the first prompt offers `j` and `k` and the second does not — Git only offers moves that exist.
+The prompt itself is a menu: `y` and `n` for this hunk, `a` and `d` for all the rest in this file or none of them, `q` to stop, `j` and `k` to move without deciding, `g` to jump to a numbered hunk, `/` to search, `s` to split a hunk that is too big, `e` to edit the patch by hand, and `?` for the list. Note that the first prompt offers `j` and `k` and the second does not: Git only offers moves that exist.
 
 ```console runnable
 $ printf "h\nq\n" | git add -i
@@ -288,11 +288,11 @@ $ git difftool --no-prompt --extcmd "diff -u --label old --label new" HEAD~1 HEA
 +oak, two metres, ordered
 ```
 
-`git difftool --tool-help` is the best inventory of what a session can actually run. The list is in two parts: the tools that are available, and the tools that are valid but not currently available — each of those annotated with the reason, which for most of them is that they require a graphical session. The closing paragraph says it outright: some of the tools listed above only work in a windowed environment, and in a terminal-only session they will fail.
+`git difftool --tool-help` is the best inventory of what a session can actually run. The list is in two parts: the tools that are available, and the tools that are valid but not currently available, each of those annotated with the reason, which for most of them is that they require a graphical session. The closing paragraph says it outright: some of the tools listed above only work in a windowed environment, and in a terminal-only session they will fail.
 
 `git mergetool` with nothing to merge still prints the selection logic, which is worth seeing once: with no `merge.tool` configured it names the tools it would try, in order, and only then reports that no files need merging. The selection hint goes to standard error and the verdict to standard output, so a script that captures only one of the two sees half the story.
 
-And `--extcmd` is the escape hatch. It ignores the configured tool entirely and runs a command of your own with the two temporary files as arguments, which means any diff program at all — including plain `diff`. Here `diff -u` with fixed labels prints the change between two commits with no tool, no configuration and no window. In a script, `--no-prompt` is the other half: it skips the launch confirmation.
+And `--extcmd` is the escape hatch. It ignores the configured tool entirely and runs a command of your own with the two temporary files as arguments, which means any diff program at all, including plain `diff`. Here `diff -u` with fixed labels prints the change between two commits with no tool, no configuration and no window. In a script, `--no-prompt` is the other half: it skips the launch confirmation.
 
 ## When there is no editor either
 
@@ -322,9 +322,9 @@ code --wait
 
 The graphical question has a smaller sibling that bites far more often in automation: Git sometimes needs an editor, and there may not be one.
 
-`git var GIT_EDITOR` asks Git what it would use. With `TERM` set to `dumb` it exits with status 1 and prints nothing at all, because Git refuses to name an editor it could not run in a terminal that cannot support one. With `TERM` set to anything real it answers `editor` — the Debian alternatives wrapper this build was compiled to prefer.
+`git var GIT_EDITOR` asks Git what it would use. With `TERM` set to `dumb` it exits with status 1 and prints nothing at all, because Git refuses to name an editor it could not run in a terminal that cannot support one. With `TERM` set to anything real it answers `editor`, the Debian alternatives wrapper this build was compiled to prefer.
 
-The consequence arrives as a hard error. `git commit --amend` in a dumb terminal fails with a message that names both halves of the problem — the terminal is dumb, and `EDITOR` is unset — and tells you to supply the message with `-m` or `-F` instead. Nothing is committed; the log still ends where it did. That error is one of the most common failures in a CI job, and the fix is almost always to pass the message rather than to install an editor.
+The consequence arrives as a hard error. `git commit --amend` in a dumb terminal fails with a message that names both halves of the problem (the terminal is dumb, and `EDITOR` is unset) and tells you to supply the message with `-m` or `-F` instead. Nothing is committed; the log still ends where it did. That error is one of the most common failures in a CI job, and the fix is almost always to pass the message rather than to install an editor.
 
 `git var -l` prints everything Git would answer, which is a short list: the pager, the default branch name for a new repository, the shell Git uses to run hooks and aliases, the attribute and config file paths, and the committer and author identities. It is the fastest way to see what Git thinks its environment is.
 
@@ -388,7 +388,7 @@ Five passages.
 
 `git-difftool(1)` on `--extcmd`: Git ignores the configured defaults and runs your command with `$LOCAL` and `$REMOTE` as arguments, with `$BASE` set in the environment as well.
 
-`git-var(1)` on `GIT_EDITOR`, which lists the order of preference in full — `GIT_EDITOR`, then `core.editor`, then `VISUAL`, then `EDITOR`, then the compile-time default — and then tells you what the build you are running chose.
+`git-var(1)` on `GIT_EDITOR`, which lists the order of preference in full (`GIT_EDITOR`, then `core.editor`, then `VISUAL`, then `EDITOR`, then the compile-time default) and then tells you what the build you are running chose.
 
 And `git-instaweb(1)`, which describes itself as a simple script to set up gitweb and a web server for browsing the local repository. It is the one graphical path on this machine that is a package install away rather than absent.
 
@@ -400,7 +400,7 @@ title: Draw the history without a window
 goal: |
   `~/lab/environments-and-editors/browse` holds `gallery`, the repository with a side branch, a merge and a tag.
 
-  Answer four questions about its shape using `git log --graph`, and write four files in the lab directory — not in the repository:
+  Answer four questions about its shape using `git log --graph`, and write four files in the lab directory, not in the repository:
 
   - `tips.txt`: everything inside the brackets that decorate the newest commit, exactly as Git prints it;
   - `topo.txt`: the subject of the third line of the graph in topological order, with the graph characters stripped;
@@ -575,7 +575,7 @@ options:
   - text: "`gui` is an alias that was removed in a recent release, and `instaweb` is still a built-in"
   - text: "`git instaweb` falls back to a text mode when no browser is available, and `git gui` has no fallback"
 explain: |
-  The difference is where each command lives. Git's graphical pieces come from three places: a separate Tcl/Tk package that provides `gitk`, `git gui` and `git citool`; a script shipped in the exec path, which is what `git instaweb` is; and external diff and merge tools that have nothing to do with Git. When the package is absent, the subcommand does not exist, and Git says so with its usual suggestion list — the manual pages are gone too, which is why `git help gitk` has nothing to show. When the script is present, it runs and fails at the first thing it actually needs, which is a far more useful message because it names what to install.
+  The difference is where each command lives. Git's graphical pieces come from three places: a separate Tcl/Tk package that provides `gitk`, `git gui` and `git citool`; a script shipped in the exec path, which is what `git instaweb` is; and external diff and merge tools that have nothing to do with Git. When the package is absent, the subcommand does not exist, and Git says so with its usual suggestion list. The manual pages are gone too, which is why `git help gitk` has nothing to show. When the script is present, it runs and fails at the first thing it actually needs, which is a far more useful message because it names what to install.
 ```
 
 ```quiz
@@ -595,13 +595,13 @@ explain: |
 id: gip-partial-stage
 question: "After staging one of two hunks in a file with `git add -p`, `git status --short` shows `MM catalog.txt`. What are the two letters?"
 options:
-  - text: "The first is the change between HEAD and the index, the second the change between the index and the working tree — the file is modified on both sides because only part of it was staged"
+  - text: "The first is the change between HEAD and the index, the second the change between the index and the working tree: the file is modified on both sides because only part of it was staged"
     correct: true
   - text: "The file was modified twice in the same commit range"
   - text: "The first letter is the status in the index, the second the status in HEAD, and the repetition means nothing has been committed yet"
   - text: "One letter is for the staged hunk and one for each remaining hunk, so a third hunk would add a third letter"
 explain: |
-  Short status always prints two columns, the index column first and the working-tree column second, and a partial stage is the clearest case of both being filled. `git diff --cached` shows the first column's content and `git diff` shows the second's; together they are the whole of the change, split where you split it. A fully staged file reads `M ` with a trailing space, and a file changed only in the working tree reads ` M` with a leading one — the position is the information, which is why scripts read fixed columns rather than trimming.
+  Short status always prints two columns, the index column first and the working-tree column second, and a partial stage is the clearest case of both being filled. `git diff --cached` shows the first column's content and `git diff` shows the second's; together they are the whole of the change, split where you split it. A fully staged file reads `M ` with a trailing space, and a file changed only in the working tree reads ` M` with a leading one: the position is the information, which is why scripts read fixed columns rather than trimming.
 ```
 
 ```quiz

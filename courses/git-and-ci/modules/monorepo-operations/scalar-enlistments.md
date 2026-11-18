@@ -34,7 +34,7 @@ resources:
 
 Everything in this part of the course so far has been a dial: a sparse checkout here, a partial clone there, a commit-graph, an untracked cache, a maintenance schedule. Each is a small decision, and a large repository needs most of them.
 
-**Scalar** is those decisions made for you. It ships with Git itself — the same binary, installed beside `git` — and it does three things: it clones the way a large repository wants to be cloned, it applies a list of settings that have been found to help, and it registers the repository so maintenance runs in the background.
+**Scalar** is those decisions made for you. It ships with Git itself (the same binary, installed beside `git`) and it does three things: it clones the way a large repository wants to be cloned, it applies a list of settings that have been found to help, and it registers the repository so maintenance runs in the background.
 
 The lab holds a repository and a bare copy of it standing in for a server.
 
@@ -91,7 +91,7 @@ README.md
 
 Several things in that output are worth a moment.
 
-The clone was done in two stages — you can see the fetch run twice — because scalar fetches the objects it needs and then checks out, rather than taking everything. The `fetch.showForcedUpdates` warnings come from a setting scalar had already applied to the new repository before fetching into it.
+The clone was done in two stages (you can see the fetch run twice) because scalar fetches the objects it needs and then checks out, rather than taking everything. The `fetch.showForcedUpdates` warnings come from a setting scalar had already applied to the new repository before fetching into it.
 
 The last two lines are this machine telling the truth: there is no systemd and no cron here, so there is nowhere to hang a background job. Scalar says so and carries on. The enlistment is made and configured; only the *scheduling* is missing, and the rest of this lesson runs those jobs by hand.
 
@@ -169,7 +169,7 @@ status.aheadbehind=false
 
 That is one `git config list --local` on a repository nobody has configured. They fall into groups.
 
-**Keeping Git's hands off the repository**: `gc.auto=0` and `receive.autogc=false` stop garbage collection from firing in the middle of your work — maintenance is supposed to be scheduled instead. `maintenance` settings would have joined them if there had been a scheduler to register with.
+**Keeping Git's hands off the repository**: `gc.auto=0` and `receive.autogc=false` stop garbage collection from firing in the middle of your work. Maintenance is supposed to be scheduled instead. `maintenance` settings would have joined them if there had been a scheduler to register with.
 
 **Making the index cheap**: `index.version=4` is the compressed format, `index.threads=true` reads it in parallel, `index.skipHash=true` leaves off the trailing checksum, and `core.untrackedCache=true` lets `git status` skip directories whose timestamps have not changed.
 
@@ -177,7 +177,7 @@ That is one `git config list --local` on a repository nobody has configured. The
 
 **Making fetch cheap**: `fetch.showForcedUpdates=false` skips a check that costs a walk, `fetch.unpackLimit=1` keeps incoming objects packed rather than loose, and `status.aheadBehind=false` stops status counting how far ahead the branch is.
 
-**Odds and ends**: `pack.useBitmaps=false`, `merge.renames=true`, a line about line endings, and `credential.https://dev.azure.com.useHttpPath=true` — a leftover from scalar's origins in a Microsoft tool, harmless on a repository that will never talk to that host.
+**Odds and ends**: `pack.useBitmaps=false`, `merge.renames=true`, a line about line endings, and `credential.https://dev.azure.com.useHttpPath=true`, a leftover from scalar's origins in a Microsoft tool, harmless on a repository that will never talk to that host.
 
 Then `extensions.worktreeConfig=true`, which the previous lesson spent its time on: with it, the sparse settings are per-worktree, so a second working tree can be narrowed differently.
 
@@ -223,7 +223,7 @@ $ git config get --global scalar.repo
 /home/learner/lab/monorepo-operations/scalar/mine/src
 ```
 
-`scalar list` is a view of a multi-valued global setting: every registered enlistment is one `scalar.repo` line in your global configuration. That is the whole registry — there is no daemon and no database.
+`scalar list` is a view of a multi-valued global setting: every registered enlistment is one `scalar.repo` line in your global configuration. That is the whole registry: there is no daemon and no database.
 
 ## Running the tasks
 
@@ -262,7 +262,7 @@ $ git config get log.excludeDecoration
 refs/prefetch/*
 ```
 
-Five tasks. `commit-graph` writes an incremental commit-graph chain under `objects/info/commit-graphs`. `fetch` is the interesting one: it fetches from the remote but writes the results under `refs/prefetch/`, leaving your `origin/*` refs exactly where they were, so the objects are already local when you choose to fetch for real. That is why scalar sets `log.excludeDecoration` — without it, every log line would be decorated with prefetch refs.
+Five tasks. `commit-graph` writes an incremental commit-graph chain under `objects/info/commit-graphs`. `fetch` is the interesting one: it fetches from the remote but writes the results under `refs/prefetch/`, leaving your `origin/*` refs exactly where they were, so the objects are already local when you choose to fetch for real. That is why scalar sets `log.excludeDecoration`: without it, every log line would be decorated with prefetch refs.
 
 `loose-objects` packs stray objects a few at a time, and `pack-files` consolidates the pack directory. All five are the same tasks `git maintenance run` knows, under scalar's names.
 
@@ -328,7 +328,7 @@ tools
 yard
 ```
 
-An ordinary full clone, with every file on disk, is now an enlistment: the same `gc.auto`, the same index version, the same untracked cache. `scalar register` does not make a repository partial or sparse — those are decisions taken when cloning — so this one keeps its complete checkout and simply gets the settings and the registration.
+An ordinary full clone, with every file on disk, is now an enlistment: the same `gc.auto`, the same index version, the same untracked cache. `scalar register` does not make a repository partial or sparse (those are decisions taken when cloning), so this one keeps its complete checkout and simply gets the settings and the registration.
 
 Note the enlistment does not have to look like one: there is no `src` directory here, and `scalar list` does not care.
 
@@ -353,7 +353,7 @@ $ git config get index.version
 4
 ```
 
-Unregistering prints the path it removed, takes it out of `scalar list` and out of the global registry, and — if there were a scheduler — would stop the background jobs.
+Unregistering prints the path it removed, takes it out of `scalar list` and out of the global registry, and, if there were a scheduler, would stop the background jobs.
 
 What it does not do is undo the configuration. `gc.auto` is still zero and the index is still version 4, because those are settings you might have chosen for yourself and scalar will not guess. If you want them gone, remove them with `git config unset`, one at a time, from the list earlier in this lesson.
 
@@ -410,7 +410,7 @@ yard.git
 
 Two repositories made the same way from the same server, one of them an enlistment and now neither of them registered.
 
-Scalar is worth reaching for when a repository is big enough that the defaults hurt, and when you would otherwise be writing the same nine `git config` lines on every machine. It is not magic, and on a machine like this one — no systemd, no cron — the maintenance half of it has to be run by hand. The settings it applies are the lasting part; see [[maintenance-and-integrity]] for the tasks themselves and [[sparse-and-partial]] for the two controls it turns on by default.
+Scalar is worth reaching for when a repository is big enough that the defaults hurt, and when you would otherwise be writing the same nine `git config` lines on every machine. It is not magic, and on a machine like this one (no systemd, no cron), the maintenance half of it has to be run by hand. The settings it applies are the lasting part; see [[maintenance-and-integrity]] for the tasks themselves and [[sparse-and-partial]] for the two controls it turns on by default.
 
 ## Practice
 
@@ -574,7 +574,7 @@ options:
   - text: "A bare repository, with working trees added separately"
   - text: "A full clone with background maintenance running inside it"
 explain: |
-  An enlistment is a folder with the repository in `src`, so that build output and caches have somewhere to live outside the working tree. The clone inside it is partial — `remote.origin.partialclonefilter` is `blob:none` — and sparse, with only the top-level files checked out until you name a directory.
+  An enlistment is a folder with the repository in `src`, so that build output and caches have somewhere to live outside the working tree. The clone inside it is partial (`remote.origin.partialclonefilter` is `blob:none`) and sparse, with only the top-level files checked out until you name a directory.
 ```
 
 ```quiz

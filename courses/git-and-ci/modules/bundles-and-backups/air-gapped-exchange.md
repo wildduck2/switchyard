@@ -75,11 +75,11 @@ $ sed -n "1,3p" courier/ship2.bundle
 7addc8f92a711746d8599c26452bde790859b12c refs/heads/main
 ```
 
-Two sites, no wire between them. `hq` is the repository: six entries on `main`, a `rota` branch that left after the third, and an annotated tag on the second. `courier` is the bag — the only thing that ever moves — and it holds three shipments from three courier runs.
+Two sites, no wire between them. `hq` is the repository: six entries on `main`, a `rota` branch that left after the third, and an annotated tag on the second. `courier` is the bag (the only thing that ever moves) and it holds three shipments from three courier runs.
 
 Read them from the files alone. `full.bundle` lists four refs: `main` at `d903c96`, which is the third entry, `rota`, the tag `v1`, and `HEAD`. That is a complete bundle made when `main` was three entries long, and the fourth line is the one that makes it usable as a clone source: it records which branch to check out. `ship2.bundle` and `ship3.bundle` list one ref each, both called `refs/heads/main`, pointing at the fifth and sixth entries. No `HEAD`, no tag, no `rota`.
 
-The sizes tell the same story from the other side. Twelve hundred bytes for the first three entries and everything under them; six hundred and seventy-one for the two entries after that; four hundred and six for the last one. An incremental shipment is small because it leaves out what the other end already has, and the header is where it says so — the second line of `ship2.bundle` starts with a minus sign, names `d903c96`, and prints that commit's subject so a person with the file and no repository can tell what is expected of the receiving end.
+The sizes tell the same story from the other side. Twelve hundred bytes for the first three entries and everything under them; six hundred and seventy-one for the two entries after that; four hundred and six for the last one. An incremental shipment is small because it leaves out what the other end already has, and the header is where it says so: the second line of `ship2.bundle` starts with a minus sign, names `d903c96`, and prints that commit's subject so a person with the file and no repository can tell what is expected of the receiving end.
 
 The rest of this lesson is the receiving end. [[hosting-and-transports]] used a bundle as a backup of a server; this is the other reason bundles exist, and it is the only Git transport that works when the two ends never speak.
 
@@ -117,7 +117,7 @@ in-pack: 13
 
 `git clone` takes the bundle as a source and says nothing else: one line, no counting, no compressing, because the pack is already made and there is nothing to negotiate. What comes out is an ordinary repository. The log shows the four commits the bundle carried, including `685ff0f` on `rota`, which arrived because the bundle listed that ref.
 
-The remote is the interesting part. `remote.origin.url` is the bundle file itself, by absolute path, and `git branch -a` shows the three remote-tracking refs the clone built from the bundle's ref list — `origin/main`, `origin/rota` and the symbolic `origin/HEAD` that points at `origin/main`, which the bundle's `HEAD` line is what made possible. The tag came too. `git status` reports a clean tree in step with `origin/main`, and the object store is one pack of thirteen objects: exactly the pack that was inside the file, copied in whole.
+The remote is the interesting part. `remote.origin.url` is the bundle file itself, by absolute path, and `git branch -a` shows the three remote-tracking refs the clone built from the bundle's ref list: `origin/main`, `origin/rota` and the symbolic `origin/HEAD` that points at `origin/main`, which the bundle's `HEAD` line is what made possible. The tag came too. `git status` reports a clean tree in step with `origin/main`, and the object store is one pack of thirteen objects: exactly the pack that was inside the file, copied in whole.
 
 So the clone believes it has a remote called `origin`, and that remote is a file that will never change. Fetching from it again would be a no-op forever. That leaves two ways to run the exchange, and the next two sections are both of them.
 
@@ -142,9 +142,9 @@ $ git ls-remote courier/ship2.bundle
 7addc8f92a711746d8599c26452bde790859b12c	refs/heads/main
 ```
 
-`git bundle verify` is the pre-flight for a shipment, and it answers for *this* repository. `ship2.bundle` is okay here: it contains `main` at the fifth entry, it requires `d903c96` — the third entry, with no name beside it, because a prerequisite is an object name and nothing more — and the clone has that commit. Status 0.
+`git bundle verify` is the pre-flight for a shipment, and it answers for *this* repository. `ship2.bundle` is okay here: it contains `main` at the fifth entry, it requires `d903c96` (the third entry, with no name beside it, because a prerequisite is an object name and nothing more) and the clone has that commit. Status 0.
 
-`ship3.bundle` fails in the same breath: the repository lacks the prerequisite `7addc8f`, which is the fifth entry, and the status is 1. Nothing is wrong with the file. Verified in a repository that had already taken `ship2.bundle`, the same file would pass. This is the question to ask when a bag arrives with several files in it and no note saying which order they go in — and `git ls-remote` works on a bundle too, printing what a fetch would find in it, because as far as the ref-advertising side of Git is concerned a bundle is a remote.
+`ship3.bundle` fails in the same breath: the repository lacks the prerequisite `7addc8f`, which is the fifth entry, and the status is 1. Nothing is wrong with the file. Verified in a repository that had already taken `ship2.bundle`, the same file would pass. This is the question to ask when a bag arrives with several files in it and no note saying which order they go in, and `git ls-remote` works on a bundle too, printing what a fetch would find in it, because as far as the ref-advertising side of Git is concerned a bundle is a remote.
 
 ## Applying a shipment
 
@@ -179,7 +179,7 @@ in-pack: 19
 
 `git fetch <file> main` treats the bundle as a remote and the argument as a refspec with no destination, so the only thing updated is `FETCH_HEAD`, which now names the fifth entry. The line Git prints is the one any fetch prints for a branch with no local destination: a star, the word branch, and the arrow to `FETCH_HEAD`.
 
-Nothing else moved, and `git status` proves it: still `## main...origin/main`, no ahead, no behind, because `origin/main` is a tracking ref for `full.bundle` and that file still says the third entry. The merge is what advances the branch — `git merge --ff-only FETCH_HEAD` fast-forwards `main` from `d903c96` to `7addc8f` and writes the two files those commits added. The object count goes from thirteen to nineteen: the six objects of the shipment, unpacked beside the first pack.
+Nothing else moved, and `git status` proves it: still `## main...origin/main`, no ahead, no behind, because `origin/main` is a tracking ref for `full.bundle` and that file still says the third entry. The merge is what advances the branch: `git merge --ff-only FETCH_HEAD` fast-forwards `main` from `d903c96` to `7addc8f` and writes the two files those commits added. The object count goes from thirteen to nineteen: the six objects of the shipment, unpacked beside the first pack.
 
 A one-off fetch from a one-off file is the honest shape of this workflow. The shipment is not a remote you will see again, so it gets no tracking ref and the branch is moved by hand.
 
@@ -210,9 +210,9 @@ $ git -C site config get remote.origin.url
 ../courier/ship3.bundle
 ```
 
-The other shape. `git remote set-url origin ../courier/ship3.bundle` points the existing remote at the new file, and now a plain `git fetch origin` uses the refspec the clone was born with — `+refs/heads/*:refs/remotes/origin/*` — so `origin/main` moves, from the third entry straight to the sixth, and Git prints it as the range update `d903c96..9bb9d29`.
+The other shape. `git remote set-url origin ../courier/ship3.bundle` points the existing remote at the new file, and now a plain `git fetch origin` uses the refspec the clone was born with (`+refs/heads/*:refs/remotes/origin/*`) so `origin/main` moves, from the third entry straight to the sixth, and Git prints it as the range update `d903c96..9bb9d29`.
 
-With the tracking ref moved, the rest is the everyday workflow: `git status` says the branch is behind 1, and `git merge --ff-only` with no argument takes its upstream and fast-forwards onto the sixth entry. The url is left pointing at the shipment, which is the one wrinkle — a relative path to a file that the next run will replace or supersede.
+With the tracking ref moved, the rest is the everyday workflow: `git status` says the branch is behind 1, and `git merge --ff-only` with no argument takes its upstream and fast-forwards onto the sixth entry. The url is left pointing at the shipment, which is the one wrinkle: a relative path to a file that the next run will replace or supersede.
 
 That suggests the practice that makes this bearable: write every shipment to the *same* path, say `courier/incoming.bundle`, and the far site never touches its config again. `git fetch` and `git pull` work exactly as they do over a network for as long as the bag keeps arriving. [[protocols-and-negotiation]] is where the wire version of this conversation happens; here the negotiation is a person with a file.
 
@@ -258,11 +258,11 @@ fatal: remote transport reported error
 status 128
 ```
 
-A fresh clone from the complete bundle, at the third entry again, and this time the third shipment goes first. The refusal is the same two lines `git bundle verify` printed, now coming out of `git fetch`, and the status is 1 rather than 128 — a rejection, not a crash. The tip is unchanged and the object count is still thirteen, so the fetch stopped before writing anything: the prerequisite check happens when the bundle is opened, not after the objects are in.
+A fresh clone from the complete bundle, at the third entry again, and this time the third shipment goes first. The refusal is the same two lines `git bundle verify` printed, now coming out of `git fetch`, and the status is 1 rather than 128: a rejection, not a crash. The tip is unchanged and the object count is still thirteen, so the fetch stopped before writing anything: the prerequisite check happens when the bundle is opened, not after the objects are in.
 
 Apply the second shipment, then the third, and both land. That is the whole rule for a chain of incrementals: each one's prerequisite is the previous one's tip, so they go on in the order they were cut, and the receiving end is what enforces it. Nobody at `hq` can make an out-of-order shipment work.
 
-The last command is the other half of that rule. Cloning from `ship2.bundle` cannot work — a clone starts from nothing, so the prerequisite is missing by definition — and the error says so twice: the prerequisite line from the bundle code, then `fatal: remote transport reported error` from the clone, status 128. The `-c init.defaultBranch=main` is there to keep the output short: an incremental bundle carries no `HEAD` line, so Git has nothing to tell it which branch the clone should be on and it would otherwise add its advice about the default branch name on top of the failure. Only a complete bundle is a clone source.
+The last command is the other half of that rule. Cloning from `ship2.bundle` cannot work (a clone starts from nothing, so the prerequisite is missing by definition) and the error says so twice: the prerequisite line from the bundle code, then `fatal: remote transport reported error` from the clone, status 128. The `-c init.defaultBranch=main` is there to keep the output short: an incremental bundle carries no `HEAD` line, so Git has nothing to tell it which branch the clone should be on and it would otherwise add its advice about the default branch name on top of the failure. Only a complete bundle is a clone source.
 
 ## Objects without refs
 
@@ -307,9 +307,9 @@ $ git -C plain rev-list --count main
 5
 ```
 
-`git bundle unbundle` is the lower half of a fetch. In an empty repository it reads the pack into the object store and prints the bundle's ref list on the way out — and then stops. `git for-each-ref` counts zero refs: not one of those four names was created. The objects are there, all thirteen of them in one pack, and `git cat-file -t` and `git log` reach the third entry by object name, but nothing points at it. In a repository with no refs at all, every object is unreachable, which means the next `git gc` would be entitled to delete the lot.
+`git bundle unbundle` is the lower half of a fetch. In an empty repository it reads the pack into the object store and prints the bundle's ref list on the way out, and then stops. `git for-each-ref` counts zero refs: not one of those four names was created. The objects are there, all thirteen of them in one pack, and `git cat-file -t` and `git log` reach the third entry by object name, but nothing points at it. In a repository with no refs at all, every object is unreachable, which means the next `git gc` would be entitled to delete the lot.
 
-Unbundle is subject to the same prerequisite check as everything else — `ship3.bundle` is refused here with status 1, `ship2.bundle` goes in with status 0 — and the one ref line it prints is the material for the next step. `git update-ref refs/heads/main 7addc8f` is the upper half of the fetch, done by hand, and the repository becomes an ordinary one with five commits on `main`.
+Unbundle is subject to the same prerequisite check as everything else (`ship3.bundle` is refused here with status 1, `ship2.bundle` goes in with status 0) and the one ref line it prints is the material for the next step. `git update-ref refs/heads/main 7addc8f` is the upper half of the fetch, done by hand, and the repository becomes an ordinary one with five commits on `main`.
 
 That is the tool for the case where you want the objects but not the sender's names: a bundle whose `main` would clobber yours, or a restore where every branch has to land under a different prefix. Everywhere else, `git fetch` with a refspec does both halves and does them atomically.
 
@@ -358,11 +358,11 @@ $ git -C hq branch
   rota
 ```
 
-Traffic in the other direction is the same mechanism with the roles swapped. First, an identity: a clone carries no `user.name`, and this one was made from a file by a site that has never configured Git, so the commit would be refused without the two `config set` commands. Then an ordinary commit — the dates are pinned here so the commit comes out with the same object name in every run of this lab.
+Traffic in the other direction is the same mechanism with the roles swapped. First, an identity: a clone carries no `user.name`, and this one was made from a file by a site that has never configured Git, so the commit would be refused without the two `config set` commands. Then an ordinary commit: the dates are pinned here so the commit comes out with the same object name in every run of this lab.
 
-`git bundle create ../courier/back.bundle origin/main..main` is the shipment, and the range is the point. `origin/main` is this clone's record of what the far end had at the last exchange, so `origin/main..main` is *exactly* the work done since, and the bundle's own verify says as much: it contains `main` at `193dd27`, and it requires `9bb9d29`, the sixth entry — the commit `hq` is standing on.
+`git bundle create ../courier/back.bundle origin/main..main` is the shipment, and the range is the point. `origin/main` is this clone's record of what the far end had at the last exchange, so `origin/main..main` is *exactly* the work done since, and the bundle's own verify says as much: it contains `main` at `193dd27`, and it requires `9bb9d29`, the sixth entry, the commit `hq` is standing on.
 
-At `hq`, the fetch names its destination: `main:refs/heads/fromsite` takes the bundle's `main` and writes it to a local branch called `fromsite`, reported as a new branch. Nothing was merged, nothing was reviewed in a hurry, and `hq`'s own `main` is untouched — `git branch` lists all three. The site's commit sits on top of the sixth entry, which is what makes it a fast-forward whenever somebody at `hq` decides to take it. Choosing the local ref name at the receiving end is the whole safety margin of an offline exchange: incoming history lands somewhere you can look at it. [[undo-and-recovery]] is the module for when that discipline slips.
+At `hq`, the fetch names its destination: `main:refs/heads/fromsite` takes the bundle's `main` and writes it to a local branch called `fromsite`, reported as a new branch. Nothing was merged, nothing was reviewed in a hurry, and `hq`'s own `main` is untouched. `git branch` lists all three. The site's commit sits on top of the sixth entry, which is what makes it a fast-forward whenever somebody at `hq` decides to take it. Choosing the local ref name at the receiving end is the whole safety margin of an offline exchange: incoming history lands somewhere you can look at it. [[undo-and-recovery]] is the module for when that discipline slips.
 
 ## When it does not work
 
@@ -402,7 +402,7 @@ A ref the shipment never carried gives `fatal: couldn't find remote ref rota` wi
 
 Re-fetching a shipment that has already landed is a non-event: `FETCH_HEAD` is written again, nothing else changes, status 0. Shipments are safe to replay, which matters when a bag arrives twice or you cannot remember what you did last week.
 
-And the file that was refused earlier now verifies, with `ship3.bundle` reporting its prerequisite `7addc8f` as satisfied, because the repository it is being asked about has moved on. A bundle is not valid or invalid; it is applicable or not, here, now. [[maintenance-and-integrity]] has the checks for the other question — whether the objects you ended up with are sound.
+And the file that was refused earlier now verifies, with `ship3.bundle` reporting its prerequisite `7addc8f` as satisfied, because the repository it is being asked about has moved on. A bundle is not valid or invalid; it is applicable or not, here, now. [[maintenance-and-integrity]] has the checks for the other question: whether the objects you ended up with are sound.
 
 ```task
 id: age-clone-the-bag
@@ -418,7 +418,7 @@ goal: |
   - `heads.txt`: how many remote-tracking refs the clone has.
 hints:
   - '`git bundle list-heads` reads each file''s ref list without a repository; the complete one is the file with four refs and a HEAD.'
-  - '`git clone courier/full.bundle site` is the whole clone — a bundle is a source like any other.'
+  - '`git clone courier/full.bundle site` is the whole clone: a bundle is a source like any other.'
   - '`git -C site config get remote.origin.url` prints the url, and `basename` cuts it down to the file name.'
   - '`git -C site for-each-ref refs/remotes` lists the tracking refs, including `origin/HEAD`.'
 checks:
@@ -507,7 +507,7 @@ goal: |
 hints:
   - 'Redirect both streams and read the status straight after: `git -C site fetch ../courier/ship3.bundle main > error.txt 2>&1; printf "%s\n" "$?" > status.txt`.'
   - 'The object name is the second field of the line that starts with the word error and a hexadecimal digit.'
-  - 'Do not apply the second shipment first — the point of the task is the repository that cannot take this file yet.'
+  - 'Do not apply the second shipment first: the point of the task is the repository that cannot take this file yet.'
 checks:
   - name: The refusal names a prerequisite
     run: "cd /home/learner/lab/bundles-and-backups/misorder && grep -c prerequisite error.txt"
@@ -544,7 +544,7 @@ goal: |
   - `prereq.txt`: the object name your bundle requires of the receiving repository, on its own.
 hints:
   - 'The site''s `origin/main` is its record of what the far end already has, so `origin/main..main` is the range to bundle.'
-  - 'The requirement is printed by `git bundle verify`, on the line after the one that says the bundle requires a ref — and that output needs both streams redirected to be read by a pipe.'
+  - 'The requirement is printed by `git bundle verify`, on the line after the one that says the bundle requires a ref, and that output needs both streams redirected to be read by a pipe.'
   - 'A fetch chooses the name it writes to: `git -C hq fetch ../courier/back.bundle main:refs/heads/fromsite`.'
 checks:
   - name: The branch arrived at hq
@@ -577,20 +577,20 @@ solution: |
 id: age-fetch-head-only
 question: "You run `git fetch ../courier/ship2.bundle main` in a clone made from a bundle, and it reports a branch arriving at `FETCH_HEAD`. Why does `git status` still show the branch in step with `origin/main`?"
 options:
-  - text: "The refspec had no destination, so only FETCH_HEAD was written — `origin/main` is a tracking ref for the file the clone came from, and that file has not changed"
+  - text: "The refspec had no destination, so only FETCH_HEAD was written: `origin/main` is a tracking ref for the file the clone came from, and that file has not changed"
     correct: true
   - text: "The fetch failed silently because a bundle cannot update tracking refs"
   - text: "`git status` does not read tracking refs after a fetch until the next `git gc`"
   - text: "The shipment only contained the prerequisite, so there was nothing to be behind by"
 explain: |
-  A bare branch name on a fetch command line means *bring this and leave it in FETCH_HEAD*, which is why the next step is a merge from `FETCH_HEAD` rather than from a tracking branch. If you would rather the tracking ref moved, give the fetch a destination — a refspec like `refs/heads/*:refs/remotes/origin/*` — or point `origin` at the shipment with `git remote set-url` and let the clone's configured refspec do it.
+  A bare branch name on a fetch command line means *bring this and leave it in FETCH_HEAD*, which is why the next step is a merge from `FETCH_HEAD` rather than from a tracking branch. If you would rather the tracking ref moved, give the fetch a destination (a refspec like `refs/heads/*:refs/remotes/origin/*`), or point `origin` at the shipment with `git remote set-url` and let the clone's configured refspec do it.
 ```
 
 ```quiz
 id: age-order-enforcement
 question: "A bag arrives with two incremental bundles and no note about order. You apply the later one first. What happens?"
 options:
-  - text: "The fetch is refused with a prerequisite error and a status of 1, and nothing is written to the repository — the receiving end checks the header before unpacking"
+  - text: "The fetch is refused with a prerequisite error and a status of 1, and nothing is written to the repository: the receiving end checks the header before unpacking"
     correct: true
   - text: "The objects are unpacked and left dangling until the earlier bundle fills the gap"
   - text: "The fetch succeeds and the history is created with a gap in it"
@@ -603,24 +603,24 @@ explain: |
 id: age-unbundle-scope
 question: "`git bundle unbundle full.bundle` in an empty repository prints four ref lines and exits 0, but `git for-each-ref` then counts no refs. What was created?"
 options:
-  - text: "The objects only — unbundle is the object half of a fetch, and the ref lines it prints are the names it did *not* create, left for you to place with `git update-ref`"
+  - text: "The objects only: unbundle is the object half of a fetch, and the ref lines it prints are the names it did *not* create, left for you to place with `git update-ref`"
     correct: true
   - text: "Nothing: unbundle is a dry run and the status of 0 only means the file parsed"
   - text: "The refs were created but are invisible until the repository is repacked"
   - text: "The objects and the refs, but under a `refs/bundle/` prefix that `for-each-ref` hides"
 explain: |
-  Unbundle reads the pack into the object store and stops. That is useful when the sender's names are not the names you want — an incoming `main` that would clobber yours, or a restore that must land under a different prefix — and it is a trap otherwise: a repository with objects and no refs has nothing reachable, so the next `git gc` is entitled to remove them. `git fetch` with an explicit refspec does both halves, which is what you want almost every time.
+  Unbundle reads the pack into the object store and stops. That is useful when the sender's names are not the names you want (an incoming `main` that would clobber yours, or a restore that must land under a different prefix) and it is a trap otherwise: a repository with objects and no refs has nothing reachable, so the next `git gc` is entitled to remove them. `git fetch` with an explicit refspec does both halves, which is what you want almost every time.
 ```
 
 ```quiz
 id: age-not-a-clone-source
 question: "Why can `git clone` not use an incremental bundle, no matter how the command is written?"
 options:
-  - text: "A clone starts from an empty object store, so a bundle with a prerequisite can never have it satisfied — and a range bundle carries no HEAD line to say what to check out either"
+  - text: "A clone starts from an empty object store, so a bundle with a prerequisite can never have it satisfied, and a range bundle carries no HEAD line to say what to check out either"
     correct: true
   - text: "Clone only accepts bundles written in version 3 of the format"
   - text: "Clone refuses any bundle that contains fewer refs than the source repository had"
   - text: "It can, as long as the prerequisite commit is named on the command line"
 explain: |
-  The prerequisite is a demand on the receiving repository, and a brand new one has nothing in it. The failure says both parts: the prerequisite line from the bundle reader, then `fatal: remote transport reported error` from the clone, with a status of 128. Clone from the complete bundle, then apply the incrementals with `git fetch` — which is the shape of every air-gapped exchange: one big file once, small files thereafter.
+  The prerequisite is a demand on the receiving repository, and a brand new one has nothing in it. The failure says both parts: the prerequisite line from the bundle reader, then `fatal: remote transport reported error` from the clone, with a status of 128. Clone from the complete bundle, then apply the incrementals with `git fetch`, which is the shape of every air-gapped exchange: one big file once, small files thereafter.
 ```

@@ -1,7 +1,7 @@
 ---
 id: promisifying-callbacks
 title: "Promisifying callbacks"
-summary: "Plenty of older APIs — much of Node's standard library included — report their results through an error-first callback, `(err, value) => ...`, instead of returning a promise. You bring those into the promise world by wrapping them: return a `new Promise` and call `resolve` or `reject` from inside the callback. This lesson wraps a callback API by hand, shows both the success and failure paths, and then reaches for `util.promisify`, the built-in that does the same wrapping for any error-first function."
+summary: "Plenty of older APIs (much of Node's standard library included) report their results through an error-first callback, `(err, value) => ...`, instead of returning a promise. You bring those into the promise world by wrapping them: return a `new Promise` and call `resolve` or `reject` from inside the callback. This lesson wraps a callback API by hand, shows both the success and failure paths, and then reaches for `util.promisify`, the built-in that does the same wrapping for any error-first function."
 minutes: 25
 objectives:
   - "Recognize the error-first callback convention `(err, value)`"
@@ -10,18 +10,18 @@ objectives:
   - "Use `util.promisify` to wrap an error-first function automatically"
   - "Explain why promisifying is worth it: chaining over nesting"
 sources:
-  - title: "MDN: Using promises — Composition"
+  - title: "MDN: Using promises (Composition)"
     url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Guide/Using_promises#composition
   - title: "Node.js: util.promisify(original)"
     url: https://nodejs.org/api/util.html#utilpromisifyoriginal
   - title: "MDN: Promise() constructor"
     url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Promise/Promise
 resources:
-  - title: "Node.js: Asynchronous programming — callbacks"
+  - title: "Node.js: Asynchronous programming (callbacks)"
     url: https://nodejs.org/en/learn/asynchronous-work/javascript-asynchronous-programming-and-callbacks
     kind: docs
     note: "The error-first callback convention this lesson wraps: the callback's first argument is an error or `null`, the value comes second. Node's older APIs are built on it."
-  - title: "MDN: Promise.prototype.then() — return value"
+  - title: "MDN: Promise.prototype.then() (return value)"
     url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Promise/then#return_value
     kind: reference
     note: "Why a wrapped callback composes: the promise it returns chains like any other, so a callback API becomes one step in a flat `.then` pipeline."
@@ -29,7 +29,7 @@ resources:
 
 ## The error-first callback
 
-Before promises were common, asynchronous functions reported their results by calling a function you passed in — a **callback**. Node settled on one convention for these: the callback's first argument is an error (or `null` if all went well), and the value comes second. You will still meet this shape everywhere in older code and in parts of Node's own standard library:
+Before promises were common, asynchronous functions reported their results by calling a function you passed in, a **callback**. Node settled on one convention for these: the callback's first argument is an error (or `null` if all went well), and the value comes second. You will still meet this shape everywhere in older code and in parts of Node's own standard library:
 
 ```text
 readConfig("app", (err, value) => {
@@ -38,7 +38,7 @@ readConfig("app", (err, value) => {
 })
 ```
 
-Callbacks work, but they do not **compose**. Chain three of them and you get a rightward pyramid — the "callback hell" promises were invented to flatten. The fix is to wrap the callback API so it returns a promise instead.
+Callbacks work, but they do not **compose**. Chain three of them and you get a rightward pyramid, the "callback hell" promises were invented to flatten. The fix is to wrap the callback API so it returns a promise instead.
 
 ## Wrapping by hand
 
@@ -83,7 +83,7 @@ got: config:app
 error: not found
 ```
 
-`readConfig` is the old-style API: it takes a callback and never returns a promise. `readConfigAsync` wraps it. Inside the executor it calls `readConfig` with a callback that does one thing — if there is an `err`, `reject(err)`; otherwise `resolve(value)`. Now the caller gets a `Promise<string>` it can `.then` and `.catch` like any other. The `"app"` call resolves to `config:app`; the `"missing"` call rejects, and its message reaches `.catch`. The annotated return type `Promise<string>` is what makes the wrapper pleasant to use downstream.
+`readConfig` is the old-style API: it takes a callback and never returns a promise. `readConfigAsync` wraps it. Inside the executor it calls `readConfig` with a callback that does one thing: if there is an `err`, `reject(err)`; otherwise `resolve(value)`. Now the caller gets a `Promise<string>` it can `.then` and `.catch` like any other. The `"app"` call resolves to `config:app`; the `"missing"` call rejects, and its message reaches `.catch`. The annotated return type `Promise<string>` is what makes the wrapper pleasant to use downstream.
 
 ```quiz
 id: pc-wrap
@@ -139,7 +139,7 @@ explain: "`util.promisify` returns a wrapper *function*. Call it with the origin
 - **Forgetting to reject on error.** If the callback's `err` is ignored, failures silently resolve (often with `undefined`). Always `reject(err)` first.
 - **Calling `resolve` and `reject` both.** Only the first settles the promise; still, branch with `if (err) ... else ...` so the intent is clear.
 - **Promisifying a function that is not error-first.** `util.promisify` assumes the `(err, value)` shape. A callback with a different signature needs a hand-written wrapper.
-- **Wrapping an API that already returns a promise.** Many modern APIs do. Wrapping one in `new Promise` again is the "explicit promise construction antipattern" — just use the promise it already gives you.
+- **Wrapping an API that already returns a promise.** Many modern APIs do. Wrapping one in `new Promise` again is the "explicit promise construction antipattern". Just use the promise it already gives you.
 ```
 
 ## Practice

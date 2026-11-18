@@ -1,7 +1,7 @@
 ---
 id: building-helpers-with-keyof
 title: "Building helpers with keyof"
-summary: "This is where `keyof` and indexed access pay off: a typed `get(obj, key)` whose return type is exactly the type stored at that key, and which rejects a key the object does not have — all at compile time. The shape is `function get<T, K extends keyof T>(obj: T, key: K): T[K]`. The constraint `K extends keyof T` makes the key safe and the `T[K]` return precise; without it the body does not even type-check. This lesson builds `get`, a `setProp` whose value must match the member type, and a `pluck` that reads one field across an array, reading the real inferred types back from the compiler at each step."
+summary: "This is where `keyof` and indexed access pay off: a typed `get(obj, key)` whose return type is exactly the type stored at that key, and which rejects a key the object does not have, all at compile time. The shape is `function get<T, K extends keyof T>(obj: T, key: K): T[K]`. The constraint `K extends keyof T` makes the key safe and the `T[K]` return precise; without it the body does not even type-check. This lesson builds `get`, a `setProp` whose value must match the member type, and a `pluck` that reads one field across an array, reading the real inferred types back from the compiler at each step."
 minutes: 26
 objectives:
   - "Write `get<T, K extends keyof T>(obj: T, key: K): T[K]` and run it"
@@ -29,7 +29,7 @@ resources:
 
 ## A typed get, and why the constraint is not optional
 
-The goal is a function that reads a property by name and returns the right type: `get(user, "name")` should be `string`, `get(user, "id")` should be `number`. That needs two type parameters — one for the object, one for the key — and the key's type has to be tied to the object's keys. Leave the constraint off and the body does not compile:
+The goal is a function that reads a property by name and returns the right type: `get(user, "name")` should be `string`, `get(user, "id")` should be `number`. That needs two type parameters (one for the object, one for the key), and the key's type has to be tied to the object's keys. Leave the constraint off and the body does not compile:
 
 ```console runnable
 $ cd ~/lab/keyof-and-indexed-access
@@ -45,7 +45,7 @@ get.ts(1,37): error TS2536: Type 'K' cannot be used to index type 'T'.
 get.ts(2,10): error TS2536: Type 'K' cannot be used to index type 'T'.
 ```
 
-Two `TS2536` errors. With `K` unconstrained, `K` could be any type at all — `boolean`, `object`, anything — so the compiler cannot form `T[K]` (the return type) or allow `obj[key]` (the body). `K` is simply not known to be a key of `T`. The fix is the constraint `K extends keyof T`, which promises `K` is one of `T`'s keys:
+Two `TS2536` errors. With `K` unconstrained, `K` could be any type at all (`boolean`, `object`, anything), so the compiler cannot form `T[K]` (the return type) or allow `obj[key]` (the body). `K` is simply not known to be a key of `T`. The fix is the constraint `K extends keyof T`, which promises `K` is one of `T`'s keys:
 
 ```console runnable
 $ cat > get.ts <<'EOF'
@@ -88,13 +88,13 @@ declare const theName: string;
 declare const theId: number;
 ```
 
-`theName` is `string` and `theId` is `number` — not a shared `string | number | boolean`, but the exact type for the key passed to each call. That is `T[K]` resolving per call site: pass `"name"` and the return is `T["name"]`, which is `string`. A plain `(obj: object, key: string) => any` helper would throw all of that away.
+`theName` is `string` and `theId` is `number`, not a shared `string | number | boolean`, but the exact type for the key passed to each call. That is `T[K]` resolving per call site: pass `"name"` and the return is `T["name"]`, which is `string`. A plain `(obj: object, key: string) => any` helper would throw all of that away.
 
 ```quiz
 id: helper-return
 question: "With `function get<T, K extends keyof T>(obj: T, key: K): T[K]`, what is the type of `get({ age: 40 }, \"age\")`?"
 options:
-  - text: "`number` — `T[K]` resolves to the type at the `age` key for this call"
+  - text: "`number`: `T[K]` resolves to the type at the `age` key for this call"
     correct: true
   - "`any`"
   - "`string | number`"
@@ -119,7 +119,7 @@ $ tsc --noEmit badkey.ts
 badkey.ts(5,24): error TS2345: Argument of type '"email"' is not assignable to parameter of type '"admin" | "id" | "name"'.
 ```
 
-`"email"` is not in `keyof typeof user`, so `TS2345` fires at the call, listing the keys that *are* allowed. No runtime access to a missing property, no `undefined` creeping through — the mistake is a compile error.
+`"email"` is not in `keyof typeof user`, so `TS2345` fires at the call, listing the keys that *are* allowed. No runtime access to a missing property, no `undefined` creeping through: the mistake is a compile error.
 
 ## A setter whose value must match the key
 
@@ -177,7 +177,7 @@ $ node pluck.ts
 Ada, Lin
 ```
 
-`pluck(users, "name")` is typed `string[]` — the compiler knows each element's `name` is a `string`, so the array of them is `string[]`. Ask it to confirm:
+`pluck(users, "name")` is typed `string[]`: the compiler knows each element's `name` is a `string`, so the array of them is `string[]`. Ask it to confirm:
 
 ```console runnable
 $ tsc --declaration --emitDeclarationOnly pluck.ts
@@ -187,10 +187,10 @@ declare function pluck<T, K extends keyof T>(items: T[], key: K): T[K][];
 declare const names: string[];
 ```
 
-`declare const names: string[]` — the precise element type, carried through `map`. These three helpers — `get`, `setProp`, `pluck` — are the everyday shape of `keyof` and indexed access working together: a key parameter bounded by `keyof T`, and a value type read with `T[K]`.
+`declare const names: string[]`: the precise element type, carried through `map`. These three helpers (`get`, `setProp`, `pluck`) are the everyday shape of `keyof` and indexed access working together: a key parameter bounded by `keyof T`, and a value type read with `T[K]`.
 
 ```mistakes
-- **Leaving `K` unconstrained.** `function get<T, K>(obj: T, key: K): T[K]` is `TS2536` — `K` might not be a key of `T`. Always write `K extends keyof T`.
+- **Leaving `K` unconstrained.** `function get<T, K>(obj: T, key: K): T[K]` is `TS2536`: `K` might not be a key of `T`. Always write `K extends keyof T`.
 - **Typing the key as `string`.** `(obj: T, key: string)` accepts any string and loses the precise return type. The key must be `K extends keyof T` to tie it to the object.
 - **Returning `any` or `T[keyof T]`.** `T[keyof T]` is the union of *all* value types, not the one for the key passed. Return `T[K]` so each call gets its exact type.
 - **Forgetting `T[K]` in a setter's value.** A setter whose `value` is typed `any` or `unknown` lets you write the wrong type to a key. Type it `value: T[K]`.
@@ -202,7 +202,7 @@ declare const names: string[];
 id: helper-get
 title: Build and run a typed get
 goal: |
-  Work in `~/lab/keyof-and-indexed-access`. Write `getter.ts` with a function `get<T, K extends keyof T>(obj: T, key: K): T[K]` that returns `obj[key]`, a `const config = { host: "localhost", port: 8080 }`, and two calls — `get(config, "host")` and `get(config, "port")` — each printed.
+  Work in `~/lab/keyof-and-indexed-access`. Write `getter.ts` with a function `get<T, K extends keyof T>(obj: T, key: K): T[K]` that returns `obj[key]`, a `const config = { host: "localhost", port: 8080 }`, and two calls (`get(config, "host")` and `get(config, "port")`), each printed.
 
   It must type-check and, when run, print exactly:
 
@@ -251,7 +251,7 @@ goal: |
   350
   ```
 
-  The file must also type-check cleanly — proof that `pluck(books, "pages")` is `number[]`, so `reduce` over it adds numbers.
+  The file must also type-check cleanly: proof that `pluck(books, "pages")` is `number[]`, so `reduce` over it adds numbers.
 setup: |
   mkdir -p /home/learner/lab/keyof-and-indexed-access
 hints:

@@ -1,7 +1,7 @@
 ---
 id: pipelines-and-jobs
 title: "Pipelines, stages and jobs"
-summary: "A workflow is a set of jobs and a partial order over them. `needs` is the only thing that orders two jobs; everything it does not order runs at the same time, which this lesson proves with two timestamps rather than asserts. From that one idea come the three things a run can say about a job — succeeded, failed, never ran — the stage numbers `act --list` computes, the picture `act --graph` draws, the four jobs act runs when you ask for one, and the two shapes of broken `needs` that no runner will start at all."
+summary: "A workflow is a set of jobs and a partial order over them. `needs` is the only thing that orders two jobs; everything it does not order runs at the same time, which this lesson proves with two timestamps rather than asserts. From that one idea come the three things a run can say about a job (succeeded, failed, never ran), the stage numbers `act --list` computes, the picture `act --graph` draws, the four jobs act runs when you ask for one, and the two shapes of broken `needs` that no runner will start at all."
 minutes: 110
 objectives:
   - "Order jobs with `needs`, and read the stage numbers `act --list` computes from that order"
@@ -91,23 +91,23 @@ fi
 echo "core.txt is lower case"
 ```
 
-The clone holds `core.txt`, three scripts, and one workflow. `.env` is the file act reads by default, so `$LAB` is set in every step: it points at the lab directory next to the clone, which is where the jobs write what they did. Keeping the evidence outside the repository is deliberate — the working tree stays clean, so nothing a job writes can show up in a later `git status` and look like your work.
+The clone holds `core.txt`, three scripts, and one workflow. `.env` is the file act reads by default, so `$LAB` is set in every step: it points at the lab directory next to the clone, which is where the jobs write what they did. Keeping the evidence outside the repository is deliberate: the working tree stays clean, so nothing a job writes can show up in a later `git status` and look like your work.
 
 The `grep` picks out two kinds of line. Two spaces, a word, a colon is the indentation of a job id and of nothing else in this file, so it finds the six jobs: `lint`, `unit`, `style`, `build`, `publish`, `report`. Then every `needs:` and every `if:`, which together are the whole order:
 
 - `lint` has no `needs`. Nothing has to happen before it.
 - `unit` needs `lint`. So does `style`. Neither needs the other.
-- `build` needs `[unit, style]` — a list, because it has two dependencies. The scalar form (`needs: lint`) and the list form mean the same thing with one entry.
+- `build` needs `[unit, style]`: a list, because it has two dependencies. The scalar form (`needs: lint`) and the list form mean the same thing with one entry.
 - `publish` needs `build`, and carries a condition.
 - `report` needs all three of `unit`, `style` and `build`, and carries a different condition.
 
 `needs` is the only thing in a workflow that orders two jobs. There is no "stage" key to write, no numbering, no `after:`. You name dependencies and the runner works out the rest, which means the order you get is exactly the order you declared and never the order you wrote the jobs in.
 
-The body of `unit` shows what a job is made of: `runs-on`, which hosted runner to ask for, and `steps`, run in the order written. The first step is an action — `actions/checkout@v7`, which puts the repository's files where the later steps can read them. Then three `run` steps: one that writes two timestamps around a short sleep, one that appends the job's name to `ran.txt`, and one that runs the actual check.
+The body of `unit` shows what a job is made of: `runs-on`, which hosted runner to ask for, and `steps`, run in the order written. The first step is an action: `actions/checkout@v7`, which puts the repository's files where the later steps can read them. Then three `run` steps: one that writes two timestamps around a short sleep, one that appends the job's name to `ran.txt`, and one that runs the actual check.
 
 The order of those last two is on purpose. A job that records itself **before** it runs its check leaves a trace whether it passes or fails, and `ran.txt` can then answer "which jobs ran?" without being confused with "which jobs passed?". They are different questions, and a pipeline that cannot tell them apart is hard to debug.
 
-`report` has no `checkout` at all, because it reads no files from the repository. What it reads is `needs.unit.result`, `needs.style.result` and `needs.build.result` — one word per dependency, which is the run's own verdict on each. `if: always()` is what gets it to run in the first place; that comes back in a moment.
+`report` has no `checkout` at all, because it reads no files from the repository. What it reads is `needs.unit.result`, `needs.style.result` and `needs.build.result`: one word per dependency, which is the run's own verdict on each. `if: always()` is what gets it to run in the first place; that comes back in a moment.
 
 `tools/style.sh` is four lines of shell with one job: if `grep` finds a line starting with a capital, print the offending line and exit 1. Nothing about CI is magic here. A check is a program that exits non-zero when it is unhappy.
 
@@ -130,11 +130,11 @@ unit
 
 `act --list` reads the workflows and prints the table without running anything. Six rows, six columns:
 
-- **Stage** — not something the file says. act computes it from `needs`: a job with no dependencies is stage 0, and any other job sits one past the latest stage of everything it needs. `lint` is 0. `unit` and `style` need only `lint`, so both are 1. `build` needs both of them and is 2. `publish` needs `build` and is 3. `report` needs `unit`, `style` and `build` — the latest of those is `build` at 2, so `report` is 3 as well. Note which end of the range decides: a job waits for the **last** of its dependencies, not the first.
-- **Job ID** — the key under `jobs:`, which is what `--job` takes and what other jobs name in `needs`.
-- **Job name** — what a display would show. These jobs have no `name:` key, so the id is used for both.
-- **Workflow name** and **Workflow file** — `pipe` from the `name:` at the top of the file, and `pipe.yml` on disk. A repository with several workflow files gets several groups of rows here.
-- **Events** — `push,pull_request`, from the `on:` line. Every job in this file answers to both triggers, and naming an event on the command line (`act pull_request --list`) lists only what that event would start.
+- **Stage**, not something the file says. act computes it from `needs`: a job with no dependencies is stage 0, and any other job sits one past the latest stage of everything it needs. `lint` is 0. `unit` and `style` need only `lint`, so both are 1. `build` needs both of them and is 2. `publish` needs `build` and is 3. `report` needs `unit`, `style` and `build`. The latest of those is `build` at 2, so `report` is 3 as well. Note which end of the range decides: a job waits for the **last** of its dependencies, not the first.
+- **Job ID**: the key under `jobs:`, which is what `--job` takes and what other jobs name in `needs`.
+- **Job name**: what a display would show. These jobs have no `name:` key, so the id is used for both.
+- **Workflow name** and **Workflow file**: `pipe` from the `name:` at the top of the file, and `pipe.yml` on disk. A repository with several workflow files gets several groups of rows here.
+- **Events**: `push,pull_request`, from the `on:` line. Every job in this file answers to both triggers, and naming an event on the command line (`act pull_request --list`) lists only what that event would start.
 
 Two rows share stage 1 and two share stage 3, and **the order of rows within a stage means nothing**. Nothing in the workflow orders `unit` against `style`, so nothing in this table does either; run it twice and the pair can come out the other way around. That is not a defect to work around, it is the table telling the truth about a partial order.
 
@@ -163,7 +163,7 @@ $ act --graph | sed 's/\x1b\[[0-9;]*m//g'
 
 `-g, --graph` draws the same information. One row per stage, top to bottom, with the jobs of a stage side by side and an arrow between rows. The diamond is visible at a glance: `lint` fans out to two jobs, those two fan back in to `build`, and `build` fans out again.
 
-The `sed` is not decoration. act colours this output with ANSI escape sequences and keeps doing it when the output is a pipe or a file rather than a terminal — there is no flag to turn it off, and the usual environment variables do not help. So `s/\x1b\[[0-9;]*m//g` deletes them: an escape character, an opening bracket, any run of digits and semicolons, and an `m`. Without it, a graph saved to a file is full of `[96;49m` fragments.
+The `sed` is not decoration. act colours this output with ANSI escape sequences and keeps doing it when the output is a pipe or a file rather than a terminal. There is no flag to turn it off, and the usual environment variables do not help. So `s/\x1b\[[0-9;]*m//g` deletes them: an escape character, an opening bracket, any run of digits and semicolons, and an `m`. Without it, a graph saved to a file is full of `[96;49m` fragments.
 
 What the picture does not show is how many of those jobs run at once. The arrows are an order, not a schedule. Two jobs drawn side by side are *allowed* to run at the same time; whether they do is the next question.
 
@@ -194,17 +194,17 @@ $ cat ../records/build.txt
 4fdbc441ea7b5461
 ```
 
-`act push` runs the whole workflow for a push event. It exits 0, and the log — kept in a file, because it is long — holds one verdict line per job that ran.
+`act push` runs the whole workflow for a push event. It exits 0, and the log (kept in a file, because it is long) holds one verdict line per job that ran.
 
 The `grep` finds the lines containing the word Job and `sort` puts them in a fixed order. The sort matters: jobs that run at the same time write to the same log, so the raw line order changes between runs and a capture of it would be fiction. Sorted, the five lines are a set: `lint`, `unit`, `style`, `build` and `report` all succeeded.
 
-The odd spacing in `[pipe/unit ]` and `[pipe/report ]` is act padding the job name so the prefixes line up — to the width of the widest job id **in the same stage**, which is why `unit` is padded to the five characters of `style` and `report` to the seven of `publish`, while `lint`, alone in stage 0, is not padded at all.
+The odd spacing in `[pipe/unit ]` and `[pipe/report ]` is act padding the job name so the prefixes line up, to the width of the widest job id **in the same stage**, which is why `unit` is padded to the five characters of `style` and `report` to the seven of `publish`, while `lint`, alone in stage 0, is not padded at all.
 
-`ran.txt` is the jobs' own account of themselves, sorted for the same reason: five lines, one per job that started. `publish` is not among them. Its condition was false, so it never ran — and notice that nothing in the main log says so.
+`ran.txt` is the jobs' own account of themselves, sorted for the same reason: five lines, one per job that started. `publish` is not among them. Its condition was false, so it never ran, and notice that nothing in the main log says so.
 
 `report` recorded `unit=success style=success build=success`. Those three words came from the run itself, not from the jobs; `needs.<job>.result` is how a job asks the runner what happened upstream.
 
-And `build.txt` holds the first sixteen characters of the SHA-256 of `core.txt` — a stand-in for whatever a build produces, and a thing later jobs can point at.
+And `build.txt` holds the first sixteen characters of the SHA-256 of `core.txt`, a stand-in for whatever a build produces, and a thing later jobs can point at.
 
 ## Together, or one at a time
 
@@ -221,7 +221,7 @@ $ grep -c "Job succeeded" ../serial.log
 5
 ```
 
-`tools/overlap.sh` answers one question from four timestamps: did `unit` and `style` overlap in time? Two intervals overlap exactly when each one starts before the other ends, which is the condition the script tests, and it is an invariant rather than a measurement — the nanosecond values differ every run, the answer does not.
+`tools/overlap.sh` answers one question from four timestamps: did `unit` and `style` overlap in time? Two intervals overlap exactly when each one starts before the other ends, which is the condition the script tests, and it is an invariant rather than a measurement: the nanosecond values differ every run, the answer does not.
 
 The answer is `overlapped`. Two jobs that nothing orders ran at the same time, on the same machine, in the same second.
 
@@ -231,7 +231,7 @@ Two consequences worth keeping:
 
 **You cannot depend on an order you did not declare.** If `unit` and `style` both appended to the same file and something later read the first line, that pipeline would be correct most mornings and wrong on a busy afternoon. The only order you have is the one in `needs`.
 
-**A log from a parallel run interleaves.** Lines from two jobs arrive mixed together, differently each time, which is why act prefixes every line with the job it came from and why anything that reads a run's output should filter by prefix or sort — never count on position.
+**A log from a parallel run interleaves.** Lines from two jobs arrive mixed together, differently each time, which is why act prefixes every line with the job it came from and why anything that reads a run's output should filter by prefix or sort, never count on position.
 
 ## One job, and everything it needs
 
@@ -274,17 +274,17 @@ build.txt
 `lint` has no dependencies, so asking for it by id runs exactly one job and the log is short enough to read line by line. It is the same shape for every job in every workflow:
 
 - `⭐ Run Set up job` and its `✅  Success` are act's own preparation, before any step of yours.
-- Then one `Run Main …` per step, in the order the file wrote them, named after the command itself — these steps have no `name:` key, so act uses what they run.
+- Then one `Run Main …` per step, in the order the file wrote them, named after the command itself. These steps have no `name:` key, so act uses what they run.
 - `[3.766916ms]` and the other durations are real measurements, so they differ every run. Never match on them.
 - A line that a step printed comes back prefixed with the job and a bar: `| core.txt is tidy`, which is `tools/lint.sh` reporting what it found.
-- `Run Complete job` tears the job down. `Cleaning up container for job lint` is act's wording for that step whatever the job ran on, and on this node steps run directly on the machine rather than in a container — which is `-P` and the subject of the next lesson.
+- `Run Complete job` tears the job down. `Cleaning up container for job lint` is act's wording for that step whatever the job ran on, and on this node steps run directly on the machine rather than in a container, which is `-P` and the subject of the next lesson.
 - `🏁  Job succeeded` is the verdict line, the one the sorted `grep` above was collecting.
 
-`--job build` asks for a job with dependencies, and four jobs run. act will not run a job without first running what that job needs, so asking for `build` asks for `lint`, `unit` and `style` too — its whole ancestry, in order. `ran.txt` confirms the four, and `report` is not among them: nothing upstream of `build` needs `report`, and `--job` runs ancestors, never descendants.
+`--job build` asks for a job with dependencies, and four jobs run. act will not run a job without first running what that job needs, so asking for `build` asks for `lint`, `unit` and `style` too, its whole ancestry, in order. `ran.txt` confirms the four, and `report` is not among them: nothing upstream of `build` needs `report`, and `--job` runs ancestors, never descendants.
 
 `ls` on the records directory shows only `build.txt`. The first step of `lint` clears that directory at the start of every run, so what is left afterwards is this run's output and nothing older: `build` wrote its digest, and `report` never ran to write its line.
 
-This is the one place where a local runner and a hosted one differ in a way worth remembering. On GitHub, re-running a single failed job does **not** re-run its dependencies — their results are already recorded from the original run, and the re-run reads them. act has no earlier run to read, so it does the only thing it can and runs them again. The jobs you get are the same; the reason you get them is not, and a later lesson in this module comes back to what local execution cannot prove.
+This is the one place where a local runner and a hosted one differ in a way worth remembering. On GitHub, re-running a single failed job does **not** re-run its dependencies: their results are already recorded from the original run, and the re-run reads them. act has no earlier run to read, so it does the only thing it can and runs them again. The jobs you get are the same; the reason you get them is not, and a later lesson in this module comes back to what local execution cannot prove.
 
 ## When a job fails
 
@@ -322,15 +322,15 @@ One capital letter at the start of line two of `core.txt` is enough. `tools/styl
 
 **act exits 1.** One failed job fails the run, which is what makes a pipeline usable as a gate: a script or a hook can test the status without parsing a word of the log.
 
-**The verdicts split.** `style` failed; `lint`, `unit` and `report` succeeded. `unit` succeeded *because it was already running* — it is in the same stage as `style`, it started at the same moment, and nothing cancels a job that is already in flight when a sibling fails.
+**The verdicts split.** `style` failed; `lint`, `unit` and `report` succeeded. `unit` succeeded *because it was already running*: it is in the same stage as `style`, it started at the same moment, and nothing cancels a job that is already in flight when a sibling fails.
 
 **Two lines carry the status.** `[pipe/style] exit status 1` is the step's own exit status, reported by the job it ran in. `Error: Job 'style' failed` is act's closing line, which the same `grep` catches because it also contains the word Job. One is the program's verdict, the other is the runner's.
 
 **`build` is missing, not failed.** There is no `[pipe/build]` line at all, no entry in `ran.txt`, and no `build.txt` in the records. A job whose dependency failed does not run, and a job that does not run has no output and no verdict of its own. Reading a log for the absence of something is hard, which is exactly why the next point matters.
 
-**`report` ran anyway and wrote down all three outcomes**: `unit=success style=failure build=skipped`. Three words for three states, and the third one is the vocabulary to keep. The runner's word for a job that never started is `skipped` — not `failed`, not an error, not an empty string. `records` holds `report.txt` and nothing else, which is the shortest possible proof that `build` produced nothing while `report` still had something to say.
+**`report` ran anyway and wrote down all three outcomes**: `unit=success style=failure build=skipped`. Three words for three states, and the third one is the vocabulary to keep. The runner's word for a job that never started is `skipped`: not `failed`, not an error, not an empty string. `records` holds `report.txt` and nothing else, which is the shortest possible proof that `build` produced nothing while `report` still had something to say.
 
-`if: always()` is why `report` got to run at all. Without it, a job whose dependencies did not all succeed is itself skipped, and the one job you want most after a failure would be the one that stays quiet. `always()` is the plainest of the status functions — `success()`, `failure()` and `cancelled()` divide the same ground more finely, and [[github-actions]] takes them apart properly.
+`if: always()` is why `report` got to run at all. Without it, a job whose dependencies did not all succeed is itself skipped, and the one job you want most after a failure would be the one that stays quiet. `always()` is the plainest of the status functions: `success()`, `failure()` and `cancelled()` divide the same ground more finely, and [[github-actions]] takes them apart properly.
 
 ## The job that does not run
 
@@ -370,13 +370,13 @@ $ act push --verbose 2>/dev/null | grep 'using github ref' | sed 's/\x1b\[[0-9;]
 using github ref: refs/heads/main
 ```
 
-With `core.txt` restored, the run is green again — and `publish` still does not appear. `--verbose` is what makes it say so: `Skipping job 'publish' due to 'github.ref == 'refs/heads/release''`, naming the job and quoting the condition it evaluated. Without `--verbose` a skipped job prints nothing whatsoever. **The quietest thing in a CI log is a job that did not run**, and more than one team has believed a deployment happened because the run was green.
+With `core.txt` restored, the run is green again, and `publish` still does not appear. `--verbose` is what makes it say so: `Skipping job 'publish' due to 'github.ref == 'refs/heads/release''`, naming the job and quoting the condition it evaluated. Without `--verbose` a skipped job prints nothing whatsoever. **The quietest thing in a CI log is a job that did not run**, and more than one team has believed a deployment happened because the run was green.
 
 So where does `github.ref` come from? There is no event file here, so act works it out from the repository, and `--verbose` prints that too: `using github ref: refs/heads/main`. The condition compares that against `refs/heads/release` and is false.
 
-Creating the branch and giving it a commit of its own moves the answer to `refs/heads/release`, and now the whole workflow runs: six jobs in `ran.txt`, and `publish.txt` says `published from refs/heads/release` — the job interpolating `${{ github.ref }}` into its own output, so the record names the branch it shipped from. Switching back to `main` puts the answer back.
+Creating the branch and giving it a commit of its own moves the answer to `refs/heads/release`, and now the whole workflow runs: six jobs in `ran.txt`, and `publish.txt` says `published from refs/heads/release`, the job interpolating `${{ github.ref }}` into its own output, so the record names the branch it shipped from. Switching back to `main` puts the answer back.
 
-Read that mechanism exactly: act is **not** reading which branch you have checked out. It is looking for a ref that points at the commit `HEAD` names, and here each branch has its own commit, so the answer is certain. When two branches point at the same commit, act picks one of them, and it may not be the one you are on. That is a local-runner artefact and not something a hosted run can do — a hosted run is handed the ref in the event — and the cure is the one the previous lesson used: supply the event yourself with `--eventpath` instead of letting the runner guess.
+Read that mechanism exactly: act is **not** reading which branch you have checked out. It is looking for a ref that points at the commit `HEAD` names, and here each branch has its own commit, so the answer is certain. When two branches point at the same commit, act picks one of them, and it may not be the one you are on. That is a local-runner artefact and not something a hosted run can do (a hosted run is handed the ref in the event), and the cure is the one the previous lesson used: supply the event yourself with `--eventpath` instead of letting the runner guess.
 
 One more thing about `skipped`: a job skipped by a false `if:` and a job skipped because a dependency failed both report `skipped` to anything that reads `needs.<job>.result`. The word means "did not run" and says nothing about why. A pipeline that has to tell the two apart has to record the difference itself.
 
@@ -410,11 +410,11 @@ $ act --help | grep -E "concurrent-jobs|--graph|-j, --job|-l, --list"
 
 Both of these workflows are copies of the working one with a single edit to a `needs` line, and neither of them runs.
 
-The first adds `needs: report` to `lint`. Now `lint` waits for `report`, which waits for `unit`, which waits for `lint`: a cycle. act prints `Error: unable to build dependency graph for pipe (cycle.yml)` and stops before any job starts. It cannot do otherwise — with a cycle there is no first job to run, so there is nothing to attempt.
+The first adds `needs: report` to `lint`. Now `lint` waits for `report`, which waits for `unit`, which waits for `lint`: a cycle. act prints `Error: unable to build dependency graph for pipe (cycle.yml)` and stops before any job starts. It cannot do otherwise: with a cycle there is no first job to run, so there is nothing to attempt.
 
 The second changes that dependency to `linr`, a job that does not exist. act gives the same message, word for word except the file name. That is as much as it will tell you: the graph could not be built, and you are left to find out why.
 
-`actionlint` is the tool for the why. On the cycle it names the path — `detected cycle is "lint" -> "report" -> "unit" -> "lint"` — with the line and column of the job it starts from and a caret under it. On the typo it says which job needs which missing job: `job "lint" needs job "linr" which does not exist in this workflow`. Both carry the check's name, `[job-needs]`, which is how you look a rule up or switch it off. And both exit non-zero, which is what lets a hook or a pipeline step use the linter as a gate rather than as advice.
+`actionlint` is the tool for the why. On the cycle it names the path, `detected cycle is "lint" -> "report" -> "unit" -> "lint"`, with the line and column of the job it starts from and a caret under it. On the typo it says which job needs which missing job: `job "lint" needs job "linr" which does not exist in this workflow`. Both carry the check's name, `[job-needs]`, which is how you look a rule up or switch it off. And both exit non-zero, which is what lets a hook or a pipeline step use the linter as a gate rather than as advice.
 
 The habit that follows: lint the workflow before you run it. act answers "will this pipeline do what I meant?" and needs a graph it can build first; `actionlint` answers "is this file sound?" without running anything, and it is the faster of the two by a wide margin. [[testing-in-pipelines]] makes that answer a prerequisite rather than a suggestion.
 
@@ -437,7 +437,7 @@ goal: |
 hints:
   - 'One act option lists the workflows without running anything, and its first column is the stage.'
   - 'The table has a header line; `awk "NR > 1"` skips it, and `sort -u` leaves one of each stage number.'
-  - 'Two rows can share a stage, and the order they come out in is not fixed — sort the ids.'
+  - 'Two rows can share a stage, and the order they come out in is not fixed: sort the ids.'
   - '`grep -A1` prints the line after a match, which is where a job keeps its `needs`.'
 checks:
   - name: Four deep
@@ -476,7 +476,7 @@ goal: |
   - `jobs.txt`: the sorted contents of the `ran.txt` the run produced;
   - `records.txt`: how many files are left in the lab's `records` directory afterwards.
 
-  Leave the lab's `times` directory alone — the checks read it.
+  Leave the lab's `times` directory alone: the checks read it.
 hints:
   - 'The option that runs one job takes the job id, not the job name, and act will not run a job without first running what it needs.'
   - 'Save the exit status with `echo $?` on the line after the command, before anything else overwrites it.'
@@ -606,7 +606,7 @@ options:
   - text: "Jobs are listed in the order they finished the previous run, so the orders differ because the timings did"
   - text: "A stage can hold only one job, so the two rows sharing a stage number means the graph was built wrongly"
 explain: |
-  A stage is not something the file declares; it is computed from `needs`. A job with no dependencies is stage 0, and every other job sits one past the latest stage among its dependencies — so `b` and `c` are both stage 1, and `d`, which waits for the last of them, is stage 2. Within a stage there is no order at all, because nothing in the workflow asked for one, and a listing that invented a stable order would be claiming more than the file says. The practical consequence is to read the stage column rather than the row order: `act --list | awk '$1 == 1 { print $2 }' | sort` asks what is in a stage and gets an answer that does not change between runs.
+  A stage is not something the file declares; it is computed from `needs`. A job with no dependencies is stage 0, and every other job sits one past the latest stage among its dependencies, so `b` and `c` are both stage 1, and `d`, which waits for the last of them, is stage 2. Within a stage there is no order at all, because nothing in the workflow asked for one, and a listing that invented a stable order would be claiming more than the file says. The practical consequence is to read the stage column rather than the row order: `act --list | awk '$1 == 1 { print $2 }' | sort` asks what is in a stage and gets an answer that does not change between runs.
 ```
 
 ```quiz
@@ -619,20 +619,20 @@ options:
   - text: "`cancelled`, and a non-zero status, because the runner cancels everything downstream of a failure"
   - text: "An empty string, and a zero status, because `always()` suppresses the failure it reports on"
 explain: |
-  Three words cover every outcome, and they are not interchangeable. `success` and `failure` belong to jobs that ran and reached a verdict; `skipped` belongs to a job that never started, whether because a dependency failed or because its own `if:` was false. `build` is in the third case: no log lines, no entry in whatever the jobs record, no artefact — and `skipped`, not `failure`, when another job asks. The run itself still fails: one failed job makes the whole run non-zero, which is what lets a hook or a script gate on it without reading the log. `always()` only decides whether `report` runs at all; a job whose dependencies did not all succeed is skipped by default, which would silence the one job you most want after a failure.
+  Three words cover every outcome, and they are not interchangeable. `success` and `failure` belong to jobs that ran and reached a verdict; `skipped` belongs to a job that never started, whether because a dependency failed or because its own `if:` was false. `build` is in the third case: no log lines, no entry in whatever the jobs record, no artefact, and `skipped`, not `failure`, when another job asks. The run itself still fails: one failed job makes the whole run non-zero, which is what lets a hook or a script gate on it without reading the log. `always()` only decides whether `report` runs at all; a job whose dependencies did not all succeed is skipped by default, which would silence the one job you most want after a failure.
 ```
 
 ```quiz
 id: pipe-shared-file-race
 question: "Two jobs in the same stage each append a line to one shared file, and a later job reads the first line of it. The pipeline gives the right answer most of the time and the wrong one occasionally. What fixes it?"
 options:
-  - text: "Declare the order you actually need with `needs`, or give each job its own file — nothing orders two jobs in the same stage"
+  - text: "Declare the order you actually need with `needs`, or give each job its own file, because nothing orders two jobs in the same stage"
     correct: true
   - text: "Add a short `sleep` to one of the jobs so the other one gets there first"
   - text: "Nothing: jobs run one at a time, so the file's order is already the order the jobs are written in"
   - text: "Set `--concurrent-jobs 1` in the workflow file, which is where a pipeline's concurrency is declared"
 explain: |
-  `needs` is the only thing that orders two jobs, and everything it does not order runs at the same time — by default as many at once as there are CPUs. Two jobs that overlap in time, appending to the same file, produce whichever order won the race that day, which is why a pipeline like this is correct on a quiet morning and wrong on a busy afternoon. A `sleep` makes the race less likely without removing it, and losing races more rarely is worse than losing them loudly. `--concurrent-jobs` is a flag on the local runner for inspecting a pipeline, not a property a workflow can declare, and serialising a pipeline to paper over a missing dependency leaves the real order still undeclared. Either state the dependency or stop sharing the file.
+  `needs` is the only thing that orders two jobs, and everything it does not order runs at the same time, by default as many at once as there are CPUs. Two jobs that overlap in time, appending to the same file, produce whichever order won the race that day, which is why a pipeline like this is correct on a quiet morning and wrong on a busy afternoon. A `sleep` makes the race less likely without removing it, and losing races more rarely is worse than losing them loudly. `--concurrent-jobs` is a flag on the local runner for inspecting a pipeline, not a property a workflow can declare, and serialising a pipeline to paper over a missing dependency leaves the real order still undeclared. Either state the dependency or stop sharing the file.
 ```
 
 ```quiz
@@ -645,5 +645,5 @@ options:
   - text: "Ask for one job with `--job`, which skips graph building and reports the fault from the job itself"
   - text: "There is no difference to find: both messages mean the same fault, a `needs` entry the parser could not resolve"
 explain: |
-  A runner needs a directed acyclic graph with every edge resolving to a job. A cycle leaves it with no job it may start first; a missing name leaves an edge pointing at nothing. Either way there is nothing to attempt, and the message is identical except for the file name — which is as much as a runner needs to say. A linter is built to answer the other question: it reports the cycle as a path, such as a job needing a reporting job that needs it back, or says which job needs which non-existent job, with a line, a column and the name of the check so you can look the rule up. `--verbose` adds nothing here, because the refusal happens before any job is set up, and `--job` builds the same graph to find that job's dependencies. Lint the file, then run it.
+  A runner needs a directed acyclic graph with every edge resolving to a job. A cycle leaves it with no job it may start first; a missing name leaves an edge pointing at nothing. Either way there is nothing to attempt, and the message is identical except for the file name, which is as much as a runner needs to say. A linter is built to answer the other question: it reports the cycle as a path, such as a job needing a reporting job that needs it back, or says which job needs which non-existent job, with a line, a column and the name of the check so you can look the rule up. `--verbose` adds nothing here, because the refusal happens before any job is set up, and `--job` builds the same graph to find that job's dependencies. Lint the file, then run it.
 ```

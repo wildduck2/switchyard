@@ -1,7 +1,7 @@
 ---
 id: single-source-of-truth
 title: "A single source of truth"
-summary: "The theme under every lesson in this module is one rule: when a type and a value describe the same thing, write one and derive the other, so they cannot drift apart. Usually the value is the source and the type follows it with `typeof`. This lesson shows the drift a hand-written type invites, replaces it with a derived one, and proves the derived type stays honest — add a field to the value and every value of the type must account for it, caught at compile time."
+summary: "The theme under every lesson in this module is one rule: when a type and a value describe the same thing, write one and derive the other, so they cannot drift apart. Usually the value is the source and the type follows it with `typeof`. This lesson shows the drift a hand-written type invites, replaces it with a derived one, and proves the derived type stays honest: add a field to the value and every value of the type must account for it, caught at compile time."
 minutes: 23
 objectives:
   - "Explain how a hand-written type drifts from the value it mirrors"
@@ -34,11 +34,11 @@ type Config = { retries: number; timeout: number }
 const defaults = { retries: 3, timeout: 5000, verbose: false }
 ```
 
-These already disagree — `defaults` has a `verbose` field the type forgot — and nothing flags it, because `defaults` satisfies the narrower `Config` just fine. Every time either one changes, someone has to remember to change the other. That is two sources of truth for one fact, and they drift.
+These already disagree (`defaults` has a `verbose` field the type forgot) and nothing flags it, because `defaults` satisfies the narrower `Config` just fine. Every time either one changes, someone has to remember to change the other. That is two sources of truth for one fact, and they drift.
 
 ## Derive the type from the value
 
-The fix is to stop writing the type by hand and derive it from the value with `typeof`. Now there is one definition — the value — and the type is whatever the value is:
+The fix is to stop writing the type by hand and derive it from the value with `typeof`. Now there is one definition (the value) and the type is whatever the value is:
 
 ```console runnable
 $ mkdir -p ~/lab/typeof-and-type-queries
@@ -67,13 +67,13 @@ retries=3 timeout=5000 verbose=false
 retries=1 timeout=1000 verbose=true
 ```
 
-`Config` is `typeof defaultConfig`. The function `describe` takes a `Config` and never writes the shape itself. Both calls type-check and run, printing the two configs. There is exactly one place the fields are listed — `defaultConfig` — and the type tracks it.
+`Config` is `typeof defaultConfig`. The function `describe` takes a `Config` and never writes the shape itself. Both calls type-check and run, printing the two configs. There is exactly one place the fields are listed (`defaultConfig`) and the type tracks it.
 
 ```quiz
 id: sst-why-derive
 question: "Why derive `type Config = typeof defaultConfig` instead of writing the `Config` type by hand?"
 options:
-  - text: "So there is one source of truth — the type cannot drift out of step with the value"
+  - text: "So there is one source of truth: the type cannot drift out of step with the value"
     correct: true
   - "Because a hand-written type is slower to compile"
   - "Because `typeof` makes the value immutable"
@@ -83,7 +83,7 @@ explain: "A hand-written type duplicates the value's shape, and the two must be 
 
 ## The derived type stays honest
 
-Because the type is computed from the value, growing the value grows the type — and anything that builds a value of that type is now held to the new shape. Add `verbose` to the config, and a value that omits it is rejected:
+Because the type is computed from the value, growing the value grows the type, and anything that builds a value of that type is now held to the new shape. Add `verbose` to the config, and a value that omits it is rejected:
 
 ```console runnable
 $ cat > strict.ts <<'EOF'
@@ -96,7 +96,7 @@ $ tsc --noEmit strict.ts
 strict.ts(3,7): error TS2741: Property 'verbose' is missing in type '{ retries: number; timeout: number; }' but required in type '{ retries: number; timeout: number; verbose: boolean; }'.
 ```
 
-`custom` left out `verbose`, and because `Config` is derived from a value that *has* `verbose`, the compiler requires it — `TS2741`. With a hand-written type you might have forgotten to add `verbose` to the type at all, and this mistake would have slipped through. Deriving makes the omission impossible: the value is the specification.
+`custom` left out `verbose`, and because `Config` is derived from a value that *has* `verbose`, the compiler requires it: `TS2741`. With a hand-written type you might have forgotten to add `verbose` to the type at all, and this mistake would have slipped through. Deriving makes the omission impossible: the value is the specification.
 
 ```quiz
 id: sst-which-source
@@ -105,14 +105,14 @@ options:
   - text: "The value (the list), with the type derived from it by `typeof` and indexing"
     correct: true
   - "The type, with the list written separately to match"
-  - "Neither — write both and add a test that compares them"
+  - "Neither: write both and add a test that compares them"
   - "Whichever is shorter to type"
-explain: "Make the thing that actually changes — the data — the single definition, and derive the type from it. Then a change to the list updates the type automatically. Writing both and reconciling them is the drift you are trying to avoid."
+explain: "Make the thing that actually changes, the data, the single definition, and derive the type from it. Then a change to the list updates the type automatically. Writing both and reconciling them is the drift you are trying to avoid."
 ```
 
 ## Where deriving stops
 
-One boundary is worth stating. Deriving a type from a value works because the value is *known* at compile time — a `const` config, a frozen table. It is the right tool for trusted, in-program data. It is the wrong tool for data arriving from outside — a parsed JSON payload, a network response — because there is no compile-time value to derive from, only a runtime one you have not checked. That is the job of runtime validation, covered in [[runtime-validation]]: check the shape as the data comes in, then work with a real type. Inside the program, derive; at the boundary, validate.
+One boundary is worth stating. Deriving a type from a value works because the value is *known* at compile time: a `const` config, a frozen table. It is the right tool for trusted, in-program data. It is the wrong tool for data arriving from outside (a parsed JSON payload, a network response) because there is no compile-time value to derive from, only a runtime one you have not checked. That is the job of runtime validation, covered in [[runtime-validation]]: check the shape as the data comes in, then work with a real type. Inside the program, derive; at the boundary, validate.
 
 ```mistakes
 - **Keeping a hand-written type beside the value it mirrors.** The two drift. Derive the type from the value and delete the duplicate.
@@ -137,7 +137,7 @@ goal: |
 setup: |
   mkdir -p /home/learner/lab/typeof-and-type-queries
 hints:
-  - 'Let `settings` infer its type — do not annotate it.'
+  - 'Let `settings` infer its type: do not annotate it.'
   - 'Derive `type Settings = typeof settings`; the function takes a `Settings`.'
   - 'Return `s.name + ":" + s.port` and print `summary(settings)`.'
 checks:

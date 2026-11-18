@@ -1,7 +1,7 @@
 ---
 id: break-continue-and-labels
 title: break, continue and labels
-summary: "Two statements steer a loop from inside it: `break` leaves the loop entirely, and `continue` skips to the next pass. Both act on the nearest enclosing loop by default — which is a problem when you are two loops deep and want to escape the outer one. A label fixes that: name a loop, and `break outer` or `continue outer` targets it by name. This lesson uses all three, including the nested-loop escape that labels exist for."
+summary: "Two statements steer a loop from inside it: `break` leaves the loop entirely, and `continue` skips to the next pass. Both act on the nearest enclosing loop by default, which is a problem when you are two loops deep and want to escape the outer one. A label fixes that: name a loop, and `break outer` or `continue outer` targets it by name. This lesson uses all three, including the nested-loop escape that labels exist for."
 minutes: 15
 objectives:
   - "Leave a loop immediately with `break`"
@@ -20,7 +20,7 @@ resources:
     url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Guide/Loops_and_iteration
     kind: docs
     note: "The guide that puts `break`, `continue` and labels in the context of every loop form. A good second read once the mechanics here are clear."
-  - title: "MDN: label — using a labeled continue"
+  - title: "MDN: label (using a labeled continue)"
     url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Statements/label#using_a_labeled_continue_statement
     kind: reference
     note: "The exact semantics of `continue label`, which skips to the next pass of the named outer loop rather than leaving it. The subtler of the two labeled jumps."
@@ -48,11 +48,11 @@ $ node bc.ts
 3
 ```
 
-Walk the passes: `i = 1` prints `1`. `i = 2` hits `continue`, so the `console.log` is skipped and the loop moves on. `i = 3` prints `3`. `i = 4` hits `break`, so the loop ends — `4` never prints and `5` is never reached. That is why the output is just `1` and `3`. `continue` skipped one pass; `break` ended the loop.
+Walk the passes: `i = 1` prints `1`. `i = 2` hits `continue`, so the `console.log` is skipped and the loop moves on. `i = 3` prints `3`. `i = 4` hits `break`, so the loop ends. `4` never prints and `5` is never reached. That is why the output is just `1` and `3`. `continue` skipped one pass; `break` ended the loop.
 
 ## Labels reach an outer loop
 
-By default `break` and `continue` act on the **nearest** loop. Nest two loops and a plain `break` in the inner one escapes only the inner loop — the outer keeps going. When you need to break all the way out, give the outer loop a **label** (a name followed by a colon) and break that label by name:
+By default `break` and `continue` act on the **nearest** loop. Nest two loops and a plain `break` in the inner one escapes only the inner loop: the outer keeps going. When you need to break all the way out, give the outer loop a **label** (a name followed by a colon) and break that label by name:
 
 ```console runnable
 $ cat > labels.ts <<'EOF'
@@ -73,7 +73,7 @@ $ node labels.ts
 stop at 0,2
 ```
 
-The label `outer:` names the outer `for`. The inner loop prints `i,j` pairs until `i + j` reaches `2`, which first happens at `i = 0, j = 2`: it prints `stop at 0,2` and runs `break outer`, which leaves *both* loops at once. A plain `break` there would have ended only the inner loop, and the outer loop would have ticked `i` to `1` and kept searching. `continue outer` works the same way for skipping — it abandons the current outer pass and starts the next one. Labels are rare in everyday code; when you do reach two loops deep and need to escape the outer one, they are exactly the tool.
+The label `outer:` names the outer `for`. The inner loop prints `i,j` pairs until `i + j` reaches `2`, which first happens at `i = 0, j = 2`: it prints `stop at 0,2` and runs `break outer`, which leaves *both* loops at once. A plain `break` there would have ended only the inner loop, and the outer loop would have ticked `i` to `1` and kept searching. `continue outer` works the same way for skipping: it abandons the current outer pass and starts the next one. Labels are rare in everyday code; when you do reach two loops deep and need to escape the outer one, they are exactly the tool.
 
 ```quiz
 id: cf-bc-which
@@ -94,7 +94,7 @@ options:
   - text: "A labeled `break`, like `break outer`, where `outer:` names the outer loop"
     correct: true
   - "Two `break` statements in a row"
-  - "A plain `break` — it always exits all loops"
+  - "A plain `break`: it always exits all loops"
   - "`return`, which is the only way"
 explain: "A plain `break` exits only the nearest loop. Label the outer loop and `break outer` to leave both. (`return` also works if you are willing to exit the whole function.)"
 ```

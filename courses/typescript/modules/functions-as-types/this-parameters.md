@@ -1,7 +1,7 @@
 ---
 id: this-parameters
 title: this parameters
-summary: "A method's `this` is decided by how the method is called, not where it was written — so the moment you pull a method off its object and call it on its own, `this` is lost and the code crashes. TypeScript catches this at compile time when the method's `this` type is known, reporting `TS2684`. This lesson declares `this` in a method type, uses the polymorphic `this` return type to build a fluent chain, watches the compiler catch a detached method before it can crash, and fixes it with `.bind`."
+summary: "A method's `this` is decided by how the method is called, not where it was written, so the moment you pull a method off its object and call it on its own, `this` is lost and the code crashes. TypeScript catches this at compile time when the method's `this` type is known, reporting `TS2684`. This lesson declares `this` in a method type, uses the polymorphic `this` return type to build a fluent chain, watches the compiler catch a detached method before it can crash, and fixes it with `.bind`."
 minutes: 24
 objectives:
   - "Declare the type of `this` inside a method with a `this` parameter"
@@ -29,9 +29,9 @@ resources:
 
 ## this depends on the call, and that is a trap
 
-In a regular method, `this` is not fixed when you write the code — it is set when the method is *called*. Call `obj.method()` and `this` is `obj`. But pull `method` off `obj` into a plain variable and call that, and the connection to `obj` is gone — `this` is `undefined`, and the first `this.something` throws. This is one of JavaScript's most common bugs, and the [[narrowing]] you have learned cannot see it, because it is about *how a value is called*, not what type it is.
+In a regular method, `this` is not fixed when you write the code: it is set when the method is *called*. Call `obj.method()` and `this` is `obj`. But pull `method` off `obj` into a plain variable and call that, and the connection to `obj` is gone: `this` is `undefined`, and the first `this.something` throws. This is one of JavaScript's most common bugs, and the [[narrowing]] you have learned cannot see it, because it is about *how a value is called*, not what type it is.
 
-TypeScript's help is a **`this` parameter**: a fake first parameter named `this`, carrying the type `this` must have. It is not a real argument — the caller never passes it and it is erased at runtime — but it lets the compiler check that every call supplies the right `this`. (You met the basics of the `this` parameter with `.call` in [[functions]]; this lesson is about catching the method that *loses* its `this`.)
+TypeScript's help is a **`this` parameter**: a fake first parameter named `this`, carrying the type `this` must have. It is not a real argument (the caller never passes it and it is erased at runtime) but it lets the compiler check that every call supplies the right `this`. (You met the basics of the `this` parameter with `.call` in [[functions]]; this lesson is about catching the method that *loses* its `this`.)
 
 ```console runnable
 $ mkdir -p ~/lab/functions-as-types/thisparam
@@ -55,7 +55,7 @@ $ tsc --noEmit lost.ts
 lost.ts(10,1): error TS2684: The 'this' context of type 'void' is not assignable to method's 'this' of type 'Box'.
 ```
 
-`add(this: Box, item: string)` declares that calling `add` requires `this` to be a `Box`. The line `const add = box.add` detaches the method, and `add("duck")` calls it with no object in front — so `this` would be unbound. `TS2684` names exactly that: the `this` you would actually get is `void` ("no bound `this`"), and `void` is not a `Box`. The compiler caught a crash that would otherwise happen only at runtime, when `this.items` threw.
+`add(this: Box, item: string)` declares that calling `add` requires `this` to be a `Box`. The line `const add = box.add` detaches the method, and `add("duck")` calls it with no object in front, so `this` would be unbound. `TS2684` names exactly that: the `this` you would actually get is `void` ("no bound `this`"), and `void` is not a `Box`. The compiler caught a crash that would otherwise happen only at runtime, when `this.items` threw.
 
 ```quiz
 id: tp-lost-this
@@ -71,7 +71,7 @@ explain: "Detaching a method from its object loses the `this` binding. The decla
 
 ## Returning this to chain calls
 
-Beyond catching lost `this`, the `this` type is also something you can *return*. When a method returns `this`, each call hands back the same object, so calls chain — a **fluent** interface. The special type `this` means "whatever object this method was called on," which is more precise than naming the interface, because it follows subtypes down:
+Beyond catching lost `this`, the `this` type is also something you can *return*. When a method returns `this`, each call hands back the same object, so calls chain, a **fluent** interface. The special type `this` means "whatever object this method was called on," which is more precise than naming the interface, because it follows subtypes down:
 
 ```console runnable
 $ cat > fluent.ts <<'EOF'
@@ -92,11 +92,11 @@ $ node fluent.ts
 13
 ```
 
-Each method does its work and ends with `return this`, and its return type is the polymorphic `this` type. So `calc.add(3)` returns `calc`, `.scale(4)` returns it again, `.add(1)` once more — and `.value` reads the final number. The arithmetic is `(0 + 3) * 4 + 1 = 13`. Because the return type is `this` and not `Chainable`, a type that *extends* `Chainable` would chain and keep its own richer type, instead of being flattened back to the base — the reason builders and query helpers type their methods this way.
+Each method does its work and ends with `return this`, and its return type is the polymorphic `this` type. So `calc.add(3)` returns `calc`, `.scale(4)` returns it again, `.add(1)` once more, and `.value` reads the final number. The arithmetic is `(0 + 3) * 4 + 1 = 13`. Because the return type is `this` and not `Chainable`, a type that *extends* `Chainable` would chain and keep its own richer type, instead of being flattened back to the base, the reason builders and query helpers type their methods this way.
 
 ## Restoring a lost this
 
-When you do need to pass a method around as a standalone function — to `setTimeout`, an event handler, an array callback — you reattach its `this` with `.bind`. `box.add.bind(box)` produces a new function permanently bound to `box`, which satisfies the `this: Box` requirement:
+When you do need to pass a method around as a standalone function (to `setTimeout`, an event handler, an array callback), you reattach its `this` with `.bind`. `box.add.bind(box)` produces a new function permanently bound to `box`, which satisfies the `this: Box` requirement:
 
 ```console runnable
 $ cat > bound.ts <<'EOF'
@@ -118,7 +118,7 @@ $ node bound.ts
 [ 'duck', 'swan' ]
 ```
 
-`.bind(box)` is the fix for the `TS2684` from the first example: the returned function carries `box` as its `this` for good, so the later `add("duck")` and `add("swan")` both push into `box.items`, and the log shows both. Under the `strictBindCallApply` flag (on with `strict`), `.bind` is itself type-checked — passing the wrong object to `.bind` is an error too. An arrow function is the other common fix: an arrow has no `this` of its own, so a method written as an arrow closes over the surrounding `this` and cannot be detached from it.
+`.bind(box)` is the fix for the `TS2684` from the first example: the returned function carries `box` as its `this` for good, so the later `add("duck")` and `add("swan")` both push into `box.items`, and the log shows both. Under the `strictBindCallApply` flag (on with `strict`), `.bind` is itself type-checked: passing the wrong object to `.bind` is an error too. An arrow function is the other common fix: an arrow has no `this` of its own, so a method written as an arrow closes over the surrounding `this` and cannot be detached from it.
 
 ```mistakes
 - **Detaching a method and calling it bare.** `const f = obj.method; f()` loses `this`. With a `this` parameter it is a TS2684 error; without one, under `strict`, it is an implicit-`this` error. Use `.bind`, an arrow, or call it as `obj.method()`.
@@ -176,12 +176,12 @@ title: Catch a detached method
 goal: |
   Still in `~/lab/functions-as-types/thisparam`, write `detach.ts` with an interface `Meter` holding a `reading: number` and a method `bump(this: Meter): void` that increments `reading`. Make a `Meter`, copy the method into a plain `const tick = meter.bump`, then call `tick()`. Confirm the compiler rejects the detached call.
 
-  Run `tsc --noEmit detach.ts` and confirm the error is `TS2684` — the detached call has no `this`.
+  Run `tsc --noEmit detach.ts` and confirm the error is `TS2684`, the detached call has no `this`.
 setup: |
   mkdir -p /home/learner/lab/functions-as-types/thisparam
 hints:
   - 'Declare the `this` parameter: `bump(this: Meter): void`.'
-  - 'Detach with `const tick = meter.bump` — no object in front.'
+  - 'Detach with `const tick = meter.bump`, no object in front.'
   - 'Calling `tick()` is the TS2684 error.'
 checks:
   - name: The detached call is rejected for a missing this

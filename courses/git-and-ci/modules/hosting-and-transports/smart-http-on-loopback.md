@@ -33,7 +33,7 @@ resources:
 
 SSH needs an account and a key, and the Git protocol needs a port nobody filters. HTTP needs neither: it goes through the proxy at work, it goes through the firewall that only allows 80 and 443, and the server can decide who may do what with the same machinery it uses for everything else. That is why every hosted service offers it, and why `https://` is the URL people paste.
 
-Git serves HTTP with one program, `git-http-backend`. It is a CGI program: it reads a request from its environment and its standard input, and writes a response to its standard output. It does not listen on a port, and it has no idea what a socket is. Something else has to accept the connection, parse the request, set the variables CGI defines and run it — Apache, nginx with a FastCGI wrapper, lighttpd, or, in this lab, a short Python program the setup has written for you.
+Git serves HTTP with one program, `git-http-backend`. It is a CGI program: it reads a request from its environment and its standard input, and writes a response to its standard output. It does not listen on a port, and it has no idea what a socket is. Something else has to accept the connection, parse the request, set the variables CGI defines and run it: Apache, nginx with a FastCGI wrapper, lighttpd, or, in this lab, a short Python program the setup has written for you.
 
 ```console runnable
 $ pwd
@@ -194,7 +194,7 @@ GET /yard.git/info/refs?service=git-upload-pack -> 200 user=-
 GET /yard.git/info/refs?service=git-upload-pack -> 200 user=-
 ```
 
-`001e` is 30, the length of that line including the four digits, and `0000` is the flush packet that ends a section. The first form is protocol version 1, where the advertisement that follows lists every ref the server has. The second is what the same URL answers when the client sends `Git-Protocol: version=2`: a list of what the server can do — `ls-refs`, `fetch` — instead of a list of refs, so a client that wants two branches out of ten thousand can ask for two. The agent line names the server's Git version, which is the only place in this lesson where the output will drift as the machine's Git is upgraded. [[protocols-and-negotiation]] takes those packets apart properly.
+`001e` is 30, the length of that line including the four digits, and `0000` is the flush packet that ends a section. The first form is protocol version 1, where the advertisement that follows lists every ref the server has. The second is what the same URL answers when the client sends `Git-Protocol: version=2`: a list of what the server can do (`ls-refs`, `fetch`) instead of a list of refs, so a client that wants two branches out of ten thousand can ask for two. The agent line names the server's Git version, which is the only place in this lesson where the output will drift as the machine's Git is upgraded. [[protocols-and-negotiation]] takes those packets apart properly.
 
 The adapter's log has one line per request, and all three requests so far were the same GET.
 
@@ -245,7 +245,7 @@ Service not enabled: 'receive-pack'
 GET /yard.git/info/refs?service=git-receive-pack -> 403 user=-
 ```
 
-The client is told only *error 403*. The log says what the backend thought: `Service not enabled: 'receive-pack'`. That is the rule `git-http-backend` applies when `http.receivepack` is not set in the repository — it allows a push only when the request is authenticated, which means only when `REMOTE_USER` has a value. No password was asked for and none was sent, so the request was anonymous, so the service was not enabled.
+The client is told only *error 403*. The log says what the backend thought: `Service not enabled: 'receive-pack'`. That is the rule `git-http-backend` applies when `http.receivepack` is not set in the repository: it allows a push only when the request is authenticated, which means only when `REMOTE_USER` has a value. No password was asked for and none was sent, so the request was anonymous, so the service was not enabled.
 
 ## A push with a name on it
 
@@ -266,7 +266,7 @@ push | baker <baker@http.127.0.0.1>
 
 The header carries the token, the adapter recognises it and sets `REMOTE_USER` to `baker`, and the backend allows the push. The log now shows two requests with `user=baker` instead of `user=-`, and the server recorded the push under that name: `baker <baker@http.127.0.0.1>`, an identity `git-http-backend` makes out of `REMOTE_USER` and the host it was asked for. That reflog entry only exists because the bare repository was set up with `core.logAllRefUpdates`, which a bare repository does not do by default.
 
-On a real host the header is not where the credential lives. There it is a password or a token in the `Authorization` header, and Git gets it from a credential helper rather than from the command line — see [[configuration-and-credentials]]. The mechanism is the same: the web server authenticates the request, and the backend asks it who that was.
+On a real host the header is not where the credential lives. There it is a password or a token in the `Authorization` header, and Git gets it from a credential helper rather than from the command line. See [[configuration-and-credentials]]. The mechanism is the same: the web server authenticates the request, and the backend asks it who that was.
 
 ## Which repositories are exported
 
@@ -291,7 +291,7 @@ $ git ls-remote http://127.0.0.1:8080/yard.git | head -2
 8fea2332765937fc5564054e3be8d57780017598	refs/heads/main
 ```
 
-Restarted without `GIT_HTTP_EXPORT_ALL`, the backend refuses a repository that is plainly there, and the client is told `not found` — the same thing it would be told about a repository that does not exist. The reason is in the server's log only: `Repository not exported`. Touch `git-daemon-export-ok` in the bare repository and the next request is served, with nothing restarted.
+Restarted without `GIT_HTTP_EXPORT_ALL`, the backend refuses a repository that is plainly there, and the client is told `not found`, the same thing it would be told about a repository that does not exist. The reason is in the server's log only: `Repository not exported`. Touch `git-daemon-export-ok` in the bare repository and the next request is served, with nothing restarted.
 
 ## The two switches on a push
 
@@ -326,7 +326,7 @@ push | baker <baker@http.127.0.0.1>
 $ git -C /srv/git/http/yard.git config unset http.receivepack
 ```
 
-Set to `false`, it refuses the push that a moment ago worked, token and all, while reads carry on — that is how a mirror is made read-only without touching the server's configuration. Set to `true`, it allows a push that carries no credential at all, and the reflog shows what that costs: `anonymous <anonymous@http.127.0.0.1>`. Git supplies the word itself, because there is nothing else to write there. Unsetting it puts the default rule back.
+Set to `false`, it refuses the push that a moment ago worked, token and all, while reads carry on: that is how a mirror is made read-only without touching the server's configuration. Set to `true`, it allows a push that carries no credential at all, and the reflog shows what that costs: `anonymous <anonymous@http.127.0.0.1>`. Git supplies the word itself, because there is nothing else to write there. Unsetting it puts the default rule back.
 
 ## Keeping the header
 

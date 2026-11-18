@@ -50,8 +50,8 @@ $ psql -c "with recursive n(i) as (select 1 union all select i + 1 from n where 
 
 Three parts, and every recursive CTE has them. The `RECURSIVE` keyword, which is written once after
 `WITH` no matter how many CTEs follow. The anchor term, `select 1`, which runs once and seeds the
-working table. And the recursive term, `select i + 1 from n where i < 5`, which refers to `n` — the
-CTE being defined — and runs once per round against the rows the last round produced.
+working table. And the recursive term, `select i + 1 from n where i < 5`, which refers to `n` (the
+CTE being defined) and runs once per round against the rows the last round produced.
 
 The rounds here are: working table holds 1, the term produces 2; working table holds 2, the term
 produces 3; and so on until the working table holds 5, where `i < 5` is false, nothing is produced,
@@ -166,7 +166,7 @@ $ psql -tA -F '|' -c "with recursive sub as (select id, label from node where id
 ```
 
 Four rows: `bo` and everything beneath it. The outer query is an ordinary aggregate over the CTE,
-which is worth saying out loud — once the recursion is done, a recursive CTE is just a set of rows.
+which is worth saying out loud: once the recursion is done, a recursive CTE is just a set of rows.
 
 ## What the plan says
 
@@ -186,7 +186,7 @@ CTE Scan on tree
 
 Three node types to recognise. `Recursive Union` is the loop. Its first child is the anchor term,
 run once. Its second child is the recursive term, run once per round. And `WorkTable Scan` is where
-the recursive term reads the previous round's output — that node, and only that node, is the working
+the recursive term reads the previous round's output: that node, and only that node, is the working
 table. A recursive CTE is always materialized, so `CTE Scan` sits on top and no keyword changes it.
 
 `ANALYZE` puts numbers on the rounds:
@@ -209,8 +209,8 @@ CTE Scan on tree (actual rows=7.00 loops=1)
                       ->  WorkTable Scan on tree t (actual rows=1.75 loops=4)
 ```
 
-`loops=4` on the recursive term is the number of rounds: three that produced rows — depths two,
-three and four — and a fourth that produced nothing and ended the loop. The averages confirm it,
+`loops=4` on the recursive term is the number of rounds: three that produced rows (depths two,
+three and four) and a fourth that produced nothing and ended the loop. The averages confirm it,
 since these are per-loop figures: the join emitted 1.50 rows per round, which is the six
 non-root rows over four rounds, and the working table held 1.75 rows per round, which is seven over
 four. Note also the whole table being scanned on every round: a recursive walk over a large tree
@@ -236,7 +236,7 @@ $ psql -c "select * from edge"
 ```
 
 `a` to `b` to `c` to `a`. A walk from `a` with `UNION ALL` and no guard never produces an empty
-round, so it never stops — Postgres has no iteration limit, and the query runs until the disk or
+round, so it never stops: Postgres has no iteration limit, and the query runs until the disk or
 your patience fills up. Four ways to stop it, in increasing order of precision.
 
 A depth guard, which is blunt but always available:
@@ -271,7 +271,7 @@ $ psql -c "with recursive reach(n) as (select 'a'::text union select e.dst from 
 ```
 
 The loop ends because the round that would produce `a` again produces a duplicate, which is
-dropped, leaving an empty round. This works only when the rows really do repeat — carry a depth or
+dropped, leaving an empty round. This works only when the rows really do repeat: carry a depth or
 a path in the same CTE and every row is distinct again, and the loop is back to being infinite.
 
 A path array, which stops the walk from revisiting a node and keeps the paths:
@@ -287,7 +287,7 @@ $ psql -c "with recursive walk as (select src, dst, array[src, dst] as path from
 ```
 
 Three edges, no repetition, and each row knows how it was reached. The condition reads as not
-already visited, and it is the general solution — any graph, any shape.
+already visited, and it is the general solution: any graph, any shape.
 
 And the `CYCLE` clause, which is the same idea written by the engine. It takes the column to watch,
 a flag column to set, and a column to keep the path in:
@@ -305,7 +305,7 @@ $ psql -c "with recursive walk as (select src, dst from edge where src = 'a' uni
 ```
 
 The walk stops itself, and the row where the loop closed is marked `t`. One row more than the path
-array gave, because `CYCLE` reports the repeat rather than suppressing it — which is often what you
+array gave, because `CYCLE` reports the repeat rather than suppressing it, which is often what you
 want, since a cycle in data that should be a tree is a bug you would like to see. `USING cpath` is
 not optional, and that column is in the CTE's output whether or not you select it.
 
@@ -360,7 +360,7 @@ $ psql -c "with recursive tree as (select id, label from node where parent_id is
 (7 rows)
 ```
 
-Depth first sets an array of rows — the keys of every ancestor, then its own:
+Depth first sets an array of rows (the keys of every ancestor, then its own):
 
 ```console runnable
 $ psql -c "with recursive tree as (select id, label from node where parent_id is null union all select c.id, c.label from node c join tree t on c.parent_id = t.id) search depth first by id set ord select id, label, ord from tree order by ord"
@@ -382,7 +382,7 @@ hand-written version is where the off-by-one lives. Both are Postgres 14 and lat
 
 ## Four things the recursive term may not do
 
-Forget `RECURSIVE` and the CTE is an ordinary one that mentions a name it cannot see — the same
+Forget `RECURSIVE` and the CTE is an ordinary one that mentions a name it cannot see: the same
 error a forward reference gives, with a hint that names the fix:
 
 ```console runnable
@@ -441,7 +441,7 @@ $ mysql learner -N -B -e "with recursive n(i) as (select 1 union all select i + 
 1,2,3,4,5
 ```
 
-MySQL also has something Postgres does not — a limit on the number of rounds, which turns a missing
+MySQL also has something Postgres does not: a limit on the number of rounds, which turns a missing
 guard into an error rather than a runaway:
 
 ```console runnable
@@ -450,7 +450,7 @@ ERROR 3636 (HY000) at line 1: Recursive query aborted after 1001 iterations. Try
 ```
 
 In Postgres the same query runs until something else stops it, so the guard is your responsibility.
-A `LIMIT` on the outer query is not a guard either in general — it stops the loop only when the
+A `LIMIT` on the outer query is not a guard either in general: it stops the loop only when the
 plan can stream rows out of it. Write the depth condition, or the path test, and mean it.
 [[other-engines]] has the rest of the comparison, and neither engine has the `CYCLE` or `SEARCH`
 clauses.
@@ -476,7 +476,7 @@ options:
   - text: "Every row the CTE has produced so far"
   - text: "The table the CTE selects from"
   - text: "A temporary table created for the statement"
-explain: "That one node is the working table. It is why the recursive term cannot aggregate over the CTE — only the last round is visible to it."
+explain: "That one node is the working table. It is why the recursive term cannot aggregate over the CTE: only the last round is visible to it."
 ```
 
 ```quiz
@@ -536,7 +536,7 @@ options:
   - text: "An aggregate over the recursive CTE"
   - text: "A LEFT JOIN whose nullable side is the recursive CTE"
   - text: "Two references to the recursive CTE with different aliases"
-explain: "Each of the other three raises its own error, and all three have the same cause — the term sees one round, not the whole result. Aggregate and sort outside the CTE."
+explain: "Each of the other three raises its own error, and all three have the same cause. The term sees one round, not the whole result. Aggregate and sort outside the CTE."
 ```
 
 ```mistakes
@@ -563,7 +563,7 @@ id: rec-walk-a-tree
 title: "Down, up and across a parts list"
 goal: |
   In `/home/learner/lab/subqueries/rec`, the setup has created `part (id, parent_id, name)` with
-  seven rows — a bike, its wheel and frame, their parts, and one part four levels down.
+  seven rows: a bike, its wheel and frame, their parts, and one part four levels down.
 
   1. Write `depth.txt`: `name|depth` for every part, root at depth 1, ordered by depth then id.
   2. Write `tree.txt`: one line per part, indented by two spaces per level below the root, in the
@@ -628,7 +628,7 @@ id: rec-stop-a-cycle
 title: "Four ways to stop a walk that would never end"
 goal: |
   In `/home/learner/lab/subqueries/reccycle`, the setup has created `link (src, dst)` with five
-  rows — a to b, b to c, c back to a, b to d and d to e. Every query below starts at a.
+  rows: a to b, b to c, c back to a, b to d and d to e. Every query below starts at a.
 
   1. Write `reach.txt`: one node per line, the nodes reachable from a including a itself, in
      alphabetical order, using UNION to end the loop.

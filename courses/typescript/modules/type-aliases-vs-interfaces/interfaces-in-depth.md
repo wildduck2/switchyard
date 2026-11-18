@@ -1,7 +1,7 @@
 ---
 id: interfaces-in-depth
 title: Interfaces in depth
-summary: "An interface names the shape of an object, and it comes with two moves an object-shaped alias shares but an interface is built around: `extends`, which builds a new interface on top of one or more existing ones, and `implements`, which makes a class promise to provide an interface's members. This lesson declares and extends interfaces, chains and combines several with a single `extends`, and puts an interface on a class with `implements` — watching the compiler reject a class that leaves a required member out with `TS2420`."
+summary: "An interface names the shape of an object, and it comes with two moves an object-shaped alias shares but an interface is built around: `extends`, which builds a new interface on top of one or more existing ones, and `implements`, which makes a class promise to provide an interface's members. This lesson declares and extends interfaces, chains and combines several with a single `extends`, and puts an interface on a class with `implements`, watching the compiler reject a class that leaves a required member out with `TS2420`."
 minutes: 24
 objectives:
   - "Declare an interface for an object shape"
@@ -29,7 +29,7 @@ resources:
 
 ## Declaring an interface
 
-An interface names an object shape with the `interface` keyword and a block of members. Unlike an alias, there is no `=` — the body *is* the definition:
+An interface names an object shape with the `interface` keyword and a block of members. Unlike an alias, there is no `=`. The body *is* the definition:
 
 ```console runnable
 $ mkdir -p ~/lab/type-aliases-vs-interfaces/interfaces
@@ -49,7 +49,7 @@ $ node named.ts
 Ada
 ```
 
-`Named` describes any object with a `name` string. That is all an interface ever describes — an object shape. It cannot be a union, a tuple, or a bare primitive; those are the alias's job, from the previous lesson. What the interface adds is a pair of moves designed around building shapes up and attaching them to classes.
+`Named` describes any object with a `name` string. That is all an interface ever describes: an object shape. It cannot be a union, a tuple, or a bare primitive; those are the alias's job, from the previous lesson. What the interface adds is a pair of moves designed around building shapes up and attaching them to classes.
 
 ## Building on an interface with extends
 
@@ -73,7 +73,7 @@ $ node extends.ts
 Ada is 40
 ```
 
-`Aged` extends `Named`, so an `Aged` object must supply `name` *and* `age`. One interface can extend several at once — list them comma-separated, and the new interface collects every member:
+`Aged` extends `Named`, so an `Aged` object must supply `name` *and* `age`. One interface can extend several at once. List them comma-separated, and the new interface collects every member:
 
 ```console runnable
 $ cat > multi.ts <<'EOF'
@@ -103,10 +103,10 @@ click 5 ui
 id: id-extends
 question: "An interface `Aged extends Named` where `Named` has `name: string` and `Aged` adds `age: number`. What must an `Aged` object have?"
 options:
-  - text: "Both `name` and `age` — `extends` inherits every member of the base"
+  - text: "Both `name` and `age`: `extends` inherits every member of the base"
     correct: true
-  - "Only `age` — the new member replaces the base"
-  - "Only `name` — the base wins"
+  - "Only `age`: the new member replaces the base"
+  - "Only `name`: the base wins"
   - "Either one, but not both"
 explain: "`extends` builds the derived interface on top of the base, so it requires the base's members plus its own. An `Aged` needs both `name` and `age`."
 ```
@@ -160,7 +160,7 @@ $ node implements2.ts
 Ada 40
 ```
 
-Now `Person` supplies both members, so it satisfies `Aged`. A class can implement several interfaces at once — `class X implements A, B` — the same way one interface can extend several.
+Now `Person` supplies both members, so it satisfies `Aged`. A class can implement several interfaces at once (`class X implements A, B`) the same way one interface can extend several.
 
 ## implements is a check, not inheritance
 
@@ -186,13 +186,13 @@ class Person {
 }
 ```
 
-The emitted class has no trace of `Named` or `implements` — the interface existed only to be checked. This is the difference between `implements` (a promise the class keeps itself) and `extends` on a class (real inheritance from a base class, covered in [[classes]]). An interface brings a contract, never an implementation.
+The emitted class has no trace of `Named` or `implements`: the interface existed only to be checked. This is the difference between `implements` (a promise the class keeps itself) and `extends` on a class (real inheritance from a base class, covered in [[classes]]). An interface brings a contract, never an implementation.
 
 ```mistakes
 - **Expecting `implements` to supply members.** It never fills anything in. If the class does not declare every member the interface requires, you get `TS2420`. Implement them yourself.
-- **Reading `TS2420` as a class bug alone.** The message names the exact missing property — add that member (or fix its type) rather than guessing.
+- **Reading `TS2420` as a class bug alone.** The message names the exact missing property: add that member (or fix its type) rather than guessing.
 - **Confusing `implements` with `extends` on a class.** `implements Iface` is a compile-time contract with no runtime effect; `extends BaseClass` is real inheritance. A class can do both.
-- **Trying to `extends` a union into an interface.** `interface X extends SomeUnion` fails — an interface can only extend object-shaped types (interfaces or object-shape aliases), never a union.
+- **Trying to `extends` a union into an interface.** `interface X extends SomeUnion` fails: an interface can only extend object-shaped types (interfaces or object-shape aliases), never a union.
 ```
 
 ## Practice
@@ -254,7 +254,7 @@ title: Catch the missing-member error
 goal: |
   Still in `~/lab/type-aliases-vs-interfaces/interfaces`, write `gap.ts` with an interface `Shape` requiring `area: number` and `name: string`, and a `class Circle implements Shape` that declares only `area` (leave `name` out).
 
-  Run `tsc --noEmit gap.ts` and confirm the compiler reports `TS2420` — the class incorrectly implements the interface because `name` is missing.
+  Run `tsc --noEmit gap.ts` and confirm the compiler reports `TS2420`: the class incorrectly implements the interface because `name` is missing.
 setup: |
   mkdir -p /home/learner/lab/type-aliases-vs-interfaces/interfaces
 hints:

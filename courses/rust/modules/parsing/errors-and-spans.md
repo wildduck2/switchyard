@@ -1,7 +1,7 @@
 ---
 id: errors-and-spans
 title: "Errors and spans"
-summary: "A parse error that says `stops at byte 14` is a parse error nobody can use. This lesson turns a byte offset into the thing a compiler shows you: the line it is on, carets under the exact characters, a label saying what was expected and a note saying what to do — first drawn by hand, with the two bugs that drawing it by hand always has, and then with `annotate-snippets`, the crate that draws rustc's own diagnostics."
+summary: "A parse error that says `stops at byte 14` is a parse error nobody can use. This lesson turns a byte offset into the thing a compiler shows you: the line it is on, carets under the exact characters, a label saying what was expected and a note saying what to do (first drawn by hand, with the two bugs that drawing it by hand always has, and then with `annotate-snippets`, the crate that draws rustc's own diagnostics)."
 minutes: 50
 objectives:
   - "Say why an error carries a span rather than a position"
@@ -38,12 +38,12 @@ resources:
 
 ## A number is not a message
 
-The combinator parser in the last lesson ended with three failures that all said the same thing: it stopped at byte 7, at byte 14, at byte 14. The hand-written parser in the first lesson did better — it said a field needs an operator after it, and gave a number — but a number is still a thing the reader has to count out on their fingers.
+The combinator parser in the last lesson ended with three failures that all said the same thing: it stopped at byte 7, at byte 14, at byte 14. The hand-written parser in the first lesson did better (it said a field needs an operator after it, and gave a number) but a number is still a thing the reader has to count out on their fingers.
 
 What a compiler shows instead has four parts, and they are worth naming because a parser has to produce all four:
 
 - the **message**: what is wrong, in a sentence, with no jargon from inside the parser in it
-- the **span**: the part of the input it is about, as a range of bytes — not a position, a range, because `this string never ends` is about a string and not about a quote
+- the **span**: the part of the input it is about, as a range of bytes, not a position, a range, because `this string never ends` is about a string and not about a quote
 - the **label**: what that underlined part should have been
 - the **note**: what to do instead, when there is something useful to say
 
@@ -67,7 +67,7 @@ diag v0.1.0 (/home/learner/lab/diag)
 └── annotate-snippets v0.12.16
 ```
 
-`annotate-snippets` is the crate that renders the Rust compiler's diagnostics — the one that draws the arrows and the carets you have been reading since the first lesson of this course. Before using it, though, it is worth drawing one by hand, because the drawing is ten lines and the two ways of getting it wrong are the point.
+`annotate-snippets` is the crate that renders the Rust compiler's diagnostics: the one that draws the arrows and the carets you have been reading since the first lesson of this course. Before using it, though, it is worth drawing one by hand, because the drawing is ten lines and the two ways of getting it wrong are the point.
 
 ## Carets under the input
 
@@ -144,7 +144,7 @@ msg = "le café" and bytes > 5x0
                              ^^
 ```
 
-The caret is one column to the right, and the reason is the `é`: it is one character and two bytes, so the span — which counts bytes, because that is what slicing a `&str` needs — is a byte ahead of the column, which counts characters.
+The caret is one column to the right, and the reason is the `é`: it is one character and two bytes, so the span (which counts bytes, because that is what slicing a `&str` needs) is a byte ahead of the column, which counts characters.
 
 Both numbers are right about different things. The fix is to keep the span in bytes and convert when drawing: `input[..span.start].chars().count()` is how many characters to skip, and the characters in the span itself are how many carets to draw. Any input with an accent, an emoji or a name in another script finds this bug immediately, and the test for it is a single line in a test file.
 
@@ -203,7 +203,7 @@ filter:2:16: a comparison can only be followed by and
   |                ^^
 ```
 
-`line_at` walks the input once, counting newlines up to the offset, and gives back the line number and where that line starts — which is everything needed to cut the line out and place the caret in it. The `filter:2:16` on the front is the format every compiler and every editor understands: open the file, go to the line, go to the column.
+`line_at` walks the input once, counting newlines up to the offset, and gives back the line number and where that line starts, which is everything needed to cut the line out and place the caret in it. The `filter:2:16` on the front is the format every compiler and every editor understands: open the file, go to the line, go to the column.
 
 That is about thirty lines to do what every diagnostic needs. It also still has the column bug fixed above, has no colour, does not handle a span that covers two lines, and does not know what to do when the line is four hundred characters long. All four of those are solved problems.
 
@@ -248,7 +248,7 @@ The parts of the diagnostic map one to one onto the four things listed at the to
 
 ## Every mistake, with its span
 
-Here is the filter parser once more — the lexer and the recursive-descent parser from the first lesson, cut down to the part that finds mistakes — with every error carrying all four parts:
+Here is the filter parser once more (the lexer and the recursive-descent parser from the first lesson, cut down to the part that finds mistakes) with every error carrying all four parts:
 
 ```console runnable
 $ cat src/main.rs
@@ -523,17 +523,17 @@ error: a comparison ends with a value
   |       ^ a word, a number or a quoted string was expected here
 ```
 
-`Mistake` is the whole of it: a message, a range, a label and an optional note. The lexer fills one in for a character that cannot start anything, for a number too big to hold and for a string that is never closed; the parser fills one in for a missing field name, a missing operator and a missing value, and `here` gives each of them a span to point at — the next token's, or the last character of the input when there is no next token.
+`Mistake` is the whole of it: a message, a range, a label and an optional note. The lexer fills one in for a character that cannot start anything, for a number too big to hold and for a string that is never closed; the parser fills one in for a missing field name, a missing operator and a missing value, and `here` gives each of them a span to point at: the next token's, or the last character of the input when there is no next token.
 
 Read the three runs at the end. `level error` names the field and underlines the word that should have been an operator. `bytes > 99999999999999999999` underlines all twenty digits. `level =` has nothing left to point at, so it points at the `=` and says what should have followed it. None of them say `Tag`, `Eof` or `byte 14`.
 
-What is still missing is in the first run: the parser stops at the first mistake. A compiler reports all of them, by recovering — skipping to the next token it recognises and carrying on, so that what comes back is a list of mistakes rather than one. Returning a list where [[error-handling]] returned a single error is most of that work, and it is what the exam at the end of this module asks for.
+What is still missing is in the first run: the parser stops at the first mistake. A compiler reports all of them, by recovering: skipping to the next token it recognises and carrying on, so that what comes back is a list of mistakes rather than one. Returning a list where [[error-handling]] returned a single error is most of that work, and it is what the exam at the end of this module asks for.
 
 ```quiz
 id: why-a-span
 question: "Why does the error carry a range rather than a single offset?"
 options:
-  - text: "Because a mistake is about a piece of the input — a word, a number, a whole string — and underlining it says more than pointing at its first byte"
+  - text: "Because a mistake is about a piece of the input (a word, a number, a whole string) and underlining it says more than pointing at its first byte"
     correct: true
   - text: "Because a single offset cannot be converted to a line and column"
     correct: false
@@ -541,14 +541,14 @@ options:
     correct: false
   - text: "Because ranges are cheaper to compare than offsets"
     correct: false
-explain: "A range is what lets the diagnostic underline twenty digits, or a string from its opening quote to the end of the input. The offset is still in there — it is the start of the range."
+explain: "A range is what lets the diagnostic underline twenty digits, or a string from its opening quote to the end of the input. The offset is still in there: it is the start of the range."
 ```
 
 ```quiz
 id: bytes-or-chars
 question: "A span is `30..32` and the input before it contains an `é`. How many spaces go in front of the carets?"
 options:
-  - text: "`input[..30].chars().count()`, which is 29 — the span counts bytes and the drawing counts characters"
+  - text: "`input[..30].chars().count()`, which is 29: the span counts bytes and the drawing counts characters"
     correct: true
   - text: "30, the start of the span, because a space is one byte"
     correct: false
@@ -563,7 +563,7 @@ explain: "Spans are byte offsets because slicing a `&str` takes byte offsets. Dr
 id: what-a-label-says
 question: "A parser underlines the word `error` in `level error`. What belongs in the label?"
 options:
-  - text: "What was expected there — one of =, > or <"
+  - text: "What was expected there: one of =, > or <"
     correct: true
   - text: "The name of the parser function that failed"
     correct: false
@@ -584,7 +584,7 @@ options:
     correct: false
   - text: "Either: the renderer only decides the colour, and the characters are the same"
     correct: false
-  - text: "Neither — a diagnostic is compared by its parts, never as a block of text"
+  - text: "Neither: a diagnostic is compared by its parts, never as a block of text"
     correct: false
 explain: "The styled one is the same output with escape codes for a terminal. Keeping the two apart is what makes the drawing testable at all."
 ```
@@ -593,7 +593,7 @@ explain: "The styled one is the same output with escape codes for a terminal. Ke
 id: line-at
 question: "A filter comes from a configuration file rather than a command line, and a span is a byte offset into the whole file. What does `line_at` have to give back for the caret to be drawn?"
 options:
-  - text: "The line number and where that line starts — the number for the heading, the start so the line can be cut out and the caret placed inside it"
+  - text: "The line number and where that line starts: the number for the heading, the start so the line can be cut out and the caret placed inside it"
     correct: true
   - text: "The line number alone, since the caret counts from the span"
     correct: false
@@ -623,7 +623,7 @@ explain: "Recovery is why a compiler can show five errors from one file. It cost
 id: a-help-line
 title: "A note at the bottom"
 goal: |
-  `level == error` gets the right message — a comparison ends with a value — and no advice. Add a note for the case the parser can recognise: when the thing in the value's place is an operator, the filter almost certainly has one `=` too many.
+  `level == error` gets the right message (a comparison ends with a value) and no advice. Add a note for the case the parser can recognise: when the thing in the value's place is an operator, the filter almost certainly has one `=` too many.
 
   - When a comparison's value turns out to be an operator, the diagnostic gains a `help:` line that mentions that operator.
   - When the value is missing for any other reason, including when the input simply ends, there is no `help:` line.

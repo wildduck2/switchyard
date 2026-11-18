@@ -74,7 +74,7 @@ refs/tags/v1
 
 `ls` in the working repository shows the files of the project; `ls .git` shows the machinery beside them. `ls /srv/git/sharing/yard.git` shows that machinery and nothing else: `HEAD`, `config`, `description`, `hooks`, `info`, `objects` and `refs`. There are no project files to list, because nothing is checked out.
 
-`core.bare` is `true`, which is the setting that tells Git there is no working tree here — commands that would need one refuse. And `for-each-ref` shows this server carries more than branches: two branches, a tag, and a proposal under `refs/review/1` left by the refspec lesson.
+`core.bare` is `true`, which is the setting that tells Git there is no working tree here: commands that would need one refuse. And `for-each-ref` shows this server carries more than branches: two branches, a tag, and a proposal under `refs/review/1` left by the refspec lesson.
 
 A server made this way is a plain directory. Everything that follows is about who may read it and who may write to it, which on one machine is a Unix question rather than a Git one.
 
@@ -101,7 +101,7 @@ Read the modes one column at a time. `/srv/git/sharing` and the repository insid
 
 `core.sharedRepository` is `1`, which is how `git init --shared=group` records itself. It tells Git to create new files group-writable and new directories group-writable and setgid, so the repository keeps the arrangement without anybody running `chmod` again.
 
-Then the accounts. `id baker` shows `baker` is in the group `yardteam`; `id visitor` shows an account that is not. Nothing in Git decides what those two can do — the directory's mode does.
+Then the accounts. `id baker` shows `baker` is in the group `yardteam`; `id visitor` shows an account that is not. Nothing in Git decides what those two can do: the directory's mode does.
 
 ## The refusal that comes first
 
@@ -160,7 +160,7 @@ $ git -C yard.git log --oneline -2 main
 9f509e9 Add the prover time
 ```
 
-`cook` goes through the same two steps — the exception, then the clone — and pushes a commit of their own on top of baker's. Nothing special was needed for the second account: being in `yardteam` is the whole permission model.
+`cook` goes through the same two steps (the exception, then the clone) and pushes a commit of their own on top of baker's. Nothing special was needed for the second account: being in `yardteam` is the whole permission model.
 
 ## An account outside the group
 
@@ -181,7 +181,7 @@ drwxrwsr-x 26 root yardteam 4096 Oct 20 04:32 yard.git/objects
 
 `visitor` can clone. The repository's mode ends in `r-x` for others, so reading is allowed, and that is a deliberate choice rather than an accident: drop the `r-x` and the repository becomes private to the group.
 
-The push fails. The message is indirect — `error: remote unpack failed: unable to create temporary object directory`, then `! [remote rejected] main -> main (unpacker error)` — because the server side of a push tries to create a temporary directory under `objects/` before it unpacks anything, and `visitor` has no write permission there. `ls -ld yard.git/objects` shows why: group `yardteam`, group-writable, and `visitor` is in no such group.
+The push fails. The message is indirect (`error: remote unpack failed: unable to create temporary object directory`, then `! [remote rejected] main -> main (unpacker error)`), because the server side of a push tries to create a temporary directory under `objects/` before it unpacks anything, and `visitor` has no write permission there. `ls -ld yard.git/objects` shows why: group `yardteam`, group-writable, and `visitor` is in no such group.
 
 Read the error as a Unix refusal wearing Git's clothes. Nothing is wrong with the push; the account simply may not write to the directory.
 
@@ -208,7 +208,7 @@ To /srv/git/tight-server/yard.git
 error: failed to push some refs to '/srv/git/tight-server/yard.git'
 ```
 
-The modes are `drwxr-sr-x`: owner writes, group reads, nobody else writes. `git config get core.sharedRepository` prints nothing and exits 1, because the setting was never written. `baker` can clone it and can commit locally, and the push fails exactly as the visitor's did on the other server — same message, different reason: this time the group is right and the mode is wrong.
+The modes are `drwxr-sr-x`: owner writes, group reads, nobody else writes. `git config get core.sharedRepository` prints nothing and exits 1, because the setting was never written. `baker` can clone it and can commit locally, and the push fails exactly as the visitor's did on the other server. Same message, different reason: this time the group is right and the mode is wrong.
 
 ```console runnable
 $ sudo git -C yard.git config set core.sharedRepository group
@@ -309,7 +309,7 @@ $ git -C yard-mirror.git log --oneline -1 main
 
 The difference shows the moment the server moves on. After `baker` pushes another commit, a `git fetch` in the bare clone reports only `* branch HEAD -> FETCH_HEAD` and leaves `main` where it was: with no fetch refspec, there is nothing to update. The same `git fetch` in the mirror reports `112c233..07b688d main -> main` and the branch follows.
 
-So: `--bare` for a snapshot, a starting point for a new server, or something you will push into. `--mirror` for a copy that is meant to keep tracking the original — a backup, a migration, a replica. The backup side of that choice, and the formats that survive a disk going away, is [[bundles-and-backups]].
+So: `--bare` for a snapshot, a starting point for a new server, or something you will push into. `--mirror` for a copy that is meant to keep tracking the original (a backup, a migration, a replica). The backup side of that choice, and the formats that survive a disk going away, is [[bundles-and-backups]].
 
 ## Where this leaves the two servers
 
@@ -327,7 +327,7 @@ drwxrwsr-x 6 root yardteam 4096 Oct 20 04:32 /srv/git/tight-server/yard.git
 
 Both servers now carry the same arrangement: owned by `root`, group `yardteam`, group-writable, setgid. Anybody in the group can push; anybody on the machine can read; Git keeps the arrangement for files it creates from here on.
 
-What this setup does not have is any notion of **who** is pushing beyond the Unix account, no way to let somebody in without giving them a login on the machine, and no transport but the filesystem. Each of those is a lesson of its own in this module. What it does have is the thing every one of them keeps: a bare repository in a directory, with a group that owns it. Keeping that directory healthy as it grows — repacking, pruning, checking integrity — is [[maintenance-and-integrity]].
+What this setup does not have is any notion of **who** is pushing beyond the Unix account, no way to let somebody in without giving them a login on the machine, and no transport but the filesystem. Each of those is a lesson of its own in this module. What it does have is the thing every one of them keeps: a bare repository in a directory, with a group that owns it. Keeping that directory healthy as it grows (repacking, pruning, checking integrity) is [[maintenance-and-integrity]].
 
 ```quiz
 id: bare-what-is-bare

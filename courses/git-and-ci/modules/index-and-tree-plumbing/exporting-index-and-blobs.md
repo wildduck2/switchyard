@@ -1,7 +1,7 @@
 ---
 id: exporting-index-and-blobs
 title: "Exporting index entries and blobs"
-summary: "`git checkout-index` writes index content into files, and that is all it does: no branch moves, no HEAD changes, no merge. With `--prefix` it writes them somewhere else entirely, which — pointed at an alternate index — exports any commit's tree into a plain directory while the working tree carries on untouched. `git unpack-file` does the same job for one blob, and a conflicted path shows what both commands do with three stages."
+summary: "`git checkout-index` writes index content into files, and that is all it does: no branch moves, no HEAD changes, no merge. With `--prefix` it writes them somewhere else entirely, which, pointed at an alternate index, exports any commit's tree into a plain directory while the working tree carries on untouched. `git unpack-file` does the same job for one blob, and a conflicted path shows what both commands do with three stages."
 minutes: 90
 objectives:
   - "Restore a deleted file from the index with `git checkout-index`, and overwrite an existing one with `-f`"
@@ -18,7 +18,7 @@ sources:
     url: https://git-scm.com/docs/git-checkout-index
   - title: "git-unpack-file(1)"
     url: https://git-scm.com/docs/git-unpack-file
-  - title: "Git Internals — Plumbing and Porcelain"
+  - title: "Git Internals: Plumbing and Porcelain"
     url: https://git-scm.com/book/en/v2/Git-Internals-Plumbing-and-Porcelain
 resources:
   - title: "git-checkout(1)"
@@ -77,7 +77,7 @@ $ cat hours.md
 The yard opens at five.
 ```
 
-The second attempt refused: `hours.md already exists, no checkout`, with exit status 1 and the file left exactly as it was. `checkout-index` will not overwrite your work by accident — you have to say `-f`. This is the opposite of `git checkout --`, which overwrites without asking, and it is why plumbing is the safer thing to put in a script.
+The second attempt refused: `hours.md already exists, no checkout`, with exit status 1 and the file left exactly as it was. `checkout-index` will not overwrite your work by accident. You have to say `-f`. This is the opposite of `git checkout --`, which overwrites without asking, and it is why plumbing is the safer thing to put in a script.
 
 ```console runnable
 $ rm -rf hours.md yard
@@ -117,11 +117,11 @@ yard
 
 Three more switches worth knowing:
 
-- `-n` is "don't create new files" — it only refreshes files that already exist, so with `hours.md` gone it did nothing.
+- `-n` is "don't create new files". It only refreshes files that already exist, so with `hours.md` gone it did nothing.
 - a path that is not in the index gets `git checkout-index: nosuch.md is not in the cache` and exit status 1.
 - `-q` silences that message. The exit status is still 1, so a script can keep checking it without the noise.
 
-`--ignore-skip-worktree-bits` is a fourth: by default entries marked skip-worktree are passed over, which is what makes a sparse checkout sparse — [[sparse-and-partial]] has that story.
+`--ignore-skip-worktree-bits` is a fourth: by default entries marked skip-worktree are passed over, which is what makes a sparse checkout sparse. [[sparse-and-partial]] has that story.
 
 ## Writing it somewhere else
 
@@ -162,7 +162,7 @@ $ find ../picked -type f | sort
 ../picked/yard/mill/wheels.md
 ```
 
-`--stdin` takes the list of paths to write, and `-z` says they are NUL-separated — the pairing you want whenever paths come from another command rather than from a person, because a file name can contain a newline. [[monorepo-operations]] leans on exactly this when only part of a tree is wanted.
+`--stdin` takes the list of paths to write, and `-z` says they are NUL-separated, the pairing you want whenever paths come from another command rather than from a person, because a file name can contain a newline. [[monorepo-operations]] leans on exactly this when only part of a tree is wanted.
 
 ## Exporting a commit without switching to it
 
@@ -259,7 +259,7 @@ $ git checkout-index --temp --all
 $ rm -f .merge_file_*
 ```
 
-`--temp` writes the content to a temporary file instead of to the entry's path, and prints the temporary name and the path, separated by a tab. The names are random, so read them from the output rather than guessing — `cut -f1` is the usual way. This exists for merge drivers: a program that merges two versions of a file wants three files on disk, not three paths it has to create itself.
+`--temp` writes the content to a temporary file instead of to the entry's path, and prints the temporary name and the path, separated by a tab. The names are random, so read them from the output rather than guessing: `cut -f1` is the usual way. This exists for merge drivers: a program that merges two versions of a file wants three files on disk, not three paths it has to create itself.
 
 ## Three stages at once
 
@@ -310,7 +310,7 @@ $ cat hours.md
 The yard opens at six in winter.
 ```
 
-A plain `checkout-index` on a conflicted path refuses — `git checkout-index: hours.md is unmerged`, exit status 1 — because it does not know which of the three you meant. `--stage=<n>` says which, and the working tree file becomes exactly that side, with no conflict markers anywhere. This is the honest version of "take theirs": it writes one side of the index to the file and changes nothing else, so the path is still unmerged afterwards and still has to be staged.
+A plain `checkout-index` on a conflicted path refuses (`git checkout-index: hours.md is unmerged`, exit status 1) because it does not know which of the three you meant. `--stage=<n>` says which, and the working tree file becomes exactly that side, with no conflict markers anywhere. This is the honest version of "take theirs": it writes one side of the index to the file and changes nothing else, so the path is still unmerged afterwards and still has to be staged.
 
 ```console runnable
 $ git checkout-index --stage=all hours.md
@@ -349,7 +349,7 @@ $ git unpack-file 1111111111111111111111111111111111111111
 fatal: unable to read blob object 1111111111111111111111111111111111111111
 ```
 
-Hand it anything that is not a blob and it says `fatal: unable to read blob object`, with exit status 128 — the same message whether the object is of the wrong type or missing altogether, which makes the failure less informative than `git cat-file`'s. For most jobs `git cat-file -p <blob> > file` is clearer and lets you pick the file name; `unpack-file` earns its place inside merge scripts, where a throwaway name is exactly what is wanted.
+Hand it anything that is not a blob and it says `fatal: unable to read blob object`, with exit status 128, the same message whether the object is of the wrong type or missing altogether, which makes the failure less informative than `git cat-file`'s. For most jobs `git cat-file -p <blob> > file` is clearer and lets you pick the file name; `unpack-file` earns its place inside merge scripts, where a throwaway name is exactly what is wanted.
 
 ## Practice
 
@@ -399,7 +399,7 @@ title: Export a commit you are not on
 goal: |
   Work in `~/lab/index-and-tree-plumbing/exportold/book`.
 
-  Write the **first** commit's files into `~/lab/index-and-tree-plumbing/exportold/snap/` — all four of them, in their directories — without switching branches, without a second worktree, and without disturbing the real index or the working tree.
+  Write the **first** commit's files into `~/lab/index-and-tree-plumbing/exportold/snap/` (all four of them, in their directories), without switching branches, without a second worktree, and without disturbing the real index or the working tree.
 hints:
   - 'Fill an index of your own with `GIT_INDEX_FILE=../first git read-tree HEAD~1`.'
   - 'Then run `git checkout-index` with that same `GIT_INDEX_FILE` in front of it.'
@@ -441,7 +441,7 @@ title: Take the three sides out of a conflict
 goal: |
   Work in `~/lab/index-and-tree-plumbing/exportstages/book`, where a merge is in progress and `hours.md` is unmerged.
 
-  Using `git checkout-index --stage`, write the three sides of `hours.md` into `../base.txt`, `../ours.txt` and `../theirs.txt` — base first, ours second, theirs third — and finish with **our** side in the working tree's `hours.md`.
+  Using `git checkout-index --stage`, write the three sides of `hours.md` into `../base.txt`, `../ours.txt` and `../theirs.txt` (base first, ours second, theirs third) and finish with **our** side in the working tree's `hours.md`.
 
   Do not resolve the conflict: the path must still be unmerged when you are done.
 hints:
@@ -530,7 +530,7 @@ options:
   - text: "The staged content, because `checkout-index` reads the index and nothing else"
     correct: true
   - text: "The content from the last commit on `main`"
-  - text: "Whatever was already in the file — the command refuses when the index differs from HEAD"
+  - text: "Whatever was already in the file: the command refuses when the index differs from HEAD"
   - text: "A merge of the staged content and the file's current content"
 explain: |
   HEAD never enters into it. `checkout-index` copies the blob the index entry names into the path the entry names, which is why staging a change and then running it writes the staged version back over your edits. If you wanted the committed version you would have to fill an index from that commit first.
@@ -542,7 +542,7 @@ question: "What is the difference between `--prefix=../out/` and `--prefix=../ou
 options:
   - text: "The first puts the files inside a directory `out`; the second glues `out` onto each top-level name, giving `outhours.md`"
     correct: true
-  - text: "None — Git adds the slash when the prefix names a directory"
+  - text: "None: Git adds the slash when the prefix names a directory"
   - text: "The second fails, because a prefix must end in a slash"
   - text: "The second writes everything into one file called `out`"
 explain: |

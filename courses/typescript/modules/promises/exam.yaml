@@ -2,18 +2,18 @@ id: promises-exam
 title: "Exam: [[promises]]"
 intro: |
   Six lessons on promises, from the object itself to its types. What a
-  promise is — the three states `pending`, `fulfilled` and `rejected`, the
+  promise is: the three states `pending`, `fulfilled` and `rejected`, the
   one-way settle that freezes the last two, and the microtask queue that
-  runs a `.then` callback ahead of any `setTimeout`. Creating and consuming
-  — the synchronous executor, `resolve` and `reject`, and the three
-  consumers `.then`, `.catch` and `.finally`. Chaining and flattening — how
+  runs a `.then` callback ahead of any `setTimeout`. Creating and consuming:
+  the synchronous executor, `resolve` and `reject`, and the three
+  consumers `.then`, `.catch` and `.finally`. Chaining and flattening: how
   each `.then` returns a new promise, how returning a promise flattens
   instead of nesting, the forgotten-`return` bug, and how one rejection
-  falls through to the next `.catch`. The four combinators — `all`'s
+  falls through to the next `.catch`. The four combinators: `all`'s
   fail-fast array, `allSettled`'s status objects that never reject, `race`'s
   first-to-settle and `any`'s first-to-succeed with its `AggregateError`.
   Promisifying an error-first callback by hand and with `util.promisify`.
-  And typing promises — `Promise<T>`, inferred return types, the value type
+  And typing promises: `Promise<T>`, inferred return types, the value type
   flowing into `.then`, and why `Promise<unknown>` beats `Promise<any>`.
 
   The questions check that you can predict settle order, read each
@@ -28,7 +28,7 @@ questions:
   - id: e-pr-states
     question: "How many times does a promise change state, and is the change reversible?"
     options:
-      - text: "Once — from `pending` to `fulfilled` or `rejected` — and it is permanent"
+      - text: "Once (from `pending` to `fulfilled` or `rejected`) and it is permanent"
         correct: true
       - "As many times as `resolve`/`reject` are called"
       - "Twice: `pending` to `fulfilled` to `rejected`"
@@ -37,7 +37,7 @@ questions:
   - id: e-pr-microtask-order
     question: "What prints first: a `.then` callback on an already-resolved promise, or a `setTimeout(fn, 0)` queued at the same time?"
     options:
-      - text: "The `.then` callback — microtasks drain before any timer runs"
+      - text: "The `.then` callback: microtasks drain before any timer runs"
         correct: true
       - "The `setTimeout` callback, because `0` means immediately"
       - "Whichever was written first in the source"
@@ -78,7 +78,7 @@ questions:
       - "`.then(fn, undefined)`"
       - "`.finally(fn)`"
       - "`.then(fn)`"
-    explain: "`.catch(fn)` is shorthand for `.then(undefined, fn)` — a rejection handler with no fulfilment handler."
+    explain: "`.catch(fn)` is shorthand for `.then(undefined, fn)`, a rejection handler with no fulfilment handler."
   - id: e-pr-return-chains
     question: "In a chain, what becomes the value handed to the next `.then`?"
     options:
@@ -91,16 +91,16 @@ questions:
   - id: e-pr-flatten
     question: "A `.then` callback returns `Promise.resolve(5)`. What does the next `.then` receive?"
     options:
-      - text: "`5` — the chain flattens the returned promise"
+      - text: "`5`: the chain flattens the returned promise"
         correct: true
       - "`Promise { 5 }`"
       - "`undefined`"
       - "A nested `Promise<Promise<number>>`"
-    explain: "Returning a promise from a callback makes the chain wait for it and pass on its inner value — the flattening rule."
+    explain: "Returning a promise from a callback makes the chain wait for it and pass on its inner value, the flattening rule."
   - id: e-pr-forgot-return
-    question: "`.then((n) => { n + 1 })` — a braced body with no `return`. What does the next `.then` get?"
+    question: "`.then((n) => { n + 1 })`, a braced body with no `return`. What does the next `.then` get?"
     options:
-      - text: "`undefined` — the callback returns nothing"
+      - text: "`undefined`: the callback returns nothing"
         correct: true
       - "`n + 1`, computed and passed on"
       - "A compile error"
@@ -116,7 +116,7 @@ questions:
       - "The throw is ignored inside a promise"
     explain: "A thrown error (or a rejection) travels down the chain past every `.then` to the next `.catch`."
   - id: e-pr-all-reject
-    question: "`Promise.all([p1, p2, p3])` — `p2` rejects. What does the combined promise do?"
+    question: "`Promise.all([p1, p2, p3])`, `p2` rejects. What does the combined promise do?"
     options:
       - text: "Rejects immediately with `p2`'s reason, without waiting for the others"
         correct: true
@@ -127,7 +127,7 @@ questions:
   - id: e-pr-all-order
     question: "`Promise.all` fulfils. In what order are the values in its result array?"
     options:
-      - text: "Input order — the order the promises were listed"
+      - text: "Input order: the order the promises were listed"
         correct: true
       - "The order in which they settled"
       - "Reverse input order"
@@ -145,7 +145,7 @@ questions:
   - id: e-pr-race
     question: "What settles `Promise.race([...])`?"
     options:
-      - text: "The first input to settle — fulfilled or rejected"
+      - text: "The first input to settle: fulfilled or rejected"
         correct: true
       - "The first input to fulfil, ignoring rejections"
       - "The last input to settle"
@@ -172,7 +172,7 @@ questions:
   - id: e-pr-combinator-types
     question: "From a tuple `[Promise<number>, Promise<string>]`, what type does `Promise.all` produce?"
     options:
-      - text: "`Promise<[number, string]>` — each position's type is preserved"
+      - text: "`Promise<[number, string]>`: each position's type is preserved"
         correct: true
       - "`Promise<(number | string)[]>`"
       - "`Promise<unknown[]>`"
@@ -226,7 +226,7 @@ questions:
   - id: e-pr-reject-type
     question: "What does `Promise<string>` say about the promise's rejection reason?"
     options:
-      - text: "Nothing — only the success type is in `Promise<T>`; a caught reason is `unknown`"
+      - text: "Nothing: only the success type is in `Promise<T>`; a caught reason is `unknown`"
         correct: true
       - "The reason is also a `string`"
       - "The reason is always an `Error`"

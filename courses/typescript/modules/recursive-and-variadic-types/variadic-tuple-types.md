@@ -33,7 +33,7 @@ A tuple type can contain a spread of another tuple type. `[...A, ...B]` means: a
 type Concat<A extends readonly unknown[], B extends readonly unknown[]> = [...A, ...B]
 ```
 
-The constraint `extends readonly unknown[]` says both parameters must be array-or-tuple types — `readonly` so the alias also accepts `readonly` tuples. Feed it two concrete tuples and read the result with the assignability-error probe from earlier lessons: annotate a `const` with the computed type, assign it a `string`, and the error prints what the type actually is.
+The constraint `extends readonly unknown[]` says both parameters must be array-or-tuple types, `readonly` so the alias also accepts `readonly` tuples. Feed it two concrete tuples and read the result with the assignability-error probe from earlier lessons: annotate a `const` with the computed type, assign it a `string`, and the error prints what the type actually is.
 
 ```console runnable
 $ mkdir -p ~/lab/recursive-and-variadic-types
@@ -51,7 +51,7 @@ $ tsc --noEmit concat.ts
 concat.ts(4,7): error TS2322: Type 'string' is not assignable to type '[1, 2, 3, 4]'.
 ```
 
-`Concat<[1, 2], [3, 4]>` computed to `[1, 2, 3, 4]` — a four-element tuple whose every position the compiler knows. The spread flattened both tuples into one. This is the type-level mirror of the runtime `[...a, ...b]` you already write in JavaScript.
+`Concat<[1, 2], [3, 4]>` computed to `[1, 2, 3, 4]`, a four-element tuple whose every position the compiler knows. The spread flattened both tuples into one. This is the type-level mirror of the runtime `[...a, ...b]` you already write in JavaScript.
 
 ## The same spread in a function's return type
 
@@ -76,7 +76,7 @@ $ node variadic-fn.ts
 [ 1, 2, 'a', 'b' ]
 ```
 
-The type-checks pass and the program prints the joined array. The `as const` on each argument matters: it tells the compiler to infer the narrow tuple types `readonly [1, 2]` and `readonly ["a", "b"]` instead of the wide `number[]` and `string[]`. With those narrow types, `A` and `B` are precise, and the return type `[...A, ...B]` is the precise tuple `readonly [1, 2, "a", "b"]`. The value-level body — `return [...a, ...b]` — is plain spread; the type annotation is what carries the element-by-element knowledge.
+The type-checks pass and the program prints the joined array. The `as const` on each argument matters: it tells the compiler to infer the narrow tuple types `readonly [1, 2]` and `readonly ["a", "b"]` instead of the wide `number[]` and `string[]`. With those narrow types, `A` and `B` are precise, and the return type `[...A, ...B]` is the precise tuple `readonly [1, 2, "a", "b"]`. The value-level body, `return [...a, ...b]`, is plain spread; the type annotation is what carries the element-by-element knowledge.
 
 ```quiz
 id: vtt-concat
@@ -106,23 +106,23 @@ $ tsc --noEmit surround.ts
 surround.ts(4,7): error TS2322: Type 'string' is not assignable to type '[start: true, 1, 2, 3, end: false]'.
 ```
 
-`Surround<[1, 2, 3]>` is `[true, 1, 2, 3, false]` — the fixed `true`, then the three spread elements, then the fixed `false`. The `start:` and `end:` in the error are *labels*, the subject of the next lesson; they do not change the type, only name the positions. The one rule: a single tuple type may contain at most one spread of a variable-length type, because the compiler has to know where the fixed elements on each side begin and end.
+`Surround<[1, 2, 3]>` is `[true, 1, 2, 3, false]`: the fixed `true`, then the three spread elements, then the fixed `false`. The `start:` and `end:` in the error are *labels*, the subject of the next lesson; they do not change the type, only name the positions. The one rule: a single tuple type may contain at most one spread of a variable-length type, because the compiler has to know where the fixed elements on each side begin and end.
 
 ```quiz
 id: vtt-middle-spread
 question: "Which tuple type is valid?"
 options:
-  - text: "`[first: string, ...rest: number[], last: boolean]` — fixed ends around one spread"
+  - text: "`[first: string, ...rest: number[], last: boolean]`: fixed ends around one spread"
     correct: true
-  - "`[...a: number[], ...b: string[]]` — two variable-length spreads in one tuple"
+  - "`[...a: number[], ...b: string[]]`: two variable-length spreads in one tuple"
   - "A tuple cannot contain a spread at all"
   - "Only a spread at the very end is allowed"
-explain: "A tuple may place one variable-length spread between fixed elements, so `[first, ...rest, last]` is fine. What it may not do is contain two variable-length spreads, because then the boundary between them is ambiguous. A spread is allowed anywhere — start, middle or end — as long as there is only one of unknown length."
+explain: "A tuple may place one variable-length spread between fixed elements, so `[first, ...rest, last]` is fine. What it may not do is contain two variable-length spreads, because then the boundary between them is ambiguous. A spread is allowed anywhere (start, middle or end) as long as there is only one of unknown length."
 ```
 
 ```mistakes
 - **Forgetting `as const` on the arguments.** Without it, `concat([1, 2], ["a", "b"])` infers `A = number[]` and `B = string[]`, so the result is the wide `(string | number)[]`, not the precise tuple. Add `as const` when you want the exact element types preserved.
-- **Leaving off the `extends readonly unknown[]` constraint.** An unconstrained `A` cannot be spread — `[...A]` is an error because the compiler does not know `A` is array-like. Constrain every tuple parameter you intend to spread.
+- **Leaving off the `extends readonly unknown[]` constraint.** An unconstrained `A` cannot be spread: `[...A]` is an error because the compiler does not know `A` is array-like. Constrain every tuple parameter you intend to spread.
 - **Trying two variable-length spreads in one tuple.** `[...A, ...B]` is fine because the compiler concatenates them, but a type like `[...number[], ...string[]]` with two *open-ended* spreads is rejected: the split point is undefined. Keep at most one unbounded spread per tuple.
 - **Expecting the value-level spread to carry types on its own.** `return [...a, ...b]` produces a value; the precise tuple type comes from the `[...A, ...B]` annotation. Omit the annotation and the function's return type widens to a plain array.
 ```
@@ -143,7 +143,7 @@ goal: |
 setup: |
   mkdir -p /home/learner/lab/recursive-and-variadic-types
 hints:
-  - 'The type is `[Head, ...Tail]` — one fixed element followed by the spread.'
+  - 'The type is `[Head, ...Tail]`: one fixed element followed by the spread.'
   - 'Constrain the tail parameter with `extends readonly unknown[]` so it can be spread.'
   - 'Return `[head, ...tail]` and print the returned array with `console.log`.'
 checks:
@@ -186,7 +186,7 @@ goal: |
 setup: |
   mkdir -p /home/learner/lab/recursive-and-variadic-types
 hints:
-  - 'The return type is `[...A, ...B, ...C]` — three spreads, all of known tuples, so this is allowed.'
+  - 'The return type is `[...A, ...B, ...C]`: three spreads, all of known tuples, so this is allowed.'
   - 'Each parameter needs its own `extends readonly unknown[]` constraint.'
   - 'Pass each argument with `as const` so the element types stay narrow.'
 checks:

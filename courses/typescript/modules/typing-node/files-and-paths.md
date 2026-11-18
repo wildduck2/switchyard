@@ -1,7 +1,7 @@
 ---
 id: files-and-paths
 title: "Files and paths"
-summary: "Reading and writing files in Node means two built-in modules — `node:fs/promises` for the promise-based file operations and `node:path` for building and taking apart paths — and the types carry one important detail: `readFile` returns a `Buffer` of raw bytes unless you pass an encoding, in which case it returns a `string`. This lesson writes and reads a file both ways, lets the compiler catch the Buffer-versus-string mistake, and uses `path.join`, `basename`, `extname` and `dirname` to manipulate paths without hand-splicing slashes."
+summary: "Reading and writing files in Node means two built-in modules (`node:fs/promises` for the promise-based file operations and `node:path` for building and taking apart paths) and the types carry one important detail: `readFile` returns a `Buffer` of raw bytes unless you pass an encoding, in which case it returns a `string`. This lesson writes and reads a file both ways, lets the compiler catch the Buffer-versus-string mistake, and uses `path.join`, `basename`, `extname` and `dirname` to manipulate paths without hand-splicing slashes."
 minutes: 25
 objectives:
   - "Write and read a file with `writeFile` and `readFile` from `node:fs/promises`"
@@ -24,12 +24,12 @@ resources:
   - title: "TypeScript handbook: Function overloads"
     url: https://www.typescriptlang.org/docs/handbook/2/functions.html#function-overloads
     kind: docs
-    note: "How a single function can have several call signatures — the mechanism behind `readFile` returning a `Buffer` or a `string` depending on its arguments."
+    note: "How a single function can have several call signatures, the mechanism behind `readFile` returning a `Buffer` or a `string` depending on its arguments."
 ---
 
 ## Writing and reading a file
 
-The modern file API is `node:fs/promises`: every operation returns a promise, so you `await` it. Writing and reading back is two calls. Because this uses top-level `await`, give the file the `.mts` extension — that makes it an ES module unambiguously, where top-level `await` is allowed and the Node types resolve cleanly:
+The modern file API is `node:fs/promises`: every operation returns a promise, so you `await` it. Writing and reading back is two calls. Because this uses top-level `await`, give the file the `.mts` extension, which makes it an ES module unambiguously, where top-level `await` is allowed and the Node types resolve cleanly:
 
 ```console runnable
 $ mkdir -p ~/lab/typing-node/files
@@ -63,7 +63,7 @@ as buffer, isBuffer: true
 byte length: 16
 ```
 
-Two reads of the same file gave two different things. `readFile(file, "utf8")` returned a **string** — the text, decoded. `readFile(file)` with no encoding returned a **Buffer** — the raw bytes, which `Buffer.isBuffer` confirms. That is not a quirk of this run; it is the function's two call signatures, and the types know the difference.
+Two reads of the same file gave two different things. `readFile(file, "utf8")` returned a **string**, the text, decoded. `readFile(file)` with no encoding returned a **Buffer**, the raw bytes, which `Buffer.isBuffer` confirms. That is not a quirk of this run; it is the function's two call signatures, and the types know the difference.
 
 ## The compiler knows which overload you called
 
@@ -80,17 +80,17 @@ $ tsc --noEmit --types node --module nodenext wrong.mts
 wrong.mts(2,7): error TS2322: Type 'NonSharedBuffer' is not assignable to type 'string'.
 ```
 
-`TS2322` catches it: `readFile("note.txt")` with no encoding returns a Buffer (`NonSharedBuffer` is the precise type), and a Buffer is not a string. The fix is to say what you want — add `"utf8"` for text, or keep the Buffer and decode it later with `.toString()`. The types turn "did I remember the encoding?" from a runtime bug into a red squiggle.
+`TS2322` catches it: `readFile("note.txt")` with no encoding returns a Buffer (`NonSharedBuffer` is the precise type), and a Buffer is not a string. The fix is to say what you want: add `"utf8"` for text, or keep the Buffer and decode it later with `.toString()`. The types turn "did I remember the encoding?" from a runtime bug into a red squiggle.
 
 ```quiz
 id: fp-readfile-overload
 question: "What does `await readFile(\"data.json\")` return, with no second argument?"
 options:
-  - text: "A `Buffer` of raw bytes — you get a `string` only by passing an encoding like `\"utf8\"`"
+  - text: "A `Buffer` of raw bytes: you get a `string` only by passing an encoding like `\"utf8\"`"
     correct: true
-  - "A `string`, always — Node decodes files as UTF-8 by default"
+  - "A `string`, always: Node decodes files as UTF-8 by default"
   - "A parsed object"
-  - "`any` — the type depends on the file contents"
+  - "`any`: the type depends on the file contents"
 explain: "`readFile` is overloaded. With no encoding it returns `Promise<Buffer>`; with an encoding such as `\"utf8\"` it returns `Promise<string>`. The compiler tracks which overload you called and types the result accordingly."
 ```
 
@@ -114,7 +114,7 @@ extname: .ts
 dirname: /home/learner/lab
 ```
 
-Each function has one clear job. `join` assembles segments with the right separator and collapses redundancy. `basename` takes the final segment, `dirname` takes everything before it, and `extname` returns the extension with its dot. There is also `resolve`, which turns a relative path into an absolute one against the current directory. All of them are typed to take and return strings, so they compose with the rest of your code without surprises — and they keep your path logic correct on any platform.
+Each function has one clear job. `join` assembles segments with the right separator and collapses redundancy. `basename` takes the final segment, `dirname` takes everything before it, and `extname` returns the extension with its dot. There is also `resolve`, which turns a relative path into an absolute one against the current directory. All of them are typed to take and return strings, so they compose with the rest of your code without surprises, and they keep your path logic correct on any platform.
 
 ```quiz
 id: fp-path-join

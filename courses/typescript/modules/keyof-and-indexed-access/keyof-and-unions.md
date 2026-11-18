@@ -1,7 +1,7 @@
 ---
 id: keyof-and-unions
 title: "keyof and unions"
-summary: "`keyof` of a union is the surprise that teaches the rest: `keyof (A | B)` is only the keys *both* members share, not all of them. That is the same rule that lets you read only shared properties off a union value — if a key is not on every member, the compiler cannot promise it is there. An intersection is the mirror image: `keyof (A & B)` is *every* key from both. Formally, `keyof` distributes as `keyof (A | B) = keyof A & keyof B` and `keyof (A & B) = keyof A | keyof B`. This lesson reads both, ties the union case to member access on a union value, and leaves you able to predict either."
+summary: "`keyof` of a union is the surprise that teaches the rest: `keyof (A | B)` is only the keys *both* members share, not all of them. That is the same rule that lets you read only shared properties off a union value: if a key is not on every member, the compiler cannot promise it is there. An intersection is the mirror image: `keyof (A & B)` is *every* key from both. Formally, `keyof` distributes as `keyof (A | B) = keyof A & keyof B` and `keyof (A & B) = keyof A | keyof B`. This lesson reads both, ties the union case to member access on a union value, and leaves you able to predict either."
 minutes: 22
 objectives:
   - "Read `keyof (A | B)` as the keys shared by every member"
@@ -17,10 +17,10 @@ sources:
   - title: "TypeScript Handbook: Narrowing"
     url: https://www.typescriptlang.org/docs/handbook/2/narrowing.html
 resources:
-  - title: "TypeScript Handbook: Object Types — intersections"
+  - title: "TypeScript Handbook: Object Types (intersections)"
     url: https://www.typescriptlang.org/docs/handbook/2/objects.html#intersection-types
     kind: docs
-    note: "What an intersection type `A & B` means — a value that is both, carrying every member of each. The ground for why `keyof (A & B)` collects all keys."
+    note: "What an intersection type `A & B` means: a value that is both, carrying every member of each. The ground for why `keyof (A & B)` collects all keys."
   - title: "TypeScript Handbook: Narrowing a union"
     url: https://www.typescriptlang.org/docs/handbook/2/narrowing.html#discriminated-unions
     kind: reference
@@ -29,7 +29,7 @@ resources:
 
 ## A union keeps only the shared keys
 
-Make two object types with one key in common, union them, and take `keyof`. The result is not all the keys — it is only the one they share:
+Make two object types with one key in common, union them, and take `keyof`. The result is not all the keys. It is only the one they share:
 
 ```console runnable
 $ cd ~/lab/keyof-and-indexed-access
@@ -46,25 +46,25 @@ un.ts(3,7): error TS2322: Type '"name"' is not assignable to type '"id"'.
 un.ts(4,7): error TS2322: Type '"zzz"' is not assignable to type '"age" | "id" | "name"'.
 ```
 
-Read the two errors. `keyof (A | B)` is just `"id"` — the only key present on **both** `A` and `B`. `"name"` is on `A` but not `B`, so it is not a key of the union. Meanwhile `keyof (A & B)` is `"age" | "id" | "name"` — **every** key from both types, because an `A & B` value has all of them.
+Read the two errors. `keyof (A | B)` is just `"id"`: the only key present on **both** `A` and `B`. `"name"` is on `A` but not `B`, so it is not a key of the union. Meanwhile `keyof (A & B)` is `"age" | "id" | "name"`: **every** key from both types, because an `A & B` value has all of them.
 
-The union result feels backwards until you see why. A value typed `A | B` might be an `A` or might be a `B`; the compiler does not know which. So the only keys it can promise are the ones that exist no matter which — the shared keys. `keyof (A | B)` is exactly that promise.
+The union result feels backwards until you see why. A value typed `A | B` might be an `A` or might be a `B`; the compiler does not know which. So the only keys it can promise are the ones that exist no matter which: the shared keys. `keyof (A | B)` is exactly that promise.
 
 ```quiz
 id: union-keyof
 question: "Given `type A = { x: number; y: number }` and `type B = { y: number; z: number }`, what is `keyof (A | B)`?"
 options:
-  - text: "`\"y\"` — the only key present on both members"
+  - text: "`\"y\"`: the only key present on both members"
     correct: true
-  - "`\"x\" | \"y\" | \"z\"` — every key"
-  - "`\"x\" | \"z\"` — the keys not shared"
+  - "`\"x\" | \"y\" | \"z\"`: every key"
+  - "`\"x\" | \"z\"`: the keys not shared"
   - "`never`"
 explain: "`keyof` of a union is the keys shared by every member, because a union value could be any member. Only `y` is on both `A` and `B`. The full set `\"x\" | \"y\" | \"z\"` is what `keyof (A & B)` gives."
 ```
 
 ## The same rule as member access
 
-This is not a special case to memorise on its own — it is the `keyof` form of a rule you already met with union values. A value typed `A | B` only lets you read the properties every member has:
+This is not a special case to memorise on its own. It is the `keyof` form of a rule you already met with union values. A value typed `A | B` only lets you read the properties every member has:
 
 ```console runnable
 $ cat > access.ts <<'EOF'
@@ -80,7 +80,7 @@ access.ts(5,15): error TS2339: Property 'name' does not exist on type 'A | B'.
   Property 'name' does not exist on type 'B'.
 ```
 
-`x.id` is fine — `id` is on both. `x.name` is `TS2339`, and the compiler spells out why: `name` does not exist on `B`, so it cannot exist on `A | B`. The set of properties you may read off `x` is exactly `keyof (A | B)` — the shared keys. The key operator and the member-access rule are two views of the same fact: a union only guarantees what every member guarantees.
+`x.id` is fine, `id` is on both. `x.name` is `TS2339`, and the compiler spells out why: `name` does not exist on `B`, so it cannot exist on `A | B`. The set of properties you may read off `x` is exactly `keyof (A | B)`: the shared keys. The key operator and the member-access rule are two views of the same fact: a union only guarantees what every member guarantees.
 
 ## The distributive rule
 
@@ -97,9 +97,9 @@ A union of types becomes an intersection of their key sets, and an intersection 
 id: union-distribute
 question: "By the distributive rule, `keyof (A & B)` is equal to what?"
 options:
-  - text: "`keyof A | keyof B` — the union of both key sets"
+  - text: "`keyof A | keyof B`: the union of both key sets"
     correct: true
-  - "`keyof A & keyof B` — the shared keys"
+  - "`keyof A & keyof B`: the shared keys"
   - "`keyof A` only"
   - "`never`"
 explain: "`keyof` swaps the operator: an intersection of types becomes a union of key sets. `keyof (A & B)` is `keyof A | keyof B`, every key from either type. The union case is the one that becomes an intersection."

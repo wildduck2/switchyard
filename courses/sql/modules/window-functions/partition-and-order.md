@@ -28,7 +28,7 @@ resources:
 `PARTITION BY` splits the rows into groups and restarts the window in each one, and `ORDER BY`
 arranges the rows inside a partition so that the window can mean *the rows up to this one*.
 
-They are independent. `PARTITION BY` alone gives you a per-group aggregate on every row — the
+They are independent. `PARTITION BY` alone gives you a per-group aggregate on every row: the
 closest thing to `GROUP BY` that keeps your rows. `ORDER BY` alone turns an aggregate into a running
 one. Together they give you a running aggregate that restarts per group, which is most of what
 people reach for window functions to do.
@@ -75,7 +75,7 @@ $ psql -c "select region, sum(amount), count(*) from sale group by region order 
 (3 rows)
 ```
 
-The same three numbers — `150.00`, `200.00`, `250.00` — appear in both results. The `GROUP BY`
+The same three numbers (`150.00`, `200.00`, `250.00`) appear in both results. The `GROUP BY`
 version has three rows and nothing else; the window version has all six rows, each carrying its own
 region's total. The two north rows both show `200.00`, which is `120 + 80`. The two east rows both
 show `150.00`, because the null adds nothing.
@@ -96,7 +96,7 @@ $ psql -c "select id, region, amount, sum(amount) over () as all_rows, sum(amoun
 ```
 
 `all_rows` is the grand total, `per_region` the region's, `rows_in_region` the number of rows in the
-region. Three columns, two windows, one statement — and the share of a region's total in its own
+region. Three columns, two windows, one statement. And the share of a region's total in its own
 region is now `amount / per_region`, which no single `GROUP BY` can give you alongside the row.
 
 ## What counts as one partition
@@ -118,7 +118,7 @@ $ psql -c "select id, region, rep, sum(amount) over (partition by region, rep) a
 ```
 
 Every `(region, rep)` pair in this table is unique, so every partition holds one row and every
-`pair_total` is just that row's own amount — `null` included, for row 6. A partition of one is not
+`pair_total` is just that row's own amount, `null` included, for row 6. A partition of one is not
 an error; it is the normal case when you partition finely.
 
 The expressions do not have to be columns:
@@ -137,7 +137,7 @@ $ psql -c "select id, amount, sum(amount) over (partition by amount > 100) as bu
 ```
 
 `amount > 100` is a boolean, so there are three partitions: true (rows 1, 3 and 5, totalling
-`470.00`), false (rows 2 and 4, totalling `130.00`), and null — because `null > 100` is null, and
+`470.00`), false (rows 2 and 4, totalling `130.00`), and null, because `null > 100` is null, and
 row 6 is the only row in that partition. Its total is the sum of one null, which is null.
 
 Nulls are not skipped and they do not join the others. They form a partition of their own, exactly
@@ -200,7 +200,7 @@ That is a running total: `120`, then `120 + 80`, then `+ 200`, and so on, reachi
 `600.00` at the last row with an amount. Row 6 has no amount, so it adds nothing and keeps the
 `600.00` it inherited.
 
-Why does adding an order change the value? Because of the *frame* — the part of the partition the
+Why does adding an order change the value? Because of the *frame*, the part of the partition the
 aggregate actually sees. With no `ORDER BY`, the default frame is the whole partition, so every row
 gets the same number. With an `ORDER BY`, the default frame becomes everything from the start of the
 partition up to the current row, so each row sees a little more than the one before it. That default
@@ -229,7 +229,7 @@ column counts down.
 
 ## Tied rows share a value
 
-The frame does not end at the current *row* by default — it ends at the end of the current row's
+The frame does not end at the current *row* by default: it ends at the end of the current row's
 *peers*, the rows that compare equal under the window's `ORDER BY`. With a unique key like `id`
 that is invisible. Order by something with duplicates and it is the whole story:
 
@@ -268,7 +268,7 @@ $ psql -c "select id, region, amount, sum(amount) over (order by region, id) as 
 
 Now `(region, id)` is unique, every row is its own peer group, and the total climbs row by row:
 `150`, still `150` because row 6 adds a null, `270`, `350`, `550`, `600`. The rule to remember is
-that a running total wants an order unique enough to put the rows in a line — or an explicit frame,
+that a running total wants an order unique enough to put the rows in a line, or an explicit frame,
 which the next lesson shows.
 
 One trap in the same area: inside a window definition, `ORDER BY 1` is not the first output column.
@@ -316,7 +316,7 @@ $ psql -c "select id, region, amount, sum(amount) over (partition by region orde
 
 Each region starts again from nothing: east reaches `150.00`, north goes `120.00` then `200.00`,
 south goes `200.00` then `250.00`. Compare that with the `order by region, id` result above, where
-the total kept climbing to `600.00` — the partition is what resets it.
+the total kept climbing to `600.00`: the partition is what resets it.
 
 Every aggregate behaves the same way inside a partitioned, ordered window:
 
@@ -334,7 +334,7 @@ $ psql -c "select id, region, count(*) over (partition by region order by id) as
 ```
 
 `nth` is the row's position within its region, because counting the rows so far in an ordered window
-is exactly a row number — the ranking functions in the next lesson but one do it properly, including
+is exactly a row number: the ranking functions in the next lesson but one do it properly, including
 what happens at a tie. `mean_so_far` is the average of the amounts up to and including this row:
 north's second row averages `120` and `80` to `100.00`, and east's second row ignores the null and
 stays at `150.00`.
@@ -357,7 +357,7 @@ $ psql -c "select id, region, sum(amount) over (partition by region order by id)
 ```
 
 No `ORDER BY` on the statement, and yet the rows came back grouped by region. They did because the
-planner sorted them for the window and then handed them on in that order — an accident of the plan,
+planner sorted them for the window and then handed them on in that order, an accident of the plan,
 not a promise. Add one join, one index or one parallel worker and the same statement may print them
 in any order at all. The window's `ORDER BY` decides what the window *computes*; the statement's
 `ORDER BY` decides what you *see*, and if you want both you write both.
@@ -391,7 +391,7 @@ $ psql -c "select id, amount, sum(amount) over (order by amount nulls last) as r
 (6 rows)
 ```
 
-With the null first, row 6 is alone at the start of the window and its running total is null — the
+With the null first, row 6 is alone at the start of the window and its running total is null: the
 sum of a single null. With the null last, it inherits `600.00`. Same six rows, same aggregate, and
 the only difference is where the unknown amount was placed in the order.
 
@@ -409,7 +409,7 @@ WindowAgg
 ```
 
 The `Sort Key` is the partition columns followed by the order columns: `region, id`. That is how the
-`WindowAgg` node can work in one pass — rows of the same partition arrive together, in order, so it
+`WindowAgg` node can work in one pass: rows of the same partition arrive together, in order, so it
 knows where each partition starts and ends.
 
 With `analyze` the sort reports its method:
@@ -453,7 +453,7 @@ WindowAgg
 
 Two `WindowAgg` nodes, two `Sort` nodes, one scan. Every extra window definition is another sort of
 the whole result, which is the cost of asking for a per-rep number and a per-region number in the
-same statement — and the reason the `WINDOW` clause at the end of this module is worth knowing when
+same statement, and the reason the `WINDOW` clause at the end of this module is worth knowing when
 several functions can share one definition.
 
 ### Where the sort goes away
@@ -523,7 +523,7 @@ Aggregate (actual rows=1.00 loops=1)
         ->  Seq Scan on big (actual rows=20000.00 loops=1)
 ```
 
-`882kB` — the whole result in the tuplestore, because `OVER ()` has to read every row before it can
+`882kB`: the whole result in the tuplestore, because `OVER ()` has to read every row before it can
 put the total on the first one. A partition without an order is the same shape, one partition at a
 time:
 
@@ -537,7 +537,7 @@ Aggregate (actual rows=1.00 loops=1)
               Index Searches: 1
 ```
 
-`29kB`: four hundred rows of one group, not twenty thousand — and the index from a moment ago is
+`29kB`: four hundred rows of one group, not twenty thousand, and the index from a moment ago is
 still there, supplying the partition order with no sort at all. That is the whole trade: an
 unordered window buffers its current partition, and a large unpartitioned one buffers everything,
 spilling to disk with a `Storage: Disk` line once it outgrows `work_mem`.
@@ -551,7 +551,7 @@ Aggregate
   ->  Seq Scan on big
 ```
 
-No `WindowAgg`, no `Sort` — the planner noticed that `count(*)` does not need the window column and
+No `WindowAgg`, no `Sort`: the planner noticed that `count(*)` does not need the window column and
 dropped the whole computation. It is worth knowing when you are benchmarking: wrap the window in
 something that actually consumes it, such as `max()` of the window column, or you will be timing a
 sequential scan.
@@ -577,7 +577,7 @@ $ mysql learner -N -B -e "drop table if exists s; create table s (id int, g varc
 
 Group `a` runs `10` then `30`, group `b` starts over at `30`. The running total restarting per
 partition, and the default frame that makes it a running total at all, are standard behaviour rather
-than a PostgreSQL extension — [[other-engines]] covers where the engines do differ.
+than a PostgreSQL extension. [[other-engines]] covers where the engines do differ.
 
 ```quiz
 id: pa-partition-vs-group
@@ -599,7 +599,7 @@ options:
     correct: true
   - text: "Because ORDER BY sorts the result, and the sum follows the sort"
   - text: "Because an ordered window is computed once per row from scratch"
-  - text: "It does not — the order only changes the output order"
+  - text: "It does not: the order only changes the output order"
 explain: "With no ORDER BY the default frame is the whole partition and every row gets the same total. With one, the frame runs from the start of the partition to the end of the current row's peers."
 ```
 
@@ -631,7 +631,7 @@ explain: "The ordinal shorthand belongs to the statement's own ORDER BY. Inside 
 id: pa-result-order
 question: "A statement selects a window ordered by id and has no ORDER BY of its own. What order do the rows come back in?"
 options:
-  - text: "No promised order — the window's ORDER BY decides what is computed, not what is returned"
+  - text: "No promised order: the window's ORDER BY decides what is computed, not what is returned"
     correct: true
   - text: "The window's order, since the rows have to be sorted for it anyway"
   - text: "The table's physical order"
@@ -643,9 +643,9 @@ explain: "The rows often do come back in the window's order, because the plan so
 id: pa-plan-sort-key
 question: "What is the Sort Key under a WindowAgg for a window that partitions by region and orders by id?"
 options:
-  - text: "region, id — the partition columns first, then the order columns"
+  - text: "region, id: the partition columns first, then the order columns"
     correct: true
-  - text: "id, region — the order columns first"
+  - text: "id, region: the order columns first"
   - text: "region only, since the order is applied by the window node"
   - text: "There is no sort; the window node sorts internally"
 explain: "Sorting by the partition keys first makes each partition arrive as one contiguous run, in the required order, so the window can be computed in a single pass. An index on those columns in that order removes the sort entirely."
@@ -697,7 +697,7 @@ goal: |
      of its own region's total, rounded to one decimal. The row with no amount has an empty share.
   3. Write `buckets.txt`: `id|bucket_total` for every row in id order, from a window partitioned by
      whether the amount is over 100.
-  4. Write `nullsplit.txt`: one line, `a|b` — the number of rows in the partition of the rows that
+  4. Write `nullsplit.txt`: one line, `a|b`, the number of rows in the partition of the rows that
      have an amount, and the number in the partition of those that do not, both read from a window
      partitioned by `amount is null`.
 folder: /home/learner/lab/window/pa
@@ -761,7 +761,7 @@ goal: |
   1. Write `running.txt`: `id|running` for every row in id order, where `running` is the running
      total of `amount` ordered by `id`.
   2. Write `tied.txt`: `id|region|running` ordered by region then id, where `running` is ordered by
-     `region` only — so the two rows of a region share a value.
+     `region` only, so the two rows of a region share a value.
   3. Write `broken.txt`: the same three columns in the same output order, with the tie broken by
      adding `id` to the window's order, so each row has its own value.
   4. Write `perregion.txt`: `id|region|running` ordered by region then id, where the running total
@@ -837,7 +837,7 @@ goal: |
   2. Write `nosort.txt`: one line, the scan line from the plan of the same query after creating an
      index on `(grp, id)`, with its leading whitespace removed - it should name the index and there
      should be no sort above it.
-  3. Write `storage.txt`: one line, `a|b` — the `Maximum Storage` figure reported for the window
+  3. Write `storage.txt`: one line, `a|b`, the `Maximum Storage` figure reported for the window
      `partition by grp order by id` and the one reported for `over ()`, each as printed, over the
      same table.
   4. Write `removed.txt`: one line, the number of `WindowAgg` nodes in the plan of

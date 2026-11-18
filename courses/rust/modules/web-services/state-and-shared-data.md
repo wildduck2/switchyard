@@ -1,7 +1,7 @@
 ---
 id: state-and-shared-data
 title: "State and shared data"
-summary: "Handlers so far answered out of nothing. This lesson gives them something to share: a store built once in main, handed to the router with `with_state`, and asked for by any handler that wants it. It covers the shape that works — an `Arc` around a `Mutex` around the data — the error a forgotten `with_state` produces, the one a lock held across an await produces, and the derive that lets a handler ask for one field of the state instead of all of it."
+summary: "Handlers so far answered out of nothing. This lesson gives them something to share: a store built once in main, handed to the router with `with_state`, and asked for by any handler that wants it. It covers the shape that works (an `Arc` around a `Mutex` around the data), the error a forgotten `with_state` produces, the one a lock held across an await produces, and the derive that lets a handler ask for one field of the state instead of all of it."
 minutes: 50
 objectives:
   - "Build a state, hand it to the router with `with_state`, and take it in a handler with the `State` extractor"
@@ -34,11 +34,11 @@ resources:
 
 ## One store, shared by every handler
 
-Every handler so far answered out of nothing. A path came in, a string went out, and when the request was over there was nothing left behind. A service that keeps anything — texts, sessions, a counter, a pool of database connections — needs somewhere to put it that outlives one request and that every handler can reach.
+Every handler so far answered out of nothing. A path came in, a string went out, and when the request was over there was nothing left behind. A service that keeps anything (texts, sessions, a counter, a pool of database connections) needs somewhere to put it that outlives one request and that every handler can reach.
 
 In axum that somewhere is the router's **state**. You build it once in `main`, hand it to the router with `with_state`, and any handler that wants it asks for it with the `State` extractor. The router then hands each handler a clone of the state for the request it is serving.
 
-That last word decides the shape. Handlers run on tasks the runtime moves between threads, two requests can be in the same handler at the same time, and each one gets its own clone — so the state has to be cloneable, and sendable between threads, and the clones have to point at the same data or keeping anything would be pointless. The shape that satisfies all three is the one from [[concurrency]]: an `Arc` around a `Mutex` around the data. The `Arc` makes the clone a counter bump rather than a copy of the store; the `Mutex` makes writing from two tasks at once legal.
+That last word decides the shape. Handlers run on tasks the runtime moves between threads, two requests can be in the same handler at the same time, and each one gets its own clone, so the state has to be cloneable, and sendable between threads, and the clones have to point at the same data or keeping anything would be pointless. The shape that satisfies all three is the one from [[concurrency]]: an `Arc` around a `Mutex` around the data. The `Arc` makes the clone a counter bump rather than a copy of the store; the `Mutex` makes writing from two tasks at once legal.
 
 ```console runnable
 $ cat src/main.rs
@@ -150,7 +150,7 @@ The three handlers show the three things a store gets asked:
 - `read` takes the lock, looks the id up, and clones the text out of the map. The clone is what lets the guard be dropped at the end of the statement while the answer travels on; handing out a reference into the map would mean holding the lock until the response was written.
 - `count` reads one number out of it.
 
-The last two lines of the session are the point of the whole arrangement. The server is stopped, and the next request cannot connect — the store lived in the process, so it died with it. A `Mutex` makes state safe to share; it does not make it survive a restart. That is what the next module is for.
+The last two lines of the session are the point of the whole arrangement. The server is stopped, and the next request cannot connect: the store lived in the process, so it died with it. A `Mutex` makes state safe to share; it does not make it survive a restart. That is what the next module is for.
 
 ## What the router's type says
 
@@ -171,7 +171,7 @@ help: `Router` implements trait `tower_service::Service<Request>`
 …
 ```
 
-The error is at `axum::serve`, which is the last line that touches the router, and it is about a trait called `Service`. The reason is in the type `Router<AppState>`. A router carries the type of the state it still wants: `Router::new()` starts out generic, every route that takes a `State<AppState>` handler pins that parameter to `AppState`, and `with_state` is what consumes the value and gives back a `Router<()>` — a router that wants nothing more.
+The error is at `axum::serve`, which is the last line that touches the router, and it is about a trait called `Service`. The reason is in the type `Router<AppState>`. A router carries the type of the state it still wants: `Router::new()` starts out generic, every route that takes a `State<AppState>` handler pins that parameter to `AppState`, and `with_state` is what consumes the value and gives back a `Router<()>`, a router that wants nothing more.
 
 Only that last kind can serve requests. `axum::serve` asks for something that implements `Service`, and the implementation exists for `Router<()>`, not for a router that is still waiting for its state. So a forgotten `with_state` never shows up as a missing value at the point you forgot it; it shows up one line later, as a router whose type still has a hole in it.
 
@@ -179,7 +179,7 @@ Two things follow. The first is to read a `Service` error at `serve` as a state 
 
 ## A lock is not for holding across an await
 
-Here is the handler that every service writes once. It locks the store, waits for something else — another service, a disk, a timer — and uses the store afterwards:
+Here is the handler that every service writes once. It locks the store, waits for something else (another service, a disk, a timer) and uses the store afterwards:
 
 ```console runnable
 $ cargo build 2>&1
@@ -219,7 +219,7 @@ For more information about this error, try `rustc --explain E0277`.
 error: could not compile `paste` (bin "paste") due to 2 previous errors
 ```
 
-Two errors for one mistake. The first says the function is not a `Handler`, and ends with a note suggesting the attribute from the lesson before. The second is that attribute's answer, and it is the one that explains anything: the future returned by the handler is not `Send`, because the guard — `std::sync::MutexGuard` — is not `Send`, and the guard is alive across the await.
+Two errors for one mistake. The first says the function is not a `Handler`, and ends with a note suggesting the attribute from the lesson before. The second is that attribute's answer, and it is the one that explains anything: the future returned by the handler is not `Send`, because the guard, `std::sync::MutexGuard`, is not `Send`, and the guard is alive across the await.
 
 The rule behind it is the runtime's. A multi-threaded runtime may move a task to another thread every time it is suspended, which is exactly what an await point is, so a future it is given must be `Send`: everything alive across an await has to be safe to move between threads. A `MutexGuard` from the standard library is deliberately not, because some platforms require a lock to be released by the thread that took it. A future holding one is therefore not `Send` either, and a handler that is not `Send` is not a `Handler`.
 
@@ -240,11 +240,11 @@ $ cargo build 2>&1 | tail -1
     Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.60s
 ```
 
-The guard in the first line is a temporary. It is created, the length is read out of it, and it is dropped at the end of that statement — before the await on the next line. Nothing that is not `Send` is alive when the task suspends, so the future is `Send` and the handler compiles.
+The guard in the first line is a temporary. It is created, the length is read out of it, and it is dropped at the end of that statement, before the await on the next line. Nothing that is not `Send` is alive when the task suspends, so the future is `Send` and the handler compiles.
 
 That is the shape to reach for: lock, take or change what you need, let the guard go, then do the slow thing. When a block makes the lifetime awkward, `drop(store)` before the await says the same thing out loud, and a plain block around the locked part does it by scope.
 
-There is a lock made for being held across an await, `tokio::sync::Mutex`, and the tokio documentation is blunt about when to use it: when you really must hold it across an await, and not otherwise. It is slower than the standard library's, because taking it is an await of its own, and the pattern above avoids needing it nearly every time. The place it earns its keep is a resource that is itself awaited while held — a single connection being written to, say — not a map you read a number out of.
+There is a lock made for being held across an await, `tokio::sync::Mutex`, and the tokio documentation is blunt about when to use it: when you really must hold it across an await, and not otherwise. It is slower than the standard library's, because taking it is an await of its own, and the pattern above avoids needing it nearly every time. The place it earns its keep is a resource that is itself awaited while held (a single connection being written to, say), not a map you read a number out of.
 
 ```quiz
 id: why-arc-mutex
@@ -310,7 +310,7 @@ explain: "The derive is cheap exactly because the sharing is in the `Arc`. Two c
 id: state-dies-with-process
 question: "The service keeps every paste in its `Arc<Mutex<HashMap<…>>>`. The process is stopped and started again. What does a request for an id kept a minute ago get?"
 options:
-  - text: "A 404: the store lived in the process, so it died with it — a mutex makes state safe to share, not durable"
+  - text: "A 404: the store lived in the process, so it died with it; a mutex makes state safe to share, not durable"
     correct: true
   - text: "The text, because the `Arc` keeps the map alive between runs"
     correct: false
@@ -325,7 +325,7 @@ explain: "Shared and saved are different problems. This module shares; the datab
 id: from-ref-field
 question: "The state derives `FromRef` and a handler takes `State<Config>` rather than `State<AppState>`. What has that bought, and what does it ask of `Config`?"
 options:
-  - text: "The handler cannot reach the store even by accident, and its signature says what it depends on — and `Config` has to be `Clone`, because the handler gets a clone of the field"
+  - text: "The handler cannot reach the store even by accident, and its signature says what it depends on, and `Config` has to be `Clone`, because the handler gets a clone of the field"
     correct: true
   - text: "A faster extraction, because less of the state is copied"
     correct: false
@@ -370,11 +370,11 @@ $ curl -s http://127.0.0.1:3000/count
 0 kept
 ```
 
-The derive comes from axum's macros feature, the one the lesson before turned on for the debug-handler attribute — a `Cargo.toml` line of `axum = { version = "0.8.9", features = ["macros"] }`. Without it the compiler says it cannot find a derive macro named `FromRef`.
+The derive comes from axum's macros feature, the one the lesson before turned on for the debug-handler attribute: a `Cargo.toml` line of `axum = { version = "0.8.9", features = ["macros"] }`. Without it the compiler says it cannot find a derive macro named `FromRef`.
 
 `#[derive(Clone, FromRef)]` on the state generates, for each field, the conversion that lets `State<ThatField>` be extracted from the whole state. So `limits` takes a `State<Config>` and never sees the store, while `count` goes on taking the whole `AppState`. Both come from the one value handed to `with_state`.
 
-The field's type has to be `Clone`, because what the handler gets is a clone of the field. For a `Config` of a few strings and numbers that is fine. For anything bigger — a store, a pool, a client — the field is already an `Arc` of something, and cloning it is the counter bump again.
+The field's type has to be `Clone`, because what the handler gets is a clone of the field. For a `Config` of a few strings and numbers that is fine. For anything bigger (a store, a pool, a client) the field is already an `Arc` of something, and cloning it is the counter bump again.
 
 What this buys is not performance; it is the size of what a handler can touch. A handler that takes `State<Config>` cannot reach the store even by accident, its signature says exactly what it depends on, and a test for it builds a `Config` rather than a whole application.
 
@@ -386,14 +386,14 @@ title: Somewhere to keep the texts
 goal: |
   `~/lab/paste` is where the extractors lesson left it: the POST answers with a fixed id, and nothing is kept. Give it a store, and make three routes real:
 
-  - `POST /p` keeps the text under the next id, starting at 1, and answers as it does now — the 201, the `location` header, the JSON body — but with the id it actually used, in both the header and the body.
+  - `POST /p` keeps the text under the next id, starting at 1, and answers as it does now (the 201, the `location` header, the JSON body) but with the id it actually used, in both the header and the body.
   - `GET /p/{id}` answers the text that was kept under that id, and a 404 with an empty body when there is none.
   - `GET /count` answers one line: the number of texts kept, a space, and the word `kept`.
 
   The state is one value, built in `main` and handed to the router.
 hints:
   - "`#[derive(Clone)] struct AppState { store: Arc<Mutex<Store>> }`, and `.with_state(state)` after the routes."
-  - "A handler takes it as `State(app): State<AppState>` — first, since the body extractor has to be last."
+  - "A handler takes it as `State(app): State<AppState>`, first, since the body extractor has to be last."
   - "For the 404, a tuple is a response: `(StatusCode::NOT_FOUND, String::new())`."
 folder: /home/learner/lab/paste
 setup: |
@@ -586,7 +586,7 @@ goal: |
   A text within the limit goes on being kept exactly as it was.
 hints:
   - "`#[derive(Clone, FromRef)]` on the state, and `use axum::extract::FromRef`. The derive needs axum's macros feature, which the setup has turned on."
-  - "`async fn limits(State(config): State<Config>)` — the field, not the whole state."
+  - "`async fn limits(State(config): State<Config>)`, the field, not the whole state."
   - "413 is `StatusCode::PAYLOAD_TOO_LARGE`, and `new.text.len()` is the length in bytes."
 folder: /home/learner/lab/paste
 setup: |

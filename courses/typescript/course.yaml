@@ -12,11 +12,11 @@ tags: ["Types", "Generics", "Tooling"]
 description: >-
   TypeScript from nothing to the hard things, built on the official documentation end to end: the
   language and the JavaScript runtime under it, then the type system in the depth that makes
-  TypeScript worth using — generics, conditional and mapped types, inference, template-literal types
+  TypeScript worth using: generics, conditional and mapped types, inference, template-literal types
   and type-level programming. It covers the whole surface through TypeScript 7, the native compiler:
   the language and its type system, the runtime (closures, prototypes, iterators, promises, the
   event loop, resource management), interop with JavaScript and declaration files, typing the DOM,
-  JSX, React and Node, and the engineering around a real project — tsconfig, module resolution,
+  JSX, React and Node, and the engineering around a real project: tsconfig, module resolution,
   building, testing, linting, runtime validation and publishing a typed package. It ends by building
   the hard things with everything learned: a lexer, a recursive-descent SQL parser and a tiny query
   engine, a typed state machine, a typed SDK client, a code generator, a pass over the compiler API,
@@ -61,7 +61,7 @@ modules:
         objective: "Install Node and the TypeScript compiler, write a `.ts` file, compile it with `tsc` and run the result with `node`."
       - id: the-compiler-and-the-runtime
         title: "The compiler and the runtime"
-        objective: "Separate what `tsc` does — type-check and emit JavaScript — from what the runtime does, and read the emitted `.js`."
+        objective: "Separate what `tsc` does (type-check and emit JavaScript) from what the runtime does, and read the emitted `.js`."
       - id: running-without-a-build
         title: "Running without a build"
         objective: "Run a `.ts` file directly with `node --experimental-strip-types` and `tsx`, and say what each strips and checks."
@@ -100,7 +100,7 @@ modules:
   - id: variables-and-operators
     part: "First steps"
     title: "Variables and operators"
-    outcome: "Declare variables with the right keyword, and use the operators — including the nullish and optional ones — with their types in mind."
+    outcome: "Declare variables with the right keyword, and use the operators (including the nullish and optional ones) with their types in mind."
     lessons:
       - id: let-const-and-var
         title: "let, const and var"
@@ -173,7 +173,7 @@ modules:
     lessons:
       - id: array-types
         title: "Array types"
-        objective: "Write an array type two ways — `T[]` and `Array<T>` — and build and index one."
+        objective: "Write an array type two ways (`T[]` and `Array<T>`) and build and index one."
       - id: array-methods
         title: "Array methods"
         objective: "Transform arrays with `map`, `filter`, `reduce` and `find`, and read the type each returns."
@@ -215,7 +215,7 @@ modules:
   - id: the-standard-library
     part: "First steps"
     title: "The standard library"
-    outcome: "Reach for the built-in objects — collections, JSON, dates, numbers, text — with their TypeScript types."
+    outcome: "Reach for the built-in objects (collections, JSON, dates, numbers, text) with their TypeScript types."
     lessons:
       - id: map-and-set
         title: "Map and Set"
@@ -357,7 +357,7 @@ modules:
   - id: functions-as-types
     part: "Shaping types"
     title: "Functions as types"
-    outcome: "Type every shape a function can take — overloads, `this`, construct signatures and generic calls."
+    outcome: "Type every shape a function can take (overloads, `this`, construct signatures and generic calls)."
     lessons:
       - id: call-signatures
         title: "Call signatures"
@@ -1143,7 +1143,7 @@ modules:
   - id: the-dom-types
     part: "In the browser and frameworks"
     title: "The DOM types"
-    outcome: "Work with the typed DOM — elements, events and queries — from TypeScript."
+    outcome: "Work with the typed DOM (elements, events and queries) from TypeScript."
     lessons:
       - id: the-dom-lib
         title: "The DOM lib"
@@ -1559,7 +1559,7 @@ modules:
   - id: evaluating-the-ast
     part: "The hard builds"
     title: "Evaluating the AST"
-    outcome: "Walk the AST to execute it — a tiny typed query engine over in-memory data."
+    outcome: "Walk the AST to execute it, a tiny typed query engine over in-memory data."
     lessons:
       - id: the-visitor-pattern
         title: "The visitor pattern"
@@ -1605,7 +1605,7 @@ modules:
   - id: a-typed-sdk-client
     part: "The hard builds"
     title: "A typed SDK client"
-    outcome: "Build a typed HTTP SDK — endpoints as types, runtime validation, ergonomic calls."
+    outcome: "Build a typed HTTP SDK (endpoints as types, runtime validation, ergonomic calls)."
     lessons:
       - id: designing-the-surface
         title: "Designing the surface"

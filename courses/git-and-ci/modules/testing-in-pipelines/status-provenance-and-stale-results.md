@@ -1,10 +1,10 @@
 ---
 id: status-provenance-and-stale-results
 title: "Status provenance and stale results"
-summary: "A green pipeline is a claim about a particular commit, and the part nobody writes down is which commit. This lesson builds a record out of hashes — the commit, the pipeline's blob, the source and test trees, the artifact's checksum — attaches it to the commit with `git notes`, and puts a `pre-receive` hook in front of a bare repository that refuses every push it cannot tie to the commit in front of it: a record for the parent commit, a record made from a dirty tree, a required test with no result, a pipeline the server never approved. It ends with the one field no hash can check, and what that costs."
+summary: "A green pipeline is a claim about a particular commit, and the part nobody writes down is which commit. This lesson builds a record out of hashes (the commit, the pipeline's blob, the source and test trees, the artifact's checksum), attaches it to the commit with `git notes`, and puts a `pre-receive` hook in front of a bare repository that refuses every push it cannot tie to the commit in front of it: a record for the parent commit, a record made from a dirty tree, a required test with no result, a pipeline the server never approved. It ends with the one field no hash can check, and what that costs."
 minutes: 125
 objectives:
-  - "Build a status record out of hashes — the commit, the pipeline blob, the source and test trees, the artifact checksum — plus the verdict lines the suite printed"
+  - "Build a status record out of hashes (the commit, the pipeline blob, the source and test trees, the artifact checksum), plus the verdict lines the suite printed"
   - "Attach a record to a commit with `git notes` so that recording a result does not change the thing the result is about"
   - "Read an incoming note from a `pre-receive` hook, and explain why the pushed objects are readable before any ref moves"
   - "Refuse a push whose record names another commit, admits an uncommitted tree, or pins a source tree that is not the one being pushed"
@@ -36,11 +36,11 @@ resources:
     note: "Why an artifact checksum is only worth recording if the archive is built with sorted names and fixed timestamps."
 ---
 
-A green pipeline says three things at once. Something ran. It passed. And it was *this* code. The first two are written down in enormous detail — step names, timings, logs kept for ninety days. The third is usually not written down anywhere, and it is the one that goes wrong, because code moves and results do not move with it.
+A green pipeline says three things at once. Something ran. It passed. And it was *this* code. The first two are written down in enormous detail: step names, timings, logs kept for ninety days. The third is usually not written down anywhere, and it is the one that goes wrong, because code moves and results do not move with it.
 
-That failure has a shape worth naming. Nothing lies: the run was real, the suite genuinely passed, the log is genuinely from that run. Then two more commits land, and the green tick sits next to a branch whose contents nobody has ever tested. The result is not wrong, it is just about something else — about a tree that no longer exists on that branch. A stale result is more dangerous than a red one, because a red result stops the work and a stale green one does not.
+That failure has a shape worth naming. Nothing lies: the run was real, the suite genuinely passed, the log is genuinely from that run. Then two more commits land, and the green tick sits next to a branch whose contents nobody has ever tested. The result is not wrong, it is just about something else: about a tree that no longer exists on that branch. A stale result is more dangerous than a red one, because a red result stops the work and a stale green one does not.
 
-So this lesson writes the third part down. A recording step turns a run into a short record of hashes — the commit, the blob of the pipeline that ran, the tree of the sources, the tree of the tests, the checksum of the artifact — and attaches it to the commit with `git notes`, which can hold a note about a commit without changing the commit. Then a `pre-receive` hook in a bare repository refuses any push whose record it cannot tie, hash by hash, to the commit being pushed. The last section is the honest one: there is exactly one kind of field in that record that no hash can check, and a hand-edited note gets through.
+So this lesson writes the third part down. A recording step turns a run into a short record of hashes (the commit, the blob of the pipeline that ran, the tree of the sources, the tree of the tests, the checksum of the artifact) and attaches it to the commit with `git notes`, which can hold a note about a commit without changing the commit. Then a `pre-receive` hook in a bare repository refuses any push whose record it cannot tie, hash by hash, to the commit being pushed. The last section is the honest one: there is exactly one kind of field in that record that no hash can check, and a hand-edited note gets through.
 
 ## Two repositories and a pipeline that records what it did
 
@@ -110,11 +110,11 @@ Three sources, three tests that cover them, three tools. The pipeline has three 
 
 The `test` job starts by deleting `dist` and `ci-run.log`. That step is not tidiness; it is the whole lesson in one line. Everything a later job reads has to come from *this* run, and the cheapest way to guarantee that is to destroy last run's output before producing this one's. Without it, a run whose suite dies before the build still finds an artifact on disk, and the record claims a checksum for bytes that this run never built.
 
-Then the suite runs through `tee` so its output lands in a file as well as in the log. `set -o pipefail` is there because without it the step's exit status is `tee`'s status, which is zero whatever the suite thought — a one-line way to turn a failing pipeline green, and one we come back to at the end.
+Then the suite runs through `tee` so its output lands in a file as well as in the log. `set -o pipefail` is there because without it the step's exit status is `tee`'s status, which is zero whatever the suite thought: a one-line way to turn a failing pipeline green, and one we come back to at the end.
 
 The `build` job has `needs: test`, so a red suite means no artifact at all. The `record` job has `needs: [test, build]` and `if: always()`, which together mean: run last, and run even when something upstream failed. A recorder that only runs on success can never record a failure, and a record that only ever says `pass` is not evidence, it is decoration.
 
-The record job also runs on `self-hosted`, which on this machine means the step runs directly on it rather than in a container. That is deliberate. The record has to end up in the repository that holds the commit — in its object store, under its refs — and the job that writes it therefore needs the real repository rather than a copy of the files. A machine job gets neither a copy nor the directory, so the step is handed the path in `REPO` and starts by changing into it. On a hosted service this job does not exist: the forge records the status itself, and the claim never passes through the hands of whoever is pushing.
+The record job also runs on `self-hosted`, which on this machine means the step runs directly on it rather than in a container. That is deliberate. The record has to end up in the repository that holds the commit (in its object store, under its refs) and the job that writes it therefore needs the real repository rather than a copy of the files. A machine job gets neither a copy nor the directory, so the step is handed the path in `REPO` and starts by changing into it. On a hosted service this job does not exist: the forge records the status itself, and the claim never passes through the hands of whoever is pushing.
 
 Last in that listing is a client-side hook, `pre-push`, which runs the suite on this machine before a push leaves it. Read its comment and keep it in mind: it can say that the suite passes here, now, and it cannot say which commit anybody tested.
 
@@ -170,15 +170,15 @@ cat .git/ci-record.txt
 
 The first two checks are refusals, and they are the difference between a record and a guess.
 
-`git diff --quiet HEAD` compares the working tree *and* the index against the commit, and exits 1 when they differ. If that fires, something on disk is not in `HEAD` — which means the tests just ran against a tree that no commit describes, and no commit hash can honestly stand for what was tested. The second check covers the hole the first one leaves: a brand new file that no commit has ever seen is not a change to anything, so `git diff` is silent about it, and `git ls-files --others --exclude-standard` is the question to ask instead. It is pointed at `src` and `tests` only, because `dist/` and `*.log` are build output, they are in `.gitignore`, and they are nobody's claim about the code.
+`git diff --quiet HEAD` compares the working tree *and* the index against the commit, and exits 1 when they differ. If that fires, something on disk is not in `HEAD`, which means the tests just ran against a tree that no commit describes, and no commit hash can honestly stand for what was tested. The second check covers the hole the first one leaves: a brand new file that no commit has ever seen is not a change to anything, so `git diff` is silent about it, and `git ls-files --others --exclude-standard` is the question to ask instead. It is pointed at `src` and `tests` only, because `dist/` and `*.log` are build output, they are in `.gitignore`, and they are nobody's claim about the code.
 
-The third check refuses to write a record when the run log is missing. A record with no verdict lines in it would be rejected by the server anyway, but refusing here names the real problem — no evidence — instead of shipping an empty claim and letting it fail somewhere less informative.
+The third check refuses to write a record when the run log is missing. A record with no verdict lines in it would be rejected by the server anyway, but refusing here names the real problem, no evidence, instead of shipping an empty claim and letting it fail somewhere less informative.
 
 Then the fields. `git rev-parse HEAD` is the commit. `tree clean` is an assertion the two checks above have just earned. `git rev-parse HEAD:.github/workflows/ci.yml` is the blob id of the pipeline *as the commit holds it*, which is the number that says which pipeline ran rather than which file happens to be on disk now. `HEAD:src` and `HEAD:tests` are tree ids: one number each for the entire contents of a directory, so a single character changed anywhere under `src` changes the `source` line. The artifact line is a `sha256sum` of the built file, or the word `missing`, which is a real answer and the one the failing run gives.
 
 The verdict lines come from `sed`, rewriting the suite's `ok` and `not ok` lines into `test <name> pass` and `test <name> fail`. That is why the suite's output shape was called part of the pipeline's interface: the recorder parses it, so changing it breaks the record rather than just the log.
 
-Finally, `git notes --ref=ci add -f -F`. The record is *about* a commit, so it cannot go *in* the commit — putting it there would change the commit, and the record would describe something that no longer exists. A note is the way out: it lives on its own ref, `refs/notes/ci`, and points at the commit from outside. The `-f` means a second run replaces the first run's note rather than refusing, which is what you want when a run is repeated. Notes have their own complications when the commits under them get rewritten, and [[signing-and-releases]] is where those live.
+Finally, `git notes --ref=ci add -f -F`. The record is *about* a commit, so it cannot go *in* the commit: putting it there would change the commit, and the record would describe something that no longer exists. A note is the way out: it lives on its own ref, `refs/notes/ci`, and points at the commit from outside. The `-f` means a second run replaces the first run's note rather than refusing, which is what you want when a run is repeated. Notes have their own complications when the commits under them get rewritten, and [[signing-and-releases]] is where those live.
 
 ## The gate, and the only two things it trusts
 
@@ -275,19 +275,19 @@ $ git rev-parse HEAD:.github/workflows/ci.yml
 dac83f525d004ae1e087bcab71533e58bdc710b4
 ```
 
-A `pre-receive` hook gets the proposed ref updates on standard input, one line per ref: the old value, the new value, the ref name. This one keeps two of them — the branch being pushed and the update to `refs/notes/ci` — and ignores everything else. If no branch is being pushed it exits 0 immediately: a push of the notes ref on its own is not a claim about anything, and refusing it would make the record impossible to share at all.
+A `pre-receive` hook gets the proposed ref updates on standard input, one line per ref: the old value, the new value, the ref name. This one keeps two of them (the branch being pushed and the update to `refs/notes/ci`) and ignores everything else. If no branch is being pushed it exits 0 immediately: a push of the notes ref on its own is not a claim about anything, and refusing it would make the record impossible to share at all.
 
 The first refusal is the one that forces the record and the branch to travel together. The hook can only read a note that is part of *this* push or already in this repository, and the record for a brand new commit is by definition neither until it arrives. So the record has to be in the same push, which is why every successful push in this lesson names two refs.
 
-Then it looks for the record. A notes ref holds a tree whose file names are commit ids, so the record for a commit is a blob at a path derived from that commit's hash — sometimes the flat name, sometimes split after two characters into a fanout directory, depending on how many notes the tree holds. The hook tries both spellings with `git cat-file -p` against the incoming notes object, and the reason this works at all is worth stating plainly: the objects a push brings in are written to a quarantine directory *before* any ref moves, and the hook's environment points at that quarantine with the repository's real object store as an alternate. So inside a `pre-receive` hook, the pushed commits and blobs are fully readable by hash — `git rev-parse`, `git cat-file` and `git log` all work on a tip that does not exist yet. [[hooks-and-policy]] is the module that goes through the hook contracts one at a time.
+Then it looks for the record. A notes ref holds a tree whose file names are commit ids, so the record for a commit is a blob at a path derived from that commit's hash: sometimes the flat name, sometimes split after two characters into a fanout directory, depending on how many notes the tree holds. The hook tries both spellings with `git cat-file -p` against the incoming notes object, and the reason this works at all is worth stating plainly: the objects a push brings in are written to a quarantine directory *before* any ref moves, and the hook's environment points at that quarantine with the repository's real object store as an alternate. So inside a `pre-receive` hook, the pushed commits and blobs are fully readable by hash: `git rev-parse`, `git cat-file` and `git log` all work on a tip that does not exist yet. [[hooks-and-policy]] is the module that goes through the hook contracts one at a time.
 
 The second half is five comparisons and a loop, and each line stops a different lie.
 
-The record's `commit` field has to equal the tip being pushed. The `tree` field has to say `clean`. The `workflow` field has to equal the blob the commit itself holds at `.github/workflows/ci.yml` — not a path, a hash — and that blob has to appear in the server's approved list. The `source` field has to equal the commit's own `src` tree. Then, for every test the policy marks `required`, the record must contain a result, and that result must be `pass`.
+The record's `commit` field has to equal the tip being pushed. The `tree` field has to say `clean`. The `workflow` field has to equal the blob the commit itself holds at `.github/workflows/ci.yml` (not a path, a hash) and that blob has to appear in the server's approved list. The `source` field has to equal the commit's own `src` tree. Then, for every test the policy marks `required`, the record must contain a result, and that result must be `pass`.
 
 The loop ends with `done || exit 1` for a reason that bites everybody once: the `while` is the right-hand side of a pipe, so it runs in a subshell, and an `exit 1` inside it ends the subshell rather than the hook. Taking the pipeline's status and exiting on it is what makes the refusal stick.
 
-Two inputs feed every one of those checks, and both of them are out of the pusher's reach. The first is the commit being pushed, which cannot be edited without becoming a different commit. The second is `ci-policy.txt`, which sits in the bare repository beside the hooks. A hook's working directory is the repository it is running in, so the policy is read with a plain `cat` or `grep` and no path — and, more to the point, it is not part of any push. A required-test list kept inside the project would be a list the pusher could shorten in the same commit whose tests it describes.
+Two inputs feed every one of those checks, and both of them are out of the pusher's reach. The first is the commit being pushed, which cannot be edited without becoming a different commit. The second is `ci-policy.txt`, which sits in the bare repository beside the hooks. A hook's working directory is the repository it is running in, so the policy is read with a plain `cat` or `grep` and no path, and, more to the point, it is not part of any push. A required-test list kept inside the project would be a list the pusher could shorten in the same commit whose tests it describes.
 
 ## The run
 
@@ -350,7 +350,7 @@ $ git rev-parse HEAD HEAD:src HEAD:tests
 c8506c25fdd21a7d17ae096807bf5918d45151a7
 ```
 
-`git notes list` prints one line per note: the blob holding the note, then the object it annotates. `git ls-tree` on the notes ref shows the same thing as git stores it — a tree whose single entry is a file named after the commit. The notes ref is an ordinary ref with ordinary commits behind it, which is why `git log` works on it and why pushing it is an ordinary ref update rather than a special protocol; [[refs-and-storage]] covers what a ref is and is not.
+`git notes list` prints one line per note: the blob holding the note, then the object it annotates. `git ls-tree` on the notes ref shows the same thing as git stores it (a tree whose single entry is a file named after the commit). The notes ref is an ordinary ref with ordinary commits behind it, which is why `git log` works on it and why pushing it is an ordinary ref update rather than a special protocol; [[refs-and-storage]] covers what a ref is and is not.
 
 The last two commands are the point of the whole arrangement. The record's `source` and `suite` lines are the same hashes that `git rev-parse HEAD:src` and `git rev-parse HEAD:tests` print right now, from the commit, with no record involved. Nothing in the record is a name, a branch, a timestamp or a build number. It is all content, so there is nothing in it that can drift out from under the thing it describes.
 
@@ -377,7 +377,7 @@ $ git notes --ref=ci show HEAD | grep "^artifact "
 artifact dist/app.tar sha256 5447777ace0d650ccdedb32a441043975350dea89df3149c23388a6187943b92
 ```
 
-The files the run left behind belong to `root`, because the container that wrote them ran as root over a bind mount of this directory — with a permissive mode, which is the only reason the next two commands work at all from here.
+The files the run left behind belong to `root`, because the container that wrote them ran as root over a bind mount of this directory, with a permissive mode, which is the only reason the next two commands work at all from here.
 
 Those two commands build the artifact twice and get the same sixteen characters, and `sha256sum` then matches the record's `artifact` line to the last character. That is not luck. `tools/build.sh` passes `--sort=name` so entries go in a fixed order, `--mtime` so every timestamp is the same constant, and `--owner=0 --group=0 --numeric-owner` so no user or group name from this machine ends up inside the archive. Without those, the same source would produce a different archive every time, and a checksum of it would record nothing more useful than the clock. An artifact hash in a provenance record is only worth having if the build is reproducible, and [[delivery]] is where building once and verifying afterwards gets its own module.
 
@@ -402,7 +402,7 @@ To /home/learner/lab/testing-in-pipelines/attesting/origin.git
 
 The first line of each push comes from this machine: the client hook ran the suite and let the push go. Then the server speaks, and the first push is rejected because it carried a branch and no record.
 
-The second push names both refs, and the gate prints what it accepted: the commit, the pipeline blob, the source tree and the number of results it checked. Note the shape of the two `remote:` lines — that is the hook's standard output, relayed back over the connection, which is the only channel a server-side refusal has to explain itself in. A message nobody can read is a message that gets worked around.
+The second push names both refs, and the gate prints what it accepted: the commit, the pipeline blob, the source tree and the number of results it checked. Note the shape of the two `remote:` lines: that is the hook's standard output, relayed back over the connection, which is the only channel a server-side refusal has to explain itself in. A message nobody can read is a message that gets worked around.
 
 ## The commit nobody tested
 
@@ -444,7 +444,7 @@ To /home/learner/lab/testing-in-pipelines/attesting/origin.git
 error: failed to push some refs to '/home/learner/lab/testing-in-pipelines/attesting/origin.git'
 ```
 
-This is the stale result, in its natural habitat. A branch, a commit, a run that records that commit honestly. Then one more commit — the kind nobody thinks to re-run anything for, a comment in a file.
+This is the stale result, in its natural habitat. A branch, a commit, a run that records that commit honestly. Then one more commit: the kind nobody thinks to re-run anything for, a comment in a file.
 
 Now there are two notes in the list, and `git rev-parse HEAD HEAD~1` shows why only one of them matters: the record is for the parent, and the tip is something nobody has tested. The gate says exactly that, naming the twelve characters it looked for and the branch it looked on.
 
@@ -466,7 +466,7 @@ record exit status 1
 $ rm -f src/extra.sh; git status --porcelain --untracked-files=all
 ```
 
-Two refusals, from the two checks at the top of the recorder. The first fires on an edit to a tracked file: the tests just ran against a tree that is not in `HEAD`, so no commit hash can stand for it. The second fires on a new file under `src` that no commit holds — invisible to `git diff`, which is why it needs its own question.
+Two refusals, from the two checks at the top of the recorder. The first fires on an edit to a tracked file: the tests just ran against a tree that is not in `HEAD`, so no commit hash can stand for it. The second fires on a new file under `src` that no commit holds, invisible to `git diff`, which is why it needs its own question.
 
 Neither of these is a hypothetical. A recording step that runs on the machine where the work happens will meet both of them regularly, and the failure mode without the checks is the worst kind: a record that names a commit, is accepted by every hash comparison the server makes, and describes a tree that only ever existed in one person's working directory.
 
@@ -513,9 +513,9 @@ work
 
 This section exists because the first version of this pipeline wrote its log one directory up, and that is a mistake worth seeing rather than being warned about.
 
-The copy of the pipeline differs in a single place: the suite's output goes to `../ci-run.log`, and the step then lists the parent directory. Inside the container, that listing shows the log it just wrote and a directory called `work` — and nothing else. On the machine, the same parent holds `origin.git` and `work`. They are two different directories with the same name: `--bind` mounts the project directory into the container, so everything *above* it is the container's own filesystem, which `--rm` throws away when the job ends.
+The copy of the pipeline differs in a single place: the suite's output goes to `../ci-run.log`, and the step then lists the parent directory. Inside the container, that listing shows the log it just wrote and a directory called `work`, and nothing else. On the machine, the same parent holds `origin.git` and `work`. They are two different directories with the same name: `--bind` mounts the project directory into the container, so everything *above* it is the container's own filesystem, which `--rm` throws away when the job ends.
 
-So the log goes somewhere real, the job succeeds, the artifact gets built, and the recorder finds nothing. It refuses, with the name of the file it wanted. The failure is loud and in the right place, which is the whole return on that third check. [[ci-fundamentals]] has the lesson on what a local run cannot prove; this is the smaller, more common version of the same problem — a local run proving something about a filesystem that will not exist in a minute.
+So the log goes somewhere real, the job succeeds, the artifact gets built, and the recorder finds nothing. It refuses, with the name of the file it wanted. The failure is loud and in the right place, which is the whole return on that third check. [[ci-fundamentals]] has the lesson on what a local run cannot prove; this is the smaller, more common version of the same problem: a local run proving something about a filesystem that will not exist in a minute.
 
 ## A test that fails, and a hook that only asks nicely
 
@@ -565,7 +565,7 @@ error: failed to push some refs to '/home/learner/lab/testing-in-pipelines/attes
 
 One word changed in `src/report.sh`, committed, and the run goes differently. The suite reports `not ok t-report.sh` and one failure, so the `test` job fails and `build` never runs. The record job still runs, because of `if: always()`, and this is where the two careful bits of the pipeline pay for themselves: the artifact line says `missing`, because the first step deleted last run's `dist` and nothing rebuilt it, and the verdict line says `fail`, because the recorder reads the suite's own output rather than the job's exit status.
 
-Then two pushes. The first never reaches the network: the client hook runs the suite here, the suite fails here, and the push stops with the hook's own message. The second adds `--no-verify`, the client hook does not run, and the push goes out — where the server reads the record and refuses it by name, quoting the verdict back.
+Then two pushes. The first never reaches the network: the client hook runs the suite here, the suite fails here, and the push stops with the hook's own message. The second adds `--no-verify`, the client hook does not run, and the push goes out, where the server reads the record and refuses it by name, quoting the verdict back.
 
 That pair is the whole relationship between the two hooks. A client hook is a convenience for the person pushing: it catches the obvious mistake before it costs a round trip, and it is one flag away from not existing. A receive hook is a rule, because it runs on a machine the pusher does not control. Any check that matters has to exist on the second machine, even when it also exists on the first.
 
@@ -610,11 +610,11 @@ To /home/learner/lab/testing-in-pipelines/attesting/origin.git
 error: failed to push some refs to '/home/learner/lab/testing-in-pipelines/attesting/origin.git'
 ```
 
-No pipeline runs in this section. A record is just text in a note, so here it is pasted onto a commit it has nothing to do with, and then edited to fit — which is precisely the attack each comparison in the gate was written against.
+No pipeline runs in this section. A record is just text in a note, so here it is pasted onto a commit it has nothing to do with, and then edited to fit, which is precisely the attack each comparison in the gate was written against.
 
 The first push copies the accepted record from `main` onto a new commit. The record still says which commit it is for, and that field does not match the tip, so the gate names both twelve-character prefixes and stops.
 
-The second edits the `commit` line to the new tip — trivially done — and, for the sake of the experiment, also marks the tree as dirty. The identity check now passes and the next line catches it: a record that admits it was made from a tree with uncommitted changes is self-refuting, and the server does not have to work out what those changes were.
+The second edits the `commit` line to the new tip (trivially done) and, for the sake of the experiment, also marks the tree as dirty. The identity check now passes and the next line catches it: a record that admits it was made from a tree with uncommitted changes is self-refuting, and the server does not have to work out what those changes were.
 
 The third puts `tree clean` back, so the record now claims the right commit and a clean tree, and the gate falls through to the `source` comparison. The record was built from `main`, whose `src` tree hashes to one number; the commit being pushed has a comment added to `src/cli.sh` and hashes to another. Three one-line checks, three different lies, each caught by comparing the record against something the pusher could not forge without changing the commit itself.
 
@@ -664,7 +664,7 @@ To /home/learner/lab/testing-in-pipelines/attesting/origin.git
 error: failed to push some refs to '/home/learner/lab/testing-in-pipelines/attesting/origin.git'
 ```
 
-Here is the gap that a record of hashes, on its own, cannot see. The commit deletes `tests/t-cli.sh`. The suite finds two tests, both pass, and the run is green — genuinely green, with nothing dishonest anywhere in it. The record is accurate: two verdicts, because two tests ran.
+Here is the gap that a record of hashes, on its own, cannot see. The commit deletes `tests/t-cli.sh`. The suite finds two tests, both pass, and the run is green: genuinely green, with nothing dishonest anywhere in it. The record is accurate: two verdicts, because two tests ran.
 
 And `git rev-parse main:src HEAD:src` prints the same hash twice. The source tree did not change at all, so a policy that pinned only the sources would have nothing to complain about. What notices is the server's list of required tests: the gate goes looking for a verdict for `t-cli.sh`, finds no line for it, and refuses. Absence is the hard thing to check, and the only way to check it is to keep the list of what must be present somewhere the push cannot touch.
 
@@ -705,11 +705,11 @@ To /home/learner/lab/testing-in-pipelines/attesting/origin.git
 error: failed to push some refs to '/home/learner/lab/testing-in-pipelines/attesting/origin.git'
 ```
 
-The edit is three characters long. `|| true` on the end of the suite step means the step exits 0 no matter what the suite printed, and the diff shows exactly that — a pipeline that cannot report a failure again.
+The edit is three characters long. `|| true` on the end of the suite step means the step exits 0 no matter what the suite printed, and the diff shows exactly that: a pipeline that cannot report a failure again.
 
 On this commit the suite passes anyway, so the run is green and the record is three passes. The recorder is not fooled, though, and it is not trying to be: it writes down the blob of the pipeline that ran, and that blob is now a different number. The server compares it against the one line in its policy and refuses the push, naming the pipeline it does not recognise.
 
-This is why the policy pins a hash and not a path. A path says where to look for the pipeline, which the push gets to decide. A hash says which pipeline, which the push cannot change without becoming a push the server rejects. Approving a new pipeline is then a deliberate act in the bare repository — somebody reads the diff and adds a line — rather than a side effect of committing a file.
+This is why the policy pins a hash and not a path. A path says where to look for the pipeline, which the push gets to decide. A hash says which pipeline, which the push cannot change without becoming a push the server rejects. Approving a new pipeline is then a deliberate act in the bare repository (somebody reads the diff and adds a line) rather than a side effect of committing a file.
 
 ## The one field no hash can check
 
@@ -745,11 +745,11 @@ test t-report.sh pass
 
 Every field in the record except one is a hash of something inside the commit, and the gate re-derives all of them. The exceptions are the verdict lines. `test t-report.sh fail` is not a hash of anything; it is a sentence about something that happened, and the only evidence for it is that the recorder wrote it down.
 
-So: take the real record of the failing commit, change one word, attach it with `-f`, push with `--no-verify`. The gate checks the commit — correct. The tree — clean. The pipeline — the approved blob. The source — the commit's own `src` tree. Every required test — three results, all `pass`. It accepts, prints the summary, and the bare repository now holds a branch whose tests fail and a record that says they passed.
+So: take the real record of the failing commit, change one word, attach it with `-f`, push with `--no-verify`. The gate checks the commit: correct. The tree: clean. The pipeline: the approved blob. The source: the commit's own `src` tree. Every required test: three results, all `pass`. It accepts, prints the summary, and the bare repository now holds a branch whose tests fail and a record that says they passed.
 
-That is not a flaw in the comparisons; it is the edge of what comparisons can do. Closing it takes something comparison cannot provide: the record has to be signed by whoever ran the pipeline, and the gate has to verify the signature against a key it already trusts — at which point editing a verdict breaks the signature instead of the gate's feelings. [[signing-and-releases]] is where that machinery lives, and it is the reason a hosted service does not send status through the pusher at all: the forge writes the status itself, so there is no step in between to edit.
+That is not a flaw in the comparisons; it is the edge of what comparisons can do. Closing it takes something comparison cannot provide: the record has to be signed by whoever ran the pipeline, and the gate has to verify the signature against a key it already trusts, at which point editing a verdict breaks the signature instead of the gate's feelings. [[signing-and-releases]] is where that machinery lives, and it is the reason a hosted service does not send status through the pusher at all: the forge writes the status itself, so there is no step in between to edit.
 
-Worth being precise about what the gate does buy, though, because it is more than it looks. It makes every accepted push name a commit, a pipeline and a source tree that are all consistent with each other. It makes a stale result impossible to pass off as a current one. It makes removing a required test a push-time refusal rather than a quiet loss of coverage. And it makes the remaining attack an explicit, deliberate forgery by somebody with push access — which is a different problem, with a different fix, and one you can see in the log afterwards.
+Worth being precise about what the gate does buy, though, because it is more than it looks. It makes every accepted push name a commit, a pipeline and a source tree that are all consistent with each other. It makes a stale result impossible to pass off as a current one. It makes removing a required test a push-time refusal rather than a quiet loss of coverage. And it makes the remaining attack an explicit, deliberate forgery by somebody with push access, which is a different problem, with a different fix, and one you can see in the log afterwards.
 
 The pipeline side of this course ends here: something ran, it passed, and now there is a way to prove which code it was about. [[delivery]] picks the thread up from the other end, with the artifact that record pinned: how it gets built once, versioned, promoted, verified by somebody who did not build it, and rolled back when the verification comes too late.
 ```task
@@ -840,7 +840,7 @@ title: The commit the run never saw
 goal: |
   `~/lab/testing-in-pipelines/staling` holds the same lab again.
 
-  Make a branch called `late`, commit a change to `src/core.sh`, and run the pipeline so that commit gets a record. Then commit something else — anything — and try to push the branch with the record. Keep two files in the lab directory:
+  Make a branch called `late`, commit a change to `src/core.sh`, and run the pipeline so that commit gets a record. Then commit something else, anything, and try to push the branch with the record. Keep two files in the lab directory:
 
   - `rejected.txt`: everything that push printed;
   - `records.txt`: the commit the one note is attached to, on a line of its own.
@@ -885,7 +885,7 @@ title: The required test that vanished
 goal: |
   `~/lab/testing-in-pipelines/demanding` holds the same lab, and `origin.git/ci-policy.txt` lists the tests this project insists on.
 
-  On a branch called `short`, delete `tests/t-cli.sh`, commit, and run the pipeline — it will be green, because the test that is gone cannot fail. Then try to push the branch with its record, and keep everything that push printed in `rejected.txt` in the lab directory.
+  On a branch called `short`, delete `tests/t-cli.sh`, commit, and run the pipeline: it will be green, because the test that is gone cannot fail. Then try to push the branch with its record, and keep everything that push printed in `rejected.txt` in the lab directory.
 
   Do not change anything under `src`, and do not touch the policy file: the point is which of the two notices.
 hints:
@@ -928,11 +928,11 @@ options:
   - text: "A committed file cannot be read by a `pre-receive` hook, because the hook runs before the objects of the push are available, whereas a note is sent ahead of the branch"
   - text: "The pipeline runs on a detached checkout, so it has no branch to commit the record onto, and a note is the only thing that can be written without one"
 explain: |
-  This is the ordinary chicken-and-egg of self-description, and it has a sharp edge here because every field in the record is a hash. Commit, run the suite, write the result into the tree, commit again — and the second commit's hash is not the one the record names, its `source` tree may well be the same but its `commit` line is now wrong, and the commit that was actually tested is the parent. A note sidesteps all of it: `refs/notes/ci` holds a tree of blobs named after commit ids, so the record points at the commit from outside and the commit stays exactly the thing that was tested. Answer **b** invents a size argument for a decision about correctness. Answer **c** is backwards — the hook can read everything the push brought, committed files included, because the objects land in a quarantine the hook can see. Answer **d** describes a hosted checkout, and in any case a record on a detached HEAD would still change the commit it describes.
+  This is the ordinary chicken-and-egg of self-description, and it has a sharp edge here because every field in the record is a hash. Commit, run the suite, write the result into the tree, commit again, and the second commit's hash is not the one the record names, its `source` tree may well be the same but its `commit` line is now wrong, and the commit that was actually tested is the parent. A note sidesteps all of it: `refs/notes/ci` holds a tree of blobs named after commit ids, so the record points at the commit from outside and the commit stays exactly the thing that was tested. Answer **b** invents a size argument for a decision about correctness. Answer **c** is backwards: the hook can read everything the push brought, committed files included, because the objects land in a quarantine the hook can see. Answer **d** describes a hosted checkout, and in any case a record on a detached HEAD would still change the commit it describes.
 ```
 ```quiz
 id: prov-what-the-hook-can-read
-question: "The `pre-receive` hook runs `git rev-parse` and `git cat-file` against the tip being pushed and against the incoming note, and both work — before any ref has moved. Why?"
+question: "The `pre-receive` hook runs `git rev-parse` and `git cat-file` against the tip being pushed and against the incoming note, and both work, before any ref has moved. Why?"
 options:
   - text: "The objects of a push are written into a quarantine directory first, and the hook's environment points at that directory with the repository's real object store as an alternate, so every pushed object is readable by hash while the ref updates are still proposals"
     correct: true
@@ -940,7 +940,7 @@ options:
   - text: "The hook reads the objects out of the pack file on its standard input, which is why it has to consume standard input before running any `git` command"
   - text: "`pre-receive` runs on the client with the server's repository mounted, so the objects it reads are still the local ones"
 explain: |
-  Quarantine is the whole reason a server-side check can be useful. The receiving side unpacks what the push sent into a temporary object directory, sets the environment so that `git` commands see that directory plus the repository's own objects, and only migrates the objects in if the hooks agree and the refs update. From inside the hook that is indistinguishable from the objects being present: `git rev-parse <tip>:src`, `git cat-file -p <notes>:<commit>` and `git log -1 <tip>` all answer normally. Answer **b** would make a refusal a rollback, which is not how receive works — nothing is visible to anyone else until the hook has had its say. Answer **c** confuses the ref lines on standard input, which the hook does read, with the objects, which arrive separately. Answer **d** has the two machines the wrong way round, and the distinction matters: the hook is valuable precisely because it runs where the pusher is not.
+  Quarantine is the whole reason a server-side check can be useful. The receiving side unpacks what the push sent into a temporary object directory, sets the environment so that `git` commands see that directory plus the repository's own objects, and only migrates the objects in if the hooks agree and the refs update. From inside the hook that is indistinguishable from the objects being present: `git rev-parse <tip>:src`, `git cat-file -p <notes>:<commit>` and `git log -1 <tip>` all answer normally. Answer **b** would make a refusal a rollback, which is not how receive works: nothing is visible to anyone else until the hook has had its say. Answer **c** confuses the ref lines on standard input, which the hook does read, with the objects, which arrive separately. Answer **d** has the two machines the wrong way round, and the distinction matters: the hook is valuable precisely because it runs where the pusher is not.
 ```
 ```quiz
 id: prov-the-pipeline-that-always-passes
@@ -952,7 +952,7 @@ options:
   - text: "The source tree hash caught it, because the workflow file lives in the repository and so changing it changes the tree the record pins"
   - text: "Nothing caught it on this push; the refusal came from the client hook, which ran the real suite and noticed the step had been neutered"
 explain: |
-  Pinning the pipeline by content is what makes the rest of the record mean anything: a record is only as trustworthy as the thing that wrote it, so the server has to know which pipeline that was. The recorder cooperates without being asked to police anything — it writes down `git rev-parse HEAD:.github/workflows/ci.yml`, which is the blob as the commit holds it — and the edited file hashes to a different number than the one line in `ci-policy.txt`. Approving the new pipeline is then a deliberate edit in the bare repository, by somebody who read the diff. Answer **b** misreads the trick: the suite still ran and still printed its `ok` lines; the `|| true` only hides a failure, and on this commit there was none to hide. Answer **c** is a plausible-sounding mistake — the `source` line pins `HEAD:src`, which does not contain the workflow file at all. Answer **d** credits the client hook with a check it cannot make, and `--no-verify` would remove it anyway.
+  Pinning the pipeline by content is what makes the rest of the record mean anything: a record is only as trustworthy as the thing that wrote it, so the server has to know which pipeline that was. The recorder cooperates without being asked to police anything (it writes down `git rev-parse HEAD:.github/workflows/ci.yml`, which is the blob as the commit holds it), and the edited file hashes to a different number than the one line in `ci-policy.txt`. Approving the new pipeline is then a deliberate edit in the bare repository, by somebody who read the diff. Answer **b** misreads the trick: the suite still ran and still printed its `ok` lines; the `|| true` only hides a failure, and on this commit there was none to hide. Answer **c** is a plausible-sounding mistake: the `source` line pins `HEAD:src`, which does not contain the workflow file at all. Answer **d** credits the client hook with a check it cannot make, and `--no-verify` would remove it anyway.
 ```
 ```quiz
 id: prov-the-field-no-hash-checks
@@ -964,5 +964,5 @@ options:
   - text: "It says notes are the wrong carrier, because anyone can rewrite a note; a record pushed as a file in the commit could not be edited after the fact"
   - text: "It says the required-test list is in the wrong place: if the list lived in the project next to the tests, the gate could have recomputed the verdicts itself"
 explain: |
-  There are two kinds of field in that record and they have completely different strength. A hash of something in the commit is self-checking: the server recomputes it and a forgery has to change the commit, which makes it a different commit. A verdict is testimony — the only evidence that `t-report.sh` failed is that the recorder said so — and no amount of comparing can turn testimony into proof. What can is a signature over the record from the identity that ran the pipeline, which is why real provenance formats are signed envelopes rather than text files, and why a hosted service writes the status itself instead of accepting one from the pusher. Answer **b** proposes comparing against a log the pusher also controls, which moves the forgery rather than stopping it. Answer **c** would give the editor the same freedom one commit earlier, and costs the record its subject into the bargain. Answer **d** asks the server to re-run the tests, which is a different design — a reasonable one — and not something a comparison of records can do.
+  There are two kinds of field in that record and they have completely different strength. A hash of something in the commit is self-checking: the server recomputes it and a forgery has to change the commit, which makes it a different commit. A verdict is testimony: the only evidence that `t-report.sh` failed is that the recorder said so, and no amount of comparing can turn testimony into proof. What can is a signature over the record from the identity that ran the pipeline, which is why real provenance formats are signed envelopes rather than text files, and why a hosted service writes the status itself instead of accepting one from the pusher. Answer **b** proposes comparing against a log the pusher also controls, which moves the forgery rather than stopping it. Answer **c** would give the editor the same freedom one commit earlier, and costs the record its subject into the bargain. Answer **d** asks the server to re-run the tests, which is a different design (a reasonable one) and not something a comparison of records can do.
 ```

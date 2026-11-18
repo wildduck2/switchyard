@@ -109,7 +109,7 @@ rr.area()                1500
 - `rect1.area()` is the same call. The compiler added the `&`.
 - `r.area()` and `rr.area()` work through one and two references. The compiler followed them with `*` until it reached a `Rectangle`.
 
-The Book calls this **automatic referencing and dereferencing**: "When you call a method with `object.something()`, Rust automatically adds in `&`, `&mut`, or `*` so that `object` matches the signature of the method." It replaces C and C++'s `->` operator: "Rust doesn't have an equivalent to the `->` operator". "This automatic referencing behavior works because methods have a clear receiver—the type of `self`. Given the receiver and name of a method, Rust can figure out definitively whether the method is reading (`&self`), mutating (`&mut self`), or consuming (`self`)."
+The Book calls this **automatic referencing and dereferencing**: "When you call a method with `object.something()`, Rust automatically adds in `&`, `&mut`, or `*` so that `object` matches the signature of the method." It replaces C and C++'s `->` operator: "Rust doesn't have an equivalent to the `->` operator". "This automatic referencing behavior works because methods have a clear receiver, the type of `self`. Given the receiver and name of a method, Rust can figure out definitively whether the method is reading (`&self`), mutating (`&mut self`), or consuming (`self`)."
 
 ## A method with a field's name
 
@@ -899,7 +899,7 @@ explain: "Only `String`'s own crate can add inherent methods to it. Elsewhere, a
 id: field-and-method-one-name
 question: "A `Rectangle` has a field `width` and a method `width`. What tells them apart, and why is that allowed?"
 options:
-  - text: "The parentheses: `rect.width()` calls the method and `rect.width` reads the field — Rust does not generate getters, so a getter named after its field is the convention"
+  - text: "The parentheses: `rect.width()` calls the method and `rect.width` reads the field. Rust does not generate getters, so a getter named after its field is the convention"
     correct: true
   - text: "Nothing: the method shadows the field, which is why the compiler warns"
     correct: false

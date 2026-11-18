@@ -37,7 +37,7 @@ resources:
 
 Clone a repository and you get its commits, trees, blobs and tags. You do not get the issue somebody opened about the oven, the discussion about whether the book belongs in Git at all, the labels, the release notes, the comment where the reviewer explained what they wanted, or the fact that any of these exist.
 
-That is not an oversight. Those things are rows in a service's database, and the repository has no place to put them. It does have two places where a project can attach its own facts to commits — the trailers in a commit message, and notes — and both are worth knowing exactly, because they are the only part of a project's metadata that a clone can carry.
+That is not an oversight. Those things are rows in a service's database, and the repository has no place to put them. It does have two places where a project can attach its own facts to commits (the trailers in a commit message, and notes) and both are worth knowing exactly, because they are the only part of a project's metadata that a clone can carry.
 
 This lesson has both halves of the same project in front of it: the repository, and the four JSON files the service would hold. Everything below is about which questions each half can answer, and how to join them when a question needs both.
 
@@ -100,7 +100,7 @@ $ git -C work log --all --oneline --grep='spare key'
 
 Four issues, three labels, two discussions, one release. Nothing here is a Git object: there is no commit, tree or blob anywhere in the repository that holds an issue title, and the two searches at the end find nothing because there is nothing to find. A clone of this repository on another machine gets the commits and the tag and knows none of this.
 
-Keep issue 11 in mind — it is open, and no commit mentions it.
+Keep issue 11 in mind: it is open, and no commit mentions it.
 
 ## Trailers
 
@@ -135,7 +135,7 @@ A trailer is a `Key: value` line in the last paragraph of a commit message. Git 
 - `valueonly` drops the `Fixes: ` part,
 - `separator=%x20` joins several values with a space instead of a newline, which is what keeps one commit on one line.
 
-`git interpret-trailers --parse` does the same job for a message on standard input, and is the tool to reach for when the message is not in a commit yet — it is also what adds a trailer, which `git commit --trailer` uses.
+`git interpret-trailers --parse` does the same job for a message on standard input, and is the tool to reach for when the message is not in a commit yet. It is also what adds a trailer, which `git commit --trailer` uses.
 
 The important property is that a trailer is part of the commit message. It is covered by the commit's hash, it travels with every clone, and it is still there when the service it refers to no longer exists.
 
@@ -162,9 +162,9 @@ issue 11 is open: Nobody knows who holds the spare key
 
 The first command is the join key: an issue number and the commit that claims to close it.
 
-The loop asks the service's side — which issues are closed — and then asks the repository for the commit naming each one. Three closed issues, three commits. If a closed issue had no commit, the loop would say so, which is a question worth asking of a real project: who closed this, and with what?
+The loop asks the service's side (which issues are closed) and then asks the repository for the commit naming each one. Three closed issues, three commits. If a closed issue had no commit, the loop would say so, which is a question worth asking of a real project: who closed this, and with what?
 
-The third command asks the same question from the other end, and this is the one that finds something. A commit's trailer names issue 12, and the service has no issue 12. Nothing in Git prevented that: a trailer is text. The number may be a typo, or it may refer to a tracker the project left behind years ago — but a report that joins the two halves is how anybody finds out.
+The third command asks the same question from the other end, and this is the one that finds something. A commit's trailer names issue 12, and the service has no issue 12. Nothing in Git prevented that: a trailer is text. The number may be a typo, or it may refer to a tracker the project left behind years ago, but a report that joins the two halves is how anybody finds out.
 
 And issue 11 is still open, with no commit anywhere naming it. The repository cannot tell you that; only the join can.
 
@@ -191,7 +191,7 @@ $ git -C work cat-file -p refs/notes/commits^{tree}:54a49f1629d10f7bc9522bb7661a
 Printed on the Monday board.
 ```
 
-A note attaches text to an existing object without changing it. The commit keeps its hash — this is the whole reason notes exist, because anything written into the commit message would be a different commit.
+A note attaches text to an existing object without changing it. The commit keeps its hash: this is the whole reason notes exist, because anything written into the commit message would be a different commit.
 
 What `git notes add` actually does is visible underneath. It makes a commit on `refs/notes/commits` whose tree holds one blob per annotated object, named after that object's full hash. The last two commands walk straight to the note: the tree lists a blob called `54a49f1629d1…`, and reading that blob prints the note. Notes are objects like everything else, and a notes ref has a history you can read with `git log`.
 
@@ -215,7 +215,7 @@ $ git -C work log --notes --format='%h %s%n%N' -1 e428b92
 e428b92 Correct the compost day
 ```
 
-`--ref=review` puts the note on `refs/notes/review` instead, and the two live side by side. That is how a project keeps different kinds of annotation apart — review remarks, build results, the ticket a commit belongs to — without one overwriting another.
+`--ref=review` puts the note on `refs/notes/review` instead, and the two live side by side. That is how a project keeps different kinds of annotation apart (review remarks, build results, the ticket a commit belongs to) without one overwriting another.
 
 The last command is the catch worth knowing: `git log --notes` with no argument shows only `refs/notes/commits`, so the review note is invisible until it is asked for by name, with `--notes=review`, or by `--notes=*` for all of them, or by setting `notes.displayRef`.
 
@@ -267,7 +267,7 @@ $ git -C fresh log --notes --format='%h %s%n%N' -1 54a49f1
 Printed on the Monday board.
 ```
 
-This is the demonstration. The fresh clone has the branch, the remote-tracking branch, the remote's `HEAD` and the tag — and no notes, so `git log --notes` prints the commit and nothing else.
+This is the demonstration. The fresh clone has the branch, the remote-tracking branch, the remote's `HEAD` and the tag, and no notes, so `git log --notes` prints the commit and nothing else.
 
 One fetch with an explicit refspec later, the notes are there and the same command prints the note. Nothing about the clone was wrong; notes are opt-in in both directions. A project that relies on them usually adds the refspec to `remote.origin.fetch` so that `git fetch` keeps them up to date without anybody remembering.
 
@@ -374,7 +374,7 @@ Hosting services differ in what they call these records and which of them they l
 id: meta-what-clone-brings
 question: "You clone a repository that has notes, tags, issues and a release. Immediately after the clone, which of these can you read offline?"
 options:
-  - text: "The tags only — notes need their own refspec, and issues and releases are not in the repository at all"
+  - text: "The tags only: notes need their own refspec, and issues and releases are not in the repository at all"
     correct: true
   - "Tags and notes, because both are refs"
   - "Everything except the release assets"
@@ -426,7 +426,7 @@ goal: |
 
   `closed-by.txt`: one line per closed issue, in increasing issue order, holding the issue number and the short hash of the commit whose `Fixes` trailer names it, separated by two spaces.
 
-  `unknown.txt`: the number, without a `#`, of every issue a `Fixes` trailer names that the service does not have — one per line.
+  `unknown.txt`: the number, without a `#`, of every issue a `Fixes` trailer names that the service does not have, one per line.
 hints:
   - 'git log --format can print a trailer value and the short hash on one line.'
   - 'jq -r over .issues[] gives you the service side; select(.state == "closed") narrows it.'

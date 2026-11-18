@@ -1,18 +1,18 @@
 id: classes-exam
 title: "Exam: [[classes]]"
 intro: |
-  Six lessons on writing classes in TypeScript. Fields and constructors —
+  Six lessons on writing classes in TypeScript. Fields and constructors:
   typed properties, the strict-initialization rule `TS2564` and its three
   honest fixes, and the parameter-property shorthand that `node` cannot run
-  because it is non-erasable. Access modifiers — `public`, `private` and
+  because it is non-erasable. Access modifiers: `public`, `private` and
   `protected` enforced only at compile time and then erased, against a
   `#private` field that is real runtime privacy, with the errors each wall
-  raises. `readonly` and `static` — a field set once, and a member that
-  lives on the class instead of the instances. Accessors — getters and
+  raises. `readonly` and `static`: a field set once, and a member that
+  lives on the class instead of the instances. Accessors: getters and
   setters that make a method look like a field, a getter-only property that
-  is read-only, and the `accessor` keyword. Inheritance and abstract —
+  is read-only, and the `accessor` keyword. Inheritance and abstract:
   `extends`, `super` ordering, `override`, and an abstract base that cannot
-  be instantiated. And implementing interfaces — a compile-time check that
+  be instantiated. And implementing interfaces: a compile-time check that
   adds no members and no runtime code.
 
   The questions check that you can predict which wall an access hits, what
@@ -44,7 +44,7 @@ questions:
   - id: e-cl-definite
     question: "What does the `!` in `value!: string` do?"
     options:
-      - text: "Disables the strict-initialization check for that field — a promise it is assigned before use, with no runtime check"
+      - text: "Disables the strict-initialization check for that field: a promise it is assigned before use, with no runtime check"
         correct: true
       - "Makes the field non-null at runtime by throwing if unset"
       - "Marks the field optional"
@@ -53,7 +53,7 @@ questions:
   - id: e-cl-param-prop
     question: "What does `constructor(public x: number) {}` do?"
     options:
-      - text: "Declares a `public` field `x`, accepts a constructor argument `x`, and assigns the argument to the field — all at once"
+      - text: "Declares a `public` field `x`, accepts a constructor argument `x`, and assigns the argument to the field: all at once"
         correct: true
       - "Declares a local variable `x` inside the constructor only"
       - "Marks the constructor itself as public"
@@ -80,10 +80,10 @@ questions:
   - id: e-cl-private-runtime
     question: "You compile a class with a `private balance` field and run the JavaScript. Can other code read `balance` at runtime?"
     options:
-      - text: "Yes — `private` is erased on compile, leaving an ordinary reachable property"
+      - text: "Yes: `private` is erased on compile, leaving an ordinary reachable property"
         correct: true
-      - "No — the field is deleted from the emitted code"
-      - "No — the runtime throws on any access"
+      - "No: the field is deleted from the emitted code"
+      - "No: the runtime throws on any access"
       - "Only through a getter"
     explain: "TypeScript's `private`, `protected` and `public` are compile-time only. They are enforced then erased, so the field is a normal property at runtime. Use `#private` for real runtime privacy."
   - id: e-cl-hash-private
@@ -98,7 +98,7 @@ questions:
   - id: e-cl-ts2341
     question: "Reading `account.balance` from outside a class where `balance` is `private` gives which error?"
     options:
-      - text: "`TS2341` — the property is private and only accessible within the class"
+      - text: "`TS2341`: the property is private and only accessible within the class"
         correct: true
       - "`TS18013`"
       - "`TS2445`"
@@ -107,7 +107,7 @@ questions:
   - id: e-cl-readonly-where
     question: "Where may a `readonly` field be assigned?"
     options:
-      - text: "In its initializer or in the constructor — nowhere else"
+      - text: "In its initializer or in the constructor: nowhere else"
         correct: true
       - "Anywhere, as long as the value does not change"
       - "In any method"
@@ -116,7 +116,7 @@ questions:
   - id: e-cl-readonly-error
     question: "Reassigning a `readonly` field after construction produces which error?"
     options:
-      - text: "`TS2540` — cannot assign to a read-only property"
+      - text: "`TS2540`: cannot assign to a read-only property"
         correct: true
       - "`TS2564`"
       - "`TS2341`"
@@ -134,7 +134,7 @@ questions:
   - id: e-cl-static-instance
     question: "Reading a `static` member through an instance (`instance.staticThing`) gives which error?"
     options:
-      - text: "`TS2576` — the property is static and lives on the class, not the instance"
+      - text: "`TS2576`: the property is static and lives on the class, not the instance"
         correct: true
       - "`TS2341`"
       - "No error; instances inherit static members"
@@ -143,16 +143,16 @@ questions:
   - id: e-cl-static-shared
     question: "A class has `static count = 0`, and each constructor does `ClassName.count += 1`. After three `new` calls, what is `ClassName.count`?"
     options:
-      - text: "`3` — there is one shared copy on the class that every instance bumps"
+      - text: "`3`: there is one shared copy on the class that every instance bumps"
         correct: true
-      - "`1` — each instance gets its own copy"
-      - "`0` — static fields cannot be mutated"
+      - "`1`: each instance gets its own copy"
+      - "`0`: static fields cannot be mutated"
       - "`undefined`"
     explain: "A static field is one value shared across all instances. Three constructors each add one, so the shared count is `3`."
   - id: e-cl-getter-call
     question: "With a getter `get fahrenheit()`, what does reading `t.fahrenheit` (no parentheses) do?"
     options:
-      - text: "Runs the getter body and returns its result — it looks like a field but executes code"
+      - text: "Runs the getter body and returns its result: it looks like a field but executes code"
         correct: true
       - "Returns a function to call"
       - "Reads a stored field"
@@ -170,7 +170,7 @@ questions:
   - id: e-cl-getter-only
     question: "A property has a getter and no setter. What happens if you assign to it?"
     options:
-      - text: "`TS2540` — it is read-only, the same error a `readonly` field gives"
+      - text: "`TS2540`: it is read-only, the same error a `readonly` field gives"
         correct: true
       - "The assignment silently succeeds"
       - "`TS2341`"
@@ -179,7 +179,7 @@ questions:
   - id: e-cl-auto-accessor
     question: "Why does `node box.ts` fail on `accessor label = \"empty\"` while `tsx box.ts` runs it?"
     options:
-      - text: "`accessor` expands into a getter, setter and backing field — non-erasable syntax `node` cannot strip but `tsx` transforms"
+      - text: "`accessor` expands into a getter, setter and backing field: non-erasable syntax `node` cannot strip but `tsx` transforms"
         correct: true
       - "`accessor` is a type `node` cannot parse"
       - "`tsx` is a newer `node`"
@@ -195,7 +195,7 @@ questions:
       - "To make the class abstract"
     explain: "A derived instance is set up by the base constructor first. Touching `this` before `super` is `TS17009`, and omitting `super` is `TS2377`."
   - id: e-cl-override
-    question: "With `noImplicitOverride` on, a subclass method that replaces a base method but lacks the `override` keyword gives which error — and what does the keyword protect against?"
+    question: "With `noImplicitOverride` on, a subclass method that replaces a base method but lacks the `override` keyword gives which error, and what does the keyword protect against?"
     options:
       - text: "`TS4114`; it protects against a renamed base method silently turning the subclass method into a new, unlinked one"
         correct: true
@@ -206,7 +206,7 @@ questions:
   - id: e-cl-abstract-new
     question: "`abstract class Shape { abstract area(): number }`. What does `new Shape()` produce?"
     options:
-      - text: "`TS2511` — an abstract class cannot be instantiated"
+      - text: "`TS2511`: an abstract class cannot be instantiated"
         correct: true
       - "A `Shape` whose `area` returns `undefined`"
       - "`TS2515`"

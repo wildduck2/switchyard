@@ -62,7 +62,7 @@ R  "notes/caff\303\250.txt" -> notes/coffee.txt
 ?? "a new file.txt"
 ```
 
-Four awkward names, each a different kind of awkward. `notes/day one.txt` has a space. `notes/it's mine.txt` has an apostrophe. `notes/caffè.txt` has a byte above 127. And one file is called `two`, newline, `lines.txt` — a perfectly legal filename on Linux, as `ls -1` demonstrates by printing it across two lines with no indication that it is one entry.
+Four awkward names, each a different kind of awkward. `notes/day one.txt` has a space. `notes/it's mine.txt` has an apostrophe. `notes/caffè.txt` has a byte above 127. And one file is called `two`, newline, `lines.txt`, a perfectly legal filename on Linux, as `ls -1` demonstrates by printing it across two lines with no indication that it is one entry.
 
 The working tree has one of each kind of change on top: a staged rename, a deletion, a modification and an untracked file. Everything from here is about reading that state from a script without the names lying to you.
 
@@ -97,9 +97,9 @@ $ git ls-files | wc -l
 
 This is Git being careful, not Git being unhelpful. Its line-based output would be ambiguous if a filename could contain a newline, so any path with "unusual" characters comes back as a C string literal: double quotes around it, backslash escapes inside. The output stays one record per line, and the price is that the record is now an encoding of the name rather than the name.
 
-`core.quotePath` controls part of that, and only part. Setting it to `false` prints the accented name as the UTF-8 it is — useful when a human is reading, and it is exactly what you want in a terminal — but the newline filename is still quoted, because that quoting is not about non-ASCII bytes, it is about the format staying parseable. Turning off `quotePath` makes the output nicer; it does not make it safe. This is one of the few configuration variables that changes what a command prints rather than what it does, which [[configuration-and-credentials]] calls out as a category to be careful with in scripts.
+`core.quotePath` controls part of that, and only part. Setting it to `false` prints the accented name as the UTF-8 it is (useful when a human is reading, and it is exactly what you want in a terminal) but the newline filename is still quoted, because that quoting is not about non-ASCII bytes, it is about the format staying parseable. Turning off `quotePath` makes the output nicer; it does not make it safe. This is one of the few configuration variables that changes what a command prints rather than what it does, which [[configuration-and-credentials]] calls out as a category to be careful with in scripts.
 
-Then the trap itself: take the last line of `git ls-files`, put it in a variable, and try to use it. The shell dutifully passes the eight characters `"two\nlines.txt"` — with the quotes and the literal backslash — to `ls`, which says there is no such file. There is not. The file is called something else.
+Then the trap itself: take the last line of `git ls-files`, put it in a variable, and try to use it. The shell dutifully passes the eight characters `"two\nlines.txt"` (with the quotes and the literal backslash) to `ls`, which says there is no such file. There is not. The file is called something else.
 
 And notice what `wc -l` says: five, which is correct, because the quoting kept the newline inside one line. The line count survives; the values do not. That is the worst kind of bug, the one where the sanity check passes.
 
@@ -131,15 +131,15 @@ $ for f in $(git ls-files); do printf "[%s]\n" "$f"; done
 ["two\nlines.txt"]
 ```
 
-Every one of these commands takes `-z`, and `-z` changes two things at once: records are terminated by a NUL byte instead of a newline, and pathnames are printed exactly as they are, with no quoting at all. That is safe for one specific reason — a NUL is the one byte a Unix filename cannot contain, because it is what terminates the name in the kernel's own representation.
+Every one of these commands takes `-z`, and `-z` changes two things at once: records are terminated by a NUL byte instead of a newline, and pathnames are printed exactly as they are, with no quoting at all. That is safe for one specific reason: a NUL is the one byte a Unix filename cannot contain, because it is what terminates the name in the kernel's own representation.
 
 Piping NUL-separated output through `tr "\0" "@"` is only so you can see it here; `@` marks every record boundary, and the newline inside the fourth name is visibly inside a record rather than between two.
 
-To actually consume it, `xargs -0` splits on NUL and hands each name to a command as one argument, newline and all. The output shows `[two` and `lines.txt]` on separate lines because the name really does contain a newline — the brackets prove it is one argument.
+To actually consume it, `xargs -0` splits on NUL and hands each name to a command as one argument, newline and all. The output shows `[two` and `lines.txt]` on separate lines because the name really does contain a newline: the brackets prove it is one argument.
 
 To count records, count the separators: `tr -dc "\0" | wc -c` deletes everything that is not a NUL and counts what is left. Five files, five NULs. Do not reach for `wc -l` on a `-z` stream; there are no lines in it, and a filename containing a newline would be counted twice.
 
-Last, the classic. `for f in $(git ls-files)` splits the command's output on whitespace, so two files with spaces in their names become four words, and the quoted one arrives with its quotes attached — seven iterations for five files, none of which can be opened. Word splitting is not Git's fault and no Git option can fix it; the fix is to stop putting filenames through the shell's splitting rules.
+Last, the classic. `for f in $(git ls-files)` splits the command's output on whitespace, so two files with spaces in their names become four words, and the quoted one arrives with its quotes attached: seven iterations for five files, none of which can be opened. Word splitting is not Git's fault and no Git option can fix it; the fix is to stop putting filenames through the shell's splitting rules.
 
 ## Porcelain v2, field by field
 
@@ -157,17 +157,17 @@ R  notes/coffee.txt@notes/caffè.txt@ D notes/it's mine.txt@ M two
 lines.txt@?? a new file.txt@
 ```
 
-`--porcelain=v2` is the format to parse when you want more than names. With `--branch` it starts with header lines — `# branch.oid` and `# branch.head` here, plus `# branch.upstream` and `# branch.ab` when the branch has an upstream to compare against.
+`--porcelain=v2` is the format to parse when you want more than names. With `--branch` it starts with header lines: `# branch.oid` and `# branch.head` here, plus `# branch.upstream` and `# branch.ab` when the branch has an upstream to compare against.
 
 Then one record per changed entry, and every field is positional. Take the deletion:
 
 `1 .D N... 100644 100644 000000 62d0df75... 62d0df75... notes/it's mine.txt`
 
-The leading `1` says this is an ordinary changed entry. `.D` is the two-letter status, staged state first: nothing staged, deleted in the working tree. `N...` is the submodule field, and `N` means this is not a submodule. Then three octal file modes — in `HEAD`, in the index, in the working tree — and the working tree one is `000000` because the file is gone. Then two object ids, in `HEAD` and in the index, identical here because nothing was staged. Then the path, which is the last field and the only one allowed to contain spaces.
+The leading `1` says this is an ordinary changed entry. `.D` is the two-letter status, staged state first: nothing staged, deleted in the working tree. `N...` is the submodule field, and `N` means this is not a submodule. Then three octal file modes (in `HEAD`, in the index, in the working tree) and the working tree one is `000000` because the file is gone. Then two object ids, in `HEAD` and in the index, identical here because nothing was staged. Then the path, which is the last field and the only one allowed to contain spaces.
 
 The rename record starts with `2` and carries two extra things: `R100`, a change letter and a similarity score, and a second path. Its leading `R.` says renamed in the index with nothing unstaged on top.
 
-Below that, `git status -z` — which is porcelain **v1** with NUL separators, since `-z` implies v1 when you do not ask for v2 — shows the other half of what `-z` changes. The `->` between the rename's two paths is gone, and the two paths have swapped places: the new name comes first, then the original. The manual states that reversal explicitly, and it is the kind of detail that only shows up in production, on the one repository where somebody renamed a file.
+Below that, `git status -z` (which is porcelain **v1** with NUL separators, since `-z` implies v1 when you do not ask for v2) shows the other half of what `-z` changes. The `->` between the rename's two paths is gone, and the two paths have swapped places: the new name comes first, then the original. The manual states that reversal explicitly, and it is the kind of detail that only shows up in production, on the one repository where somebody renamed a file.
 
 ## Four records, five NULs
 
@@ -205,11 +205,11 @@ $ git status --porcelain=v2 -z | python3 ../walk.py
 ? b'a new file.txt' None
 ```
 
-Here is where counting separators stops working. The `-z` v2 stream has five NULs but only four entries, because the rename record is `2 ... <path>` NUL `<origPath>` NUL — one record, two NUL-terminated fields. A parser that treats every NUL as a record boundary will read the original path as if it were a whole new record, fail to find a status letter at the front of it, and either crash or silently skip.
+Here is where counting separators stops working. The `-z` v2 stream has five NULs but only four entries, because the rename record is `2 ... <path>` NUL `<origPath>` NUL: one record, two NUL-terminated fields. A parser that treats every NUL as a record boundary will read the original path as if it were a whole new record, fail to find a status letter at the front of it, and either crash or silently skip.
 
 So the rule for v2 is: split on NUL, then walk the pieces, and when a piece starts with `2 `, consume the next piece as that record's original path. That is what the little reader does. Its field arithmetic is the manual's record layout, counted: a `1` record is eight space-separated fields and then the path, so `split(b" ", 8)` leaves the path intact in the ninth slot even when the path contains spaces; a `2` record has nine, because of the score; and `?` and `!` records have one.
 
-The output is the four entries with their real names, and the bytes are visible rather than guessed at — `b'two\nlines.txt'` with a real newline in it, and `b'notes/caff\xc3\xa8.txt'` as the two UTF-8 bytes they always were. This is the point at which a shell pipeline stops being the right tool. A language that can hold a NUL byte in a string takes nine lines; a shell that cannot takes a great deal longer and is usually still wrong.
+The output is the four entries with their real names, and the bytes are visible rather than guessed at: `b'two\nlines.txt'` with a real newline in it, and `b'notes/caff\xc3\xa8.txt'` as the two UTF-8 bytes they always were. This is the point at which a shell pipeline stops being the right tool. A language that can hold a NUL byte in a string takes nine lines; a shell that cannot takes a great deal longer and is usually still wrong.
 
 ## The same information, two field orders
 
@@ -233,7 +233,7 @@ R100@notes/caffè.txt@notes/coffee.txt@
 
 Without `-z`, the fields are tab-separated and the paths are quoted; with `-z`, they are NUL-separated and raw. Both the status letter and the path are their own fields in the `-z` form, so a rename is three fields: `R100`, then a path, then another path.
 
-And the order is **not** the order `git status -z` uses. Here it is `R100` NUL `<old>` NUL `<new>` — original first, the same order the human output prints it in. In `git status`'s `-z` output the rename is new first, old second. Two commands, two orders, both documented, neither guessable. If you are writing something that reads both, write the field order down next to the code.
+And the order is **not** the order `git status -z` uses. Here it is `R100` NUL `<old>` NUL `<new>`: original first, the same order the human output prints it in. In `git status`'s `-z` output the rename is new first, old second. Two commands, two orders, both documented, neither guessable. If you are writing something that reads both, write the field order down next to the code.
 
 Note also that the staged rename only appears under `--cached`: `git diff` with no arguments compares the working tree to the index, where the rename has already happened and nothing is left to say about it. That split is the same one [[everyday-git]] draws between the index and the tree, and it decides which of these commands can see which change.
 
@@ -260,9 +260,9 @@ $ git check-ref-format --branch "a b"
 fatal: 'a b' is not a valid branch name
 ```
 
-After all of that, refs are a relief. `git for-each-ref --format=...` gives you exactly the fields you ask for, and refnames cannot contain a space, a newline, a tilde, a caret, a colon or a control character — `git check-ref-format` refuses `a b` as a branch name for that reason. Line-based parsing of refnames is safe in a way that line-based parsing of pathnames never is.
+After all of that, refs are a relief. `git for-each-ref --format=...` gives you exactly the fields you ask for, and refnames cannot contain a space, a newline, a tilde, a caret, a colon or a control character: `git check-ref-format` refuses `a b` as a branch name for that reason. Line-based parsing of refnames is safe in a way that line-based parsing of pathnames never is.
 
-It still pays to be deliberate. `for-each-ref` has no `-z` — asking for one gets `error: unknown switch`. What it has instead is better: the format string takes `%00`, a literal NUL you can place wherever you want a separator, and `--shell`, which quotes every value the way the shell would need it quoted, so the output can be evaluated directly. Both are worth preferring over hand-assembled separators, because the day a value does contain something surprising — a tag message, an author name, a commit subject, none of which have refname rules — the format has already handled it.
+It still pays to be deliberate. `for-each-ref` has no `-z`: asking for one gets `error: unknown switch`. What it has instead is better: the format string takes `%00`, a literal NUL you can place wherever you want a separator, and `--shell`, which quotes every value the way the shell would need it quoted, so the output can be evaluated directly. Both are worth preferring over hand-assembled separators, because the day a value does contain something surprising (a tag message, an author name, a commit subject, none of which have refname rules) the format has already handled it.
 
 One detail if you use `%00`: `for-each-ref` still ends each entry with a newline, so the stream is `<ref>` NUL newline, not a pure NUL-separated list. The same is true of any `%00` you put in a format; it adds a separator, it does not replace the line ending. [[refs-and-storage]] has the full refname grammar if you want to know exactly what else is forbidden.
 
@@ -319,15 +319,15 @@ $ MANWIDTH=78 git help status 2>/dev/null | col -bx | sed -n "/^       Pathname 
 
 Five passages, and together they are the whole specification.
 
-`-z` terminates entries with NUL instead of LF, and implies `--porcelain=v1` if no other format is given — which is why `git status -z` is v1 and not v2, a surprise exactly once.
+`-z` terminates entries with NUL instead of LF, and implies `--porcelain=v1` if no other format is given, which is why `git status -z` is v1 and not v2, a surprise exactly once.
 
-The quoting rule for the short format: if a filename contains whitespace or other nonprintable characters, that field will be quoted in the manner of a C string literal, surrounded by double quotes and with interior special characters backslash-escaped. "In the manner of a C string literal" is the part to take seriously — undoing it means implementing C escape sequences, including the octal ones, which is a second reason to use `-z` instead.
+The quoting rule for the short format: if a filename contains whitespace or other nonprintable characters, that field will be quoted in the manner of a C string literal, surrounded by double quotes and with interior special characters backslash-escaped. "In the manner of a C string literal" is the part to take seriously: undoing it means implementing C escape sequences, including the octal ones, which is a second reason to use `-z` instead.
 
 The alternate `-z` format, in three numbered changes: the `->` is omitted and the field order is reversed; a NUL follows each filename, replacing both the space separator and the terminating newline, though a space still separates the status field from the first filename; and filenames containing special characters are not specially formatted, with no quoting or backslash-escaping performed.
 
 The v2 record layouts, which are what the reader in this lesson counts fields against. And the note at the end of the v2 section, which says the same thing one more time: with `-z`, pathnames are printed as is and without any quoting; without it, unusual characters are quoted as explained for `core.quotePath`.
 
-One more line from the v2 section worth carrying away, a few paragraphs above those layouts: tracked entries are printed in an undefined order, and parsers should allow for a mixture of the line types in any order. Do not assume the renames come first, or that untracked files come last. Read the leading character of each record and dispatch on it — which, conveniently, is also the only way to know how many NULs the record is going to use.
+One more line from the v2 section worth carrying away, a few paragraphs above those layouts: tracked entries are printed in an undefined order, and parsers should allow for a mixture of the line types in any order. Do not assume the renames come first, or that untracked files come last. Read the leading character of each record and dispatch on it, which, conveniently, is also the only way to know how many NULs the record is going to use.
 
 The next lesson stays with scripts but moves from output to input: validating a revision somebody handed you, keeping paths and options apart with `--`, and telling an expected non-zero exit status from a failure.
 
@@ -340,7 +340,7 @@ goal: |
   Count and inspect the tracked files without ever assuming a filename is one line and one word. Write four files in the lab directory:
 
   - `count.txt`: how many files are tracked, counted from a NUL-separated listing by counting its separators;
-  - `split.txt`: how many whitespace-separated words the plain listing produces — the number of iterations a `for` loop over it would do;
+  - `split.txt`: how many whitespace-separated words the plain listing produces, the number of iterations a `for` loop over it would do;
   - `quoted.txt`: how many lines of the plain listing are C-quoted, that is, begin with a double quote;
   - `odd.txt`: the one tracked path that contains a newline, with every newline in it replaced by `@`.
 hints:
@@ -385,10 +385,10 @@ goal: |
   - `kinds.txt`: the first character of each record, in the order they are printed, all on one line;
   - `modes.txt`: the three file modes of the ordinary record whose status is `.D`, in the order the format prints them, on one line.
 hints:
-  - 'Without `-z` the format is one line per entry, because awkward paths are quoted — so a line count is the entry count.'
+  - 'Without `-z` the format is one line per entry, because awkward paths are quoted, so a line count is the entry count.'
   - 'With `-z` the rename record carries a second path in its own NUL-terminated field, which is why the two numbers differ.'
   - '`cut -c1` takes the first character of each line, and `xargs` puts them on one line.'
-  - 'The fields of an ordinary record are the leading `1`, the two-letter status, the submodule field, then the three modes — `cut -d" "` can take a range of fields.'
+  - 'The fields of an ordinary record are the leading `1`, the two-letter status, the submodule field, then the three modes. `cut -d" "` can take a range of fields.'
 checks:
   - name: Four entries changed
     run: "cd /home/learner/lab/debugging-and-automation/records && cat entries.txt"
@@ -421,7 +421,7 @@ goal: |
 
   The `-z` forms of `git status` and `git diff --name-status` both report that rename, and they do not put the two paths in the same order. Record both, as well as the shape of the records. Write four files in the lab directory:
 
-  - `sz.txt`: the whole first rename record from `git status -z` — the status field and both paths — on one line, with the NULs turned into spaces;
+  - `sz.txt`: the whole first rename record from `git status -z` (the status field and both paths) on one line, with the NULs turned into spaces;
   - `dz.txt`: the same for the staged rename as `git diff --name-status -z` prints it, on one line;
   - `fields.txt`: how many NUL-terminated fields the whole `git diff --cached --name-status -z` output has;
   - `tabs.txt`: how many tab characters the same diff prints without `-z`.
@@ -505,7 +505,7 @@ options:
   - text: "The terminal added the quotes for display, and the string the script received is the real name"
   - text: "The file was committed from a system with different line endings, and the quoting is how Git records that"
 explain: |
-  Git's line-based output would be ambiguous if a path could contain a newline, so any path with whitespace or nonprintable characters comes back quoted in the manner of a C string literal — double quotes around it, backslash escapes inside. The line count stays honest, which is precisely why this bug survives review: the script counts the right number of files and then fails to open one of them. Undoing the quoting means implementing C escape sequences, octal escapes included. Asking for `-z` instead means the pathnames arrive exactly as they are, with a NUL between them, and NUL is the one byte a filename cannot contain.
+  Git's line-based output would be ambiguous if a path could contain a newline, so any path with whitespace or nonprintable characters comes back quoted in the manner of a C string literal: double quotes around it, backslash escapes inside. The line count stays honest, which is precisely why this bug survives review: the script counts the right number of files and then fails to open one of them. Undoing the quoting means implementing C escape sequences, octal escapes included. Asking for `-z` instead means the pathnames arrive exactly as they are, with a NUL between them, and NUL is the one byte a filename cannot contain.
 ```
 
 ```quiz
@@ -518,7 +518,7 @@ options:
   - text: "Whenever a path contains a space, because the path field is not the last field"
   - text: "Never: in v2 every NUL is a record boundary, which is the point of the format"
 explain: |
-  Four changed entries can produce five NULs. The ordinary record — the one that starts with `1` — is eight space-separated fields followed by the path, all in one NUL-terminated piece, and the path is last so spaces in it are harmless. The rename record starts with `2`, has one extra field for the change letter and similarity score, and then puts the original path in its own NUL-terminated field after the new one. A parser that counts separators instead of reading the leading character will treat that original path as a record, find no status in it, and either crash or quietly drop an entry. Dispatch on the first character of each record; it tells you how many fields the record is going to use.
+  Four changed entries can produce five NULs. The ordinary record (the one that starts with `1`) is eight space-separated fields followed by the path, all in one NUL-terminated piece, and the path is last so spaces in it are harmless. The rename record starts with `2`, has one extra field for the change letter and similarity score, and then puts the original path in its own NUL-terminated field after the new one. A parser that counts separators instead of reading the leading character will treat that original path as a record, find no status in it, and either crash or quietly drop an entry. Dispatch on the first character of each record; it tells you how many fields the record is going to use.
 ```
 
 ```quiz
@@ -531,7 +531,7 @@ options:
   - text: "`git diff -z` omits the original path entirely, since the rename is already staged"
   - text: "The order depends on the similarity score, with the higher-scoring path printed first in both"
 explain: |
-  The `git status` manual states the reversal outright: in the `-z` format the arrow is omitted from rename entries and the field order is reversed, so `from -> to` becomes `to from`. `git diff --name-status -z` does not reverse anything — it prints the status field, then the original path, then the new one, the same order as its human output. Nothing about either choice is guessable, and both are stable, documented behaviour that scripts rely on. If you are writing code that reads both, write the field order in a comment beside each parser; if you are reading someone else's code, that comment is the first thing to check when renames come out backwards.
+  The `git status` manual states the reversal outright: in the `-z` format the arrow is omitted from rename entries and the field order is reversed, so `from -> to` becomes `to from`. `git diff --name-status -z` does not reverse anything. It prints the status field, then the original path, then the new one, the same order as its human output. Nothing about either choice is guessable, and both are stable, documented behaviour that scripts rely on. If you are writing code that reads both, write the field order in a comment beside each parser; if you are reading someone else's code, that comment is the first thing to check when renames come out backwards.
 ```
 
 ```quiz

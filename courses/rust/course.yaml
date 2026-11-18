@@ -970,7 +970,7 @@ modules:
         objective: "Turn a byte offset into the diagnostic a compiler would print: the line, carets under the mistake, what was expected and what to do."
       - id: precedence-and-recursion
         title: "Precedence and recursion"
-        objective: "Give the language or and brackets, and build the tree that says what binds to what — with a function per level, and again as a table."
+        objective: "Give the language or and brackets, and build the tree that says what binds to what, with a function per level, and again as a table."
       - id: pest-and-grammars
         title: "pest and grammars"
         objective: "Put the grammar in a file and let a macro generate the parser, then walk the pairs it gives back into the same tree."

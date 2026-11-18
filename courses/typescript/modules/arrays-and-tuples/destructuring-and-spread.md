@@ -1,7 +1,7 @@
 ---
 id: destructuring-and-spread
 title: Destructuring and spread
-summary: "Two pieces of syntax built on `...` and `[ ]` make arrays pleasant to work with: destructuring pulls elements out by position into named variables — with holes to skip, a rest to gather the tail, and defaults for missing slots — and spread expands an array back out, to copy it, merge two together, or pass its elements as separate arguments. This lesson uses both, and notes that a spread copy is shallow."
+summary: "Two pieces of syntax built on `...` and `[ ]` make arrays pleasant to work with: destructuring pulls elements out by position into named variables (with holes to skip, a rest to gather the tail, and defaults for missing slots), and spread expands an array back out, to copy it, merge two together, or pass its elements as separate arguments. This lesson uses both, and notes that a spread copy is shallow."
 minutes: 25
 objectives:
   - "Pull elements out by position with array destructuring"
@@ -45,7 +45,7 @@ $ node basic.ts
 10 20
 ```
 
-`first` takes the element at position `0`, `second` the one at position `1`. The names are yours; the positions do the matching. You can skip elements you do not want by leaving a hole — a comma with nothing before it:
+`first` takes the element at position `0`, `second` the one at position `1`. The names are yours; the positions do the matching. You can skip elements you do not want by leaving a hole, a comma with nothing before it:
 
 ```console runnable
 $ cat > skip.ts <<'EOF'
@@ -75,7 +75,7 @@ $ node rest.ts
 [ 2, 3, 4 ]
 ```
 
-`head` is `1`; `tail` is a brand-new `[2, 3, 4]`. The rest element is typed as an array of the element type — for a `number[]` source, `tail` is `number[]`:
+`head` is `1`; `tail` is a brand-new `[2, 3, 4]`. The rest element is typed as an array of the element type (for a `number[]` source, `tail` is `number[]`):
 
 ```console runnable
 $ cat > resttype.ts <<'EOF'
@@ -90,11 +90,11 @@ declare const nums: number[];
 declare const head: number, tail: number[];
 ```
 
-(The compiler lists the names it finds; `head` is `number` and `tail` is `number[]`.) The rest element must come last — there is no way to gather a middle, since the compiler would not know where the tail ends.
+(The compiler lists the names it finds; `head` is `number` and `tail` is `number[]`.) The rest element must come last: there is no way to gather a middle, since the compiler would not know where the tail ends.
 
 ## Defaults fill a missing slot
 
-If a position has no element — the array was shorter than the pattern — the variable is `undefined`. Give it a default with `=` to supply a value instead:
+If a position has no element (the array was shorter than the pattern), the variable is `undefined`. Give it a default with `=` to supply a value instead:
 
 ```console runnable
 $ cat > default.ts <<'EOF'
@@ -106,13 +106,13 @@ $ node default.ts
 1 200
 ```
 
-`a` got the real element `1`; `b` had no element, so its default `200` applied. A default fires only when the slot is `undefined` — exactly the `??` rule from the operators module, in pattern form.
+`a` got the real element `1`; `b` had no element, so its default `200` applied. A default fires only when the slot is `undefined`, exactly the `??` rule from the operators module, in pattern form.
 
 ```quiz
 id: ds-rest-position
 question: "Where must a rest element `...rest` appear in a destructuring pattern?"
 options:
-  - text: "Last — it gathers every remaining element, so nothing can follow it"
+  - text: "Last: it gathers every remaining element, so nothing can follow it"
     correct: true
   - "First, before the named variables"
   - "Anywhere in the pattern"
@@ -142,7 +142,7 @@ $ node spread.ts
 [ 1, 2, 3, 4, 5 ]
 ```
 
-`[...low, ...high]` lays both arrays' elements into a new one, `[1, 2, 3, 4]`. `[...all]` makes a copy — and pushing `5` onto the copy leaves `all` unchanged, proving they are separate arrays. This is the idiomatic way to copy an array or add to it without mutating the original.
+`[...low, ...high]` lays both arrays' elements into a new one, `[1, 2, 3, 4]`. `[...all]` makes a copy, and pushing `5` onto the copy leaves `all` unchanged, proving they are separate arrays. This is the idiomatic way to copy an array or add to it without mutating the original.
 
 Spread also turns an array into separate arguments for a function that expects them, like `Math.max`, which takes numbers rather than an array:
 
@@ -178,7 +178,7 @@ Pushing into `copy[0]` also changed `nested[0]`, because both arrays hold the *s
 - **Putting a rest element anywhere but last.** `[...rest, last]` is a syntax error. The rest gathers the tail, so it comes at the end.
 - **Expecting a spread copy to be deep.** `[...arr]` copies one level. Nested objects and arrays are shared. Use `structuredClone` for a deep copy.
 - **Confusing gather and spread.** `...` on the left of `=` (in a pattern) gathers; `...` in an expression spreads. Same symbol, opposite directions.
-- **Forgetting a default only fires on `undefined`.** `[a = 5] = [0]` gives `a === 0`, not `5` — `0` is present, so the default does not apply.
+- **Forgetting a default only fires on `undefined`.** `[a = 5] = [0]` gives `a === 0`, not `5`; `0` is present, so the default does not apply.
 ```
 
 ## Practice
@@ -222,7 +222,7 @@ solution: |
 id: ds-merge-copy
 title: Merge two arrays without mutating
 goal: |
-  Still in `~/lab/arrays-and-tuples/destructure`, write `merge.ts` with `const a = [1, 2]` and `const b = [3, 4]`. Build `const both` by spreading `a` then `b`. Push `5` onto `both`, then print `both` and then `a` — proving `a` was not touched.
+  Still in `~/lab/arrays-and-tuples/destructure`, write `merge.ts` with `const a = [1, 2]` and `const b = [3, 4]`. Build `const both` by spreading `a` then `b`. Push `5` onto `both`, then print `both` and then `a`, proving `a` was not touched.
 
   The output must be exactly:
 

@@ -10,17 +10,17 @@ objectives:
   - "Return failure as a `Result` value and read it by narrowing, instead of throwing"
   - "Choose immutable data and pure functions as the default, and know when mutation is still fine"
 sources:
-  - title: "TypeScript Handbook: Object Types — readonly properties"
+  - title: "TypeScript Handbook: Object Types (readonly properties)"
     url: https://www.typescriptlang.org/docs/handbook/2/objects.html#readonly-properties
-  - title: "TypeScript Handbook: Everyday Types — const assertions"
+  - title: "TypeScript Handbook: Everyday Types (const assertions)"
     url: https://www.typescriptlang.org/docs/handbook/2/everyday-types.html#const-assertions
-  - title: "TypeScript Handbook: Utility Types — Readonly"
+  - title: "TypeScript Handbook: Utility Types (Readonly)"
     url: https://www.typescriptlang.org/docs/handbook/utility-types.html#readonlytype
 resources:
   - title: "TypeScript Handbook: ReadonlyArray"
     url: https://www.typescriptlang.org/docs/handbook/2/objects.html#the-readonlyarray-type
     kind: reference
-    note: "The exact rules for `readonly T[]` and `ReadonlyArray<T>` — which array methods survive and which are gone — for when you need to look up whether a given operation is allowed."
+    note: "The exact rules for `readonly T[]` and `ReadonlyArray<T>` (which array methods survive and which are gone) for when you need to look up whether a given operation is allowed."
   - title: "MDN: Array.prototype.map()"
     url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Array/map
     kind: docs
@@ -48,7 +48,7 @@ $ tsc --noEmit readonly.ts
 readonly.ts(3,3): error TS2540: Cannot assign to 'x' because it is a read-only property.
 ```
 
-**TS2540** is the compiler stopping a mutation it was told not to allow. `readonly` is a compile-time guarantee only — it disappears at runtime, so nothing physically freezes the object — but within type-checked code it means a `Point` you receive cannot be changed under you. That is what lets you pass a `Point` to ten functions without wondering which one rewrites it.
+**TS2540** is the compiler stopping a mutation it was told not to allow. `readonly` is a compile-time guarantee only (it disappears at runtime, so nothing physically freezes the object) but within type-checked code it means a `Point` you receive cannot be changed under you. That is what lets you pass a `Point` to ten functions without wondering which one rewrites it.
 
 Arrays have their own immutable form. `readonly number[]` (equivalently `ReadonlyArray<number>`) is an array with every mutating method removed:
 
@@ -62,7 +62,7 @@ $ tsc --noEmit roarray.ts
 roarray.ts(2,4): error TS2339: Property 'push' does not exist on type 'readonly number[]'.
 ```
 
-`push` does not *exist* on a `readonly number[]` — **TS2339**, property does not exist — because the read-only array type simply has no mutating methods in it. `map`, `filter`, `slice` and the rest are still there, because they return a *new* array and never touch the original. So a `readonly` array pushes you toward the non-mutating operations by making the mutating ones unavailable. `[[arrays-and-tuples]]` covers the array types in full; `Readonly<T>` from `[[utility-types]]` does the same for every property of an object type at once.
+`push` does not *exist* on a `readonly number[]` (**TS2339**, property does not exist) because the read-only array type simply has no mutating methods in it. `map`, `filter`, `slice` and the rest are still there, because they return a *new* array and never touch the original. So a `readonly` array pushes you toward the non-mutating operations by making the mutating ones unavailable. `[[arrays-and-tuples]]` covers the array types in full; `Readonly<T>` from `[[utility-types]]` does the same for every property of an object type at once.
 
 ## `as const`: freeze and narrow
 
@@ -97,7 +97,7 @@ $ tsc --noEmit asconst.ts
 asconst.ts(9,4): error TS2345: Argument of type '"settings"' is not assignable to parameter of type '"about" | "contact" | "home"'.
 ```
 
-Without `as const`, `routes` would be `string[]` and `typeof routes[number]` would be `string` — useless as a constraint. *With* `as const`, `routes` is `readonly ["home", "about", "contact"]`, and `typeof routes[number]` is the union `"about" | "contact" | "home"`. Now `go("settings")` is **TS2345**: `"settings"` is not one of the routes. You wrote the list of routes exactly once, as data, and derived the type from it — change the array and the type changes with it. `[[enums-and-const]]` compares this pattern with enums, and `[[typeof-and-type-queries]]` covers `typeof value` in depth.
+Without `as const`, `routes` would be `string[]` and `typeof routes[number]` would be `string`, useless as a constraint. *With* `as const`, `routes` is `readonly ["home", "about", "contact"]`, and `typeof routes[number]` is the union `"about" | "contact" | "home"`. Now `go("settings")` is **TS2345**: `"settings"` is not one of the routes. You wrote the list of routes exactly once, as data, and derived the type from it: change the array and the type changes with it. `[[enums-and-const]]` compares this pattern with enums, and `[[typeof-and-type-queries]]` covers `typeof value` in depth.
 
 ```quiz
 id: fp-as-const
@@ -113,13 +113,13 @@ explain: "`as const` freezes the value (every element read-only) and narrows eac
 
 ## Pure functions
 
-A **pure** function's result depends only on its arguments, and calling it changes nothing outside itself — no mutated inputs, no writes to shared state, no I/O. Purity is what made the injected `greet` in `[[dependency-injection]]` testable: once the clock was an argument, the function's output was fully determined by what you passed. The same property makes pure functions safe to compose, reorder and cache, because calling one can never surprise a caller by altering something elsewhere.
+A **pure** function's result depends only on its arguments, and calling it changes nothing outside itself: no mutated inputs, no writes to shared state, no I/O. Purity is what made the injected `greet` in `[[dependency-injection]]` testable: once the clock was an argument, the function's output was fully determined by what you passed. The same property makes pure functions safe to compose, reorder and cache, because calling one can never surprise a caller by altering something elsewhere.
 
 The discipline is small: take what you need as parameters, return a new value, and do not reach outside. A function that sorts by returning a new array (`[...xs].sort()`) is pure; one that sorts its argument in place (`xs.sort()`, which mutates) is not. Prefer the non-mutating form as the default, and you get functions you can trust in any order.
 
 ## Errors as values: `Result`
 
-Throwing is invisible in a type. A function typed `(s: string) => number` might return a number *or* blow up, and the signature does not say which. The functional alternative is to make failure part of the return type — a **`Result`** — so the compiler forces the caller to handle it:
+Throwing is invisible in a type. A function typed `(s: string) => number` might return a number *or* blow up, and the signature does not say which. The functional alternative is to make failure part of the return type (a **`Result`**) so the compiler forces the caller to handle it:
 
 ```console runnable
 $ mkdir -p ~/lab/design/fp
@@ -154,11 +154,11 @@ port 8080
 error: not a port: x
 ```
 
-`Result<T, E>` is a discriminated union — a success carrying a `value` or a failure carrying an `error`, told apart by the `ok` flag. `parsePort` returns one or the other, and because the type says so, the caller cannot reach `r.value` without first checking `r.ok`: inside `if (r.ok)` the type narrows to the success arm and `r.value` is available; in the `else` only `r.error` is. Failure is no longer a hidden escape hatch — it is a value the type system makes you read. `[[errors-and-result-types]]` builds this pattern out fully, including when a thrown exception is still the better choice; the discriminated-union machinery under it is the subject of the next lesson, `[[modeling-with-types]]`.
+`Result<T, E>` is a discriminated union (a success carrying a `value` or a failure carrying an `error`, told apart by the `ok` flag). `parsePort` returns one or the other, and because the type says so, the caller cannot reach `r.value` without first checking `r.ok`: inside `if (r.ok)` the type narrows to the success arm and `r.value` is available; in the `else` only `r.error` is. Failure is no longer a hidden escape hatch: it is a value the type system makes you read. `[[errors-and-result-types]]` builds this pattern out fully, including when a thrown exception is still the better choice; the discriminated-union machinery under it is the subject of the next lesson, `[[modeling-with-types]]`.
 
 ## The default, and its limits
 
-Treat immutable data and pure functions as the default and you remove whole categories of bug: no value changes while you are looking away, no function fails in a way its type did not admit. That is not a vow of purity. Mutation is fine and often clearer when it is *local* — a counter inside a loop, building up an array before returning it — because nothing outside the function can observe it. The line to hold is at the boundary: do not hand out mutable references to shared state, and do not let a function quietly change an argument its caller still owns. Keep mutation private and the composed whole stays easy to reason about.
+Treat immutable data and pure functions as the default and you remove whole categories of bug: no value changes while you are looking away, no function fails in a way its type did not admit. That is not a vow of purity. Mutation is fine and often clearer when it is *local* (a counter inside a loop, building up an array before returning it) because nothing outside the function can observe it. The line to hold is at the boundary: do not hand out mutable references to shared state, and do not let a function quietly change an argument its caller still owns. Keep mutation private and the composed whole stays easy to reason about.
 
 ## Mistakes
 
@@ -166,7 +166,7 @@ Treat immutable data and pure functions as the default and you remove whole cate
 - **Treating `readonly` as a runtime guarantee.** It is checked only by the compiler and erased in the emitted JavaScript. Untyped code, or a cast to a mutable type, can still change the object. `readonly` protects your type-checked code, not the running bytes.
 - **Forgetting `as const` on a literal you want narrowed.** Without it, `["a", "b"]` is `string[]` and you lose the literal union. Any time you derive a type from a value's literals, the `as const` is what makes it work.
 - **Mutating an argument.** A function that sorts, reverses or pushes into a parameter changes a value its caller still holds. Copy first (`[...xs]`) or use the non-mutating method, so the function stays pure from the caller's view.
-- **Throwing where a `Result` was expected.** Mixing a `Result` return with a thrown exception for the same failure defeats the point — the caller checks `ok` and still gets surprised by a throw. Pick one way to report a given failure.
+- **Throwing where a `Result` was expected.** Mixing a `Result` return with a thrown exception for the same failure defeats the point: the caller checks `ok` and still gets surprised by a throw. Pick one way to report a given failure.
 - **Reaching for `.value` before checking `ok`.** On a `Result`, the success field only exists after the type has narrowed. Always branch on the discriminant first; the compiler enforces it, so a cast to skip the check is a bug waiting to happen.
 ```
 
@@ -176,7 +176,7 @@ Treat immutable data and pure functions as the default and you remove whole cate
 id: fp-readonly-reject
 title: Make the compiler reject a mutation
 goal: |
-  Work in `~/lab/design/task-ro`. Write `settings.ts` that declares `type Settings = { readonly theme: string; readonly fontSize: number }`, creates a `Settings` value, and then — on the next line — tries to reassign its `theme` property.
+  Work in `~/lab/design/task-ro`. Write `settings.ts` that declares `type Settings = { readonly theme: string; readonly fontSize: number }`, creates a `Settings` value, and then, on the next line, tries to reassign its `theme` property.
 
   Running `tsc --noEmit settings.ts` must report a read-only assignment error (TS2540).
 setup: |
@@ -184,7 +184,7 @@ setup: |
 hints:
   - 'Both properties must be marked `readonly` in the type.'
   - 'The error you want is TS2540, "Cannot assign to ... because it is a read-only property".'
-  - 'You are proving the compiler *rejects* the mutation — the file is meant to fail type-checking.'
+  - 'You are proving the compiler *rejects* the mutation: the file is meant to fail type-checking.'
 checks:
   - name: The file marks both fields readonly
     run: 'cd /home/learner/lab/design/task-ro && grep -o "readonly" settings.ts | wc -l | tr -d " "'
@@ -213,7 +213,7 @@ setup: |
   mkdir -p /home/learner/lab/design/task-result
 hints:
   - 'Even check: `n % 2 === 0`.'
-  - 'You must branch on `r.ok` before touching `r.value` or `r.error` — the compiler only lets you read the field that belongs to the arm you narrowed into.'
+  - 'You must branch on `r.ok` before touching `r.value` or `r.error`: the compiler only lets you read the field that belongs to the arm you narrowed into.'
   - 'Print `"even " + r.value` in the success branch and `"rejected: " + r.error` in the failure branch.'
 checks:
   - name: Both outcomes are read through the ok discriminant

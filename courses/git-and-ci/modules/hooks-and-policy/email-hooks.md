@@ -96,7 +96,7 @@ The order is `applypatch-msg`, then Git's own `Applying:` line, then `pre-applyp
 
 `applypatch-msg` is handed one argument, a file called `.git/rebase-apply/final-commit`. That is the message as it came out of the mail, before anything has been applied: the hook runs first, so it can judge the message without the working tree having moved. `pre-applypatch` gets nothing, and runs when the change is in the index and the commit has not yet been made. `post-applypatch` gets nothing either, and runs when the commit is already there.
 
-And `pre-commit` and `commit-msg` did not run at all. They are installed, they are executable, and `git am` ignored them — it has its own three, and they are the ones a mail-driven project writes its rules into.
+And `pre-commit` and `commit-msg` did not run at all. They are installed, they are executable, and `git am` ignored them: it has its own three, and they are the ones a mail-driven project writes its rules into.
 
 ## The message hook can edit, not only judge
 
@@ -165,7 +165,7 @@ M  stalls.md
 $ git am --abort
 ```
 
-The message hook passed, the patch was applied, and only then did `pre-applypatch` say no. `git status` shows `stalls.md` already staged. This hook is the one to use for a rule about the *content* of a change — a test suite, a lint run, a path that is not accepted by mail — because the files are there to look at. The price is that a refusal here leaves a modified index, and `git am --abort` is doing more work than it was a moment ago.
+The message hook passed, the patch was applied, and only then did `pre-applypatch` say no. `git status` shows `stalls.md` already staged. This hook is the one to use for a rule about the *content* of a change (a test suite, a lint run, a path that is not accepted by mail) because the files are there to look at. The price is that a refusal here leaves a modified index, and `git am --abort` is doing more work than it was a moment ago.
 
 ## The last hook cannot refuse anything
 
@@ -185,7 +185,7 @@ $ git log --oneline -1
 d85c222 add the cheese stall
 ```
 
-The hook exited 7, said so, and the commit stands. `git am` reports success. `post-applypatch` is for telling somebody — a notification, a log line, a build trigger — and not for guarding anything, exactly as `post-commit` is not.
+The hook exited 7, said so, and the commit stands. `git am` reports success. `post-applypatch` is for telling somebody (a notification, a log line, a build trigger) and not for guarding anything, exactly as `post-commit` is not.
 
 ## What `--no-verify` skips
 
@@ -242,7 +242,7 @@ show-header: the envelope for patch 1 would be
 Dry-Sent [PATCH 1/4] yard: add the stall list
 ```
 
-Those are the real headers for this run: the addresses as resolved, the subject as it will appear, the message identifier, and the mailer. A hook that checks a project's addressing rules — that patches always go to the list, that a subject carries the right prefix — reads that file rather than guessing from the patch.
+Those are the real headers for this run: the addresses as resolved, the subject as it will appear, the message identifier, and the mailer. A hook that checks a project's addressing rules (that patches always go to the list, that a subject carries the right prefix) reads that file rather than guessing from the patch.
 
 ## A refusal stops the whole series
 

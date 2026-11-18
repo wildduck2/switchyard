@@ -1,7 +1,7 @@
 ---
 id: avoiding-conditional-soup
 title: "Avoiding conditional soup"
-summary: "A conditional type is powerful enough to encode almost any type-level logic, which is exactly why it is easy to overuse — a deeply nested chain of `extends ? :` becomes unreadable long before it becomes wrong. This lesson is about restraint: naming the intermediate types a condition tests so each line reads in plain words, replacing a long chain that maps known keys to values with an indexed-access lookup, and recognising the point where a conditional type is the wrong tool and a mapped type or a different design is the right one. The goal is type code a teammate can read."
+summary: "A conditional type is powerful enough to encode almost any type-level logic, which is exactly why it is easy to overuse. A deeply nested chain of `extends ? :` becomes unreadable long before it becomes wrong. This lesson is about restraint: naming the intermediate types a condition tests so each line reads in plain words, replacing a long chain that maps known keys to values with an indexed-access lookup, and recognising the point where a conditional type is the wrong tool and a mapped type or a different design is the right one. The goal is type code a teammate can read."
 minutes: 23
 objectives:
   - "Name intermediate types instead of inlining long union conditions"
@@ -61,7 +61,7 @@ describe.ts(8,7): error TS2322: Type '"x"' is not assignable to type '"array"'.
 describe.ts(9,7): error TS2322: Type '"x"' is not assignable to type '"object"'.
 ```
 
-Same results — `Describe<number>` is `"primitive"`, `Describe<string[]>` is `"array"`, `Describe<{ id: 1 }>` is `"object"` — but `T extends Primitive` tells the reader *what* is being asked without making them decode a seven-member union first. The named alias costs one line and buys clarity at every use. Naming the thing you test is the single highest-value habit in type code.
+Same results (`Describe<number>` is `"primitive"`, `Describe<string[]>` is `"array"`, `Describe<{ id: 1 }>` is `"object"`), but `T extends Primitive` tells the reader *what* is being asked without making them decode a seven-member union first. The named alias costs one line and buys clarity at every use. Naming the thing you test is the single highest-value habit in type code.
 
 ```quiz
 id: cs-name
@@ -72,7 +72,7 @@ options:
   - "It changes the resolved type to be more precise"
   - "Inlining a union in a condition is a syntax error"
   - "It makes the conditional distribute differently"
-explain: "Naming the union is purely for readability and reuse — the resolved type is identical. `T extends Primitive` states the question; a seven-member inline union makes the reader decode it first."
+explain: "Naming the union is purely for readability and reuse. The resolved type is identical. `T extends Primitive` states the question; a seven-member inline union makes the reader decode it first."
 ```
 
 ## Replace a key-to-value chain with a lookup
@@ -87,7 +87,7 @@ type TitleOf<R> =
   never
 ```
 
-The same mapping is clearer as an object type indexed by the key — the data and the lookup are separated, and adding a route is one line in the object:
+The same mapping is clearer as an object type indexed by the key. The data and the lookup are separated, and adding a route is one line in the object:
 
 ```console runnable
 $ cat > lookup.ts <<'EOF'
@@ -106,7 +106,7 @@ $ tsc --noEmit lookup.ts
 lookup.ts(9,7): error TS2322: Type '"Home Page"' is not assignable to type '"About Us"'.
 ```
 
-`TitleOf<"about">` is `"About Us"`, read straight out of the object by indexed access — the [[keyof-and-indexed-access]] technique. The object *is* the mapping; there is no ladder to walk. When your conditional chain is really a finite table from keys to values, this is almost always the better shape: it reads as data, it distributes over a union key for free, and a missing key is a type error rather than a silent fall-through to the `never` at the bottom.
+`TitleOf<"about">` is `"About Us"`, read straight out of the object by indexed access, the [[keyof-and-indexed-access]] technique. The object *is* the mapping; there is no ladder to walk. When your conditional chain is really a finite table from keys to values, this is almost always the better shape: it reads as data, it distributes over a union key for free, and a missing key is a type error rather than a silent fall-through to the `never` at the bottom.
 
 ## Know when to stop
 
@@ -116,7 +116,7 @@ Conditional types have a reputation for unreadability, and it is earned by chain
 - **It is a finite key-to-value table.** Use an indexed-access lookup, as above.
 - **It nests more than about three deep, or repeats the same sub-condition.** Extract named helper types for the pieces, the way you would extract a function from a tangled `if`.
 
-A conditional type is right for a genuine branch on an *open* type relationship — "is this `T` a function?", "does this extend `Error`?", "strip `null`." It is wrong as a general programming language for types. The discipline is the same one you apply to runtime code: when a type expression stops fitting in your head, give its parts names or reach for a clearer construct. Type code is read far more than it is written.
+A conditional type is right for a genuine branch on an *open* type relationship: "is this `T` a function?", "does this extend `Error`?", "strip `null`." It is wrong as a general programming language for types. The discipline is the same one you apply to runtime code: when a type expression stops fitting in your head, give its parts names or reach for a clearer construct. Type code is read far more than it is written.
 
 ```mistakes
 - **Inlining a long union into a condition.** `T extends string | number | boolean | ...` makes the reader decode the union first. Name it and test `T extends TheName`.
@@ -175,7 +175,7 @@ solution: |
 id: cs-lookup
 title: Turn a chain into a lookup
 goal: |
-  Still in `~/lab/conditional-types`, replace a key-to-value conditional chain with an indexed-access lookup. Write `status.ts` with `type Code = 200 | 404 | 500` and `type StatusText<C extends Code> = { 200: "OK"; 404: "Not Found"; 500: "Error" }[C]`. (Name it `StatusText`, not `Text` — `Text` is a built-in DOM type and would collide.)
+  Still in `~/lab/conditional-types`, replace a key-to-value conditional chain with an indexed-access lookup. Write `status.ts` with `type Code = 200 | 404 | 500` and `type StatusText<C extends Code> = { 200: "OK"; 404: "Not Found"; 500: "Error" }[C]`. (Name it `StatusText`, not `Text`. `Text` is a built-in DOM type and would collide.)
 
   Add a line `const x: StatusText<404> = "OK"` that stores the wrong text, and run `tsc --noEmit status.ts` to confirm the lookup resolved `StatusText<404>` to `"Not Found"`:
 
@@ -186,7 +186,7 @@ setup: |
   mkdir -p /home/learner/lab/conditional-types
 hints:
   - 'Build an object type keyed by the codes, then index it with `[C]`.'
-  - 'No `extends ? :` ladder is needed — the object is the mapping.'
+  - 'No `extends ? :` ladder is needed: the object is the mapping.'
   - 'Storing `"OK"` under `Text<404>` forces the compiler to print `"Not Found"`.'
 checks:
   - name: The lookup maps the code to its text

@@ -1,7 +1,7 @@
 ---
 id: hosting-api-and-webhook-fixtures
 title: "Hosting APIs and webhook fixtures"
-summary: "A hosting service is a database with HTTP in front of it, and the commits it talks about live in your repository. This lesson runs a small REST API on the loopback address, reads proposals, reviews and check runs with curl and jq, correlates every sha it reports against the clone with git cat-file and git merge-base, posts a review, then verifies the HMAC signature on each of four webhook deliveries, finds the tampered one, and applies a forced-push event to the service's store — after asking Git, rather than the payload, whether the push was a rewrite."
+summary: "A hosting service is a database with HTTP in front of it, and the commits it talks about live in your repository. This lesson runs a small REST API on the loopback address, reads proposals, reviews and check runs with curl and jq, correlates every sha it reports against the clone with git cat-file and git merge-base, posts a review, then verifies the HMAC signature on each of four webhook deliveries, finds the tampered one, and applies a forced-push event to the service's store, after asking Git, rather than the payload, whether the push was a rewrite."
 minutes: 65
 objectives:
   - "Start a local REST API, wait for it properly, and read its log"
@@ -36,9 +36,9 @@ resources:
 
 ## A service is a database with HTTP in front of it
 
-Everything a hosting service knows that is not in a repository — proposals, reviews, check runs, issues, who approved what and when — lives in its own database, and it hands that out over an HTTP API. The API is where automation actually meets the service: a script asks for the open proposals, reads the sha each one proposes, and then has to decide whether that sha means anything.
+Everything a hosting service knows that is not in a repository (proposals, reviews, check runs, issues, who approved what and when) lives in its own database, and it hands that out over an HTTP API. The API is where automation actually meets the service: a script asks for the open proposals, reads the sha each one proposes, and then has to decide whether that sha means anything.
 
-It means something only in a repository. The API gives you forty hex characters in a JSON field; whether that commit exists, what it contains, whether it is already merged, is a question for Git. This lesson keeps crossing that line on purpose, because almost every mistake in automation around hosting services is on it — trusting a sha the service reported, acting on a payload nobody verified, or believing a record that was written before the branch moved.
+It means something only in a repository. The API gives you forty hex characters in a JSON field; whether that commit exists, what it contains, whether it is already merged, is a question for Git. This lesson keeps crossing that line on purpose, because almost every mistake in automation around hosting services is on it: trusting a sha the service reported, acting on a payload nobody verified, or believing a record that was written before the branch moved.
 
 The service here is a short Python program serving JSON from one file, on the loopback address. The webhook deliveries are files, because a delivery is just a POST somebody else made: a payload and a few headers, one of which is a signature.
 
@@ -78,7 +78,7 @@ $ git -C work rev-parse refs/review/7/head
 1698ef71212d69ff644b34721da935aeac23dfa2
 ```
 
-The store is the service's whole database: one proposal, with a head, a review and two check runs. The clone has two remotes, the project and the contributor's fork, and the proposal's commits have already been fetched into `refs/review/7/head` — the ref from the previous lessons.
+The store is the service's whole database: one proposal, with a head, a review and two check runs. The clone has two remotes, the project and the contributor's fork, and the proposal's commits have already been fetched into `refs/review/7/head`, the ref from the previous lessons.
 
 ## Starting the service
 
@@ -120,9 +120,9 @@ $ cat api.log
 
 The program's own docstring is the API reference: five GET endpoints and one POST, all answering JSON. It reads the store on every request, so anything that edits `store.json` changes what the API says, with nothing to restart.
 
-It is started in the background with its output redirected, which is how every server in this course is run — the terminal comes back and the log is a file you can read.
+It is started in the background with its output redirected, which is how every server in this course is run: the terminal comes back and the log is a file you can read.
 
-Then the wait. The first attempt failed, because the program had not finished binding the port: `curl: (7) Failed to connect`. `--retry-connrefused` makes curl treat that as a reason to try again rather than a reason to stop, `--retry 10` and `--retry-delay 1` bound how long it will keep at it, and the `200` on the next line is the first answer. That is what waiting for a service looks like — not a fixed sleep, which is a guess about how fast the machine is.
+Then the wait. The first attempt failed, because the program had not finished binding the port: `curl: (7) Failed to connect`. `--retry-connrefused` makes curl treat that as a reason to try again rather than a reason to stop, `--retry 10` and `--retry-delay 1` bound how long it will keep at it, and the `200` on the next line is the first answer. That is what waiting for a service looks like, not a fixed sleep, which is a guess about how fast the machine is.
 
 `-sS` is the pair worth learning first: `-s` turns off the progress meter, and `-S` puts error messages back, because `-s` alone hides them too.
 
@@ -169,7 +169,7 @@ Content-Length: 345
 
 Four ways to ask, and four different things to get back.
 
-`--fail` makes curl exit non-zero on an HTTP error instead of printing the body and exiting 0. The status it exits with is 22, and the body is thrown away — useful in a script that only cares whether the request worked, and infuriating when you are trying to find out why it did not.
+`--fail` makes curl exit non-zero on an HTTP error instead of printing the body and exiting 0. The status it exits with is 22, and the body is thrown away, useful in a script that only cares whether the request worked, and infuriating when you are trying to find out why it did not.
 
 `--fail-with-body` is the same refusal with the body kept: the error line goes to standard error as before, and the server's own explanation follows on standard output. A service that explains its refusals in the body, as most do, is worth reading.
 
@@ -204,9 +204,9 @@ the fork and the service disagree
 
 The service reported a sha. Everything after that is Git.
 
-`git cat-file -t` answers with the object's type if it is in this repository, and fails if it is not: that is the existence check, and it is the first thing a script should do with a sha it was given. Then the commit can be read like any other, and `git merge-base --is-ancestor` answers whether it is already in `main` — exit 1 here, so it is not.
+`git cat-file -t` answers with the object's type if it is in this repository, and fails if it is not: that is the existence check, and it is the first thing a script should do with a sha it was given. Then the commit can be read like any other, and `git merge-base --is-ancestor` answers whether it is already in `main`: exit 1 here, so it is not.
 
-The last pair of commands is the interesting one. The fork's branch is at a different commit from the one the service names. Neither is wrong, exactly: the service last heard about the branch at some point in the past, and the fork has moved since. Everything below is about finding out what happened and catching the service up — but notice that the disagreement was discovered by asking both, not by trusting either.
+The last pair of commands is the interesting one. The fork's branch is at a different commit from the one the service names. Neither is wrong, exactly: the service last heard about the branch at some point in the past, and the fork has moved since. Everything below is about finding out what happened and catching the service up, but notice that the disagreement was discovered by asking both, not by trusting either.
 
 ## The reviews, and what they are about
 
@@ -245,7 +245,7 @@ $ curl -sS $API/pulls/7/status | jq -r '.state + "  " + (.check_runs | length | 
 success  2 runs for 1698ef7
 ```
 
-Checks are also recorded against a commit. The endpoint looks up the runs whose sha is the proposal's head, and reports `success` because both of them passed. It would report `pending` if there were none — which is exactly what happens to a proposal whose head has just moved, as this one is about to.
+Checks are also recorded against a commit. The endpoint looks up the runs whose sha is the proposal's head, and reports `success` because both of them passed. It would report `pending` if there were none, which is exactly what happens to a proposal whose head has just moved, as this one is about to.
 
 ## Creating something with the API
 
@@ -275,7 +275,7 @@ curl: (22) The requested URL returned error: 422
 
 `-X POST` with `-d` sends a body; `-H 'Content-Type: application/json'` tells the service what the body is. The service answers 201 with the record it created, including the id it chose, and the next GET shows it in place.
 
-The last request leaves two fields out, and the service refuses with 422 and a body naming them. Without `--fail-with-body` that body would have been thrown away and the script would have known only that something was wrong. A real service also wants an authorization header on a request like this — a token, sent as a header, never in the URL where it would land in logs and shell history.
+The last request leaves two fields out, and the service refuses with 422 and a body naming them. Without `--fail-with-body` that body would have been thrown away and the script would have known only that something was wrong. A real service also wants an authorization header on a request like this: a token, sent as a header, never in the URL where it would land in logs and shell history.
 
 ## The deliveries
 
@@ -345,7 +345,7 @@ $ diff deliveries/0001-pull-request.json deliveries/0004-pull-request.json
 
 The signature is `sha256=` followed by an HMAC-SHA256 of the payload bytes, keyed with the shared secret. `openssl dgst -sha256 -hmac` computes exactly that, and the only work left is to cut the label off the front of openssl's output and compare.
 
-Three of the four match. The fourth does not, and `diff` shows why: one field was changed after the delivery was signed. The signature is over the bytes, so any change at all — a different value, reformatted JSON, an extra space — makes it fail, which is the whole point. An unverified payload is a message from anybody who could reach your endpoint, and acting on one is how an automation gets told that a branch moved when it did not.
+Three of the four match. The fourth does not, and `diff` shows why: one field was changed after the delivery was signed. The signature is over the bytes, so any change at all (a different value, reformatted JSON, an extra space) makes it fail, which is the whole point. An unverified payload is a message from anybody who could reach your endpoint, and acting on one is how an automation gets told that a branch moved when it did not.
 
 Two practical notes. The comparison should be of the raw bytes you received, not of the JSON after your program has parsed and re-serialized it. And a real receiver compares digests in a way that does not leak timing, with a function made for it; the shell comparison here is fine for reading a delivery by hand.
 
@@ -384,9 +384,9 @@ $ git -C work range-diff main $BEFORE $AFTER
 -:  ------- > 2:  4e396e4 Add the Tuesday and Friday loaves
 ```
 
-The event names a `before` and an `after`. The `after` commit is not in the clone at all — `git cat-file -t` fails — because the service is telling us about a push to the fork that this clone has never fetched. One fetch with a forcing refspec later, the commit is here and can be examined.
+The event names a `before` and an `after`. The `after` commit is not in the clone at all (`git cat-file -t` fails) because the service is telling us about a push to the fork that this clone has never fetched. One fetch with a forcing refspec later, the commit is here and can be examined.
 
-Now the payload's claim can be checked instead of believed. `git merge-base --is-ancestor` exits 1: the old commit is not an ancestor of the new one, so this was not a fast-forward, it was a rewrite. The payload said `forced: true` and the payload was right — but the payload is the thing being checked, and a script that only reads the field cannot tell a true one from a false one. `git range-diff` then says what the rewrite did: the first commit survived unchanged, the second was replaced.
+Now the payload's claim can be checked instead of believed. `git merge-base --is-ancestor` exits 1: the old commit is not an ancestor of the new one, so this was not a fast-forward, it was a rewrite. The payload said `forced: true` and the payload was right, but the payload is the thing being checked, and a script that only reads the field cannot tell a true one from a false one. `git range-diff` then says what the rewrite did: the first commit survived unchanged, the second was replaced.
 
 ## Applying the event
 
@@ -587,7 +587,7 @@ title: Apply a push event
 goal: |
   Delivery `0003-push-specials` says the fork's `specials` branch moved. The service has not caught up: `store.json` still names the old commit.
 
-  Fetch the commit the event names into `refs/review/7/head` in `work`, decide from the repository whether the push was a rewrite or a fast-forward, and write that word — `rewrite` or `fast-forward` — into `rewrite.txt`.
+  Fetch the commit the event names into `refs/review/7/head` in `work`, decide from the repository whether the push was a rewrite or a fast-forward, and write that word (`rewrite` or `fast-forward`) into `rewrite.txt`.
 
   Then bring the store up to date, by setting the proposal's head sha to the event's `after`.
 hints:

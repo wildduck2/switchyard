@@ -24,7 +24,7 @@ resources:
   - title: "MDN: Symbol.description"
     url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Symbol/description
     kind: reference
-    note: "The read-only label you pass to `Symbol()`. It is for debugging only — it is not the symbol's identity, which is why two symbols with the same description are still distinct."
+    note: "The read-only label you pass to `Symbol()`. It is for debugging only. It is not the symbol's identity, which is why two symbols with the same description are still distinct."
 ---
 
 ## The seventh primitive
@@ -52,23 +52,23 @@ false
 Symbol(id)
 ```
 
-Four facts in four lines. `typeof a` is `"symbol"` — this is a primitive, not an object, which is why `typeof` names it directly (unlike `null`, whose `typeof` lies). `a.description` is the string you passed, `"id"`. `a === b` is **`false`**: `a` and `b` were made from the same description `"id"`, and they are still two different symbols — the description is a label, never the identity. And `a.toString()` is `"Symbol(id)"`, the human-readable form, which is also why you cannot accidentally concatenate a symbol into a string without asking.
+Four facts in four lines. `typeof a` is `"symbol"`. This is a primitive, not an object, which is why `typeof` names it directly (unlike `null`, whose `typeof` lies). `a.description` is the string you passed, `"id"`. `a === b` is **`false`**: `a` and `b` were made from the same description `"id"`, and they are still two different symbols. The description is a label, never the identity. And `a.toString()` is `"Symbol(id)"`, the human-readable form, which is also why you cannot accidentally concatenate a symbol into a string without asking.
 
 ```quiz
 id: cs-equality
 question: "What does `Symbol(\"id\") === Symbol(\"id\")` evaluate to?"
 options:
-  - text: "`false` — every `Symbol()` call makes a brand-new unique symbol"
+  - text: "`false`: every `Symbol()` call makes a brand-new unique symbol"
     correct: true
-  - "`true` — symbols with the same description are equal"
-  - "`true` — the description is cached"
+  - "`true`: symbols with the same description are equal"
+  - "`true`: the description is cached"
   - "It throws, because symbols cannot be compared"
 explain: "Each call to `Symbol()` returns a fresh, unique value. The description is only a debugging label, so two symbols that share the description `\"id\"` are still distinct and compare unequal. Uniqueness is the entire point of a symbol."
 ```
 
 ## The description is for humans, not for identity
 
-Because a symbol's description is only a label, it can be `undefined` — you are allowed to make a symbol with no description at all. Reading `.description` on a nameless symbol gives back `undefined`, not an empty string:
+Because a symbol's description is only a label, it can be `undefined`: you are allowed to make a symbol with no description at all. Reading `.description` on a nameless symbol gives back `undefined`, not an empty string:
 
 ```console runnable
 $ cat > desc.ts <<'EOF'
@@ -80,11 +80,11 @@ $ node desc.ts
 undefined
 ```
 
-The `String(...)` wrapper is only there so `console.log` prints the word `undefined` rather than a blank line. The point stands: the description carries no meaning to the language. If you need two symbols to be *the same* symbol in two different places, a shared description will not do it — you need the global registry, which is next.
+The `String(...)` wrapper is only there so `console.log` prints the word `undefined` rather than a blank line. The point stands: the description carries no meaning to the language. If you need two symbols to be *the same* symbol in two different places, a shared description will not do it: you need the global registry, which is next.
 
 ## Sharing a symbol through the global registry
 
-Sometimes you do want the same symbol in two places that cannot pass a value between them — two scripts, or a library and its plugin. For that there is a process-wide **registry**, keyed by string. `Symbol.for(key)` returns the one symbol registered under `key`, creating it the first time and handing back that same symbol every time after:
+Sometimes you do want the same symbol in two places that cannot pass a value between them: two scripts, or a library and its plugin. For that there is a process-wide **registry**, keyed by string. `Symbol.for(key)` returns the one symbol registered under `key`, creating it the first time and handing back that same symbol every time after:
 
 ```console runnable
 $ cat > registry.ts <<'EOF'
@@ -102,15 +102,15 @@ app.id
 undefined
 ```
 
-Now `x === y` is **`true`** — both calls asked the registry for the symbol under `"app.id"`, and the registry returned the identical one. `Symbol.keyFor(x)` recovers the registration key, `"app.id"`. The last line is the contrast that matters: `local` was made with the plain `Symbol("app.id")` factory, so it is *not* in the registry even though its description matches, and `Symbol.keyFor(local)` is `undefined`. Registry symbols and plain symbols live in different worlds; only `Symbol.for` reaches the shared one.
+Now `x === y` is **`true`**: both calls asked the registry for the symbol under `"app.id"`, and the registry returned the identical one. `Symbol.keyFor(x)` recovers the registration key, `"app.id"`. The last line is the contrast that matters: `local` was made with the plain `Symbol("app.id")` factory, so it is *not* in the registry even though its description matches, and `Symbol.keyFor(local)` is `undefined`. Registry symbols and plain symbols live in different worlds; only `Symbol.for` reaches the shared one.
 
 ```quiz
 id: cs-registry
 question: "When does `Symbol.for(\"k\") === Symbol.for(\"k\")` hold?"
 options:
-  - text: "Always — both calls return the single registry symbol for the key `\"k\"`"
+  - text: "Always: both calls return the single registry symbol for the key `\"k\"`"
     correct: true
-  - "Never — each call makes a new symbol"
+  - "Never: each call makes a new symbol"
   - "Only within the same function"
   - "Only if you also call `Symbol.keyFor` first"
 explain: "`Symbol.for` looks the key up in a process-global registry and returns the same symbol every time, so two `Symbol.for(\"k\")` calls are equal. Plain `Symbol(\"k\")`, by contrast, always makes a fresh symbol and ignores the registry."
@@ -118,7 +118,7 @@ explain: "`Symbol.for` looks the key up in a process-global registry and returns
 
 ## There is no `new Symbol()`
 
-Every other primitive wrapper — `Number`, `String`, `Boolean` — can be called with `new` to make a (rarely useful) wrapper object. `Symbol` deliberately cannot. It is a factory function, not a constructor, and TypeScript rejects the attempt before you even run it:
+Every other primitive wrapper (`Number`, `String`, `Boolean`) can be called with `new` to make a (rarely useful) wrapper object. `Symbol` deliberately cannot. It is a factory function, not a constructor, and TypeScript rejects the attempt before you even run it:
 
 ```console runnable
 $ cat > newsym.ts <<'EOF'
@@ -129,13 +129,13 @@ $ tsc --noEmit newsym.ts
 newsym.ts(1,11): error TS7009: 'new' expression, whose target lacks a construct signature, implicitly has an 'any' type.
 ```
 
-`TS7009` — `Symbol` has no construct signature, so `new Symbol()` is meaningless and the compiler flags it. (At runtime it would throw `TypeError: Symbol is not a constructor`.) Always call `Symbol(...)` as a plain function. The language designers forbade the wrapper on purpose: a symbol's value *is* its identity, and wrapping it in an object would give you two "equal" symbols that are not `===`, defeating the entire feature.
+`TS7009`: `Symbol` has no construct signature, so `new Symbol()` is meaningless and the compiler flags it. (At runtime it would throw `TypeError: Symbol is not a constructor`.) Always call `Symbol(...)` as a plain function. The language designers forbade the wrapper on purpose: a symbol's value *is* its identity, and wrapping it in an object would give you two "equal" symbols that are not `===`, defeating the entire feature.
 
 ```mistakes
 - **Expecting same-description symbols to be equal.** `Symbol("x") === Symbol("x")` is `false`. The description is a label; only `Symbol.for("x")` returns a shared symbol.
 - **Writing `new Symbol()`.** It is a `TS7009` error and a runtime `TypeError`. Call `Symbol()` as a function.
 - **Confusing `Symbol.for` with `Symbol`.** `Symbol("k")` makes a fresh unregistered symbol every time; `Symbol.for("k")` returns the one registry symbol for that key.
-- **Treating the description as data.** `.description` is for debugging only. Never branch on it — it can be `undefined`, and two symbols can share it.
+- **Treating the description as data.** `.description` is for debugging only. Never branch on it: it can be `undefined`, and two symbols can share it.
 ```
 
 ## Practice

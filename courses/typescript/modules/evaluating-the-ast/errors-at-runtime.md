@@ -1,7 +1,7 @@
 ---
 id: errors-at-runtime
 title: "Errors at runtime"
-summary: "The engine so far fails by throwing — an unknown table, a missing column and a cross-type comparison all raise exceptions that `execute`'s `Row[]` return type never mentions. This lesson turns every one of those failures into a value: a `QueryError` union wrapped in a `Result<T>`, threaded through `order`, `evalExpr` and `execute` with an early-return on failure, so the caller gets back either rows or a typed error it is forced to handle."
+summary: "The engine so far fails by throwing. An unknown table, a missing column and a cross-type comparison all raise exceptions that `execute`'s `Row[]` return type never mentions. This lesson turns every one of those failures into a value: a `QueryError` union wrapped in a `Result<T>`, threaded through `order`, `evalExpr` and `execute` with an early-return on failure, so the caller gets back either rows or a typed error it is forced to handle."
 minutes: 28
 objectives:
   - "See why a thrown exception is invisible in a function's type"
@@ -12,7 +12,7 @@ objectives:
 sources:
   - title: "Rust By Example: Result"
     url: https://doc.rust-lang.org/rust-by-example/error/result.html
-  - title: "TypeScript Handbook: Narrowing — discriminated unions"
+  - title: "TypeScript Handbook: Narrowing (discriminated unions)"
     url: https://www.typescriptlang.org/docs/handbook/2/narrowing.html#discriminated-unions
   - title: "MDN: throw statement"
     url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Statements/throw
@@ -20,7 +20,7 @@ resources:
   - title: "TypeScript Handbook: Generics"
     url: https://www.typescriptlang.org/docs/handbook/2/generics.html
     kind: docs
-    note: "Why `Result<T>` is generic: it wraps a success value of any type — a `Value`, a `number`, a `Row[]` — while the error arm stays the same `QueryError`."
+    note: "Why `Result<T>` is generic: it wraps a success value of any type (a `Value`, a `number`, a `Row[]`) while the error arm stays the same `QueryError`."
   - title: "MDN: in operator"
     url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Operators/in
     kind: reference
@@ -29,13 +29,13 @@ resources:
 
 ## A throw is invisible
 
-`execute` has the signature `(stmt: SelectStatement, db: Database): Row[]`. Read it and you would think the only outcome is a list of rows. But the engine throws — on an unknown table, inside `order` on a cross-type comparison, and it would crash on a missing column too. None of that is in the type. A caller that writes `const rows = execute(stmt, db)` gets a `Row[]` according to the compiler and a thrown exception according to reality, and nothing warned them to wrap it in a `try`.
+`execute` has the signature `(stmt: SelectStatement, db: Database): Row[]`. Read it and you would think the only outcome is a list of rows. But the engine throws: on an unknown table, inside `order` on a cross-type comparison, and it would crash on a missing column too. None of that is in the type. A caller that writes `const rows = execute(stmt, db)` gets a `Row[]` according to the compiler and a thrown exception according to reality, and nothing warned them to wrap it in a `try`.
 
-That is the problem with exceptions as the failure channel: they travel outside the type system. The fix is to make failure a value the type has to mention. Instead of returning `Row[]` and sometimes throwing, `execute` will return a `Result<Row[]>` — *either* rows *or* an error — and the caller cannot read the rows without first checking which one it got. This is the `[[errors-and-result-types]]` pattern applied to the engine end to end.
+That is the problem with exceptions as the failure channel: they travel outside the type system. The fix is to make failure a value the type has to mention. Instead of returning `Row[]` and sometimes throwing, `execute` will return a `Result<Row[]>` (*either* rows *or* an error) and the caller cannot read the rows without first checking which one it got. This is the `[[errors-and-result-types]]` pattern applied to the engine end to end.
 
 ## An error is a value
 
-First, name the ways a query can fail. There are three, and they become a `QueryError` discriminated union — each arm tagged with a `kind` and carrying just the data that failure needs:
+First, name the ways a query can fail. There are three, and they become a `QueryError` discriminated union, each arm tagged with a `kind` and carrying just the data that failure needs:
 
 ```text
 type QueryError =
@@ -44,7 +44,7 @@ type QueryError =
   | { kind: "TypeMismatch"; detail: string }
 ```
 
-Then the wrapper. `Result<T>` is a two-arm union: a success carrying a value of type `T`, or a failure carrying a `QueryError`. It is generic because the success type varies — `order` succeeds with a `number`, `evalExpr` with a `Value`, `execute` with a `Row[]` — while the failure arm is always the same:
+Then the wrapper. `Result<T>` is a two-arm union: a success carrying a value of type `T`, or a failure carrying a `QueryError`. It is generic because the success type varies (`order` succeeds with a `number`, `evalExpr` with a `Value`, `execute` with a `Row[]`), while the failure arm is always the same:
 
 ```text
 type Result<T> = { ok: true; value: T } | { ok: false; error: QueryError }
@@ -57,7 +57,7 @@ function err(error: QueryError): Result<never> {
 }
 ```
 
-`ok` and `err` are tiny constructors that save writing the object literal every time. `err` returns `Result<never>`: it never carries a success value, and `never` is assignable to every `T`, so an `err(...)` fits wherever a `Result<T>` is expected — the reason one `err` helper works for every return type in the engine. `[[the-top-and-bottom]]` is where `never` as the bottom type comes from.
+`ok` and `err` are tiny constructors that save writing the object literal every time. `err` returns `Result<never>`: it never carries a success value, and `never` is assignable to every `T`, so an `err(...)` fits wherever a `Result<T>` is expected, the reason one `err` helper works for every return type in the engine. `[[the-top-and-bottom]]` is where `never` as the bottom type comes from.
 
 ## Threading the Result through
 
@@ -206,9 +206,9 @@ if (good.ok) {
 EOF
 ```
 
-Three patterns carry the whole rewrite. **`order` reports instead of throwing**: its last line was a `throw`, and now it is `return err(...)` with a `TypeMismatch`. **Every caller unwraps before using the value**: `evalExpr`'s `Binary` case evaluates the left child, and `if (!l.ok) return l` bails out the moment it failed — passing the *same* error straight up, because `l` is already a `Result`. Only once both children are known good does it reach `l.value` and `r.value`. The `<` case in `evalBinary` does the same in one line: `const c = order(l, r); return c.ok ? ok(c.value < 0) : c`. **`execute` adds the two failures only it can see**: `UnknownTable` when `db[stmt.from]` is missing, and it propagates any `evalExpr` error out of the `WHERE` loop with `if (!w.ok) return w`. The `ORDER BY` step from the earlier engine threads a `Result` the same way and is left out here to keep the focus on propagation.
+Three patterns carry the whole rewrite. **`order` reports instead of throwing**: its last line was a `throw`, and now it is `return err(...)` with a `TypeMismatch`. **Every caller unwraps before using the value**: `evalExpr`'s `Binary` case evaluates the left child, and `if (!l.ok) return l` bails out the moment it failed, passing the *same* error straight up, because `l` is already a `Result`. Only once both children are known good does it reach `l.value` and `r.value`. The `<` case in `evalBinary` does the same in one line: `const c = order(l, r); return c.ok ? ok(c.value < 0) : c`. **`execute` adds the two failures only it can see**: `UnknownTable` when `db[stmt.from]` is missing, and it propagates any `evalExpr` error out of the `WHERE` loop with `if (!w.ok) return w`. The `ORDER BY` step from the earlier engine threads a `Result` the same way and is left out here to keep the focus on propagation.
 
-The shape `if (!x.ok) return x` is the heart of it: it is how you carry an error up a call chain by hand, the manual version of what `throw` did automatically — except now it is visible in every signature, and the compiler checks that you did it.
+The shape `if (!x.ok) return x` is the heart of it: it is how you carry an error up a call chain by hand, the manual version of what `throw` did automatically, except now it is visible in every signature, and the compiler checks that you did it.
 
 ## Every failure, as data
 
@@ -222,7 +222,7 @@ $ tsx result.ts
 rows: [{"name":"Grace"}]
 ```
 
-Every error is a plain object now — a `kind` and its data — not a stack trace. `UnknownTable` names the table it could not find; `UnknownColumn` names the column; `TypeMismatch` carries the same text the old `throw` did, but as a field. And the success at the end only prints its rows inside `if (good.ok)`: outside that branch the compiler will not let you touch `good.value`, because the union still might be the error arm. That is the guarantee the `Row[]` return type never gave — the failure is in the type, and the type makes you handle it. `[[unions-and-literals]]` is where discriminating on a `kind` tag first appeared; here it is doing real work at the engine's boundary.
+Every error is a plain object now (a `kind` and its data), not a stack trace. `UnknownTable` names the table it could not find; `UnknownColumn` names the column; `TypeMismatch` carries the same text the old `throw` did, but as a field. And the success at the end only prints its rows inside `if (good.ok)`: outside that branch the compiler will not let you touch `good.value`, because the union still might be the error arm. That is the guarantee the `Row[]` return type never gave: the failure is in the type, and the type makes you handle it. `[[unions-and-literals]]` is where discriminating on a `kind` tag first appeared; here it is doing real work at the engine's boundary.
 
 ```quiz
 id: er-early-return
@@ -233,13 +233,13 @@ options:
   - "It throws the error so a `try`/`catch` higher up can handle it"
   - "It converts the error into a default `Value` so evaluation can continue"
   - "It retries evaluating the left child until it succeeds"
-explain: "`l` is a `Result<Value>`. When `l.ok` is false, `l` is the failure arm, carrying a `QueryError`, so returning `l` propagates that exact error upward without re-wrapping it — the manual equivalent of letting a `throw` bubble, but typed and explicit. Only after both children are confirmed `ok` does the code reach `l.value` and `r.value`."
+explain: "`l` is a `Result<Value>`. When `l.ok` is false, `l` is the failure arm, carrying a `QueryError`, so returning `l` propagates that exact error upward without re-wrapping it, the manual equivalent of letting a `throw` bubble, but typed and explicit. Only after both children are confirmed `ok` does the code reach `l.value` and `r.value`."
 ```
 
 ## Mistakes
 
 ```mistakes
-- **Reaching for `.value` before checking `.ok`.** On a `Result<T>` the `value` field exists only on the success arm. The compiler blocks `r.value` until you have narrowed with `if (r.ok)` — do the check first, always, or you are reading a field the error arm does not have.
+- **Reaching for `.value` before checking `.ok`.** On a `Result<T>` the `value` field exists only on the success arm. The compiler blocks `r.value` until you have narrowed with `if (r.ok)`: do the check first, always, or you are reading a field the error arm does not have.
 - **Re-wrapping an error you could pass through.** When a child returns a failure, `return l` forwards it unchanged. Writing `return err(l.error)` works but is noise; the existing `Result` already holds the error.
 - **Giving `err` a concrete success type.** `err` returns `Result<never>` so one helper fits every `Result<T>`. Typing it `Result<Value>` or `Result<Row[]>` would force a different constructor per return type.
 - **Mixing throws back in.** The point is one failure channel. If `order` throws but `evalExpr` returns a `Result`, callers have to handle both, and the type still lies. Once you choose `Result`, every fallible function returns one.

@@ -854,9 +854,9 @@ explain: "`continue` goes back to the top of the loop: the only output for `foo`
 
 ```quiz
 id: read-line-appends
-question: "`io::stdin().read_line(&mut guess)` — why the `&mut`, and what is in the `Ok` it returns?"
+question: "`io::stdin().read_line(&mut guess)`: why the `&mut`, and what is in the `Ok` it returns?"
 options:
-  - text: "`read_line` appends to the string without overwriting it, so it needs a mutable reference — and the `Ok` holds the number of bytes read"
+  - text: "`read_line` appends to the string without overwriting it, so it needs a mutable reference, and the `Ok` holds the number of bytes read"
     correct: true
   - text: "The `&mut` is how the string is passed by value, and the `Ok` holds the line"
     why: "A mutable reference lends the string; the line goes into the string, not into the result."
@@ -869,9 +869,9 @@ explain: "That byte count is how a program tells the end of the input: a zero me
 
 ```quiz
 id: shadowing-the-parse
-question: "`let guess: u32 = guess.trim().parse().expect(\"Please type a number!\");` — there was already a `guess`. What happens to it, and where does `parse` learn what to produce?"
+question: "`let guess: u32 = guess.trim().parse().expect(\"Please type a number!\");`. There was already a `guess`. What happens to it, and where does `parse` learn what to produce?"
 options:
-  - text: "The new `guess` shadows the old one, so later code sees only the number — and `parse` takes its target type from the `: u32` annotation"
+  - text: "The new `guess` shadows the old one, so later code sees only the number, and `parse` takes its target type from the `: u32` annotation"
     correct: true
   - text: "The `String` is changed in place into a number, which is why no `mut` is needed"
     why: "A `String` cannot become a `u32`; this is a second variable with the same name."
@@ -891,7 +891,7 @@ options:
   - text: "An `Err`, which `expect` would have turned into a panic"
     why: "The end of the input is not an error; that is exactly why a naive loop does not notice it."
   - text: "`Ok(1)`, the newline, over and over"
-    why: "There is nothing left to read at all — not even a newline."
+    why: "There is nothing left to read at all, not even a newline."
   - text: "It blocked, waiting for more input"
     why: "A pipe that has been closed does not block; it reports the end at once."
 explain: "The run only stops because `head` closes the output and a failing `println!` panics. A program that reads until the end checks that byte count."

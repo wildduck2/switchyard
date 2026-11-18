@@ -1,7 +1,7 @@
 ---
 id: sql-from-rust
 title: "SQL from Rust"
-summary: "A database is the part of a program that outlives the process. This lesson opens one from Rust with sqlx — a pool over a SQLite file, a statement that changes rows, a query that brings them back, and the values that travel in and out as parameters rather than as text. By the end the `store` program this module keeps building can put an event in a file and read every one of them back, and you can name the three shapes a failure arrives in."
+summary: "A database is the part of a program that outlives the process. This lesson opens one from Rust with sqlx: a pool over a SQLite file, a statement that changes rows, a query that brings them back, and the values that travel in and out as parameters rather than as text. By the end the `store` program this module keeps building can put an event in a file and read every one of them back, and you can name the three shapes a failure arrives in."
 minutes: 50
 objectives:
   - "Open a SQLite database as a `SqlitePool` and say what the URL's parts mean"
@@ -46,7 +46,7 @@ resources:
 
 Every program in this course so far has lost everything it knew the moment it ended. A `HashMap` in a `Mutex` is a fine place to keep a service's notes while it runs, and the lesson on state in [[web-services]] was careful to say that it is not a place to keep them afterwards. A database is the other half of that sentence: a file, or a server, that is still there tomorrow, that two processes can share, and that enforces rules about the data whether your program remembers them or not.
 
-The crate this module uses is `sqlx`. It is not an ORM: it does not invent a query language, and it does not hide SQL behind method chains. You write SQL. What sqlx adds is everything around the SQL — a connection pool, async execution on the tokio runtime from [[tokio]], parameters that travel beside the statement rather than inside it, rows that turn into your own types, and, in the next lesson, a macro that checks your SQL against the real database while the program is compiling.
+The crate this module uses is `sqlx`. It is not an ORM: it does not invent a query language, and it does not hide SQL behind method chains. You write SQL. What sqlx adds is everything around the SQL: a connection pool, async execution on the tokio runtime from [[tokio]], parameters that travel beside the statement rather than inside it, rows that turn into your own types, and, in the next lesson, a macro that checks your SQL against the real database while the program is compiling.
 
 This module builds one small program across its seven lessons: `store`, which keeps log events. It starts here with a single table and two commands, grows a schema it can change safely, learns transactions, grows a second table, and in the sixth lesson moves from a file to a server without changing much. Start it the way every project starts:
 
@@ -110,7 +110,7 @@ $ rm -f store.db && cargo run -q 2>&1
 1 row, id 1
 ```
 
-`SqlitePool::connect` takes a URL and gives back a `Pool<Sqlite>` — `SqlitePool` is an alias for exactly that. The URL is `sqlite:` followed by the path, and the part after the question mark is SQLite's own list of options, the same one its C library reads. `mode=rwc` is three letters: read, write, create. Without the `c`, opening a file that is not there is an error rather than an invitation:
+`SqlitePool::connect` takes a URL and gives back a `Pool<Sqlite>`: `SqlitePool` is an alias for exactly that. The URL is `sqlite:` followed by the path, and the part after the question mark is SQLite's own list of options, the same one its C library reads. `mode=rwc` is three letters: read, write, create. Without the `c`, opening a file that is not there is an error rather than an invitation:
 
 ```console runnable
 $ cat src/main.rs
@@ -126,7 +126,7 @@ Some("error returned from database: (code: 14) unable to open database file")
 
 Code 14 is SQLite's `SQLITE_CANTOPEN`. It is worth meeting now, because it is also what a typo in a directory name looks like, and what a file the program cannot write looks like.
 
-`sqlx::query(...)` builds a statement. Nothing happens until it is given an executor and awaited — here `.execute(&pool)`, which is the method for a statement whose answer is a count rather than rows. A `&Pool` is an executor: it takes a connection out of the pool, runs the statement on it, and puts it back. What comes back for SQLite is a `SqliteQueryResult`, with two numbers on it: `rows_affected()`, how many rows the statement changed, and `last_insert_rowid()`, the id SQLite gave the row just inserted.
+`sqlx::query(...)` builds a statement. Nothing happens until it is given an executor and awaited: here `.execute(&pool)`, which is the method for a statement whose answer is a count rather than rows. A `&Pool` is an executor: it takes a connection out of the pool, runs the statement on it, and puts it back. What comes back for SQLite is a `SqliteQueryResult`, with two numbers on it: `rows_affected()`, how many rows the statement changed, and `last_insert_rowid()`, the id SQLite gave the row just inserted.
 
 The table is created with `CREATE TABLE IF NOT EXISTS`, so running the program twice is not an error. `id INTEGER PRIMARY KEY` is special in SQLite: a column declared exactly that way is an alias for the hidden `rowid`, which means an insert that leaves it out gets the next number automatically. `TEXT NOT NULL` on the other two says what they hold and that they must hold something.
 
@@ -145,11 +145,11 @@ $ sqlite3 store.db "SELECT * FROM event"
 1|warn|disk is filling up
 ```
 
-That is the whole point of the lesson in one block. The `sqlite3` command-line tool, which has never heard of Rust, reads the same file, sees the same table — whitespace and all, because SQLite keeps the text of the statement that made it — and prints the same row. A database is not a serialization format for one program; it is a thing other programs can also open.
+That is the whole point of the lesson in one block. The `sqlite3` command-line tool, which has never heard of Rust, reads the same file, sees the same table (whitespace and all, because SQLite keeps the text of the statement that made it) and prints the same row. A database is not a serialization format for one program; it is a thing other programs can also open.
 
 ## Values do not go in the text
 
-The second statement above has its values written into the SQL: `VALUES ('warn', 'disk is filling up')`. That is fine for a constant. The moment a value comes from outside the program — an argument, a request body, a line of a file — writing it into the text is the oldest mistake in the trade. Try it, with a message that has an apostrophe in it, and sqlx refuses before the program ever runs:
+The second statement above has its values written into the SQL: `VALUES ('warn', 'disk is filling up')`. That is fine for a constant. The moment a value comes from outside the program (an argument, a request body, a line of a file) writing it into the text is the oldest mistake in the trade. Try it, with a message that has an apostrophe in it, and sqlx refuses before the program ever runs:
 
 ```console runnable
 $ cat src/main.rs
@@ -209,7 +209,7 @@ For more information about this error, try `rustc --explain E0277`.
 error: could not compile `store` (bin "store") due to 1 previous error
 ```
 
-The error is a trait bound, not a runtime check. `sqlx::query` takes `impl SqlSafeStr`, and `SqlSafeStr` is implemented for `&'static str` — a literal, written in the source, that no input can have reached — and not for `&String`. The note spells out the reasoning and the escape hatch: `AssertSqlSafe` exists for the cases where you have genuinely audited the string, and `QueryBuilder` exists for queries whose *shape* changes, which the relations lesson comes back to. The default, though, is that the compiler will not let a value become part of a statement.
+The error is a trait bound, not a runtime check. `sqlx::query` takes `impl SqlSafeStr`, and `SqlSafeStr` is implemented for `&'static str` (a literal, written in the source, that no input can have reached) and not for `&String`. The note spells out the reasoning and the escape hatch: `AssertSqlSafe` exists for the cases where you have genuinely audited the string, and `QueryBuilder` exists for queries whose *shape* changes, which the relations lesson comes back to. The default, though, is that the compiler will not let a value become part of a statement.
 
 Values go beside the statement instead, as parameters:
 
@@ -278,7 +278,7 @@ Some(Database(SqliteError { code: 1299, message: "NOT NULL constraint failed: ev
 Three things in that output are worth naming:
 
 - The first insert reports `1 row, id 1`.
-- The second inserts two rows in one statement, with four binds for its four placeholders, and reports `2 rows, id 3` — `rows_affected` counts them both, and `last_insert_rowid` is the id of the last one.
+- The second inserts two rows in one statement, with four binds for its four placeholders, and reports `2 rows, id 3`: `rows_affected` counts them both, and `last_insert_rowid` is the id of the last one.
 - The third binds one value for two placeholders. sqlx does not complain about the count; the unbound `?` is NULL, and it is the `NOT NULL` on the column that catches it, at the database, with code 1299. That is a useful thing to know about this family of bugs: the arity of your binds is not checked by the compiler here. The next lesson makes it checked.
 
 ## One row, maybe a row, every row
@@ -337,7 +337,7 @@ count 3
 
 `fetch_one` believes there is exactly one row and fails if there is none. `fetch_optional` believes there may or may not be one and gives back an `Option<Row>`. `fetch_all` collects every row into a `Vec`. There is a fourth, `fetch`, which gives a stream to walk through without holding all the rows at once; it belongs in the relations lesson, with the queries big enough to need it.
 
-What comes back is a `SqliteRow`, and the `Row` trait — which has to be in scope, hence the `use sqlx::Row` — is how values come off it. `row.get("id")` takes a column by name, `row.get(1)` by position, and in both cases the type you ask for decides how the bytes are read; that is why the turbofish or an annotation is needed when the compiler cannot work it out from what you do next. `get` panics when the column is not there or the type does not fit. `try_get` is the same thing with a `Result`, and asking for a column this table does not have shows what that failure says: `ColumnNotFound("at")`.
+What comes back is a `SqliteRow`, and the `Row` trait (which has to be in scope, hence the `use sqlx::Row`) is how values come off it. `row.get("id")` takes a column by name, `row.get(1)` by position, and in both cases the type you ask for decides how the bytes are read; that is why the turbofish or an annotation is needed when the compiler cannot work it out from what you do next. `get` panics when the column is not there or the type does not fit. `try_get` is the same thing with a `Result`, and asking for a column this table does not have shows what that failure says: `ColumnNotFound("at")`.
 
 The last query is the common shape for a count: one row, one column, no name worth using, read by position straight off the `fetch_one`.
 
@@ -402,7 +402,7 @@ A tuple also implements `FromRow`, by position rather than by name, which is why
 
 The last query is the mistake this arrangement makes easy, and it is worth looking straight at: the struct asks for three columns, the SQL selects two, and nothing says so until the row arrives and `FromRow` goes looking for `message`. `ColumnNotFound("message")`, at runtime, in the one code path that was not exercised. Hold that thought until the next lesson.
 
-`Option<T>` is how a nullable column is read: a `tag TEXT` column that is sometimes NULL is a `tag: Option<String>` field, and reading NULL into a plain `String` is a type error at runtime, not a silent empty string. SQLite's own type rules are looser than that — a column's declared type is an affinity, not a constraint, and a `TEXT` column will cheerfully store a number — which is one more reason the Rust side is worth being strict about.
+`Option<T>` is how a nullable column is read: a `tag TEXT` column that is sometimes NULL is a `tag: Option<String>` field, and reading NULL into a plain `String` is a type error at runtime, not a silent empty string. SQLite's own type rules are looser than that: a column's declared type is an affinity, not a constraint, and a `TEXT` column will cheerfully store a number, which is one more reason the Rust side is worth being strict about.
 
 ## The three shapes of a failure
 
@@ -450,7 +450,7 @@ Some("error returned from database: (code: 14) unable to open database file")
 
 `RowNotFound` is `fetch_one` finding nothing. It has no payload: the query is not an error, the expectation was. When a missing row is an ordinary outcome rather than a bug, `fetch_optional` says so in the type and this variant never appears.
 
-`Database(..)` wraps the database's own refusal, and that is the one to look inside. The boxed value behind it is a `DatabaseError` trait object: `code()` gives the driver's code as a string, `message()` the text, and a handful of question methods — `is_unique_violation`, `is_foreign_key_violation`, `is_check_violation` — ask what kind of rule was broken without matching on codes that differ between databases. Here the code is 1299, SQLite's extended `SQLITE_CONSTRAINT_NOTNULL`, and it is none of the three kinds asked about, so `is_check_violation` is false. Extended codes are the useful ones: the plain code is 19, `SQLITE_CONSTRAINT`, for every rule there is.
+`Database(..)` wraps the database's own refusal, and that is the one to look inside. The boxed value behind it is a `DatabaseError` trait object: `code()` gives the driver's code as a string, `message()` the text, and a handful of question methods (`is_unique_violation`, `is_foreign_key_violation`, `is_check_violation`) ask what kind of rule was broken without matching on codes that differ between databases. Here the code is 1299, SQLite's extended `SQLITE_CONSTRAINT_NOTNULL`, and it is none of the three kinds asked about, so `is_check_violation` is false. Extended codes are the useful ones: the plain code is 19, `SQLITE_CONSTRAINT`, for every rule there is.
 
 The third is the pool failing to give a connection at all, which for SQLite means the file could not be opened. Note where it surfaces: on `connect`, before any statement exists. A program that opens its database at startup finds out at startup.
 
@@ -541,7 +541,7 @@ options:
   - text: "It creates the file and the tables the program's structs describe"
   - text: "It makes the connection read-write; without it a database can only be read"
   - text: "It retries the open until the file appears"
-explain: "`rwc` is read, write, create: the three things the connection is allowed to do, and the `c` is the one that makes a missing file into a new empty database. Tables are still yours to create — nothing in sqlx reads your structs and writes SQL from them."
+explain: "`rwc` is read, write, create: the three things the connection is allowed to do, and the `c` is the one that makes a missing file into a new empty database. Tables are still yours to create: nothing in sqlx reads your structs and writes SQL from them."
 ```
 
 ```quiz
@@ -580,7 +580,7 @@ options:
     correct: false
   - text: "Nobody: the second placeholder is filled with the first value again"
     correct: false
-explain: "That is the shape of a mistake in this lesson's style of query — the SQL is a string and the checking happens at the far end. The next lesson moves the counting to the compiler."
+explain: "That is the shape of a mistake in this lesson's style of query. The SQL is a string and the checking happens at the far end. The next lesson moves the counting to the compiler."
 ```
 
 ```quiz
@@ -617,7 +617,7 @@ explain: "A nullable column is an `Option<String>` field. Rust has no silent emp
 id: count-by-level
 title: A count for each level
 goal: |
-  Give `store` a third command, `store count`, that prints one line for each level that appears in the table — the level, a space, and how many events have it — in alphabetical order by level, and nothing at all when the table is empty.
+  Give `store` a third command, `store count`, that prints one line for each level that appears in the table (the level, a space, and how many events have it) in alphabetical order by level, and nothing at all when the table is empty.
 
   Use one query that does the counting in SQL rather than reading every row and counting in Rust: `SELECT level, count(*) FROM event GROUP BY level ORDER BY level`. Fetch it as a `Vec<(String, i64)>`.
 hints:

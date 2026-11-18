@@ -258,7 +258,7 @@ bal}, _marker: core::marker::PhantomData<stock::Order>}, len: 4}
 
 ## A printer of your own
 
-Rust's pretty-printers are a Python script that the toolchain ships and `rust-gdb` loads. A crate can ship one too, and have it travel inside the binary, with `#![debugger_visualizer(…)]` — the attribute is there "to embed a debugger visualizer file into the debug information". A second package, `~/lab/pretty`, keeps a date packed into a single `u32`, which is exactly the kind of type a debugger shows badly:
+Rust's pretty-printers are a Python script that the toolchain ships and `rust-gdb` loads. A crate can ship one too, and have it travel inside the binary, with `#![debugger_visualizer(…)]`: the attribute is there "to embed a debugger visualizer file into the debug information". A second package, `~/lab/pretty`, keeps a date packed into a single `u32`, which is exactly the kind of type a debugger shows badly:
 
 ```console runnable
 $ cat src/main.rs
@@ -545,8 +545,8 @@ $ objdump --dwarf=decodedline target/debug/collapse | grep -E '^main.rs' | awk '
 ```
 
 - Lines 7, 8, 9 and 10 are `loud`'s definition, and they have code: not collapsing means the expansion keeps the definition's lines. Line 34, which calls `loud`, has none.
-- Line 35 is the call to `quiet`, and it has nine rows — the whole expansion, gathered onto the one line. Lines 17 to 19, the definition, have none.
-- Lines 26 to 29 are `plain`'s definition, and they have code, like `loud`'s. The default is not to collapse for a caller in the same crate: "Code locations in debuginfo are collapsed only if the macro comes from a different crate." Only the built-in macros differ — "For built-in macros the default is yes." — which is why `println!` never steps you into the formatting machinery.
+- Line 35 is the call to `quiet`, and it has nine rows: the whole expansion, gathered onto the one line. Lines 17 to 19, the definition, have none.
+- Lines 26 to 29 are `plain`'s definition, and they have code, like `loud`'s. The default is not to collapse for a caller in the same crate: "Code locations in debuginfo are collapsed only if the macro comes from a different crate." Only the built-in macros differ ("For built-in macros the default is yes.") which is why `println!` never steps you into the formatting machinery.
 - Line 0 is DWARF's way of saying the instruction belongs to no source line.
 
 `info line` asks gdb the same question one line at a time:
@@ -581,7 +581,7 @@ Breakpoint 2, collapse::main () at src/main.rs:8
 $1 = "STOCK"
 ```
 
-- `break main.rs:34` could not stay on line 34, so gdb moved it to the next line with code, which is 35 — the call to `quiet`. A breakpoint on a call to an uncollapsed macro is not where you would expect it.
+- `break main.rs:34` could not stay on line 34, so gdb moved it to the next line with code, which is 35: the call to `quiet`. A breakpoint on a call to an uncollapsed macro is not where you would expect it.
 - `break main.rs:8` works, and the program stops inside the body of `loud`, with `upper` in scope and holding `STOCK`. The backtrace calls the frame `collapse::main`, because the code is in `main`: only the line it is attributed to came from the macro.
 - Collapsing trades that away. The debugger steps over a call to `quiet` as though it were a function call, which is the point of the attribute for a macro whose insides a caller should never have to read.
 

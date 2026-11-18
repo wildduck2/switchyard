@@ -96,6 +96,25 @@ Links must be `https://`, and a link listed twice in one lesson fails the build.
 
 To point at another module, write its id in double brackets: `[[networking]]` becomes "Module 7", numbered by its place in `course.yaml`, so moving or inserting modules never leaves a stale number behind. This works anywhere in `course.yaml`, lessons and exams, and an id that names no module fails the build.
 
+### Punctuation
+
+Write plain sentences with ordinary punctuation, and no em dashes (—). The build refuses one anywhere a learner reads words: lesson text, headings, callouts, captions, frontmatter, every quiz, command, task, exercise and checklist field a learner sees, exams and `course.yaml`. The error names the file, the line and the words around it.
+
+Each em dash stands in for a more exact mark, so use that mark:
+
+| Instead of | Write |
+| --- | --- |
+| `The build fails — that is the point.` | `The build fails. That is the point.` |
+| `One rule — never mutate a shared value.` | `One rule: never mutate a shared value.` |
+| `The image — about 80 MB — is cached.` | `The image (about 80 MB) is cached.` or commas |
+| `It works — but only once.` | `It works, but only once.` |
+| `**Bind mount** — a host folder in the container` | `**Bind mount**: a host folder in the container` |
+| `## Stop guessing — ask the compiler` | `## Stop guessing: ask the compiler` |
+| `- text: "None — it is erased"` (an answer, then why) | `- text: "None: it is erased"` |
+| `title: "MDN: Closures — scope chain"` (a page, then its section) | `title: "MDN: Closures (scope chain)"` |
+
+A hyphen, two hyphens or an en dash (–) in its place is the same habit under another name; rewrite the sentence instead. Code keeps its characters: an em dash inside a code fence, an inline code span, or a task's `setup`, `solution` and checks is real output and stays as the program prints it.
+
 ### Blocks
 
 The body is plain Markdown. Fenced blocks with these languages become something else.

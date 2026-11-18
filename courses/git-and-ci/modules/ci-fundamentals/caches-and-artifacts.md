@@ -1,7 +1,7 @@
 ---
 id: caches-and-artifacts
 title: "Caches and artifacts"
-summary: "Two jobs share no filesystem, so anything one of them produces has to be handed over through a service. There are two such services and they are not the same: an artifact store, which keeps a named thing you ask it to keep, and a cache, which keeps a keyed thing it may or may not still have. This lesson runs both of them as the HTTP requests they are — three to upload an artifact, three to fetch it back, four to miss, fill and reuse a cache — and then takes each server away to show which half of a pipeline is allowed to notice."
+summary: "Two jobs share no filesystem, so anything one of them produces has to be handed over through a service. There are two such services and they are not the same: an artifact store, which keeps a named thing you ask it to keep, and a cache, which keeps a keyed thing it may or may not still have. This lesson runs both of them as the HTTP requests they are (three to upload an artifact, three to fetch it back, four to miss, fill and reuse a cache) and then takes each server away to show which half of a pipeline is allowed to notice."
 minutes: 110
 objectives:
   - "Name the variables a runner puts in a job's environment for artifact and cache storage, and which of them exist only when an artifact server is running"
@@ -53,11 +53,11 @@ $ act push --job servers 2>/dev/null | grep "| "
 
 The last lesson ended with two jobs that could not pass a file between them, and the reason was that they had no filesystem in common. What they do have in common is a **run**, and a run offers services. This job prints the part of its environment that names them.
 
-With an artifact server running there are four variables. `ACTIONS_RUNTIME_URL` and `ACTIONS_RESULTS_URL` are the artifact server, addressed two ways — the older endpoints and the newer ones. `ACTIONS_RUNTIME_TOKEN` is the credential those endpoints accept, printed here as `<set>` because a token is not a thing to put in a log. `ACTIONS_CACHE_URL` is a different server with a different port.
+With an artifact server running there are four variables. `ACTIONS_RUNTIME_URL` and `ACTIONS_RESULTS_URL` are the artifact server, addressed two ways: the older endpoints and the newer ones. `ACTIONS_RUNTIME_TOKEN` is the credential those endpoints accept, printed here as `<set>` because a token is not a thing to put in a log. `ACTIONS_CACHE_URL` is a different server with a different port.
 
-Run the same job with no `--artifact-server-path` and three of the four are gone. Only the cache server is left, because act starts that one always and the artifact server only when you give it somewhere to write. On GitHub all four are always set, and a workflow has no way to tell they are services at all — it calls an action, and the action reads these variables. Here you can see what the action would have found.
+Run the same job with no `--artifact-server-path` and three of the four are gone. Only the cache server is left, because act starts that one always and the artifact server only when you give it somewhere to write. On GitHub all four are always set, and a workflow has no way to tell they are services at all: it calls an action, and the action reads these variables. Here you can see what the action would have found.
 
-Two more things to notice. `GITHUB_RUN_ID` is `1`, and it will be `1` in every local run; the number matters in a moment. And the cache server's port is different in the two runs, because it is chosen when the run starts — nothing here is a fixed address you could write into a workflow.
+Two more things to notice. `GITHUB_RUN_ID` is `1`, and it will be `1` in every local run; the number matters in a moment. And the cache server's port is different in the two runs, because it is chosen when the run starts: nothing here is a fixed address you could write into a workflow.
 
 ## An upload is three requests
 
@@ -82,13 +82,13 @@ $ act push --job upload --artifact-server-path ../artifacts 2>/dev/null | grep -
 
 The `upload` job writes a file and hands it to `tools/artifact.sh`, a twenty-line script in the lab that does what `actions/upload-artifact` does, with the requests written out instead of compiled into JavaScript. One run of it, and the whole protocol is on the screen:
 
-- **`POST`** to the run's artifacts endpoint, with a type and a name, which creates a container and answers with the URL to put things in. The name — `app` — is the only label the artifact will ever have.
+- **`POST`** to the run's artifacts endpoint, with a type and a name, which creates a container and answers with the URL to put things in. The name (`app`) is the only label the artifact will ever have.
 - **`PUT`** the bytes to that URL, with the file's path inside the artifact given as `itemPath` and a `Content-Range` header saying which bytes of how many these are. That header is why a large artifact can go up in pieces.
 - **`PATCH`** the artifacts endpoint with the total size, which closes the container. Until that happens the artifact is not finished, and an interrupted job leaves one that nobody can download.
 
 The replies are `{"message":"success"}` twice, and before them the container URL. The address has been replaced with `<server>` in this output because it has a different port every run.
 
-No part of this is special to act. The real action sends the same three requests, to a server GitHub runs rather than one on your machine, with retries and parallel chunks and a progress bar on top. It is a JavaScript action, so it needs a Node interpreter in the image — the one the last lesson watched act look for and not find.
+No part of this is special to act. The real action sends the same three requests, to a server GitHub runs rather than one on your machine, with retries and parallel chunks and a progress bar on top. It is a JavaScript action, so it needs a Node interpreter in the image: the one the last lesson watched act look for and not find.
 
 ## Where it landed
 
@@ -105,7 +105,7 @@ the built program
 
 `--artifact-server-path ../artifacts` was a directory, and now there is something in it: `1/app/app.bin`.
 
-Read that path from the left. `1` is `GITHUB_RUN_ID` — artifacts belong to a run, not to a repository and not to a job. `app` is the artifact's name, the one the `POST` chose. `app.bin` is the item path inside it, which is why an artifact can hold a whole directory and still be fetched by one name.
+Read that path from the left. `1` is `GITHUB_RUN_ID`: artifacts belong to a run, not to a repository and not to a job. `app` is the artifact's name, the one the `POST` chose. `app.bin` is the item path inside it, which is why an artifact can hold a whole directory and still be fetched by one name.
 
 The file is readable from outside any job, with `cat`, immediately. That is the difference from everything in the previous lesson: a job's workspace was a place the run took away, and this is a place the run wrote to on purpose.
 
@@ -137,7 +137,7 @@ $ act push --job fetch --artifact-server-path ../artifacts 2>/dev/null | grep -E
 [keep/fetch ] 🏁  Job succeeded
 ```
 
-`fetch` needs `upload`, so asking for `fetch` runs both, and the two jobs are in the same run — that is the whole precondition. Read the second job's log from the top.
+`fetch` needs `upload`, so asking for `fetch` runs both, and the two jobs are in the same run: that is the whole precondition. Read the second job's log from the top.
 
 Its workspace holds **0 files**. Nothing carried over; the file the first job built is not here, exactly as the last lesson proved it would not be. Then three requests get it:
 
@@ -160,7 +160,7 @@ $ find ../artifacts -type f | sort
 
 Run `upload` again and the second upload succeeds, and `find` shows exactly one file. Nothing was added, because the run id is still `1` and the name is still `app`: the second run wrote into the same container as the first.
 
-That is a local artefact of act, and it is worth knowing in both directions. Locally, uploads accumulate under `<run id>/<name>/`, and because every run is run `1`, an artifact from an hour ago is still sitting where a fresh run expects to write — stale output that looks like a successful fetch. Clear the directory between runs when that matters.
+That is a local artefact of act, and it is worth knowing in both directions. Locally, uploads accumulate under `<run id>/<name>/`, and because every run is run `1`, an artifact from an hour ago is still sitting where a fresh run expects to write: stale output that looks like a successful fetch. Clear the directory between runs when that matters.
 
 On GitHub the number is different every time, so artifacts never collide between runs; what collides there is the *name* within one run, and the current major version of the upload action refuses a name that run has already used rather than merging into it. Either way, the thing to carry is that an artifact is addressed by run and name, and that neither of those is the file's path.
 
@@ -176,9 +176,9 @@ $ act push --job keyed --artifact-server-path ../artifacts 2>/dev/null | grep "s
 [keep/keyed]   ✅  Success - Main echo "sha256sum says [$(sha256sum $LAB/deps.lock | cut -c1-12)]" [1.992833ms]
 ```
 
-A cache is not addressed by a name. It is addressed by a **key** you compute, and the usual way to compute one is to hash the file that decides what the cached thing contains — a lock file, which changes when and only when the dependency tree changes.
+A cache is not addressed by a name. It is addressed by a **key** you compute, and the usual way to compute one is to hash the file that decides what the cached thing contains: a lock file, which changes when and only when the dependency tree changes.
 
-The workflow expression for that is `hashFiles`, and here it says nothing at all. The empty brackets are not an error: `hashFiles` globs inside the workspace, the workspace is empty because no step checked anything out, and the hash of no files is the empty string. Look at the first log line again and you can see the expression was already gone before the step ran — act substituted it and handed the shell `echo "hashFiles says []"`. Expressions are the runner's work, not the shell's, which is [[github-actions]]'s subject.
+The workflow expression for that is `hashFiles`, and here it says nothing at all. The empty brackets are not an error: `hashFiles` globs inside the workspace, the workspace is empty because no step checked anything out, and the hash of no files is the empty string. Look at the first log line again and you can see the expression was already gone before the step ran: act substituted it and handed the shell `echo "hashFiles says []"`. Expressions are the runner's work, not the shell's, which is [[github-actions]]'s subject.
 
 So this lab hashes a file it can actually reach, with `sha256sum` and the first twelve characters, and gets `506190a0f9d2`. A key is just a string, and any string your job can compute before it needs the cache will do.
 
@@ -228,7 +228,7 @@ With the cache store deleted, the first run says it all:
 - the workspace holds `0` files, as always;
 - the key is `deps-506190a0f9d2`, and the server has **nothing** under it. A miss is a `204 No Content` with an empty body, and the script's job is to report it and carry on;
 - so the work happens: the tree is resolved and written;
-- and the save does the rest of the protocol — ask whether the key is taken, reserve it, `PATCH` the bytes, `POST` the size to commit it — and reports `saved: 33 bytes as cache 1`.
+- and the save does the rest of the protocol (ask whether the key is taken, reserve it, `PATCH` the bytes, `POST` the size to commit it) and reports `saved: 33 bytes as cache 1`.
 
 The job succeeded. Nothing in it depended on the cache existing, which is the only way a cache step is allowed to be written.
 
@@ -266,11 +266,11 @@ $ act push --job warm --artifact-server-path ../artifacts 2>/dev/null | grep -E 
 [keep/warm] 🏁  Job succeeded
 ```
 
-The same job again, with nothing else changed. The workspace is still empty — it is a new one — and the restore is now a **hit**: thirty-three bytes land in `tree.txt`, the build step sees a non-empty file and says `reusing the tree`, and the save step asks first, finds the key already there, and leaves it alone.
+The same job again, with nothing else changed. The workspace is still empty (it is a new one) and the restore is now a **hit**: thirty-three bytes land in `tree.txt`, the build step sees a non-empty file and says `reusing the tree`, and the save step asks first, finds the key already there, and leaves it alone.
 
 That last detail is the real action's behaviour too, and for a better reason than politeness: GitHub answers an attempt to reserve an existing key with a conflict, so a workflow that saves unconditionally logs a failure it does not care about on every warm run. Ask, then save.
 
-Then edit the lock file — one version number — and run it a third time. The key is now `deps-e029664782a5`, the server has nothing under *that*, and the job resolves the tree again and saves it as a second entry. Nothing was invalidated, nothing was deleted, nothing was overwritten: the old key still has its old content, and simply nobody asks for it any more. That is what makes a hashed key safe. It also means a cache store grows, which is why GitHub evicts by age and total size, and why a key that includes something volatile — a timestamp, a commit sha — is a cache that never hits.
+Then edit the lock file (one version number) and run it a third time. The key is now `deps-e029664782a5`, the server has nothing under *that*, and the job resolves the tree again and saves it as a second entry. Nothing was invalidated, nothing was deleted, nothing was overwritten: the old key still has its old content, and simply nobody asks for it any more. That is what makes a hashed key safe. It also means a cache store grows, which is why GitHub evicts by age and total size, and why a key that includes something volatile (a timestamp, a commit sha) is a cache that never hits.
 
 A cache is a bet that recomputing is more expensive than storing. The three runs here cost almost nothing either way; a dependency tree, a compiler's incremental state or a container layer is where the bet pays.
 
@@ -299,7 +299,7 @@ $ act push --job upload 2>/dev/null | grep -E "\| |exitcode|Job "
 
 Here is the difference between the two services, stated as two runs.
 
-`--no-cache-server` takes the cache away. `ACTIONS_CACHE_URL` is not in the environment at all, the script notices and says `no cache server: nothing to restore`, the job resolves the tree itself, the save says `nothing to save` — and the job **succeeds**. The pipeline lost some seconds and nothing else. That is the contract: a cache is an optimisation, and every step that touches one has to work when it is missing, empty, stale or half the size it was. A workflow that fails because a cache missed is broken, not unlucky.
+`--no-cache-server` takes the cache away. `ACTIONS_CACHE_URL` is not in the environment at all, the script notices and says `no cache server: nothing to restore`, the job resolves the tree itself, the save says `nothing to save`, and the job **succeeds**. The pipeline lost some seconds and nothing else. That is the contract: a cache is an optimisation, and every step that touches one has to work when it is missing, empty, stale or half the size it was. A workflow that fails because a cache missed is broken, not unlucky.
 
 Take the artifact server away instead and the upload job **fails**. There is no fallback to write, no sensible way to continue: the job's output was supposed to leave the job, and it cannot. The script exits 1, the step is a failure, and the run is a failure. That is also the contract, and it is the opposite one. An artifact is a deliverable; if you could shrug it off you would not have uploaded it.
 
@@ -331,18 +331,18 @@ $ act --help | grep -E "artifact-server-path|artifact-server-port|cache-server-p
       --no-cache-server                                   Disable cache server
 ```
 
-The cache store is `~/.cache/actcache`: a `bolt.db` holding the index — which keys exist, what they map to — and a `cache` directory holding the bytes, one numbered directory per entry. Two keys, two entries. Delete the directory and every cache misses once, which is exactly what a cold CI machine experiences and a useful thing to be able to cause on purpose.
+The cache store is `~/.cache/actcache`: a `bolt.db` holding the index (which keys exist, what they map to) and a `cache` directory holding the bytes, one numbered directory per entry. Two keys, two entries. Delete the directory and every cache misses once, which is exactly what a cold CI machine experiences and a useful thing to be able to cause on purpose.
 
-And `ls -A` in the repository shows `.env`, `.git`, `.github`, `.gitignore`. Nothing else. Across every run in this lesson, nothing was written into the working tree: artifacts went to the directory given on the command line, caches went to the store, workspaces were made and taken away. A pipeline's state lives outside the checkout, and a repository that collects pipeline output is a repository with a mistake in it — one that `.gitignore` is usually hiding rather than fixing.
+And `ls -A` in the repository shows `.env`, `.git`, `.github`, `.gitignore`. Nothing else. Across every run in this lesson, nothing was written into the working tree: artifacts went to the directory given on the command line, caches went to the store, workspaces were made and taken away. A pipeline's state lives outside the checkout, and a repository that collects pipeline output is a repository with a mistake in it, one that `.gitignore` is usually hiding rather than fixing.
 
 The four options are the whole local picture:
 
-- `--artifact-server-path` — where uploads are stored and downloads are served from, and, in act's own words, if it is not specified the artifact server does not start at all. That is why three variables were missing in the first section.
-- `--artifact-server-port` — a fixed `34567` by default, which is worth knowing when something else already has that port.
-- `--cache-server-path` — the store, defaulting into `~/.cache`, which can be pointed at a scratch directory to make a run cold without deleting anything.
-- `--no-cache-server` — no cache server, which is the switch that tells you whether your pipeline really tolerates a miss.
+- `--artifact-server-path`: where uploads are stored and downloads are served from, and, in act's own words, if it is not specified the artifact server does not start at all. That is why three variables were missing in the first section.
+- `--artifact-server-port`: a fixed `34567` by default, which is worth knowing when something else already has that port.
+- `--cache-server-path`: the store, defaulting into `~/.cache`, which can be pointed at a scratch directory to make a run cold without deleting anything.
+- `--no-cache-server`: no cache server, which is the switch that tells you whether your pipeline really tolerates a miss.
 
-On a hosted runner none of these exist as options, because the servers are the platform's and you cannot move them. What does carry across is the shape: two stores, two contracts, one keyed and expendable, one named and owed. The next lesson adds a third thing a job can be given, with a contract stricter than either — secrets, which have to reach a step without reaching a log.
+On a hosted runner none of these exist as options, because the servers are the platform's and you cannot move them. What does carry across is the shape: two stores, two contracts, one keyed and expendable, one named and owed. The next lesson adds a third thing a job can be given, with a contract stricter than either: secrets, which have to reach a step without reaching a log.
 
 ```task
 id: keep-hand-it-over
@@ -350,7 +350,7 @@ title: Hand a file from one job to another
 goal: |
   `~/lab/ci-fundamentals/handover` holds the lab: `work`, a clone whose workflow has an `upload` job that builds a file and uploads it, and a `fetch` job that needs it and downloads it again. The lab also has an empty `artifacts` directory.
 
-  Run the second job — which runs the first too — with that directory serving as the artifact store, and record what happened. Write four files in the lab directory, not in the clone:
+  Run the second job (which runs the first too) with that directory serving as the artifact store, and record what happened. Write four files in the lab directory, not in the clone:
 
   - `where.txt`: the path of the uploaded file inside the artifact directory, with no leading `./`;
   - `count.txt`: how many files the artifact directory holds afterwards;
@@ -394,7 +394,7 @@ title: Miss a cache, hit it, then change the key
 goal: |
   `~/lab/ci-fundamentals/keyed` holds the same lab. Its `warm` job keys a cache on a hash of `deps.lock`, restores it, does the work only if the restore gave it nothing, and saves the result.
 
-  Start with no cache store at all. Run that job, run it again unchanged, then change the lock file's first version — `left 1.0` becomes `left 1.1` — and run it a third time. Write four files in the lab directory:
+  Start with no cache store at all. Run that job, run it again unchanged, then change the lock file's first version (`left 1.0` becomes `left 1.1`) and run it a third time. Write four files in the lab directory:
 
   - `verdicts.txt`: what the restore step said each time, one word per line, in order;
   - `work.txt`: the first word of what the build step said each time, one per line, in order;
@@ -488,7 +488,7 @@ title: Account for where a run's state is kept
 goal: |
   `~/lab/ci-fundamentals/stores` holds the same lab, and a `servers` job that prints the parts of its environment that name the two services.
 
-  Run that job twice — once with the lab's `artifacts` directory as the artifact store, once with no artifact server — then run the `upload` job with the store, and write four files in the lab directory:
+  Run that job twice (once with the lab's `artifacts` directory as the artifact store, once with no artifact server) then run the `upload` job with the store, and write four files in the lab directory:
 
   - `with.txt`: how many variables beginning with `ACTIONS_` the first run printed;
   - `without.txt`: how many the second run printed;
@@ -537,7 +537,7 @@ options:
   - text: "The key, which must have been computed from something that changed overnight"
   - text: "Nothing: a restore step is expected to fail on a cold cache, and the next run will pass"
 explain: |
-  A cache is a bet that recomputing something is more expensive than storing it, and the bet has to be allowed to lose. Stores get emptied, entries get evicted by age or total size, a new key has never been seen before, and a machine that has never run the pipeline starts cold every time — so a miss is a normal outcome, not an error. The contract is that the job does the work itself when the restore gives it nothing, which is why the real restore action reports a miss as an output rather than as a failure. An artifact store is the opposite contract: a job uploads because something downstream is waiting for the result, there is no local fallback for that, and a failed upload has to fail the job. Read somebody's pipeline with the two kept apart — a step that caches should never be load-bearing, and a step that uploads should never be best-effort.
+  A cache is a bet that recomputing something is more expensive than storing it, and the bet has to be allowed to lose. Stores get emptied, entries get evicted by age or total size, a new key has never been seen before, and a machine that has never run the pipeline starts cold every time, so a miss is a normal outcome, not an error. The contract is that the job does the work itself when the restore gives it nothing, which is why the real restore action reports a miss as an output rather than as a failure. An artifact store is the opposite contract: a job uploads because something downstream is waiting for the result, there is no local fallback for that, and a failed upload has to fail the job. Read somebody's pipeline with the two kept apart: a step that caches should never be load-bearing, and a step that uploads should never be best-effort.
 ```
 
 ```quiz
@@ -550,7 +550,7 @@ options:
   - text: "The attempt number, which increases when a failed job is re-run"
   - text: "The job's position in the dependency graph, so later jobs get higher numbers"
 explain: |
-  An artifact is addressed by the run that produced it and the name the upload chose — not by the file's path, and not by the job. That is what makes the handover between jobs possible: a later job in the same run asks the artifact endpoint what this run has, gets the name back, and fetches the item path inside it. It is also the one place a local runner differs in a way that can mislead you, because locally the run id is always the same small number, so yesterday's artifact is still sitting exactly where today's run expects to write and a stale file can look like a successful download. On the hosted service every run gets its own id, so artifacts never collide between runs; what collides there is a name reused within one run, which the current upload action refuses outright. Clear the local store between runs when freshness matters.
+  An artifact is addressed by the run that produced it and the name the upload chose, not by the file's path, and not by the job. That is what makes the handover between jobs possible: a later job in the same run asks the artifact endpoint what this run has, gets the name back, and fetches the item path inside it. It is also the one place a local runner differs in a way that can mislead you, because locally the run id is always the same small number, so yesterday's artifact is still sitting exactly where today's run expects to write and a stale file can look like a successful download. On the hosted service every run gets its own id, so artifacts never collide between runs; what collides there is a name reused within one run, which the current upload action refuses outright. Clear the local store between runs when freshness matters.
 ```
 
 ```quiz
@@ -563,7 +563,7 @@ options:
   - text: "The function only accepts a glob, so a plain filename never matches"
   - text: "The runner masked the value, because a file hash is treated as potentially sensitive"
 explain: |
-  The function globs inside the job's workspace, and a workspace starts empty — it is a directory the runner makes, not your checkout — so a workflow that has not yet checked anything out hashes nothing and gets the empty string back. No error is raised, which is the dangerous part: the key is still a valid key, every run computes the same one, and the cache hits forever while the thing it holds goes stale. The same shape of mistake happens with a path that is right relative to the repository but wrong relative to the workspace. Two habits avoid it: put the restore step after the checkout, and look at the key the run actually logged rather than the expression you wrote. It is also worth remembering that expressions are the runner's work and not the shell's — the step receives a command with the value already substituted, which is why an empty hash leaves no trace of the function in the log at all.
+  The function globs inside the job's workspace, and a workspace starts empty (it is a directory the runner makes, not your checkout) so a workflow that has not yet checked anything out hashes nothing and gets the empty string back. No error is raised, which is the dangerous part: the key is still a valid key, every run computes the same one, and the cache hits forever while the thing it holds goes stale. The same shape of mistake happens with a path that is right relative to the repository but wrong relative to the workspace. Two habits avoid it: put the restore step after the checkout, and look at the key the run actually logged rather than the expression you wrote. It is also worth remembering that expressions are the runner's work and not the shell's: the step receives a command with the value already substituted, which is why an empty hash leaves no trace of the function in the log at all.
 ```
 
 ```quiz
@@ -576,5 +576,5 @@ options:
   - text: "The variables are hidden from `env` for security, and the action reads them through a different channel"
   - text: "Artifacts are written straight to disk, and the variables matter only for downloads"
 explain: |
-  Uploading an artifact is an HTTP conversation with a server the run provides: one request to create a container under the run and the artifact's name, one or more to send the bytes with a content range, and one to commit the total size. The action is a client, and it finds the server's address and a per-run token in its environment. Take the server away and there is nothing for the client to do — no fallback, no local directory that the next job would know to look in, since the next job has a different filesystem. The cache server is the interesting contrast: it is addressed the same way, through a variable, and a step that cannot reach it is supposed to carry on regardless. So the same question — is the service there? — has two correct answers depending on which service you are asking about, and a pipeline that confuses them either fails for no reason or silently fails to deliver.
+  Uploading an artifact is an HTTP conversation with a server the run provides: one request to create a container under the run and the artifact's name, one or more to send the bytes with a content range, and one to commit the total size. The action is a client, and it finds the server's address and a per-run token in its environment. Take the server away and there is nothing for the client to do: no fallback, no local directory that the next job would know to look in, since the next job has a different filesystem. The cache server is the interesting contrast: it is addressed the same way, through a variable, and a step that cannot reach it is supposed to carry on regardless. So the same question (is the service there?) has two correct answers depending on which service you are asking about, and a pipeline that confuses them either fails for no reason or silently fails to deliver.
 ```

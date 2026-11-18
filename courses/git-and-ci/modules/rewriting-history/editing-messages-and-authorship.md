@@ -1,7 +1,7 @@
 ---
 id: editing-messages-and-authorship
 title: Messages, authorship and trailers
-summary: "Every commit records two people and two times, and an amend treats them differently: the author and the author date survive, the committer becomes whoever ran the command. Trailers are the structured part of a message, a last paragraph of key and value lines, and git interpret-trailers is the tool that reads and writes them — on a file, on a commit, or on every commit of a branch."
+summary: "Every commit records two people and two times, and an amend treats them differently: the author and the author date survive, the committer becomes whoever ran the command. Trailers are the structured part of a message, a last paragraph of key and value lines, and git interpret-trailers is the tool that reads and writes them (on a file, on a commit, or on every commit of a branch)."
 minutes: 50
 objectives:
   - "Read the author and the committer of a commit separately, and find both in the raw commit object"
@@ -24,7 +24,7 @@ resources:
 
 ## Two people on every commit
 
-A commit records two identities and two times. The author is whoever wrote the change; the committer is whoever put this particular commit object here. Most of the time they are the same person and nobody notices. They come apart whenever a commit is made on somebody else's behalf — a patch applied from an email, a cherry-pick, a rebase — because replaying somebody's work makes you the committer of it without making you its author.
+A commit records two identities and two times. The author is whoever wrote the change; the committer is whoever put this particular commit object here. Most of the time they are the same person and nobody notices. They come apart whenever a commit is made on somebody else's behalf (a patch applied from an email, a cherry-pick, a rebase) because replaying somebody's work makes you the committer of it without making you its author.
 
 Build a repository where all three combinations are present.
 
@@ -100,7 +100,7 @@ author Yard Office <office@example.com> 1790060400 +0000
 committer Hillside Bakery <bakery@example.com> 1790060400 +0000
 ```
 
-`git log --pretty=fuller` is the quick way: four lines instead of two. In a format string the author is `%an`, `%ae`, `%ad` and the committer is `%cn`, `%ce`, `%cd` — the same letters with c for commit.
+`git log --pretty=fuller` is the quick way: four lines instead of two. In a format string the author is `%an`, `%ae`, `%ad` and the committer is `%cn`, `%ce`, `%cd`, the same letters with c for commit.
 
 The last command is the useful one for understanding the rest of this lesson. A commit object is a short text file, and the author and the committer are two lines of it: a name, an address, a count of seconds and a timezone offset. There is nowhere else for any of this to live. Change any of it and you have a different text, so a different hash, so a different commit.
 
@@ -135,7 +135,7 @@ The committer date is now, because committing is what just happened.
 
 And the summary line grew two lines of its own: an `Author:` line, because the author is not the committer, and a `Date:` line, because the author date is not today. Git prints those two only when they would otherwise be surprising.
 
-`--amend` only ever touches the tip commit. A message further back is a rebase — either an interactive one where the command is changed to `reword`, or the autosquash route from earlier in this module.
+`--amend` only ever touches the tip commit. A message further back is a rebase: either an interactive one where the command is changed to `reword`, or the autosquash route from earlier in this module.
 
 ## Changing who wrote it
 
@@ -163,13 +163,13 @@ Two different jobs.
 
 `--author=` names somebody else as the author and leaves the author date alone. It is for committing work that is not yours: the change came from the night baker, so the night baker is the author and you are the committer.
 
-`--reset-author` is the opposite claim — this is mine, and the configured identity is correct. It sets the author to your `user.name` and `user.email`, and it also sets the author date to now, which is why both dates read today afterwards. The usual reason to reach for it is a commit made before `user.email` was configured properly.
+`--reset-author` is the opposite claim: this is mine, and the configured identity is correct. It sets the author to your `user.name` and `user.email`, and it also sets the author date to now, which is why both dates read today afterwards. The usual reason to reach for it is a commit made before `user.email` was configured properly.
 
 Both of them, like everything else here, build a new commit.
 
 ## Trailers
 
-The end of a commit message is often a block of lines like `Reviewed-by: somebody` or `Fixes: yard-13`. Those are trailers. Nothing in the commit object marks them as special — they are an ordinary part of the message, and the convention is that the last paragraph, if every line of it looks like a key and a value, is machine-readable.
+The end of a commit message is often a block of lines like `Reviewed-by: somebody` or `Fixes: yard-13`. Those are trailers. Nothing in the commit object marks them as special. They are an ordinary part of the message, and the convention is that the last paragraph, if every line of it looks like a key and a value, is machine-readable.
 
 Git has a tool for them, and `git commit` knows how to add one.
 
@@ -218,7 +218,7 @@ Reviewed-by: Night Baker <night@example.com>
 
 `%(trailers)` prints the whole block and `%(trailers:key=...)` picks one key out of it; `valueonly` drops the key and leaves the value.
 
-The second amend is the interesting one. The same trailer was added again, and the hash did not change — not a new commit with the same content, the same commit, because adding a trailer whose value is already the last one of its kind does nothing. A different value is appended instead. That default policy has a name, `addIfDifferentNeighbor`, and it can be changed.
+The second amend is the interesting one. The same trailer was added again, and the hash did not change: not a new commit with the same content, the same commit, because adding a trailer whose value is already the last one of its kind does nothing. A different value is appended instead. That default policy has a name, `addIfDifferentNeighbor`, and it can be changed.
 
 ## Reading trailers out of a message
 
@@ -349,7 +349,7 @@ e9a4755  Yard Office
 0567513  Yard Office
 ```
 
-Every commit was amended and every commit has the trailer. The night baker is still the author of the night list — the amend changed the message, not the authorship, and the rebase preserved the author of each commit it replayed.
+Every commit was amended and every commit has the trailer. The night baker is still the author of the night list. The amend changed the message, not the authorship, and the rebase preserved the author of each commit it replayed.
 
 Everything has a new hash and today's committer date, because every one of these commits was rebuilt. On a branch nobody else has that is free. On a branch somebody has pulled it is a force-push and a conversation.
 

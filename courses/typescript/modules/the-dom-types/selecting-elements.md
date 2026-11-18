@@ -1,7 +1,7 @@
 ---
 id: selecting-elements
 title: Selecting elements
-summary: "The DOM query methods are typed to hand back exactly what the call can know. `getElementById` returns `HTMLElement | null`; `querySelector` is smarter — a known tag name like `\"button\"` returns `HTMLButtonElement | null`, while a class or attribute selector it cannot analyse returns the general `Element | null`; and `querySelectorAll` returns a typed `NodeListOf`. The common thread is the `| null`: a query can always miss, so the compiler forces you to prove the element is there before you touch it. This lesson reads each return type from the compiler and narrows the `null` away."
+summary: "The DOM query methods are typed to hand back exactly what the call can know. `getElementById` returns `HTMLElement | null`; `querySelector` is smarter. A known tag name like `\"button\"` returns `HTMLButtonElement | null`, while a class or attribute selector it cannot analyse returns the general `Element | null`; and `querySelectorAll` returns a typed `NodeListOf`. The common thread is the `| null`: a query can always miss, so the compiler forces you to prove the element is there before you touch it. This lesson reads each return type from the compiler and narrows the `null` away."
 minutes: 24
 objectives:
   - "Read the return type of `getElementById`, `querySelector` and `querySelectorAll`"
@@ -29,7 +29,7 @@ resources:
 
 ## Every query can miss, so every result is nullable
 
-A DOM query looks for an element that may or may not be on the page, so its type always admits failure. `getElementById` is the plainest case — it returns `HTMLElement | null`:
+A DOM query looks for an element that may or may not be on the page, so its type always admits failure. `getElementById` is the plainest case, it returns `HTMLElement | null`:
 
 ```console runnable
 $ mkdir -p ~/lab/the-dom-types/selecting
@@ -45,11 +45,11 @@ byid.ts(1,7): error TS2322: Type 'HTMLElement | null' is not assignable to type 
   Type 'null' is not assignable to type 'number'.
 ```
 
-That error is a deliberate probe: assigning the result to a `number` forces the compiler to print the type it really is — `HTMLElement | null`. `getElementById` cannot know which element has that id, so it gives the general `HTMLElement`, and the `| null` is there because the id might match nothing. You will use this trick throughout the lesson: *assign to the wrong type to make the compiler tell you the right one.*
+That error is a deliberate probe: assigning the result to a `number` forces the compiler to print the type it really is (`HTMLElement | null`). `getElementById` cannot know which element has that id, so it gives the general `HTMLElement`, and the `| null` is there because the id might match nothing. You will use this trick throughout the lesson: *assign to the wrong type to make the compiler tell you the right one.*
 
 ## querySelector reads the selector
 
-`querySelector` is cleverer than `getElementById`. When you pass a literal that is a known HTML tag name, it returns that tag's specific element type. When you pass a selector it cannot analyse — a class, an id, an attribute — it falls back to the general `Element`. Probe three at once:
+`querySelector` is cleverer than `getElementById`. When you pass a literal that is a known HTML tag name, it returns that tag's specific element type. When you pass a selector it cannot analyse (a class, an id, an attribute), it falls back to the general `Element`. Probe three at once:
 
 ```console runnable
 $ cat > query.ts <<'EOF'
@@ -70,7 +70,7 @@ Three different answers from one family of methods:
 
 - `querySelector("button")` → `HTMLButtonElement | null`. The string `"button"` is a known tag, so an overload maps it to the button element type.
 - `querySelector(".card")` → `Element | null`. A class selector could match any tag, so the compiler cannot be specific; you get the base `Element`. Reaching a more specific type from here is the next lesson in this module.
-- `querySelectorAll("li")` → `NodeListOf<HTMLLIElement>`. The all-matches query returns a typed list — and notice there is no `| null`: a `querySelectorAll` that matches nothing returns an *empty* list, not `null`.
+- `querySelectorAll("li")` → `NodeListOf<HTMLLIElement>`. The all-matches query returns a typed list, and notice there is no `| null`: a `querySelectorAll` that matches nothing returns an *empty* list, not `null`.
 
 ```quiz
 id: sel-tag-vs-class
@@ -86,7 +86,7 @@ explain: "`querySelector` has overloads keyed on literal tag names. A tag like `
 
 ## Strip the null before you use it
 
-The `| null` is not a nuisance — it is the compiler refusing to let you dereference an element that might not exist. Try to use the result directly and it stops you:
+The `| null` is not a nuisance: it is the compiler refusing to let you dereference an element that might not exist. Try to use the result directly and it stops you:
 
 ```console runnable
 $ cat > use-bad.ts <<'EOF'
@@ -98,7 +98,7 @@ $ tsc --noEmit use-bad.ts
 use-bad.ts(2,1): error TS18047: 'heading' is possibly 'null'.
 ```
 
-`TS18047` is the null check doing its job: if the page has no `<h1>`, `heading` is `null` and `heading.textContent` would throw at runtime. Narrow it with a truthiness guard — the same narrowing from [[narrowing]] — and the error is gone, with the element safely typed inside the block:
+`TS18047` is the null check doing its job: if the page has no `<h1>`, `heading` is `null` and `heading.textContent` would throw at runtime. Narrow it with a truthiness guard (the same narrowing from [[narrowing]]) and the error is gone, with the element safely typed inside the block:
 
 ```console runnable
 $ cat > use.ts <<'EOF'
@@ -115,7 +115,7 @@ $ echo "exit $?"
 exit 0
 ```
 
-Inside `if (heading)`, the `null` is ruled out, so `heading` is a plain `HTMLHeadingElement` and `textContent` is available. This early guard is the idiomatic shape of DOM code: query, check, then use. (The non-null assertion `heading!` exists too, from [[type-guards-and-assertions]], but it only silences the check — a real `if` is safer when the element can truly be absent.)
+Inside `if (heading)`, the `null` is ruled out, so `heading` is a plain `HTMLHeadingElement` and `textContent` is available. This early guard is the idiomatic shape of DOM code: query, check, then use. (The non-null assertion `heading!` exists too, from [[type-guards-and-assertions]], but it only silences the check: a real `if` is safer when the element can truly be absent.)
 
 ## Iterating all the matches
 
@@ -135,7 +135,7 @@ $ echo "exit $?"
 exit 0
 ```
 
-Each `item` is an `HTMLLIElement`, so `textContent` type-checks without a cast — the element type rode along inside the `NodeListOf`. A `querySelectorAll(".card")` with a class selector would give `NodeListOf<Element>`, the same fallback you saw for the single query.
+Each `item` is an `HTMLLIElement`, so `textContent` type-checks without a cast: the element type rode along inside the `NodeListOf`. A `querySelectorAll(".card")` with a class selector would give `NodeListOf<Element>`, the same fallback you saw for the single query.
 
 ```quiz
 id: sel-null-strip
@@ -145,7 +145,7 @@ options:
     correct: true
   - "Change the selector to an id"
   - "Add `--strictNullChecks false` to the compile"
-  - "Nothing — the error is spurious"
+  - "Nothing: the error is spurious"
 explain: "The query can return `null` if no `<h1>` exists. A truthiness guard narrows the type to the element inside the block, which is the safe idiom. Turning off strict null checking hides a real runtime hazard."
 ```
 
@@ -162,7 +162,7 @@ explain: "The query can return `null` if no `<h1>` exists. A truthiness guard na
 id: sel-narrow
 title: Query, narrow, and use
 goal: |
-  Work in `~/lab/the-dom-types/selecting`. Write `title.ts` that queries `document.querySelector("h1")`, guards the result with an `if`, and inside the block sets its `textContent` to `"Welcome"`. Confirm it type-checks under `tsc --noEmit` — the guard is what makes it clean.
+  Work in `~/lab/the-dom-types/selecting`. Write `title.ts` that queries `document.querySelector("h1")`, guards the result with an `if`, and inside the block sets its `textContent` to `"Welcome"`. Confirm it type-checks under `tsc --noEmit`: the guard is what makes it clean.
 setup: |
   mkdir -p /home/learner/lab/the-dom-types/selecting
 hints:
@@ -191,7 +191,7 @@ solution: |
 id: sel-reveal-type
 title: Reveal a specific element type
 goal: |
-  Still in `~/lab/the-dom-types/selecting`, write `probe.ts` with a single line that assigns `document.querySelector("button")` to a `const` typed `number`. Compile it and confirm the compiler's error names the real return type — `HTMLButtonElement | null` — proving the tag-name overload gave you the specific element type.
+  Still in `~/lab/the-dom-types/selecting`, write `probe.ts` with a single line that assigns `document.querySelector("button")` to a `const` typed `number`. Compile it and confirm the compiler's error names the real return type (`HTMLButtonElement | null`), proving the tag-name overload gave you the specific element type.
 setup: |
   mkdir -p /home/learner/lab/the-dom-types/selecting
 hints:

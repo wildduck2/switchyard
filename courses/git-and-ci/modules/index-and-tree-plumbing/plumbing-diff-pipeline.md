@@ -1,7 +1,7 @@
 ---
 id: plumbing-diff-pipeline
 title: "The plumbing diff pipeline"
-summary: "Underneath `git diff` are three commands that each compare two definite things: `git diff-files` the index against the working tree, `git diff-index` a tree against the index or the working tree, and `git diff-tree` one tree against another. All three speak the raw format — a colon, two modes, two object names, a status letter and a path — and `git diff-pairs` turns that back into a patch, which is the whole pipeline in two commands."
+summary: "Underneath `git diff` are three commands that each compare two definite things: `git diff-files` the index against the working tree, `git diff-index` a tree against the index or the working tree, and `git diff-tree` one tree against another. All three speak the raw format (a colon, two modes, two object names, a status letter and a path) and `git diff-pairs` turns that back into a patch, which is the whole pipeline in two commands."
 minutes: 90
 objectives:
   - "Name which two things each of `git diff-files`, `git diff-index` and `git diff-tree` compares"
@@ -25,7 +25,7 @@ resources:
     url: https://git-scm.com/docs/git-diff-files
     kind: reference
     note: "The third of the trio, and the shortest manual page of the three."
-  - title: "Git Internals — Plumbing and Porcelain"
+  - title: "Git Internals: Plumbing and Porcelain"
     url: https://git-scm.com/book/en/v2/Git-Internals-Plumbing-and-Porcelain
     kind: article
     note: "Where the porcelain/plumbing split is drawn."
@@ -92,7 +92,7 @@ One line, and it is the format every one of these commands prints by default:
 
 The colon at the start is there so a reader can tell a raw line from a patch line. The modes are the six-digit octal from the tree format. The status letter is `M` for modified, `A` for added, `D` for deleted, `T` for a change of type, `R` for a rename and `C` for a copy.
 
-The destination object name is forty zeros, and that is the interesting part: `git diff-files` compares the index against *files on disk*, and a file on disk has no object name until someone hashes it. Rather than hash it — which on a big tree would cost more than the diff is worth — Git prints zeros, meaning "look at the file yourself". The `git hash-object` line above shows what the zeros stand for. Note too that `git diff-files hours.md` printed nothing at all: that path is identical in the index and on disk, so there is no line for it.
+The destination object name is forty zeros, and that is the interesting part: `git diff-files` compares the index against *files on disk*, and a file on disk has no object name until someone hashes it. Rather than hash it (which on a big tree would cost more than the diff is worth), Git prints zeros, meaning "look at the file yourself". The `git hash-object` line above shows what the zeros stand for. Note too that `git diff-files hours.md` printed nothing at all: that path is identical in the index and on disk, so there is no line for it.
 
 ```console runnable
 $ git diff-index --cached HEAD
@@ -107,7 +107,7 @@ $ git diff-index HEAD
 :100644 100644 2561a0045b0e6ed8e800fe56f0cedcaa08f9625c 0000000000000000000000000000000000000000 M	yard/mill/wheels.md
 ```
 
-Without `--cached` the same command compares the tree against the working tree, using the index as the source of stat data — so both changes show, and the one that lives only on disk again gets zeros. Those two commands are what `git status` is built from.
+Without `--cached` the same command compares the tree against the working tree, using the index as the source of stat data, so both changes show, and the one that lives only on disk again gets zeros. Those two commands are what `git status` is built from.
 
 ## Trees against trees
 
@@ -119,7 +119,7 @@ $ git diff-tree HEAD~1 HEAD
 :040000 040000 9b2e183de046a8ec8d998221933a30b6aee7baf9 b8cb813aab86d1fceb36c3e738ceb24760eb47a3 M	yard
 ```
 
-Four lines for a commit that touched six paths, because without `-r` the comparison stops at the top level: everything under `yard` is summarised as one changed tree entry, mode `040000`. That is the cheap diff — comparing two tree object names is one string comparison, and an unchanged subtree is skipped entirely, however much is in it.
+Four lines for a commit that touched six paths, because without `-r` the comparison stops at the top level: everything under `yard` is summarised as one changed tree entry, mode `040000`. That is the cheap diff: comparing two tree object names is one string comparison, and an unchanged subtree is skipped entirely, however much is in it.
 
 ```console runnable
 $ git diff-tree -r HEAD~1 HEAD
@@ -131,7 +131,7 @@ $ git diff-tree -r HEAD~1 HEAD
 :000000 100644 0000000000000000000000000000000000000000 59665abdca04372c002c680460823423b980d4cc A	yard/mill/stones.md
 ```
 
-`-r` descends. Now the rename shows for what it literally is in the trees: `yard/bakery/cakes.md` deleted, `yard/bakery/pastries.md` added. Trees do not record renames — nothing in Git does.
+`-r` descends. Now the rename shows for what it literally is in the trees: `yard/bakery/cakes.md` deleted, `yard/bakery/pastries.md` added. Trees do not record renames. Nothing in Git does.
 
 ```console runnable
 $ git diff-tree -r -M HEAD~1 HEAD
@@ -184,7 +184,7 @@ With `-z` the status letter is followed by a NUL instead of a tab, the path is f
 
 ## From pairs back to a patch
 
-Everything so far has been names and statuses — nothing has read a blob. `git diff-pairs` is the other half: it takes raw pairs on standard input and produces the actual diff.
+Everything so far has been names and statuses. Nothing has read a blob. `git diff-pairs` is the other half: it takes raw pairs on standard input and produces the actual diff.
 
 ```console runnable
 $ git diff-tree -z -r HEAD~1 HEAD | git diff-pairs -z -p
@@ -228,7 +228,7 @@ index 0000000..59665ab
 +Stones from the quarry.
 ```
 
-That is a complete patch for the two commits, produced by two commands that each do one thing. The point is not brevity — `git diff HEAD~1 HEAD` would have printed the same — but separation: a script can take the raw list, filter it, reorder it, drop paths it does not care about, and only then pay for the text of the ones that remain. Notice `open.sh`, which produced `old mode 100644 / new mode 100755` and no hunk at all, because its content never changed.
+That is a complete patch for the two commits, produced by two commands that each do one thing. The point is not brevity (`git diff HEAD~1 HEAD` would have printed the same) but separation: a script can take the raw list, filter it, reorder it, drop paths it does not care about, and only then pay for the text of the ones that remain. Notice `open.sh`, which produced `old mode 100644 / new mode 100755` and no hunk at all, because its content never changed.
 
 ```console runnable
 $ git diff-tree -z -r HEAD~1 HEAD | git diff-pairs -z --name-status | tr "\0" "\n"
@@ -264,7 +264,7 @@ $ git diff-tree -r HEAD~1 HEAD | git diff-pairs -z
 fatal: got EOF while reading path
 ```
 
-It is strict about its input, in two different ways. Without `-z` it refuses outright — `usage: working without -z is not supported`, exit status 129 — because it would have to guess at quoted paths. Given `-z` but fed tab-and-newline input it starts parsing, runs off the end of the first record and dies with `fatal: got EOF while reading path`, exit status 128. The `-z` has to be on *both* commands.
+It is strict about its input, in two different ways. Without `-z` it refuses outright (`usage: working without -z is not supported`, exit status 129) because it would have to guess at quoted paths. Given `-z` but fed tab-and-newline input it starts parsing, runs off the end of the first record and dies with `fatal: got EOF while reading path`, exit status 128. The `-z` has to be on *both* commands.
 
 ## The rest of the family
 
@@ -299,7 +299,7 @@ $ git diff-index --quiet HEAD
 $ git diff-files --quiet hours.md
 ```
 
-`--quiet` prints nothing and answers with the exit status: 1 when there is a difference, 0 when there is none. That is the cheapest question a script can ask, and it is how a hook decides whether there is anything staged at all — [[hooks-and-policy]] uses it that way.
+`--quiet` prints nothing and answers with the exit status: 1 when there is a difference, 0 when there is none. That is the cheapest question a script can ask, and it is how a hook decides whether there is anything staged at all. [[hooks-and-policy]] uses it that way.
 
 ```console runnable
 $ git rev-parse HEAD^{tree}
@@ -333,7 +333,7 @@ M  yard/bakery/bread.md
  M yard/mill/wheels.md
 ```
 
-And there is the sixth status letter. Replacing the script with a symlink changed the mode from `100755` to `120000`, and Git calls that `T` — a type change, which is neither a modification of the content nor a delete-and-add. The last three commands put the file back, and the working tree is as it was.
+And there is the sixth status letter. Replacing the script with a symlink changed the mode from `100755` to `120000`, and Git calls that `T`, a type change, which is neither a modification of the content nor a delete-and-add. The last three commands put the file back, and the working tree is as it was.
 
 ## Practice
 
@@ -343,7 +343,7 @@ title: Three comparisons, three files
 goal: |
   Work in `~/lab/index-and-tree-plumbing/diffthree/book`.
 
-  There is one change staged and one change only in the working tree. Using the three plumbing commands — not `git diff` and not `git status` — write their raw output into three files beside the book:
+  There is one change staged and one change only in the working tree. Using the three plumbing commands (not `git diff` and not `git status`) write their raw output into three files beside the book:
 
   - `../files.txt`: the index against the working tree;
   - `../cached.txt`: HEAD against the index;
@@ -528,7 +528,7 @@ explain: |
 id: diff-the-zeros
 question: "A raw line from `git diff-files` has `0000000000000000000000000000000000000000` where the destination object name goes. What do the zeros mean?"
 options:
-  - text: "The file on disk has not been hashed, so there is no object name to print — read the file if you need one"
+  - text: "The file on disk has not been hashed, so there is no object name to print: read the file if you need one"
     correct: true
   - text: "The file is empty"
   - text: "The file was deleted"

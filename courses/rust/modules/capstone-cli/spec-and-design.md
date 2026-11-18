@@ -357,7 +357,7 @@ explain: "`UnknownLevel` carries the word that didn't match, for the message."
 id: format-from-the-environment
 question: "`logq` is run with no `-f`. Which format does it use?"
 options:
-  - text: "`LOGQ_FORMAT` if it is set, and `text` if it is not — the flag beats the variable, and the variable beats the default"
+  - text: "`LOGQ_FORMAT` if it is set, and `text` if it is not: the flag beats the variable, and the variable beats the default"
     correct: true
   - text: "`text` always: the variable is only read when the flag names it"
     why: "The variable is there so a shell can set a format once for every run."
@@ -365,7 +365,7 @@ options:
     why: "The spec picks the human format by default and leaves `json` to the flag or the variable."
   - text: "`count`, the cheapest to produce"
     why: "Counting is a format you ask for, not a default."
-explain: "Three places, in a fixed order, is the usual shape for a command-line tool's settings — and writing it down in the spec is what makes it testable."
+explain: "Three places, in a fixed order, is the usual shape for a command-line tool's settings, and writing it down in the spec is what makes it testable."
 ```
 
 ```quiz
@@ -380,7 +380,7 @@ options:
     why: "A dependency could be added. The point is that it is not needed for this input."
   - text: "Because the records are already in order, so only the first and last matter"
     why: "Each record is compared on its own, and nothing in the spec promises a sorted file."
-explain: "Change the input to allow an offset such as `+02:00` and the trick breaks at once — which is why the restriction is in the spec rather than in a comment."
+explain: "Change the input to allow an offset such as `+02:00` and the trick breaks at once, which is why the restriction is in the spec rather than in a comment."
 ```
 
 ## Practice

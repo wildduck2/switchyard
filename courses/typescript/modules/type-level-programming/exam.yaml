@@ -5,20 +5,20 @@ intro: |
   programming language that runs at compile time and computes types instead
   of values. The conditional type is its `if`, a mapped type is its loop over
   keys, a self-referencing type is its recursion, and a template literal type
-  is its string operator — and because types have no runtime, you read any
+  is its string operator. And because types have no runtime, you read any
   result back with the assignability error probe, assigning a wrong value and
   reading the expected type out of the `TS2322` message.
 
   On that foundation the lessons built real programs. Numbers became the
   lengths of tuples, so `Add` is a concatenation and a length lookup and
-  `Subtract` is a pattern match off the front — exact for small operands and
+  `Subtract` is a pattern match off the front: exact for small operands and
   capped by `TS2589` for large ones. A string literal type was parsed into
   structure: split on a delimiter into a tuple, or read for its `:name`
   segments into a params object. A transition map became a state machine where
   an illegal move is a compile error at the call site. And because a computed
   type is still code, you tested it with `Equal` and `Expect`, asserted a
   misuse is rejected with `@ts-expect-error`, and weighed the whole approach
-  against its costs — slow compiles, unreadable errors, a hard ceiling — to
+  against its costs (slow compiles, unreadable errors, a hard ceiling) to
   learn when a plain union or a runtime check is the better tool.
 
   The questions below check that you can predict a computed type, read the
@@ -47,11 +47,11 @@ questions:
       - "Call `console.log(R)` at runtime"
       - "Use `typeof R` to print it"
       - "Add a `// @reveal` comment above it"
-    explain: "Types are erased before runtime, so there is nothing to print. The assignability error probe — assigning a deliberately wrong value — makes the compiler state the expected type in `TS2322`, which is the readout of the computed type."
+    explain: "Types are erased before runtime, so there is nothing to print. The assignability error probe (assigning a deliberately wrong value) makes the compiler state the expected type in `TS2322`, which is the readout of the computed type."
   - id: e-tlp-erased
     question: "When does type-level computation run, and what remains at runtime?"
     options:
-      - text: "It runs during type-checking; nothing remains at runtime — the types are erased"
+      - text: "It runs during type-checking; nothing remains at runtime: the types are erased"
         correct: true
       - "It runs at runtime like ordinary JavaScript"
       - "It runs once when the module is imported"
@@ -60,7 +60,7 @@ questions:
   - id: e-tlp-mapped-loop
     question: "What does a mapped type `{ [K in keyof T]: boolean }` do?"
     options:
-      - text: "Iterates over every key of `T` and gives each property the type `boolean` — a loop over the object's members"
+      - text: "Iterates over every key of `T` and gives each property the type `boolean`: a loop over the object's members"
         correct: true
       - "Branches on whether `T` is a boolean"
       - "Concatenates the keys of `T` into a string"
@@ -78,7 +78,7 @@ questions:
   - id: e-tlp-add
     question: "Given `type Add<A, B> = [...BuildTuple<A>, ...BuildTuple<B>][\"length\"]`, what is `Add<2, 3>`?"
     options:
-      - text: "`5` — the length of the concatenation of a 2-tuple and a 3-tuple"
+      - text: "`5`: the length of the concatenation of a 2-tuple and a 3-tuple"
         correct: true
       - "`[2, 3]`"
       - "`23`"
@@ -123,11 +123,11 @@ questions:
   - id: e-tlp-route
     question: "What does a `RouteParams` parser produce for `\"/items/:sku\"`?"
     options:
-      - text: "`{ sku: string }` — an object type with one `string` property per `:name` parameter"
+      - text: "`{ sku: string }`: an object type with one `string` property per `:name` parameter"
         correct: true
-      - "`[\"items\", \"sku\"]` — a tuple of the segments"
-      - "`\"/items/:sku\"` — the path unchanged"
-      - "`string` — it cannot see inside the literal"
+      - "`[\"items\", \"sku\"]`: a tuple of the segments"
+      - "`\"/items/:sku\"`: the path unchanged"
+      - "`string`: it cannot see inside the literal"
     explain: "The parser matches each `:name` segment and emits `{ name: string }`, intersecting them. A single parameter `:sku` yields `{ sku: string }`; the object's structure is derived from the path's structure."
   - id: e-tlp-parse-literal
     question: "Why does `RouteParams<string>` (with `string`, not a literal) yield no useful parameters?"
@@ -150,7 +150,7 @@ questions:
   - id: e-tlp-next
     question: "With `type Transitions = { idle: \"loading\"; loading: \"success\" | \"failure\" }` and `type Next<S> = Transitions[S]`, what is `Next<\"loading\">`?"
     options:
-      - text: "`\"success\" | \"failure\"` — the states the map lists as reachable from `loading`"
+      - text: "`\"success\" | \"failure\"`: the states the map lists as reachable from `loading`"
         correct: true
       - "`\"idle\"`"
       - "`\"loading\"`"
@@ -164,7 +164,7 @@ questions:
       - "`\"success\"` is not a valid string literal"
       - "`go` may be called only once per program"
       - "The runtime throws on the illegal state"
-    explain: "The constraint `T extends Next<S>` ties the `to` argument to the states the map allows from `from`. With `from = \"idle\"`, the only legal target is `\"loading\"`, so `\"success\"` fails the constraint — a `TS2345` at the call site, with nothing running."
+    explain: "The constraint `T extends Next<S>` ties the `to` argument to the states the map allows from `from`. With `from = \"idle\"`, the only legal target is `\"loading\"`, so `\"success\"` fails the constraint, a `TS2345` at the call site, with nothing running."
   - id: e-tlp-return-exact
     question: "Why does `go` return the exact type parameter `T` rather than the wider `Next<S>`?"
     options:
@@ -186,7 +186,7 @@ questions:
   - id: e-tlp-expect
     question: "With `type Expect<T extends true> = T`, what happens at `Expect<false>`?"
     options:
-      - text: "A compile error — `false` does not satisfy the constraint `true` (`TS2344`)"
+      - text: "A compile error: `false` does not satisfy the constraint `true` (`TS2344`)"
         correct: true
       - "It resolves to `false` silently"
       - "It throws at runtime"
@@ -200,7 +200,7 @@ questions:
       - "To make the type compile faster"
       - "Because conditional types cannot compare two type parameters directly"
       - "To allow comparing more than two types at once"
-    explain: "`any` is assignable to and from every type, so `X extends Y ? Y extends X ...` reports `Equal<any, string>` as `true` — hiding a type that decayed to `any`. The generic-function form is strict enough to tell `any` apart, which is exactly the regression type tests must catch."
+    explain: "`any` is assignable to and from every type, so `X extends Y ? Y extends X ...` reports `Equal<any, string>` as `true`, hiding a type that decayed to `any`. The generic-function form is strict enough to tell `any` apart, which is exactly the regression type tests must catch."
   - id: e-tlp-expect-error
     question: "What does `// @ts-expect-error` on the line above a declaration assert?"
     options:
@@ -209,11 +209,11 @@ questions:
       - "That the next line should be ignored whether or not it errors"
       - "That the next line throws at runtime"
       - "That the next line is deprecated"
-    explain: "`@ts-expect-error` is a negative test: it passes only when the following line genuinely errors, and reports a problem when the line unexpectedly type-checks. `@ts-ignore` differs — it hides an error if present but stays silent otherwise, so it asserts nothing."
+    explain: "`@ts-expect-error` is a negative test: it passes only when the following line genuinely errors, and reports a problem when the line unexpectedly type-checks. `@ts-ignore` differs. It hides an error if present but stays silent otherwise, so it asserts nothing."
   - id: e-tlp-clean-suite
     question: "In a file of `Expect<...>` type tests, what does a clean `tsc --noEmit` run mean?"
     options:
-      - text: "Every assertion held — the passing suite is the absence of compile errors"
+      - text: "Every assertion held: the passing suite is the absence of compile errors"
         correct: true
       - "The tests were skipped because types are erased"
       - "The file contains no type tests"
@@ -222,7 +222,7 @@ questions:
   - id: e-tlp-maintainable
     question: "You need a value's type to be one of three fixed states. What is the maintainable choice?"
     options:
-      - text: "A plain union `\"idle\" | \"active\" | \"done\"` — no type-level computation needed"
+      - text: "A plain union `\"idle\" | \"active\" | \"done\"`: no type-level computation needed"
         correct: true
       - "A recursive conditional type that derives the states"
       - "A mapped type over a tuple of the states"
@@ -231,7 +231,7 @@ questions:
   - id: e-tlp-cost
     question: "In `tsc --extendedDiagnostics` output, a high `Instantiations` count signals what?"
     options:
-      - text: "The compiler expanded generic types many times — heavy type-level work that slows every build and the editor"
+      - text: "The compiler expanded generic types many times: heavy type-level work that slows every build and the editor"
         correct: true
       - "The program allocates many objects at runtime"
       - "The code contains many `any` types"
@@ -240,10 +240,10 @@ questions:
 practical:
   intro: |
     Starting resets the sandbox and empties `~/lab`, so the task builds its
-    file from nothing. You will assemble a small type-level toolkit — a
+    file from nothing. You will assemble a small type-level toolkit: a
     `BuildTuple`/`Add` pair that adds at the type level, a recursive `Split`,
     a transition-constrained `go`, and an `Equal`/`Expect` assertion that the
-    sum is right — and prove the derived types describe real values. The
+    sum is right, and prove the derived types describe real values. The
     grader checks that it type-checks under strict and prints the expected
     lines.
   tasks:

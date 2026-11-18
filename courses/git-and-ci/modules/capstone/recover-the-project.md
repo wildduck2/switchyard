@@ -89,7 +89,7 @@ objects
 refs
 ```
 
-Three readings, and all three agree. `git for-each-ref` lists every ref in the repository, one per line, and piping it to `wc -l` counts them: zero. `git count-objects -v` reports the object database in detail, and the three lines shown are the loose objects it holds (`count`), the kilobytes they take (`size`) and the objects inside packfiles (`in-pack`): all zero. `ls` shows the skeleton `git init --bare` writes — `HEAD`, `config`, `description`, `hooks`, `info`, `objects`, `refs` — and nothing else. No `policy.log`, no `release-keys`. This repository has never been pushed to and holds nothing anybody could lose.
+Three readings, and all three agree. `git for-each-ref` lists every ref in the repository, one per line, and piping it to `wc -l` counts them: zero. `git count-objects -v` reports the object database in detail, and the three lines shown are the loose objects it holds (`count`), the kilobytes they take (`size`) and the objects inside packfiles (`in-pack`): all zero. `ls` shows the skeleton `git init --bare` writes (`HEAD`, `config`, `description`, `hooks`, `info`, `objects`, `refs`) and nothing else. No `policy.log`, no `release-keys`. This repository has never been pushed to and holds nothing anybody could lose.
 
 Now the maintainer's clone, `day`.
 
@@ -109,9 +109,9 @@ $ git -C day config --get-all remote.origin.fetch
 +refs/notes/*:refs/notes/*
 ```
 
-Three refs where there were ten. `refs/heads/main` is at the merge that made `main` red two lessons ago — `merge: demand a page of one line` — and `refs/heads/contrib/day/page-shape` is the contribution that fed it. `v0.1.0` is still here because a tag is an ordinary ref in `refs/tags` and nothing deleted it.
+Three refs where there were ten. `refs/heads/main` is at the merge that made `main` red two lessons ago (`merge: demand a page of one line`) and `refs/heads/contrib/day/page-shape` is the contribution that fed it. `v0.1.0` is still here because a tag is an ordinary ref in `refs/tags` and nothing deleted it.
 
-The last command is the explanation for most of the damage. `remote.origin.fetch` holds the refspecs a plain `git fetch origin` uses, and this clone has two: the usual `+refs/heads/*:refs/remotes/origin/*`, and a second one that an earlier lesson added so that notes travel without being asked for every time. A fetch with `--prune` deletes any ref on the left of a refspec's destination that the remote no longer has — and the remote is an empty repository, so it no longer has anything. That took out `refs/remotes/origin/*`, which is unremarkable, and `refs/notes/*`, which is not: those were not copies of somebody else's refs, they were this clone's own notes. Refspecs in [[remotes-and-collaboration]] are the mechanism; this is what it feels like when the mechanism is pointed at an empty repository.
+The last command is the explanation for most of the damage. `remote.origin.fetch` holds the refspecs a plain `git fetch origin` uses, and this clone has two: the usual `+refs/heads/*:refs/remotes/origin/*`, and a second one that an earlier lesson added so that notes travel without being asked for every time. A fetch with `--prune` deletes any ref on the left of a refspec's destination that the remote no longer has, and the remote is an empty repository, so it no longer has anything. That took out `refs/remotes/origin/*`, which is unremarkable, and `refs/notes/*`, which is not: those were not copies of somebody else's refs, they were this clone's own notes. Refspecs in [[remotes-and-collaboration]] are the mechanism; this is what it feels like when the mechanism is pointed at an empty repository.
 
 ## What `fsck` says
 
@@ -127,9 +127,9 @@ fsck exits 2
 
 `git fsck` checks every object it can reach for internal consistency, as [[maintenance-and-integrity]] set out; `--full` makes it check the objects inside packfiles too, rather than only the loose ones. It reports two completely different kinds of thing here, and the difference is the whole lesson.
 
-The `error:` line is a *broken ref*. `refs/remotes/origin/HEAD` is a symbolic ref that says which branch the remote considers its default, and it still says `refs/remotes/origin/main` — a ref the prune deleted. A ref pointing at nothing resolves to the null object id, which is the `0000000000000000000000000000000000000000` in the message. Nothing is lost; a pointer is stale.
+The `error:` line is a *broken ref*. `refs/remotes/origin/HEAD` is a symbolic ref that says which branch the remote considers its default, and it still says `refs/remotes/origin/main`, a ref the prune deleted. A ref pointing at nothing resolves to the null object id, which is the `0000000000000000000000000000000000000000` in the message. Nothing is lost; a pointer is stale.
 
-The `dangling` lines are the opposite: objects that are perfectly intact and that no ref can reach. There are three dangling commits and one dangling tag. `fsck` considers reflogs when it decides what is reachable, so the repaired merge itself is *not* in this list — it is reachable from `main`'s reflog, which is exactly where we will go and get it.
+The `dangling` lines are the opposite: objects that are perfectly intact and that no ref can reach. There are three dangling commits and one dangling tag. `fsck` considers reflogs when it decides what is reachable, so the repaired merge itself is *not* in this list. It is reachable from `main`'s reflog, which is exactly where we will go and get it.
 
 The command ends `|| echo "fsck exits $?"` for one reason: `git fsck` exits 2 when it reports an error, and that matters if you ever put it in a script or a check. Dangling objects alone do not change the exit status; the broken ref does.
 
@@ -157,7 +157,7 @@ The bundle uses this hash algorithm: sha1
 
 The first command is the mistake worth making once. A bundle is a packfile with a list of refs stapled to the front, and verifying one means asking whether *this repository* has the objects the bundle expects to build on. Run from the lab directory, where there is no repository at all, git has nothing to answer the question with, and says so: `error: need a repository to verify a bundle`. The second command runs the same check from inside `day`, with `-C` doing the `cd`, and the bundle gets its answer.
 
-What comes back is the bundle's table of contents: nine refs, the three contribution branches, `main`, the three notes refs, `v0.1.0`, and `HEAD`. Then the line that matters most — `The bundle records a complete history` — which means the bundle contains every object needed to build those refs from nothing, with no prerequisites expected from the repository verifying it. A bundle made with `--all` is a whole repository in one file, and [[bundles-and-backups]] is where that was built.
+What comes back is the bundle's table of contents: nine refs, the three contribution branches, `main`, the three notes refs, `v0.1.0`, and `HEAD`. Then the line that matters most (`The bundle records a complete history`), which means the bundle contains every object needed to build those refs from nothing, with no prerequisites expected from the repository verifying it. A bundle made with `--all` is a whole repository in one file, and [[bundles-and-backups]] is where that was built.
 
 Compare the ref list against the clone. `main` in the bundle is the same bad merge the clone has. The bundle is a backup of a project that was red, because that is when it was taken.
 
@@ -206,7 +206,7 @@ d2df22c55e9e55fbe04ec9a2f2f67d0e00b1ac8a commit	refs/notes/releases
 
 `rm -rf origin.git` is the irreversible step, and it is safe only because of the three readings earlier: no refs, no objects, no policy files. Then `git clone --mirror` turns the bundle into a bare repository.
 
-`--mirror` is doing real work here, and `--bare` would not have done it. A bare clone copies branches and tags; a mirror copies *every* ref the source has, verbatim, into the same names. The eight refs in the new repository include `refs/notes/pipeline`, `refs/notes/releases` and `refs/notes/reviews`, which a bare clone would have left behind — and without the notes there is no evidence, no review record and no release note, which means nothing could ever be pushed to this origin again. Mirror, every time, when the thing you are rebuilding is a server.
+`--mirror` is doing real work here, and `--bare` would not have done it. A bare clone copies branches and tags; a mirror copies *every* ref the source has, verbatim, into the same names. The eight refs in the new repository include `refs/notes/pipeline`, `refs/notes/releases` and `refs/notes/reviews`, which a bare clone would have left behind, and without the notes there is no evidence, no review record and no release note, which means nothing could ever be pushed to this origin again. Mirror, every time, when the thing you are rebuilding is a server.
 
 Now the state the bundle could not carry.
 
@@ -241,9 +241,9 @@ Four things happen here, in order.
 
 `git remote -v` shows what the clone inherited: an `origin` remote pointing at the bundle file. That is correct for a clone and wrong for a server, so the remote has to go. `git config --remove-section remote.origin` deletes the whole `[remote "origin"]` section, which is the URL, the refspec and the `mirror = true` flag, and prints nothing. The obvious alternative, `git remote remove origin`, does the same thing and then prints a paragraph of advice about deleting the branches outside `refs/remotes/`, which in a mirror means `main` and every contribution branch. Taking that advice would be the single most destructive thing you could do in this lesson, so the section is removed by name instead.
 
-`tar -xf backups/policy.tar -C origin.git` unpacks the policy into the new repository: `-x` extracts, `-f` names the archive, and `-C` says which directory to extract into. The archive's paths are relative — `hooks/pre-receive`, not `/home/learner/...` — so they land where they belong.
+`tar -xf backups/policy.tar -C origin.git` unpacks the policy into the new repository: `-x` extracts, `-f` names the archive, and `-C` says which directory to extract into. The archive's paths are relative (`hooks/pre-receive`, not `/home/learner/...`) so they land where they belong.
 
-`rm -f origin.git/hooks/*.sample` cleans up after the clone. Every new repository gets git's fourteen sample hooks, all of them inert, and the tar landed the project's five files among them. Removing the samples leaves the hooks directory looking the way it did before. Note the modes in the listing: `pre-receive` and `post-receive` come out of the tar executable, because tar stores the mode and the hook does not run otherwise, while the three Python files are not executable and do not need to be — the hook calls them with `python3 -I`.
+`rm -f origin.git/hooks/*.sample` cleans up after the clone. Every new repository gets git's fourteen sample hooks, all of them inert, and the tar landed the project's five files among them. Removing the samples leaves the hooks directory looking the way it did before. Note the modes in the listing: `pre-receive` and `post-receive` come out of the tar executable, because tar stores the mode and the hook does not run otherwise, while the three Python files are not executable and do not need to be. The hook calls them with `python3 -I`.
 
 `cat origin.git/release-keys/authorized` prints the one fingerprint this project will accept a release signature from. `wc -l < origin.git/policy.log` counts nineteen accepted pushes, and the last line is the bad merge being integrated. The log stops where the backup stopped.
 
@@ -259,7 +259,7 @@ $ git -C origin.git log --oneline -1 main; git -C origin.git tag
 v0.1.0
 ```
 
-`git fsck --full` on the restored origin reports nothing at all, which is why the `&& echo` is there to say so. `symbolic-ref HEAD` confirms the mirror brought `HEAD` across pointing at `refs/heads/main`, so a clone of this repository checks out the right branch. And `main` is where the bundle left it: the bad merge, with one tag, `v0.1.0`. The origin is a working origin again — of a project as it was before the repair.
+`git fsck --full` on the restored origin reports nothing at all, which is why the `&& echo` is there to say so. `symbolic-ref HEAD` confirms the mirror brought `HEAD` across pointing at `refs/heads/main`, so a clone of this repository checks out the right branch. And `main` is where the bundle left it: the bad merge, with one tag, `v0.1.0`. The origin is a working origin again, of a project as it was before the repair.
 
 ## Fetching into the clone
 
@@ -283,7 +283,7 @@ dangling commit 6656ef7cfaa23bb1b905bc35aed0beac7e6402ff
 dangling commit 8fd64325fbda1889933408b04a3fdc0b29dcab62
 ```
 
-A single `git fetch origin` repairs most of the clone, because the refspecs that destroyed it rebuild it too. The four branches come back as remote-tracking refs, and the three notes refs come back as `refs/notes/*` — the second refspec writing into the clone's own notes namespace, exactly as it did before. Eleven refs now, and `git fsck --full` has stopped reporting the broken `origin/HEAD`, because `refs/remotes/origin/main` exists again.
+A single `git fetch origin` repairs most of the clone, because the refspecs that destroyed it rebuild it too. The four branches come back as remote-tracking refs, and the three notes refs come back as `refs/notes/*`, the second refspec writing into the clone's own notes namespace, exactly as it did before. Eleven refs now, and `git fsck --full` has stopped reporting the broken `origin/HEAD`, because `refs/remotes/origin/main` exists again.
 
 What remains is the three dangling objects, and now the clone is a useful place to stand: the notes refs are back at the *origin's* values, which are the pre-repair values, and the dangling objects are everything the repair produced.
 
@@ -301,7 +301,7 @@ $ sh tools/reviews.sh origin/main
   review    nobody has read it
 ```
 
-Three readings of the same hole. `git tag` lists one tag. `main` is the bad merge. `tools/released.sh v0.1.1` says there is no tag `v0.1.1` here and exits 1 — the script resolves the tag before it looks for a release note, and there is nothing to resolve. And `tools/reviews.sh origin/main` reads the notes for the commit the origin calls `main`: nothing published, nobody has read it. That is true and always was. The bad merge was never run and never reviewed; that is how it got to be a bad merge.
+Three readings of the same hole. `git tag` lists one tag. `main` is the bad merge. `tools/released.sh v0.1.1` says there is no tag `v0.1.1` here and exits 1: the script resolves the tag before it looks for a release note, and there is nothing to resolve. And `tools/reviews.sh origin/main` reads the notes for the commit the origin calls `main`: nothing published, nobody has read it. That is true and always was. The bad merge was never run and never reviewed; that is how it got to be a bad merge.
 
 ## Taking the work back out of the clone
 
@@ -327,7 +327,7 @@ f9402fd merge: revert the page-shape merge and call it 0.1.1
 
 `git reflog show main` prints every value `refs/heads/main` has held in this clone, newest first, with the reason it changed. Read it downwards and it is the previous lesson in reverse: `main@{0}` is the reset that caused all this; `main@{1}` is the repaired merge; `main@{2}` is `git branch -f main origin/main`; `main@{3}` is the revert commit that was made on `main` before it was moved to a contribution branch.
 
-`main@{1}` is a ref name, not a sha, and `git reset --hard main@{1}` moves the branch and the working tree back to it in one step. It is safe in exactly this situation and nowhere else: a hard reset discards uncommitted work, and there is none here, and the commit it moves *away* from is in the reflog too. The answer comes back in one line — `HEAD is now at f9402fd merge: revert the page-shape merge and call it 0.1.1` — and `VERSION` says `0.1.1` again. The reflog is the first place to look in [[undo-and-recovery]], and this is the plainest use it has.
+`main@{1}` is a ref name, not a sha, and `git reset --hard main@{1}` moves the branch and the working tree back to it in one step. It is safe in exactly this situation and nowhere else: a hard reset discards uncommitted work, and there is none here, and the commit it moves *away* from is in the reflog too. The answer comes back in one line (`HEAD is now at f9402fd merge: revert the page-shape merge and call it 0.1.1`) and `VERSION` says `0.1.1` again. The reflog is the first place to look in [[undo-and-recovery]], and this is the plainest use it has.
 
 The merge brought the contribution's four commits back with it, so the contribution branch does not need recovering so much as re-naming.
 
@@ -343,7 +343,7 @@ $ git log --oneline -2 contrib/day/page-shape-revert
 
 ## The signed tag
 
-A tag you can re-create is not a problem. A *signed* tag you re-create is a different object with a different signature at a different time, and if anybody has recorded the old one — the policy log here records exactly that — the new one will not match. The original object is still in the repository.
+A tag you can re-create is not a problem. A *signed* tag you re-create is a different object with a different signature at a different time, and if anybody has recorded the old one (the policy log here records exactly that) the new one will not match. The original object is still in the repository.
 
 ```console runnable
 $ git fsck --full
@@ -376,7 +376,7 @@ release v0.1.1: the page shape test main could not keep
 
 `git fsck --full` now reports three dangling objects and one of them is a tag. `git cat-file -p` prints any object in the database by id, and for a tag object what comes out is its header and message: the commit it points at, the type of that object, the tag's name, who tagged it and when, the message, and the beginning of the PGP signature. That is the tag the previous lesson made, intact, with nothing but its ref missing.
 
-`git update-ref refs/tags/v0.1.1 <id>` writes a ref at that object and nothing else. There is no high-level command for this — `git tag` makes new tags, it does not adopt old ones — which is why `update-ref` is the plumbing in [[refs-and-storage]] worth remembering. Then `git tag -v v0.1.1` verifies the signature, with the lab's keyring in `GNUPGHOME`, and gpg says `Good signature from "Day Baker <day@yard.example>"` followed by the tag's own text. The key here is the maintainer's own, so gpg calls the trust `[ultimate]`; that changes later in this lesson when the same tag is verified against the origin's public keyring instead.
+`git update-ref refs/tags/v0.1.1 <id>` writes a ref at that object and nothing else. There is no high-level command for this (`git tag` makes new tags, it does not adopt old ones), which is why `update-ref` is the plumbing in [[refs-and-storage]] worth remembering. Then `git tag -v v0.1.1` verifies the signature, with the lab's keyring in `GNUPGHOME`, and gpg says `Good signature from "Day Baker <day@yard.example>"` followed by the tag's own text. The key here is the maintainer's own, so gpg calls the trust `[ultimate]`; that changes later in this lesson when the same tag is verified against the origin's public keyring instead.
 
 ## Three notes refs, two dangling commits
 
@@ -419,7 +419,7 @@ $ git notes --ref=releases show main
 
 A notes ref is an ordinary branch of ordinary commits whose trees hold one file per annotated object, named after that object's full sha. That is all the identification you need. `git show --stat --format=` prints a commit's diffstat with no header, and for a notes commit the file name in that diffstat is the commit the note is *about*: both of these are notes on `f897616`, the repaired merge, one of twenty-five lines and one of eight.
 
-Length is a hint, not evidence. The twenty-five-line note is the pipeline evidence — four checks with their conclusions and their one-line summaries — and the eight-line note is the release record. `git update-ref` puts each one on its ref, as the tag got its ref, and then the notes are readable with the normal commands: `git notes --ref=pipeline show main` prints the evidence, where `conclusion` is what the hook's checker reads, and `git notes --ref=releases show main` prints the release note, with the tag, the version, the commit, the image name and the `digest` that is the only durable record of which image this release published.
+Length is a hint, not evidence. The twenty-five-line note is the pipeline evidence (four checks with their conclusions and their one-line summaries) and the eight-line note is the release record. `git update-ref` puts each one on its ref, as the tag got its ref, and then the notes are readable with the normal commands: `git notes --ref=pipeline show main` prints the evidence, where `conclusion` is what the hook's checker reads, and `git notes --ref=releases show main` prints the release note, with the tag, the version, the commit, the image name and the `digest` that is the only durable record of which image this release published.
 
 Both are fast-forwards. The dangling tips descend from the values the fetch brought back, which is why `update-ref` is enough and no merge is involved.
 
@@ -503,7 +503,7 @@ Read them one at a time.
 
 `main` is now accepted, and the single line `origin: main is now f89761691714` is the post-receive hook, which only prints when the pre-receive hook has let everything through. The merge rule needed three separate things that the previous three pushes supplied: the contribution accepted in the log, the evidence in `refs/notes/pipeline`, and an approval in `refs/notes/reviews` from somebody other than the author.
 
-`v0.1.1` is accepted as a release, `signed by day@yard.example`. The tag rule checks five things: the tag is annotated and signed, the signature verifies against the origin's own keyring, the fingerprint is in `authorized`, the commit is on `main` with green evidence, and the tree's `VERSION` matches the tag name. All five were restored — four of them from the clones, and the keyring and `authorized` from the tar.
+`v0.1.1` is accepted as a release, `signed by day@yard.example`. The tag rule checks five things: the tag is annotated and signed, the signature verifies against the origin's own keyring, the fingerprint is in `authorized`, the commit is on `main` with green evidence, and the tree's `VERSION` matches the tag name. All five were restored: four of them from the clones, and the keyring and `authorized` from the tar.
 
 `refs/notes/releases` goes last. The release note is a record of something that already happened, and the origin takes it the way it takes any note.
 
@@ -532,7 +532,7 @@ $ tail -6 ../origin.git/policy.log
 2026-10-21T19:36:10Z accept refs/notes/releases 8fd64325fbda recorded
 ```
 
-`git ls-remote origin` asks the remote what refs it has, which is the same question the hook has been answering, and the answer is thirteen lines: ten refs, `HEAD`, and the two `^{}` lines, which are the commits the annotated tags point at — git calls that peeling, and `ls-remote` offers it so a client can tell what a tag resolves to without fetching it.
+`git ls-remote origin` asks the remote what refs it has, which is the same question the hook has been answering, and the answer is thirteen lines: ten refs, `HEAD`, and the two `^{}` lines, which are the commits the annotated tags point at. Git calls that peeling, and `ls-remote` offers it so a client can tell what a tag resolves to without fetching it.
 
 The tail of `policy.log` is the recovery itself, in six lines, with the accept reason spelled out each time: a contribution accepted under its proposal name, two notes recorded, `main` integrated with the approver named, the tag released against a commit, and the release note recorded. An auditor reading this file later will see a repair that arrived in the right order, which is what actually happened.
 
@@ -562,7 +562,7 @@ v0.1.1
 ## main...origin/main
 ```
 
-`git clone origin.git audit` is a complete, ordinary clone of the thing that was deleted an hour ago. It brings branches and tags; it does not bring notes, because a fresh clone's only refspec is the branch one — which is the same fact that cost `day` its notes, seen from the other side. One explicit refspec fetches all three notes refs. The clone has both tags, `main` at the repair, and nothing to say in `git status`.
+`git clone origin.git audit` is a complete, ordinary clone of the thing that was deleted an hour ago. It brings branches and tags; it does not bring notes, because a fresh clone's only refspec is the branch one, which is the same fact that cost `day` its notes, seen from the other side. One explicit refspec fetches all three notes refs. The clone has both tags, `main` at the repair, and nothing to say in `git status`.
 
 ```console runnable
 $ sh tools/require.sh HEAD
@@ -621,9 +621,9 @@ $ sh tools/deployed.sh production
 deployed: production serves sha256:3056049ee02d6edc819fd79a375a56c7c5129832190ce1e3a5abb6ec27cd3f65, which is v0.1.1 from f9402fd71778
 ```
 
-The same signed tag, verified a second time with `GNUPGHOME` pointing at the origin's `release-keys` instead of the lab keyring. gpg reports the same good signature from the same key, and then two lines it did not print before: the key is not certified with a trusted signature, and there is no indication that the signature belongs to the owner. That is not a problem with the tag — it is gpg saying that this keyring holds the public key and no statement about trusting it, which is correct for a verification-only keyring on a server. The signature is valid; who you trust is a separate question, and [[signing-and-releases]] is where it belongs.
+The same signed tag, verified a second time with `GNUPGHOME` pointing at the origin's `release-keys` instead of the lab keyring. gpg reports the same good signature from the same key, and then two lines it did not print before: the key is not certified with a trusted signature, and there is no indication that the signature belongs to the owner. That is not a problem with the tag: it is gpg saying that this keyring holds the public key and no statement about trusting it, which is correct for a verification-only keyring on a server. The signature is valid; who you trust is a separate question, and [[signing-and-releases]] is where it belongs.
 
-`tools/released.sh v0.1.1` reads the release note and prints the commit and the digest. `tools/deployed.sh production` asks the registry what `production` resolves to and looks for a release that claims it, and the two digests are the same one. The deployment was never touched by any of this — the registry was not part of the disaster — but it is worth proving, because a deployment that no release claims is exactly what the previous lesson had to repair.
+`tools/released.sh v0.1.1` reads the release note and prints the commit and the digest. `tools/deployed.sh production` asks the registry what `production` resolves to and looks for a release that claims it, and the two digests are the same one. The deployment was never touched by any of this (the registry was not part of the disaster) but it is worth proving, because a deployment that no release claims is exactly what the previous lesson had to repair.
 
 ```console runnable
 $ cd ../day
@@ -642,7 +642,7 @@ $ git log --oneline --graph --first-parent -5
 * 244e00a feat: the app, its Dockerfile and the rules for contributing to it
 ```
 
-Three last readings, from the maintainer's clone. `git push --dry-run origin --all` offers every branch and sends nothing — `Everything up-to-date` means the origin already has what this clone has. `git fsck --full` is silent in both repositories. And `git log --oneline --graph --first-parent -5` walks only first parents, which on this project is the list of merges: the repair, the bad merge, and the two merges before them, down to the first commit.
+Three last readings, from the maintainer's clone. `git push --dry-run origin --all` offers every branch and sends nothing: `Everything up-to-date` means the origin already has what this clone has. `git fsck --full` is silent in both repositories. And `git log --oneline --graph --first-parent -5` walks only first parents, which on this project is the list of merges: the repair, the bad merge, and the two merges before them, down to the first commit.
 
 ## What this lesson was actually about
 
@@ -659,14 +659,14 @@ title: Rebuild the origin from the backup
 goal: |
   `~/lab/capstone/restoring` holds the lab exactly as this lesson found it: an empty stand-in where the bare origin was, two clones, and a backup taken while `main` was red.
 
-  Rebuild the origin. Satisfy yourself first that the stand-in holds nothing — no refs, no objects, no policy files — and write what you found to `standin.txt` in the lab directory, both streams of whatever commands you used. Then replace it from `backups/yard.bundle` so that every ref the backup holds comes back under its own name, unpack `backups/policy.tar` over it, and leave the hooks directory holding the project's five files and none of git's samples.
+  Rebuild the origin. Satisfy yourself first that the stand-in holds nothing (no refs, no objects, no policy files) and write what you found to `standin.txt` in the lab directory, both streams of whatever commands you used. Then replace it from `backups/yard.bundle` so that every ref the backup holds comes back under its own name, unpack `backups/policy.tar` over it, and leave the hooks directory holding the project's five files and none of git's samples.
 
   Leave it as a server would be: no remote pointing at the bundle, `HEAD` on `main`, and `git fsck --full` silent. Push nothing, and change nothing in either clone.
 hints:
   - 'A bundle is verified from inside a repository, not from the lab directory. `git -C day bundle verify ../backups/yard.bundle`'
   - '`git clone --bare` would leave the notes refs behind, and without them the origin can never accept another push. Use `--mirror`.'
   - '`tar -xf <archive> -C <dir>` extracts into a directory. The archive''s paths are relative to the bare repository.'
-  - 'A mirror clone keeps an `origin` remote pointing at the bundle. Remove the config section by name — `git config --remove-section remote.origin` — and do not take the advice `git remote remove` prints.'
+  - 'A mirror clone keeps an `origin` remote pointing at the bundle. Remove the config section by name (`git config --remove-section remote.origin`) and do not take the advice `git remote remove` prints.'
 checks:
   - name: The origin holds the eight refs the backup carried
     run: 'cd /home/learner/lab/capstone/restoring && git -C origin.git for-each-ref | wc -l'
@@ -741,13 +741,13 @@ title: Lift the lost work out of the clone
 goal: |
   `~/lab/capstone/lifting` has the origin already rebuilt from the backup, and the maintainer's clone already fetched from it. The clone is still on the bad merge.
 
-  Everything the repair produced is still in `day`, unreachable. Put it back: `main` at the repaired merge, the contribution branch at the commit that was merged into it, the original signed `v0.1.1` tag object — the one that was made, not a new one — and the two notes refs that carry the repair's evidence and its release record.
+  Everything the repair produced is still in `day`, unreachable. Put it back: `main` at the repaired merge, the contribution branch at the commit that was merged into it, the original signed `v0.1.1` tag object (the one that was made, not a new one) and the two notes refs that carry the repair's evidence and its release record.
 
   Use the reflog and `git fsck` to find them. Offer nothing to the origin yet, invent no review of your own, and leave `git fsck --full` with nothing to report.
 hints:
-  - '`git reflog show main` prints every value the branch has held. A reflog entry is a ref name — `main@{1}` works anywhere a commit does.'
+  - '`git reflog show main` prints every value the branch has held. A reflog entry is a ref name: `main@{1}` works anywhere a commit does.'
   - 'The branch that was merged is the merge''s second parent, `main^2`, and `git branch <name> <commit>` writes the ref without checking anything out. The name has to be the one the origin accepts.'
-  - '`git tag` makes new tags. To adopt the old object, write the ref yourself — `git update-ref refs/tags/v0.1.1 <id>` — with the id `git fsck` calls a dangling tag.'
+  - '`git tag` makes new tags. To adopt the old object, write the ref yourself (`git update-ref refs/tags/v0.1.1 <id>`) with the id `git fsck` calls a dangling tag.'
   - 'A notes commit''s diffstat names the object the note is about. `git show --stat --format= <id>` tells you which, and the note''s own text tells you which ref it belongs on.'
   - 'The signing key is in the lab. `export GNUPGHOME=~/lab/capstone/lifting/keyring` before `git tag -v`.'
 checks:
@@ -824,7 +824,7 @@ title: Push the repair home
 goal: |
   `~/lab/capstone/homing` has the origin rebuilt and the maintainer's clone whole again: `main` at the repair, the contribution branch, the signed tag, and the evidence and release notes.
 
-  The origin has never heard of any of it. Push it home, in the order its rules allow, and save the first refusal you get to `refused.txt` in the lab directory — both streams — before you work out the order that is accepted.
+  The origin has never heard of any of it. Push it home, in the order its rules allow, and save the first refusal you get to `refused.txt` in the lab directory (both streams) before you work out the order that is accepted.
 
   Everything has to go: the contribution branch, the evidence, the approval, `main`, the tag and the release note. One of those cannot come from the maintainer's clone at all. Force nothing, and leave the maintainer's clone with nothing left to offer.
 hints:
@@ -905,7 +905,7 @@ goal: |
 hints:
   - 'A fresh clone fetches branches and tags only. `git fetch origin "+refs/notes/*:refs/notes/*"` brings the rest.'
   - 'The origin''s keyring verifies without trusting. `GNUPGHOME=../origin.git/release-keys git tag -v v0.1.1`'
-  - '`tools/require.sh` reads status files in the working tree, not notes, so the clone has to run the pipeline itself first — `tools/event.sh`, then act with `-W .github/workflows/ci.yml`.'
+  - '`tools/require.sh` reads status files in the working tree, not notes, so the clone has to run the pipeline itself first: `tools/event.sh`, then act with `-W .github/workflows/ci.yml`.'
   - '`tools/reviews.sh main^2` reads the notes, and `tools/released.sh` and `tools/deployed.sh` compare the release note against the registry.'
 checks:
   - name: The new clone is at the origin's main
@@ -983,14 +983,14 @@ options:
   - text: "`--prune` deletes every ref outside `refs/heads` and `refs/tags` when the remote is empty"
     correct: false
 explain: |
-  A prune deletes refs on the destination side of a refspec that the remote no longer has on the source side. The usual refspec maps `refs/heads/*` to `refs/remotes/origin/*`, so a prune can only touch remote-tracking refs — which is why it is normally harmless. This clone had a second refspec, added so that notes would travel without being asked for, and it maps `refs/notes/*` straight onto `refs/notes/*`. That makes the clone's own notes namespace a destination, and an empty remote means every name in it is gone.
+  A prune deletes refs on the destination side of a refspec that the remote no longer has on the source side. The usual refspec maps `refs/heads/*` to `refs/remotes/origin/*`, so a prune can only touch remote-tracking refs, which is why it is normally harmless. This clone had a second refspec, added so that notes would travel without being asked for, and it maps `refs/notes/*` straight onto `refs/notes/*`. That makes the clone's own notes namespace a destination, and an empty remote means every name in it is gone.
 
-  B is wrong: a clone with only the default refspec keeps its notes forever, which is why the fresh `audit` clone in this lesson had to ask for notes explicitly. C confuses two mechanisms — pruning refs and garbage collecting objects. The objects survived the prune, which is exactly how they were recovered. D is wrong, and the proof is in the same output: `refs/tags/v0.1.0` and the local branches were untouched, because no refspec maps them.
+  B is wrong: a clone with only the default refspec keeps its notes forever, which is why the fresh `audit` clone in this lesson had to ask for notes explicitly. C confuses two mechanisms: pruning refs and garbage collecting objects. The objects survived the prune, which is exactly how they were recovered. D is wrong, and the proof is in the same output: `refs/tags/v0.1.0` and the local branches were untouched, because no refspec maps them.
 ```
 
 ```quiz
 id: recover-mirror-not-bare
-question: "The origin was rebuilt with `git clone --mirror backups/yard.bundle origin.git`. If it had been rebuilt with `--bare` instead, everything would have looked right — eight commits of history, `main` in place, `v0.1.0` in place — and then no push would ever have been accepted again. Why?"
+question: "The origin was rebuilt with `git clone --mirror backups/yard.bundle origin.git`. If it had been rebuilt with `--bare` instead, everything would have looked right (eight commits of history, `main` in place, `v0.1.0` in place), and then no push would ever have been accepted again. Why?"
 options:
   - text: "A bare clone copies branches and tags only, so the three `refs/notes/*` refs would be missing, and the hook reads evidence and reviews out of them"
     correct: true
@@ -1001,27 +1001,27 @@ options:
   - text: "A bare clone rewrites object ids, so the shas in `policy.log` would no longer match anything"
     correct: false
 explain: |
-  `--mirror` means every ref, verbatim, under the same name. `--bare` means what a normal clone would fetch — `refs/heads/*` and tags — written into a repository with no working tree. The difference is the notes refs, and in this project the notes are not decoration: the merge rule reads `refs/notes/pipeline` for evidence and `refs/notes/reviews` for an approval, and the tag rule reads evidence again. An origin without them refuses everything, and the refusal would look like a policy bug rather than a restore mistake.
+  `--mirror` means every ref, verbatim, under the same name. `--bare` means what a normal clone would fetch (`refs/heads/*` and tags), written into a repository with no working tree. The difference is the notes refs, and in this project the notes are not decoration: the merge rule reads `refs/notes/pipeline` for evidence and `refs/notes/reviews` for an approval, and the tag rule reads evidence again. An origin without them refuses everything, and the refusal would look like a policy bug rather than a restore mistake.
 
-  B is wrong: every repository git creates has a `hooks` directory, full of samples. C is wrong on both halves — the mirror is the one that keeps `remote.origin`, and the hook does not care. D is wrong and worth being firm about: object ids are content addresses, and copying objects never changes them. That is the property the whole recovery rests on.
+  B is wrong: every repository git creates has a `hooks` directory, full of samples. C is wrong on both halves: the mirror is the one that keeps `remote.origin`, and the hook does not care. D is wrong and worth being firm about: object ids are content addresses, and copying objects never changes them. That is the property the whole recovery rests on.
 ```
 
 ```quiz
 id: recover-why-update-ref-for-the-tag
 question: "The release tag was recovered with `git update-ref refs/tags/v0.1.1 <dangling tag id>` rather than by making the tag again with `git tag -s v0.1.1`. Both would leave a signed tag of that name pointing at that commit. What does the first one preserve that the second cannot?"
 options:
-  - text: "The original object, with its own signature and timestamp — which is what `policy.log` recorded and what the origin had already accepted once"
+  - text: "The original object, with its own signature and timestamp, which is what `policy.log` recorded and what the origin had already accepted once"
     correct: true
   - text: "The tag's reachability, because a new tag would leave the old object dangling forever"
     correct: false
   - text: "The tagger identity, because `git tag -s` would sign as whoever runs it"
     correct: false
-  - text: "Nothing — the two are equivalent, and `update-ref` is only faster"
+  - text: "Nothing: the two are equivalent, and `update-ref` is only faster"
     correct: false
 explain: |
   A tag object includes its message, its tagger, its timestamp and its signature over all of that. Sign the same name over the same commit a second time and you get a different object with a different id, because the timestamp alone differs. That matters here because the origin's log recorded the first object by id, and because the one durable claim a signed release makes is that *this* object was signed by that key at that time. Recovering the ref keeps the claim; re-signing replaces it with a new one and quietly loses the old.
 
-  B is backwards as a reason, though the detail is true: re-tagging would leave the original dangling until `gc` expired it. C is wrong in this lab — the same key is right there in the keyring — and it is the weaker objection anyway. D is the answer to delete from your thinking: identical content is not the same object, and a signature is content.
+  B is backwards as a reason, though the detail is true: re-tagging would leave the original dangling until `gc` expired it. C is wrong in this lab (the same key is right there in the keyring) and it is the weaker objection anyway. D is the answer to delete from your thinking: identical content is not the same object, and a signature is content.
 ```
 
 ```quiz
@@ -1037,7 +1037,7 @@ options:
   - text: "The release note's digest, because the registry had been retagged"
     correct: false
 explain: |
-  Clone a repository and you get objects and refs. You never get its hooks, the GnuPG home it verifies signatures against, the list of fingerprints it will accept a release from, or its log of what it has accepted. Those four were in the tar, and if the tar had been missing, the objects would all still have been recoverable and the origin would still have been useless — a bare repository with no policy is not this project's origin.
+  Clone a repository and you get objects and refs. You never get its hooks, the GnuPG home it verifies signatures against, the list of fingerprints it will accept a release from, or its log of what it has accepted. Those four were in the tar, and if the tar had been missing, the objects would all still have been recoverable and the origin would still have been useless: a bare repository with no policy is not this project's origin.
 
-  B is wrong twice over: a bundle made with `--all` carries notes refs, and this one did, which the verify output lists. C is wrong — `main` came out of the clone's own reflog and the contribution branch out of the merge's second parent. D is wrong: the release note is a notes ref, it came from the clone, and the registry was never part of this disaster.
+  B is wrong twice over: a bundle made with `--all` carries notes refs, and this one did, which the verify output lists. C is wrong: `main` came out of the clone's own reflog and the contribution branch out of the merge's second parent. D is wrong: the release note is a notes ref, it came from the clone, and the registry was never part of this disaster.
 ```

@@ -1,17 +1,17 @@
 id: iterators-and-generators-exam
 title: "Exam: [[iterators-and-generators]]"
 intro: |
-  Six lessons on producing and consuming sequences. The iterable protocol —
+  Six lessons on producing and consuming sequences. The iterable protocol:
   the single `[Symbol.iterator]` method that `for...of`, spread and
   destructuring all call, and the `TS2488` a missing one gives. The iterator
-  protocol — a `next()` that returns `{ value, done }`, the two shapes of
-  `IteratorResult`, and a hand-built iterator inside a class. Generators —
+  protocol: a `next()` that returns `{ value, done }`, the two shapes of
+  `IteratorResult`, and a hand-built iterator inside a class. Generators:
   `function*` and `yield`, the pause that interleaves a generator's code with
   the consumer's, and endless sequences that stay safe because they are lazy.
-  Delegating and returning — `yield*` splicing one iterable into another, and
+  Delegating and returning: `yield*` splicing one iterable into another, and
   a `return` value that rides out on the `done: true` result but hides from a
-  loop. Consuming — `for...of`, spread, destructuring and `Array.from`, and
-  the sharp difference from `for...in`. And typing — the three parameters of
+  loop. Consuming: `for...of`, spread, destructuring and `Array.from`, and
+  the sharp difference from `for...in`. And typing: the three parameters of
   `Generator<Y, R, N>`, the `next()` channel, and the errors a wrong `yield`
   raises.
 
@@ -36,10 +36,10 @@ questions:
   - id: e-ig-ts2488
     question: "`for (const v of { x: 1 })` fails to compile with which error?"
     options:
-      - text: "`TS2488` — the type must have a `[Symbol.iterator]()` method that returns an iterator"
+      - text: "`TS2488`: the type must have a `[Symbol.iterator]()` method that returns an iterator"
         correct: true
-      - "`TS2322` — type mismatch"
-      - "`TS2345` — argument not assignable"
+      - "`TS2322`: type mismatch"
+      - "`TS2345`: argument not assignable"
       - "No error; plain objects are iterable"
     explain: "A plain object has no `[Symbol.iterator]`, so it cannot appear after `of`. `TS2488` states exactly that requirement. Push past it with `as any` and the runtime throws `is not iterable`."
   - id: e-ig-iterator-vs-iterable
@@ -50,7 +50,7 @@ questions:
       - "They are two names for the same object"
       - "An iterator has `[Symbol.iterator]`; an iterable has `next()`"
       - "An iterable is always an array; an iterator is always a generator"
-    explain: "The iterable is the collection — it knows how to hand out a walker. The iterator is that walker — it holds the position and exposes `next()`. `[Symbol.iterator]()` is the method that turns the first into the second."
+    explain: "The iterable is the collection. It knows how to hand out a walker. The iterator is that walker. It holds the position and exposes `next()`. `[Symbol.iterator]()` is the method that turns the first into the second."
   - id: e-ig-next-shape
     question: "While a sequence still has items, what does the iterator's `next()` return?"
     options:
@@ -86,7 +86,7 @@ questions:
       - "Runs the whole body and returns the last yielded value"
       - "Returns an array of all yielded values"
       - "Throws unless called with `new`"
-    explain: "Calling a generator function returns a paused generator object. The body advances only as you pull — each `next()` or `for...of` step runs to the next `yield`. That lazy execution is the defining difference from an ordinary function."
+    explain: "Calling a generator function returns a paused generator object. The body advances only as you pull: each `next()` or `for...of` step runs to the next `yield`. That lazy execution is the defining difference from an ordinary function."
   - id: e-ig-yield-pause
     question: "What does `yield` do inside a generator?"
     options:
@@ -99,12 +99,12 @@ questions:
   - id: e-ig-lazy-infinite
     question: "Why is a generator with `while (true) { yield n; n++ }` safe to define?"
     options:
-      - text: "It is lazy — it produces one value per `next()` and pauses, so you take only as many as you want"
+      - text: "It is lazy: it produces one value per `next()` and pauses, so you take only as many as you want"
         correct: true
       - "The compiler caps it at 1000 values"
       - "`yield` automatically stops after the array fills"
       - "It is not safe; it always hangs"
-    explain: "A generator runs only when pulled. An endless `while (true)` yields one value per `next()` and freezes, costing nothing until asked. It hangs only if you consume all of it at once — spreading or a `break`-less loop."
+    explain: "A generator runs only when pulled. An endless `while (true)` yields one value per `next()` and freezes, costing nothing until asked. It hangs only if you consume all of it at once: spreading or a `break`-less loop."
   - id: e-ig-generator-is-iterable
     question: "A generator object can be used with both `g.next()` and `for...of g`. Why?"
     options:
@@ -126,7 +126,7 @@ questions:
   - id: e-ig-yield-star-iterables
     question: "Which can `yield*` delegate to?"
     options:
-      - text: "Any iterable — a generator, an array, a string, a Map or Set"
+      - text: "Any iterable: a generator, an array, a string, a Map or Set"
         correct: true
       - "Only another generator"
       - "Only arrays"
@@ -135,11 +135,11 @@ questions:
   - id: e-ig-return-not-in-loop
     question: "A generator ends with `return 42`. Is `42` included in `[...gen()]`?"
     options:
-      - text: "No — spread and `for...of` stop at `done: true` and never take the return value"
+      - text: "No: spread and `for...of` stop at `done: true` and never take the return value"
         correct: true
       - "Yes, as the last element"
       - "Yes, but only with `for...of`"
-      - "It throws — a generator cannot both yield and return"
+      - "It throws: a generator cannot both yield and return"
     explain: "The return value is the `value` of the `done: true` result. `for...of` and spread end the moment `done` is `true`, so they never collect it. You read a return via manual `next()` or by capturing a `yield*`."
   - id: e-ig-return-capture
     question: "How do you read the value a delegated generator `return`s?"
@@ -149,14 +149,14 @@ questions:
       - "It appears as the last yielded value automatically"
       - "Read `inner.return`"
       - "A generator's return cannot be read"
-    explain: "`yield*` passes the delegate's yielded values through and evaluates to its return value. Assigning `const r = yield* inner()` captures that return — a private channel between the inner generator and the delegating one."
+    explain: "`yield*` passes the delegate's yielded values through and evaluates to its return value. Assigning `const r = yield* inner()` captures that return, a private channel between the inner generator and the delegating one."
   - id: e-ig-forin-forof
     question: "What does `for (const x in ['a', 'b'])` bind `x` to?"
     options:
-      - text: '`"0"` then `"1"` — the array''s index keys, as strings'
+      - text: '`"0"` then `"1"`: the array''s index keys, as strings'
         correct: true
-      - '`"a"` then `"b"` — the values'
-      - "`0` then `1` — the indexes as numbers"
+      - '`"a"` then `"b"`: the values'
+      - "`0` then `1`: the indexes as numbers"
       - "It throws"
     explain: "`for...in` enumerates an object's keys; an array's keys are its indexes, yielded as strings. For the values `\"a\"`, `\"b\"`, use `for...of`. Confusing the two is a classic array bug."
   - id: e-ig-spread-call
@@ -180,12 +180,12 @@ questions:
   - id: e-ig-array-from-map
     question: "What does `Array.from(new Set([1, 2, 2]), (n) => n * 10)` produce?"
     options:
-      - text: "`[ 10, 20 ]` — dedupes via the Set, then maps each value as it collects"
+      - text: "`[ 10, 20 ]`: dedupes via the Set, then maps each value as it collects"
         correct: true
-      - "`[ 1, 2 ]` — the map function is ignored"
-      - "`[ 10, 20, 20 ]` — the duplicate is kept"
+      - "`[ 1, 2 ]`: the map function is ignored"
+      - "`[ 10, 20, 20 ]`: the duplicate is kept"
       - "`[ [1, 10], [2, 20] ]`"
-    explain: "`new Set([1, 2, 2])` drops the duplicate, leaving `1, 2`. `Array.from` collects them and applies the map function in the same pass, giving `[ 10, 20 ]` — no separate `.map` needed."
+    explain: "`new Set([1, 2, 2])` drops the duplicate, leaving `1, 2`. `Array.from` collects them and applies the map function in the same pass, giving `[ 10, 20 ]`, no separate `.map` needed."
   - id: e-ig-generator-type-params
     question: "In `Generator<Y, R, N>`, what does `N` represent?"
     options:
@@ -198,7 +198,7 @@ questions:
   - id: e-ig-infer-literal-union
     question: "An unannotated generator's body is `yield 1; yield 2`. What yield type does the compiler infer?"
     options:
-      - text: "`1 | 2` — a union of the literal types yielded"
+      - text: "`1 | 2`: a union of the literal types yielded"
         correct: true
       - "`number`"
       - "`unknown`"
@@ -207,12 +207,12 @@ questions:
   - id: e-ig-yield-type-error
     question: "In a `function* nums(): Generator<number, void, unknown>`, the line `yield \"nope\"` gives which error?"
     options:
-      - text: "`TS2322` — `string` is not assignable to `number`"
+      - text: "`TS2322`: `string` is not assignable to `number`"
         correct: true
       - "`TS2488`"
       - "`TS2345`"
       - "No error; `yield` accepts anything"
-    explain: "Annotating the yield type `number` makes the compiler check every `yield` against it. A yielded string is `TS2322`, the same assignability error seen for variables and returns — now guarding the yield channel."
+    explain: "Annotating the yield type `number` makes the compiler check every `yield` against it. A yielded string is `TS2322`, the same assignability error seen for variables and returns, now guarding the yield channel."
   - id: e-ig-param-property-node
     question: "Why does a class that uses a `[Symbol.iterator]` run fine under `node file.ts`, but one with `constructor(private from: number)` does not?"
     options:
@@ -267,7 +267,7 @@ practical:
       hints:
         - '`take` loops the iterable with `for...of` and `return`s once it has yielded `n` values.'
         - 'Make `Stack` iterable with a generator method: `*[Symbol.iterator]() { ... }` yielding from the end of the array backwards.'
-        - 'Never spread `naturals()` directly — `take` is what bounds it.'
+        - 'Never spread `naturals()` directly: `take` is what bounds it.'
       checks:
         - name: It type-checks cleanly under strict
           run: cd /home/learner/lab/exam-iterators && tsc --noEmit --strict toolkit.ts && echo clean

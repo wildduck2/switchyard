@@ -26,7 +26,7 @@ resources:
 ---
 
 Every aggregate so far has thrown the rows away. `count` keeps a number, `sum` keeps a total, `max`
-keeps one value out of many — in each case the group goes in and a single scalar comes out, and the
+keeps one value out of many: in each case the group goes in and a single scalar comes out, and the
 individual rows are gone.
 
 This lesson is about the aggregates that do the opposite. They still collapse a group to one value
@@ -64,7 +64,7 @@ $ psql -c "select * from member order by id"
 
 Row 4 has an empty cell under `role`. That is psql printing a null as nothing at all, which is the
 default and is the reason a null and an empty string look identical in an aligned table. Keep that
-row in mind — half this lesson turns on it.
+row in mind: half this lesson turns on it.
 
 ## string_agg: the group as one sentence
 
@@ -82,7 +82,7 @@ $ psql -c "select team, string_agg(name, ', ' order by name) as names from membe
 ```
 
 Three groups, three rows, and each row carries all of its members. The `ops` team has one member, so
-its list is one name with no separator at all — the separator goes *between* elements, not after
+its list is one name with no separator at all: the separator goes *between* elements, not after
 each one, which is exactly what you want and is the whole reason to use this instead of
 concatenating in a loop.
 
@@ -117,7 +117,7 @@ ops|fi
 web|ana, bo, cy
 ```
 
-The `api` list is `di, ed, ana` — insertion order for that team, because this little table is read
+The `api` list is `di, ed, ana`: insertion order for that team, because this little table is read
 in a sequential scan and the rows arrive in the order they were written. That is not a promise. The
 same query over the same data can produce a different element order after an update, after a
 `VACUUM`, with a different plan, or with parallel workers. **If the order matters, say so inside the
@@ -200,7 +200,7 @@ LINE 1: select string_agg(distinct role, ',' order by score) from me...
 ```
 
 The reason is not arbitrary. `DISTINCT` collapses the six role values down to two, and at that point
-there is no longer one `score` per element to sort by — `dev` came from three different rows with
+there is no longer one `score` per element to sort by: `dev` came from three different rows with
 three different scores. The server cannot pick one, so it refuses rather than choosing for you. Sort
 by something that survives the deduplication, which in practice means sorting by the aggregated
 value itself.
@@ -217,7 +217,7 @@ LINE 1: select string_agg(score, ',') from member
 HINT:  No function matches the given name and argument types. You might need to add explicit type casts.
 ```
 
-The `unknown` in the message is the literal `','`, which has no type yet at lookup time — the
+The `unknown` in the message is the literal `','`, which has no type yet at lookup time: the
 server reports what it was given, not what it guessed. There is a `string_agg(bytea, bytea)` as
 well, and neither of the two forms matches `(integer, unknown)`, so it stops. Cast the column and
 it works:
@@ -258,7 +258,7 @@ $ psql -tA -F '|' -c "select (array_agg(name order by name))[1], (array_agg(name
 ana|{di,ed}
 ```
 
-The extra parentheses around the aggregate are required — `array_agg(name)[1]` is a syntax error,
+The extra parentheses around the aggregate are required: `array_agg(name)[1]` is a syntax error,
 because the subscript has to apply to the whole call.
 
 Flatten to text when you are done, with the function `string_agg` would have given you directly:
@@ -304,7 +304,7 @@ $ psql -tA -F '|' -c "select string_agg(x, ','), array_agg(x) from (values ('a,b
 a,b,c|{"a,b",c}
 ```
 
-Two values went in. The string says `a,b,c`, which reads as three. The array says `{"a,b",c}` — it
+Two values went in. The string says `a,b,c`, which reads as three. The array says `{"a,b",c}`: it
 quoted the element that contains a comma, so it still says two, and a round trip through `unnest`
 gives the original pair back.
 
@@ -341,7 +341,7 @@ $ psql -tA -c "select jsonb_object_agg(name, score) from member where team = 'we
 {"bo": 5, "cy": 9, "ana": 7}
 ```
 
-The keys came out in an order nobody asked for. That is `jsonb` doing what it always does — it
+The keys came out in an order nobody asked for. That is `jsonb` doing what it always does: it
 stores an object as a sorted set of keys, shortest first and then by byte order, so `bo` and `cy`
 precede `ana`. An inner `ORDER BY` would not change it, because the ordering is lost at storage time
 rather than at build time. If you need the author's key order preserved, use `json` rather than
@@ -363,7 +363,7 @@ $ psql -tA -c "select jsonb_object_agg(name, score) from member"
 {"bo": 5, "cy": 9, "di": 4, "ed": 6, "fi": 3, "ana": 8}
 ```
 
-Six keys from seven rows. The value is 8, which is the `api` row — the later one wins and the
+Six keys from seven rows. The value is 8, which is the `api` row: the later one wins and the
 earlier one is gone, silently. `jsonb_object_agg` over a column that is not unique within the group
 is a data-loss bug waiting to be found, and the way to avoid it is to group by something that makes
 the key unique, or to aggregate objects into an array instead:
@@ -387,7 +387,7 @@ text|text[]|jsonb|json
 
 ## The group that matched nothing
 
-Every aggregate in this lesson returns null for an empty input — not an empty string, not an empty
+Every aggregate in this lesson returns null for an empty input, not an empty string, not an empty
 array, not an empty JSON array:
 
 ```console runnable
@@ -425,7 +425,7 @@ web|bo,cy
 ```
 
 The `ops` team has no developer, so its filtered aggregate saw zero rows and returned null, printed
-here as nothing after the pipe. The row still exists — `FILTER` removes rows from one aggregate's
+here as nothing after the pipe. The row still exists: `FILTER` removes rows from one aggregate's
 input, never from the group.
 
 ```quiz
@@ -437,14 +437,14 @@ options:
   - text: "The order of the result rows, which makes the statement's own ORDER BY redundant"
   - text: "Both, since there is only one ORDER BY in the statement"
   - text: "Nothing, because ORDER BY is not allowed inside an aggregate"
-explain: "An ORDER BY inside the parentheses sorts the values being fed to that one aggregate. The order of the result rows is still the statement's own ORDER BY at the end, and the two are independent — you normally want both."
+explain: "An ORDER BY inside the parentheses sorts the values being fed to that one aggregate. The order of the result rows is still the statement's own ORDER BY at the end, and the two are independent. You normally want both."
 ```
 
 ```quiz
 id: sa-null-handling
 question: "A column has seven rows in a group, one of them null. How many elements does `string_agg` produce, and how many does `array_agg` produce?"
 options:
-  - text: "Six and seven — string_agg skips the null, array_agg keeps it as a null element"
+  - text: "Six and seven: string_agg skips the null, array_agg keeps it as a null element"
     correct: true
   - text: "Seven and seven, with the null rendered as an empty element in both"
   - text: "Six and six, since every aggregate ignores nulls"
@@ -468,7 +468,7 @@ explain: "The error says the ORDER BY expressions must appear in the argument li
 id: sa-separator
 question: "Two values, `a,b` and `c`, go into `string_agg(x, ',')`. What comes out, and what is the problem?"
 options:
-  - text: "`a,b,c` — the result reads as three elements and nothing records that it was two"
+  - text: "`a,b,c`: the result reads as three elements and nothing records that it was two"
     correct: true
   - text: "`a,b,c` with a warning, because a value contains the separator"
   - text: 'The same thing the array form produces, with the first element quoted, because string_agg quotes a value containing the separator'
@@ -492,7 +492,7 @@ explain: "jsonb normalises an object to a unique sorted set of keys, so a repeat
 id: sa-empty-group
 question: "A query with no GROUP BY runs `select array_agg(name) from member where team = 'none'`, and no row matches. What comes back?"
 options:
-  - text: "One row containing a null — not an empty array and not zero rows"
+  - text: "One row containing a null, not an empty array and not zero rows"
     correct: true
   - text: "Zero rows, since the WHERE matched nothing"
   - text: "One row containing an empty array, written {}"
@@ -509,14 +509,14 @@ options:
   - text: "It is faster, because no string concatenation happens"
   - text: "It is the only one of the two that accepts an inner ORDER BY"
   - text: "It drops nulls, which string_agg does not"
-explain: "Both accept an inner ORDER BY, and the null behaviour is the other way around. The real difference is that an array is still a value with parts — cardinality, subscripts, slices and unnest all work on it, and array_to_string flattens it to text at the end if you want that too."
+explain: "Both accept an inner ORDER BY, and the null behaviour is the other way around. The real difference is that an array is still a value with parts: cardinality, subscripts, slices and unnest all work on it, and array_to_string flattens it to text at the end if you want that too."
 ```
 
 ```mistakes
 - mistake: "Leaving out the inner ORDER BY and relying on the order the rows happen to come out in"
   fix: "Write `order by` inside the parentheses whenever the element order is part of the answer. The order you see today comes from the current plan over the current physical layout, and an update, a VACUUM, an index or a parallel worker can change it with no change to your query."
 - mistake: "Putting the ORDER BY at the end of the statement and expecting it to order the elements"
-  fix: "The statement's ORDER BY sorts the result rows. Two different clauses, two different jobs — a query that needs both writes both."
+  fix: "The statement's ORDER BY sorts the result rows. Two different clauses, two different jobs: a query that needs both writes both."
 - mistake: "Using string_agg on values that can contain the separator"
   fix: "Use array_agg, which quotes an element containing the separator so the result can be parsed back, or pick a separator the data cannot contain. A string of comma-joined free text is not recoverable."
 - mistake: "Treating cardinality of an aggregated array as the number of values"
@@ -543,7 +543,7 @@ goal: |
      that lane joined by a comma and a space, in runner-name order. Lanes in lane order.
   2. Write `bylaps.txt`: the same three lines, but with the runners listed from the most laps to the
      fewest instead.
-  3. Write `tags.txt`: one line, `rows|tags|list`, over the whole table — the row count, the count of
+  3. Write `tags.txt`: one line, `rows|tags|list`, over the whole table, the row count, the count of
      non-null tags, and every tag joined by a comma in tag order.
   4. Write `uniq.txt`: one line, the distinct tags joined by a comma in tag order.
 folder: /home/learner/lab/grouping/collect
@@ -555,7 +555,7 @@ setup: |
     -c "INSERT INTO entry VALUES (1,'red','mo','fast',4),(2,'red','nia',NULL,7),(3,'red','ola','fast',2),(4,'blue','pax','slow',9),(5,'blue','quin','fast',5),(6,'green','rio',NULL,3),(7,'green','sol','slow',8),(8,'green','mo','slow',6)"
   psql -q -c "ANALYZE entry"
 hints:
-  - "The call is string_agg(expression, separator order by expression) — the ORDER BY lives inside the parentheses, with no comma before it."
+  - "The call is string_agg(expression, separator order by expression): the ORDER BY lives inside the parentheses, with no comma before it."
   - "The separator inside the aggregate and the -F separator between columns are two different things."
   - "DISTINCT goes immediately before the first argument, and its ORDER BY may only name that argument."
 checks:
@@ -595,12 +595,12 @@ goal: |
   1. Write `arr.txt`: one line per lane, `lane|tags`, where the second field is the aggregated array
      of that lane's tags in runner-name order. Lanes in lane order. The missing tags must still
      occupy their slots.
-  2. Write `sizes.txt`: one line per lane, `lane|tags|slots|rows` — the count of non-null tags, the
+  2. Write `sizes.txt`: one line per lane, `lane|tags|slots|rows`, the count of non-null tags, the
      cardinality of the aggregated tag array, and the row count. Two lanes disagree with themselves.
-  3. Write `flat.txt`: one line, `a|b`, for the red lane only — its tag array flattened to a
+  3. Write `flat.txt`: one line, `a|b`, for the red lane only, its tag array flattened to a
      comma-separated string, and then flattened again with the word `none` standing in for each
      missing tag.
-  4. Write `pick.txt`: one line, `a|b`, for the green lane only — the first element of its runner
+  4. Write `pick.txt`: one line, `a|b`, for the green lane only, the first element of its runner
      array in name order, and then elements two to three of the same array.
 folder: /home/learner/lab/grouping/arrays
 setup: |
@@ -654,7 +654,7 @@ goal: |
      whose values are their laps.
   3. Write `rows.txt`: one line, a jsonb array for the blue lane holding one object per entry, each
      built with the keys `runner` and `laps`, in runner-name order.
-  4. Write `empty.txt`: one line, `a|b|c`, over a lane that does not exist — whether the aggregated
+  4. Write `empty.txt`: one line, `a|b|c`, over a lane that does not exist, whether the aggregated
      array is null, the same aggregate wrapped so that it prints an empty jsonb array instead, and
      the row count.
 folder: /home/learner/lab/grouping/json

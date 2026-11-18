@@ -1,11 +1,11 @@
 ---
 id: trace2-and-performance-debugging
 title: "Trace2 and performance debugging"
-summary: "A 320-file clone with a bare remote behind a `file://` URL, and every tracing switch Git has pointed at it. This lesson starts with the old `GIT_TRACE` family, moves to the three Trace2 targets — normal, perf and event — reads a region tree and its data points, ranks regions by the time they took, follows a `git fetch` through six processes, and sets it all up from configuration that a repository is not allowed to supply."
+summary: "A 320-file clone with a bare remote behind a `file://` URL, and every tracing switch Git has pointed at it. This lesson starts with the old `GIT_TRACE` family, moves to the three Trace2 targets (normal, perf and event), reads a region tree and its data points, ranks regions by the time they took, follows a `git fetch` through six processes, and sets it all up from configuration that a repository is not allowed to supply."
 minutes: 120
 objectives:
   - "Use `GIT_TRACE`, `GIT_TRACE_SETUP` and `GIT_TRACE_PERFORMANCE`, and send any of them to a file"
-  - "Distinguish Trace2's three targets — normal, perf, event — and choose one for the question at hand"
+  - "Distinguish Trace2's three targets (normal, perf, event) and choose one for the question at hand"
   - "Read a perf trace as a tree of regions with categories, labels and nesting"
   - "Find the data events that explain a slow command, such as lstat and directory-walk counts"
   - "Rank regions by elapsed time from the event stream, and say why the numbers differ between runs"
@@ -95,15 +95,15 @@ $ GIT_TRACE_PERFORMANCE=1 git status --short
 ?? src/pack2/scratch.txt
 ```
 
-`GIT_TRACE=1` is the oldest of them and still the first one to reach for. It prints one line here — `trace: built-in: git status --short` — and that one line answers a surprisingly common question: what did my alias actually run? Aliases, built-ins and external commands all announce themselves.
+`GIT_TRACE=1` is the oldest of them and still the first one to reach for. It prints one line here (`trace: built-in: git status --short`) and that one line answers a surprisingly common question: what did my alias actually run? Aliases, built-ins and external commands all announce themselves.
 
-`GIT_TRACE_SETUP=1` prints what Git concluded during startup: the git directory, the common directory, the worktree, the current directory, and the prefix — the path from the repository root to where you are standing, which is `(null)` at the top. When a command claims not to be in a repository, or finds the wrong one, this is the trace that explains it in five lines.
+`GIT_TRACE_SETUP=1` prints what Git concluded during startup: the git directory, the common directory, the worktree, the current directory, and the prefix (the path from the repository root to where you are standing, which is `(null)` at the top). When a command claims not to be in a repository, or finds the wrong one, this is the trace that explains it in five lines.
 
 `GIT_TRACE_PERFORMANCE=1` is the original profiler: one line per instrumented step with the seconds it took, and a final line for the command as a whole. Read it from the bottom. Here the whole command took about a millisecond and the biggest single piece was refreshing the index.
 
 All three take the same values. `1`, `2` or `true` means standard error; a number from 3 to 9 means that file descriptor; and an absolute path means append to that file. A relative path is not one of the options, which is a rule the Trace2 variables enforce rather more loudly.
 
-The timings in this lesson are from one run on one machine. Yours will differ, and so will the next run of the same command — the shape is what you read, not the digits.
+The timings in this lesson are from one run on one machine. Yours will differ, and so will the next run of the same command: the shape is what you read, not the digits.
 
 ## Trace2, the normal target
 
@@ -133,7 +133,7 @@ atexit elapsed:0.001068 code:0
 
 Trace2 is the newer machinery, and it has three targets that can be enabled independently. `GIT_TRACE2` is the normal one: a human-readable summary of the command rather than its internals.
 
-Seven lines. `version` is the Git version. `start` is the full argument vector as the process received it. `cmd_ancestry` is the chain of parent process names — here `zsh <- sh`, the shell that ran the capture — which is how you find out who invoked a Git command you did not invoke yourself. `worktree` is the repository it settled on. `cmd_name` is the canonical command name with its hierarchy in brackets. Then `exit` and `atexit`, each with the elapsed time and the status.
+Seven lines. `version` is the Git version. `start` is the full argument vector as the process received it. `cmd_ancestry` is the chain of parent process names (here `zsh <- sh`, the shell that ran the capture), which is how you find out who invoked a Git command you did not invoke yourself. `worktree` is the repository it settled on. `cmd_name` is the canonical command name with its hierarchy in brackets. Then `exit` and `atexit`, each with the elapsed time and the status.
 
 `GIT_TRACE2_BRIEF=1` drops the timestamp and source-file columns from every line. Every target has a matching brief switch, and for reading on a terminal they are usually worth setting.
 
@@ -189,15 +189,15 @@ $ cut -d"|" -f3,7,8 $T/perf.txt | sed -n "32,49p"
  data         | status       | count/ignored:0
 ```
 
-`GIT_TRACE2_PERF` is where the detail lives, and the first thing it does here is refuse a relative path: `warning: trace2: unknown value`. The target has to be `1`, `2`, `true`, a file descriptor, or an absolute path — the same rules as the old variables, but with a warning instead of silence. Written to a file, the trace stays out of the command's own output, which is what you want when the command's output is the thing you are measuring.
+`GIT_TRACE2_PERF` is where the detail lives, and the first thing it does here is refuse a relative path: `warning: trace2: unknown value`. The target has to be `1`, `2`, `true`, a file descriptor, or an absolute path (the same rules as the old variables, but with a warning instead of silence). Written to a file, the trace stays out of the command's own output, which is what you want when the command's output is the thing you are measuring.
 
 Fifty-odd lines for `git status`. The columns, after the brief switch removes the first two, are: the depth `d0`, the thread name, the event, the repository, the absolute time since the process started, the time this region took, the category, and the label. Cutting out the event, the category and the label gives the structure.
 
-Reading it from the top: the index is read, and the index category reports the on-disk format version and that it holds 320 entries. The index is refreshed. Then `status` enters its own regions — `worktrees`, `index`, `untracked` — with diff and unpack-trees work nested inside them.
+Reading it from the top: the index is read, and the index category reports the on-disk format version and that it holds 320 entries. The index is refreshed. Then `status` enters its own regions (`worktrees`, `index`, `untracked`) with diff and unpack-trees work nested inside them.
 
 The nesting is in the label, as a prefix of dots: two dots for one level in, four for two. The category column is fixed width and truncated, which is why `read_directory` appears as `read_directo` and the statistics line ends up under `traverse_tre`. That truncation is a display choice of this format only; the event format below keeps the full names.
 
-The second window is the part that matters for `git status` specifically. The `untracked` region contains `read_directory`, and `read_directory` reports what it did: 42 directories visited and 363 paths visited. Then the index is written back — the refresh found stat information worth saving — and three counts come out: one changed file, one untracked file, no ignored files.
+The second window is the part that matters for `git status` specifically. The `untracked` region contains `read_directory`, and `read_directory` reports what it did: 42 directories visited and 363 paths visited. Then the index is written back (the refresh found stat information worth saving) and three counts come out: one changed file, one untracked file, no ignored files.
 
 ## The event target
 
@@ -253,13 +253,13 @@ $ grep -c region_ $T/ev.json; grep -c region_ $T/ev1.json
 
 `GIT_TRACE2_EVENT` writes the same material as JSON, one object per line, and it is the target to use when something other than a person is going to read it.
 
-Every event carries the same frame: the event name, the session id, the thread, a timestamp, and the source file and line that emitted it. Then the fields that belong to that event — `cmd_name` adds `name` and `hierarchy`, `region_leave` adds `t_rel`, `data` adds a category, a key and a value.
+Every event carries the same frame: the event name, the session id, the thread, a timestamp, and the source file and line that emitted it. Then the fields that belong to that event: `cmd_name` adds `name` and `hierarchy`, `region_leave` adds `t_rel`, `data` adds a category, a key and a value.
 
 The session id is worth a second look. It is a timestamp, a hash of the host name, and the process id, and a child process gets its parent's id with its own appended after a slash. That makes the flat stream reconstructible into a tree, which the fetch section does.
 
 Counting event kinds is the quickest way to see the shape of a trace: here, one process, fifteen regions entered and fifteen left, nine data points, and a single `data_json` carrying a statistics object.
 
-The last pair of commands is a trap worth knowing. The event target omits regions nested deeper than `trace2.eventNesting`, which defaults to 2 — so the event stream has fewer regions than the perf trace of the same command, and raising the limit brings them back. If you are comparing the two formats and the numbers do not agree, this is usually why.
+The last pair of commands is a trap worth knowing. The event target omits regions nested deeper than `trace2.eventNesting`, which defaults to 2, so the event stream has fewer regions than the perf trace of the same command, and raising the limit brings them back. If you are comparing the two formats and the numbers do not agree, this is usually why.
 
 ## Finding the expensive part
 
@@ -301,11 +301,11 @@ $ grep "label:untracked" $T/uno.txt | cut -d"|" -f3,6,7
  region_leave |  0.000001 | status
 ```
 
-With the event stream in hand, ranking the regions is nine lines of Python: keep every `region_leave`, sort on `t_rel`, print the top five. On a repository this size the answer is uninteresting and the method is the point — on a real one, the first line of that list is where your time went.
+With the event stream in hand, ranking the regions is nine lines of Python: keep every `region_leave`, sort on `t_rel`, print the top five. On a repository this size the answer is uninteresting and the method is the point: on a real one, the first line of that list is where your time went.
 
 The data events are the other half of the story, and often the more useful half, because they are counts rather than durations and counts do not change between runs. The refresh did 320 lstat calls, one per tracked file. The directory walk visited 42 directories and 363 paths. The result was one changed file and one untracked file.
 
-Then the experiment that turns a measurement into a decision. Running the same command with `-uno` — do not look for untracked files — removes `read_directory` from the trace entirely: two mentions become none. The `untracked` region is still entered and left, because the counting code still runs, but it has nothing to do, and the directory walk that dominated this command is gone.
+Then the experiment that turns a measurement into a decision. Running the same command with `-uno` (do not look for untracked files) removes `read_directory` from the trace entirely: two mentions become none. The `untracked` region is still entered and left, because the counting code still runs, but it has nothing to do, and the directory walk that dominated this command is gone.
 
 That is the whole method. Find the region with the time in it, find the option or configuration that governs it, and measure again. [[packs-and-performance]] does the same thing for object access, where the regions to watch are packing and delta resolution rather than directory walks.
 
@@ -387,11 +387,11 @@ fetch
 
 A Trace2 target that is an existing directory instead of a file gets one trace file per process, named for the session id. That is the right way to trace anything that starts children, which is nearly everything interesting.
 
-`git fetch` over a `file://` URL starts five of them. Concatenating the six files and counting event kinds shows six `version` events — one per process — but seven `exit` events, which is not a miscount: `git maintenance run --detach` forks a worker that inherits both the trace file and the session id, so that one file holds two exits.
+`git fetch` over a `file://` URL starts five of them. Concatenating the six files and counting event kinds shows six `version` events (one per process) but seven `exit` events, which is not a miscount: `git maintenance run --detach` forks a worker that inherits both the trace file and the session id, so that one file holds two exits.
 
 The child events in the fetch's own trace give the argument vectors: `git-upload-pack` with the repository path, classified as `transport/file`; then `unpack-objects` to receive the pack, `rev-list` for the connectivity check, and `maintenance` to decide whether any upkeep is due. Each `child_exit` carries the status and the elapsed time, so a slow child is visible without instrumenting it separately.
 
-The child ids are per-process and start again at zero in each one, which is why `pack-objects` is also child 0 — it is a child of `upload-pack`, not of `fetch`. Rebuilding the tree from the session ids sorts that out: count the slashes in the id and indent by the result, and the six processes come out in their real shape, with `pack-objects` under `upload-pack` where it belongs. The negotiation those two processes carry out is the subject of [[protocols-and-negotiation]]; here it is just two more lines in a trace.
+The child ids are per-process and start again at zero in each one, which is why `pack-objects` is also child 0: it is a child of `upload-pack`, not of `fetch`. Rebuilding the tree from the session ids sorts that out: count the slashes in the id and indent by the result, and the six processes come out in their real shape, with `pack-objects` under `upload-pack` where it belongs. The negotiation those two processes carry out is the subject of [[protocols-and-negotiation]]; here it is just two more lines in a trace.
 
 ## Turning it on without an environment variable
 
@@ -429,9 +429,9 @@ Setting a variable per command is fine for an experiment and no good for catchin
 
 `configParams` takes patterns and emits a `def_param` event for each matching setting, with the scope it came from. Asking for `core.*` and `remote.*.url` reports the four core settings this repository has and the remote URL, each tagged `scope:local`. `envVars` does the same for environment variables, reporting `TERM` with scope `command`. On a repository where something behaves differently for one person, those two settings answer "what is different about their setup" in one trace.
 
-Then the restriction that catches everybody once. Setting `trace2.perfTarget` in the repository's own config does nothing at all: the command runs, no file appears, no warning is printed. Trace2 is configured before the repository config is read, so only the system and global files count — which is exactly why the demonstration above uses a global config file supplied through `GIT_CONFIG_GLOBAL` rather than a repository setting. [[configuration-and-credentials]] has the general rule about which settings a repository is trusted to supply.
+Then the restriction that catches everybody once. Setting `trace2.perfTarget` in the repository's own config does nothing at all: the command runs, no file appears, no warning is printed. Trace2 is configured before the repository config is read, so only the system and global files count, which is exactly why the demonstration above uses a global config file supplied through `GIT_CONFIG_GLOBAL` rather than a repository setting. [[configuration-and-credentials]] has the general rule about which settings a repository is trusted to supply.
 
-Last, the silence. A target that cannot be opened disables tracing without a word, because an unwritable trace path should never break the command. `GIT_TRACE2_DST_DEBUG=1` turns that silence into a warning naming the path and the reason — the first thing to try when a trace you asked for did not appear.
+Last, the silence. A target that cannot be opened disables tracing without a word, because an unwritable trace path should never break the command. `GIT_TRACE2_DST_DEBUG=1` turns that silence into a warning naming the path and the reason, the first thing to try when a trace you asked for did not appear.
 
 ## What the manual says
 
@@ -494,9 +494,9 @@ Six passages.
 
 `git(1)` on `GIT_TRACE` and the values every trace variable accepts: `1`, `2` or `true` for standard error; an integer from 3 to 9 for a file descriptor; an absolute path, starting with a slash, to append to a file. Unsetting it, or `0` or `false`, turns it off.
 
-`git(1)` on `GIT_TRACE_SETUP`, which prints the git directory, working tree and current working directory after Git has finished its setup phase — the five lines that answer "which repository did it find".
+`git(1)` on `GIT_TRACE_SETUP`, which prints the git directory, working tree and current working directory after Git has finished its setup phase: the five lines that answer "which repository did it find".
 
-`git-config(1)` on where Trace2 settings may live: only the system and global config files, with repository local and worktree config and `-c` arguments not respected. One sentence, and it is the reason a repository cannot turn tracing on for you — or redirect yours into a file of its choosing.
+`git-config(1)` on where Trace2 settings may live: only the system and global config files, with repository local and worktree config and `-c` arguments not respected. One sentence, and it is the reason a repository cannot turn tracing on for you, or redirect yours into a file of its choosing.
 
 `trace2.configParams`, whose example is the one used here: `core.*,remote.*.url` causes the output to contain events listing each configured remote.
 
@@ -516,13 +516,13 @@ goal: |
 
   - `builtin.txt`: the trace message `GIT_TRACE` prints, from `trace:` onwards;
   - `worktree.txt`: the worktree path `GIT_TRACE_SETUP` reports, the path only;
-  - `total.txt`: the label on the last line of the `GIT_TRACE_PERFORMANCE` output — everything after the seconds;
+  - `total.txt`: the label on the last line of the `GIT_TRACE_PERFORMANCE` output, everything after the seconds;
   - `warn.txt`: the warning Git prints when `GIT_TRACE2_PERF` is given the relative path `perf.txt`.
 hints:
   - 'Every one of these writes to standard error, so redirect it into the pipe before filtering.'
   - '`grep -o` prints only the matching part of the line, which is enough for the first one.'
   - 'For the middle two, match the line you want and then cut the prefix off with `sed`.'
-  - 'The last one needs no trace to be produced at all — the warning is the whole answer.'
+  - 'The last one needs no trace to be produced at all: the warning is the whole answer.'
 checks:
   - name: The command Git dispatched to
     run: "cd /home/learner/lab/debugging-and-automation/timing && cat builtin.txt"
@@ -562,7 +562,7 @@ goal: |
 hints:
   - 'The perf target must be an absolute path; a relative one is refused with a warning.'
   - 'A trace target is appended to, not truncated, so take the last matching line if you run a command twice.'
-  - 'Each data point is printed as its name, a colon and its value — cut everything up to the colon.'
+  - 'Each data point is printed as its name, a colon and its value: cut everything up to the colon.'
   - '`git status -uno` is the run that skips the walk; count the matching lines rather than reading them.'
 checks:
   - name: One lstat per tracked file
@@ -597,7 +597,7 @@ title: Count the processes a fetch starts
 goal: |
   `~/lab/debugging-and-automation/children` holds the same clone, two commits behind its remote.
 
-  Trace two fetches into two directories — the first has work to do, the second has none — and compare them. Write four files in the lab directory:
+  Trace two fetches into two directories (the first has work to do, the second has none) and compare them. Write four files in the lab directory:
 
   - `files.txt`: how many trace files each run produced, the two numbers on one line;
   - `first.txt`: the command names recorded by the first run, sorted, on one line;
@@ -651,7 +651,7 @@ goal: |
 hints:
   - 'Write a config file of your own and point `GIT_CONFIG_GLOBAL` at it; `trace2.configParams` and `trace2.envVars` both take comma-separated patterns.'
   - 'Each entry is the last column of its line, so cut everything up to the last column separator.'
-  - 'For the third file, set the repository config, run a command, then count the files at that path — the answer is what the manual says it is.'
+  - 'For the third file, set the repository config, run a command, then count the files at that path: the answer is what the manual says it is.'
   - 'The last one needs `GIT_TRACE2_DST_DEBUG` and a path in a directory that does not exist.'
 checks:
   - name: The remote URL, recorded because it matched a pattern
@@ -687,18 +687,18 @@ solution: |
 id: t2p-target-values
 question: "A script sets `GIT_TRACE2_PERF=trace.txt` before running Git and then finds no trace file. What happened?"
 options:
-  - text: "A trace target must be 1, 2 or true, a file descriptor from 3 to 9, or an absolute path — a relative path is rejected with a warning and no tracing happens"
+  - text: "A trace target must be 1, 2 or true, a file descriptor from 3 to 9, or an absolute path, and a relative path is rejected with a warning and no tracing happens"
     correct: true
   - text: "The file was written into the repository's git directory instead of the current directory"
   - text: "The perf target only writes when a command takes longer than a threshold, and this one was too fast"
   - text: "`GIT_TRACE2_PERF` only accepts a directory, and a file name is silently ignored"
 explain: |
-  Every trace variable, old and new, takes the same set of values: a truthy number or `true` for standard error, a small integer for an already-open file descriptor, or a path beginning with a slash to append to. A relative path is none of those, and Trace2 says so — `warning: trace2: unknown value` — then carries on without tracing, because a bad trace setting must never stop the command. Writing to a file rather than standard error is usually what you want anyway, since it keeps the trace out of the output you are trying to read.
+  Every trace variable, old and new, takes the same set of values: a truthy number or `true` for standard error, a small integer for an already-open file descriptor, or a path beginning with a slash to append to. A relative path is none of those, and Trace2 says so (`warning: trace2: unknown value`), then carries on without tracing, because a bad trace setting must never stop the command. Writing to a file rather than standard error is usually what you want anyway, since it keeps the trace out of the output you are trying to read.
 ```
 
 ```quiz
 id: t2p-protected-config
-question: "You add `trace2.perfTarget` to a repository's own `.git/config`, run a command, and no trace appears — with no error. Why?"
+question: "You add `trace2.perfTarget` to a repository's own `.git/config`, run a command, and no trace appears, with no error. Why?"
 options:
   - text: "Trace2 settings are read only from the system and global config; repository, worktree and `-c` settings are ignored"
     correct: true
@@ -706,20 +706,20 @@ options:
   - text: "Repository config is read too late for `git status`, but would work for a slower command"
   - text: "The value has to be quoted in the config file, and an unquoted path is discarded"
 explain: |
-  Trace2 is configured before the repository's config is read, and the manual states the consequence outright: Trace2 config settings are only read from the system and global config files, while repository local and worktree config files and `-c` command-line arguments are not respected. That is a safety property as much as an implementation detail — a repository you clone cannot switch tracing on, and cannot name the file your traces are written to. To configure tracing per project you point `GIT_CONFIG_GLOBAL` at a file of your own, or set the environment variable for the one command.
+  Trace2 is configured before the repository's config is read, and the manual states the consequence outright: Trace2 config settings are only read from the system and global config files, while repository local and worktree config files and `-c` command-line arguments are not respected. That is a safety property as much as an implementation detail: a repository you clone cannot switch tracing on, and cannot name the file your traces are written to. To configure tracing per project you point `GIT_CONFIG_GLOBAL` at a file of your own, or set the environment variable for the one command.
 ```
 
 ```quiz
 id: t2p-counts-not-clocks
 question: "Two runs of the same `git status` give noticeably different region timings. Which part of the trace is worth comparing between runs?"
 options:
-  - text: "The data events — counts such as `refresh/sum_lstat`, `directories-visited` and `paths-visited` — which depend on the work, not on the machine's mood"
+  - text: "The data events (counts such as `refresh/sum_lstat`, `directories-visited` and `paths-visited`) which depend on the work, not on the machine's mood"
     correct: true
   - text: "The `t_abs` column, which is measured from a fixed epoch and so is comparable"
   - text: "Nothing; a perf trace is only meaningful as an average over many runs"
   - text: "The number of region events, which is fixed for a given command"
 explain: |
-  Durations move with cache state, load and the filesystem, so a single pair of numbers rarely means anything. The counts do not: one lstat per tracked file, one visit per directory in the walk, one path per entry considered. They tell you the size of the job, and they are what a change in configuration actually changes — turning untracked files off takes the directory walk out of the trace altogether rather than merely making it faster. Region counts are not fixed either: an index that needs writing back adds a region that a second run may not have.
+  Durations move with cache state, load and the filesystem, so a single pair of numbers rarely means anything. The counts do not: one lstat per tracked file, one visit per directory in the walk, one path per entry considered. They tell you the size of the job, and they are what a change in configuration actually changes: turning untracked files off takes the directory walk out of the trace altogether rather than merely making it faster. Region counts are not fixed either: an index that needs writing back adds a region that a second run may not have.
 ```
 
 ```quiz
@@ -732,5 +732,5 @@ options:
   - text: "One of the two is a retry after the first child failed, which the exit code would confirm"
   - text: "Child id 0 always means the transport process, which both `fetch` and `upload-pack` share"
 explain: |
-  Each process counts its own children from zero, so `fetch` has children 0 to 3 and `upload-pack` has a child 0 of its own — the `pack-objects` that builds the pack. The relationship is in the session id, which is a timestamp, a host hash and a process id, with each child's id appended to its parent's after a slash; counting the slashes gives the depth, and indenting by it prints the tree. Note also that six processes can produce seven `exit` events: `git maintenance --detach` forks a worker that inherits both the trace file and the session id of its parent.
+  Each process counts its own children from zero, so `fetch` has children 0 to 3 and `upload-pack` has a child 0 of its own, the `pack-objects` that builds the pack. The relationship is in the session id, which is a timestamp, a host hash and a process id, with each child's id appended to its parent's after a slash; counting the slashes gives the depth, and indenting by it prints the tree. Note also that six processes can produce seven `exit` events: `git maintenance --detach` forks a worker that inherits both the trace file and the session id of its parent.
 ```

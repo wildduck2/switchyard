@@ -25,8 +25,8 @@ resources:
 ---
 
 Everything so far has put an *aggregate* in a window. The other half of the window functions are
-not aggregates at all: they take no column and return a position. There are six of them —
-`row_number`, `rank`, `dense_rank`, `percent_rank`, `cume_dist` and `ntile` — and the whole
+not aggregates at all: they take no column and return a position. There are six of them:
+`row_number`, `rank`, `dense_rank`, `percent_rank`, `cume_dist` and `ntile`, and the whole
 difference between the first three is what they do when two rows tie.
 
 The fixture is a small score table with two ties in it: `eve` and `fay` both on 40, `bo` and `cy`
@@ -71,7 +71,7 @@ $ psql -c "select player, pts, row_number() over w as rn, rank() over w as rnk, 
 Read the three columns down the page:
 
 - `row_number` is `1, 2, 3, 4, 5, 6, 7`. It numbers rows, nothing else. Every number is used exactly
-  once, and the tie is broken somehow — more on that below.
+  once, and the tie is broken somehow: more on that below.
 - `rank` is `1, 1, 3, 4, 5, 5, 7`. Tied rows share a number, and the next row gets the number it
   would have had anyway, so the sequence has gaps. That is the placing a race gives out: two people
   tie for first, nobody is second, the next one home is third.
@@ -95,15 +95,15 @@ $ psql -c "select player, pts, rank() over w as rnk, count(*) over w as through_
 (7 rows)
 ```
 
-`through_peers` is `count(*)` under the default frame, which runs to the last peer — the position of
+`through_peers` is `count(*)` under the default frame, which runs to the last peer: the position of
 the *last* member of the group. `rnk` is the position of the first. They differ by `peers - 1`, and
 the next `rnk` after a group of two is two more than the one before it.
 
 **Which one do you want?**
 
-- A number per row with no duplicates, for paging, de-duplicating or picking one row — `row_number`.
-- A placing where ties share a position and the following position is pushed down — `rank`.
-- A level counter, where the third distinct value is 3 no matter how many rows carry the first two —
+- A number per row with no duplicates, for paging, de-duplicating or picking one row: `row_number`.
+- A placing where ties share a position and the following position is pushed down: `rank`.
+- A level counter, where the third distinct value is 3 no matter how many rows carry the first two:
   `dense_rank`.
 
 ## Which tied row gets which number
@@ -147,7 +147,7 @@ $ psql -c "select player, pts, row_number() over (order by pts desc, id) as by_i
 ```
 
 Same rows, same points, two different numberings, both of them *defined*. A `row_number` whose
-window order is not unique is a lottery that happens to have been consistent so far — it can change
+window order is not unique is a lottery that happens to have been consistent so far: it can change
 when the table grows an index, when the row count crosses a plan threshold, or when the same query
 runs on another machine. If you are numbering rows to page through them, that lottery is how pages
 come back with a row missing and another one twice.
@@ -232,7 +232,7 @@ $ psql -c "select pg_typeof(percent_rank() over (order by pts)) as pct, pg_typeo
 (1 row)
 ```
 
-Which is why rounding one needs a cast — there is no two-argument `round` for a float:
+Which is why rounding one needs a cast. There is no two-argument `round` for a float:
 
 ```console runnable
 $ psql -c "select player, round(percent_rank() over (order by pts desc), 3) from sc"
@@ -271,7 +271,7 @@ $ psql -c "select player, pts, ntile(3) over (order by pts desc, player) as buck
 (7 rows)
 ```
 
-Three, two, two. Seven does not divide by three, so the remainder goes to the buckets at the front —
+Three, two, two. Seven does not divide by three, so the remainder goes to the buckets at the front:
 the first `rows % n` buckets get one row more than the rest. Into four it is two, two, two, one:
 
 ```console runnable
@@ -288,7 +288,7 @@ $ psql -c "select player, pts, ntile(4) over (order by pts desc, player) as buck
 (7 rows)
 ```
 
-Ask for more buckets than there are rows and the extra buckets are simply not used — every row gets
+Ask for more buckets than there are rows and the extra buckets are simply not used: every row gets
 its own, and bucket numbers stop at the row count:
 
 ```console runnable
@@ -333,7 +333,7 @@ $ psql -c "select player, ntile(0) over (order by pts desc) from sc"
 ERROR:  argument of ntile must be greater than zero
 ```
 
-A null argument is not an error — it produces null buckets:
+A null argument is not an error. It produces null buckets:
 
 ```console runnable
 $ psql -c "select player, ntile(null) over (order by pts desc, player) as bucket from sc order by pts desc, player limit 3"
@@ -346,7 +346,7 @@ $ psql -c "select player, ntile(null) over (order by pts desc, player) as bucket
 ```
 
 And it is read once per partition, from the first row, not re-read per row. Passing a column proves
-it — `eve` sorts first and her `id` is 5, so the whole partition is cut into five:
+it. `eve` sorts first and her `id` is 5, so the whole partition is cut into five:
 
 ```console runnable
 $ psql -c "select player, pts, ntile(id) over (order by pts desc, player) as b from sc order by pts desc, player"
@@ -401,7 +401,7 @@ $ psql -c "select player, pts, row_number() over (order by pts desc, player rows
 ```
 
 Identical to the frameless version. These functions are defined in terms of the partition and the
-order, not in terms of a frame, so there is nothing for a frame to change — and the planner knows
+order, not in terms of a frame, so there is nothing for a frame to change, and the planner knows
 it. Watch what it writes in the plan:
 
 ```console runnable
@@ -415,7 +415,7 @@ WindowAgg
 
 The window was written with no frame, which would make it the peer-extending `RANGE` default, and
 the plan says `ROWS UNBOUNDED PRECEDING` instead. Since none of the three functions reads a frame,
-the planner substitutes the cheapest one — a frame that never needs the next row — and the window
+the planner substitutes the cheapest one (a frame that never needs the next row) and the window
 node buffers nothing. A window aggregate in the same position keeps its real frame:
 
 ```console runnable
@@ -550,7 +550,7 @@ WindowAgg (actual rows=3.00 loops=1)
         Index Searches: 1
 ```
 
-Four rows read out of twenty thousand — three that pass and one to discover the condition has
+Four rows read out of twenty thousand: three that pass and one to discover the condition has
 turned false. The index supplied the order, so there was no sort to pay for either.
 
 All six of these functions get a run condition:
@@ -595,7 +595,7 @@ Subquery Scan on s
               ->  Seq Scan on sc
 ```
 
-Nor does a condition that only rules out the *start* of the partition — there is nothing to stop
+Nor does a condition that only rules out the *start* of the partition: there is nothing to stop
 early for:
 
 ```console runnable
@@ -624,7 +624,7 @@ Subquery Scan on s
 ```
 
 Two limits are worth being honest about. A run condition stops the *window*, not the sort beneath
-it — a partitioned ranking still has to sort every row before the first bucket can be emitted:
+it. A partitioned ranking still has to sort every row before the first bucket can be emitted:
 
 ```console runnable
 $ psql -tAq -c "explain (analyze, timing off, summary off, costs off, buffers off) select count(*) from (select id, row_number() over (partition by grp order by id) as rn from big) s where rn <= 3"
@@ -639,7 +639,7 @@ Aggregate (actual rows=1.00 loops=1)
               ->  Seq Scan on big (actual rows=20000.00 loops=1)
 ```
 
-150 rows out — three from each of fifty groups — after sorting all twenty thousand. The next lesson
+150 rows out (three from each of fifty groups) after sorting all twenty thousand. The next lesson
 but two takes that query apart and compares it with the `LATERAL` version, which can use an index
 per group instead.
 
@@ -659,7 +659,7 @@ covers reading these plans in full.
 
 ## One row per group
 
-The most useful thing `row_number` does is reduce a group to one row — the newest order per
+The most useful thing `row_number` does is reduce a group to one row: the newest order per
 customer, the latest reading per sensor, one survivor per duplicate key:
 
 ```console runnable
@@ -686,7 +686,7 @@ $ psql -q -c "DROP TABLE IF EXISTS big CASCADE"
 ## Where a ranking function may go
 
 The rules are the ones from the first lesson of this module, and they bite here more often because
-a rank is so often something you want to filter or sort by. Sorting by one is fine — the window runs
+a rank is so often something you want to filter or sort by. Sorting by one is fine: the window runs
 before `ORDER BY`:
 
 ```console runnable
@@ -712,11 +712,11 @@ LINE 1: select rank() over (order by pts desc) from sc group by play...
                                      ^
 ```
 
-The window runs *after* grouping, so by the time it is evaluated there is no `pts` column left —
+The window runs *after* grouping, so by the time it is evaluated there is no `pts` column left,
 only the grouped columns and aggregates over them. `rank() over (order by sum(pts) desc)` is the
 version that works, and ranking grouped rows that way is the common case.
 
-Over no rows at all, a ranking function produces no rows — there is nothing to number:
+Over no rows at all, a ranking function produces no rows. There is nothing to number:
 
 ```console runnable
 $ psql -c "select player, rank() over (order by pts desc) from sc where pts > 100"
@@ -763,8 +763,8 @@ c	0.667	0.75
 d	1	1
 ```
 
-Note that neither of them needed the cast PostgreSQL insisted on — `round` on a float is fine there
-— and that the tied pair shares `0.5` for `cume_dist` in both, two rows of four. What neither engine
+Note that neither of them needed the cast PostgreSQL insisted on: `round` on a float is fine there.
+And the tied pair shares `0.5` for `cume_dist` in both, two rows of four. What neither engine
 has is the run condition, so a filtered rank on those really does compute every row's number first.
 [[other-engines]] keeps the comparison.
 

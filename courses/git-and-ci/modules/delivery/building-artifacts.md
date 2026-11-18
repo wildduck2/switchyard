@@ -1,13 +1,13 @@
 ---
 id: building-artifacts
 title: "Building artifacts"
-summary: "A release is a set of bytes and a claim about where they came from. This lesson builds both from a commit rather than from the working tree: `git archive` as the only build input, a tarball and a runnable bundle with their checksums, an image built from the same archive with the commit in a label, a push to a loopback registry, and the digest the registry gives back — asked four ways and proved to be the hash of the manifest. It shows what is reproducible and what is not, what a tag promises and what a digest promises, and ends by rebuilding a finished release from its tag, byte for byte."
+summary: "A release is a set of bytes and a claim about where they came from. This lesson builds both from a commit rather than from the working tree: `git archive` as the only build input, a tarball and a runnable bundle with their checksums, an image built from the same archive with the commit in a label, a push to a loopback registry, and the digest the registry gives back, asked four ways and proved to be the hash of the manifest. It shows what is reproducible and what is not, what a tag promises and what a digest promises, and ends by rebuilding a finished release from its tag, byte for byte."
 minutes: 120
 objectives:
   - "Make the build input a commit rather than a checkout, and show that an uncommitted edit cannot reach the artifact"
   - "Produce a source tarball, a runnable bundle and a `SHA256SUMS` file, and check them with `sha256sum -c`"
   - "Build an image from the same archive on standard input and carry the commit in `org.opencontainers.image.revision`"
-  - "Separate what is reproducible — the archive, the checksums, the layers — from what is not, and pin the rest with `SOURCE_DATE_EPOCH` and `--provenance=false`"
+  - "Separate what is reproducible (the archive, the checksums, the layers) from what is not, and pin the rest with `SOURCE_DATE_EPOCH` and `--provenance=false`"
   - "Push to a loopback registry and read the digest from the push, from `crane`, from `skopeo` and from the registry's own headers"
   - "Explain what an image digest is the hash of, and why a tag that moves cannot be a release identity"
   - "Write a release record whose every line can be re-derived, and refuse to write one for files that have changed since the build"
@@ -41,9 +41,9 @@ resources:
     note: "Pushing and pulling files that are not images through a registry."
 ---
 
-A release is two things that get confused with each other. It is a set of bytes — a tarball, a program, an image — and it is a claim about where those bytes came from. The bytes are easy. The claim is where releases go wrong, and it goes wrong in the same way every time: the bytes were made from whatever happened to be in somebody's working directory, and the claim names a commit that nobody checked.
+A release is two things that get confused with each other. It is a set of bytes (a tarball, a program, an image) and it is a claim about where those bytes came from. The bytes are easy. The claim is where releases go wrong, and it goes wrong in the same way every time: the bytes were made from whatever happened to be in somebody's working directory, and the claim names a commit that nobody checked.
 
-This lesson builds a release the other way round. The commit comes first, and it is the only input the build is allowed to read. Everything else — the tarball, the bundle, the image, the digest, the record — is derived from it, and every derived thing can be re-derived later by anyone who has the commit. That is the whole discipline, and it costs about forty lines of shell.
+This lesson builds a release the other way round. The commit comes first, and it is the only input the build is allowed to read. Everything else (the tarball, the bundle, the image, the digest, the record) is derived from it, and every derived thing can be re-derived later by anyone who has the commit. That is the whole discipline, and it costs about forty lines of shell.
 
 The lab is a small project with four tools and a two-job pipeline.
 
@@ -97,7 +97,7 @@ jobs:
           sh tools/record.sh
 ```
 
-Four tools, in the order a release uses them. `build.sh` makes the files, `image.sh` makes the image, `publish.sh` pushes it, `record.sh` writes down what happened. The pipeline has a `build` job and a `publish` job, the second depending on the first, and both run on `self-hosted` — the machine, not a container — because they need the repository and the engine that is already here. [[ci-fundamentals]] covers what `runs-on` selects and what `needs` guarantees.
+Four tools, in the order a release uses them. `build.sh` makes the files, `image.sh` makes the image, `publish.sh` pushes it, `record.sh` writes down what happened. The pipeline has a `build` job and a `publish` job, the second depending on the first, and both run on `self-hosted` (the machine, not a container) because they need the repository and the engine that is already here. [[ci-fundamentals]] covers what `runs-on` selects and what `needs` guarantees.
 
 The version is written into the workflow's `env` block for now, which is the one thing here that is not derived from the repository. [[signing-and-releases]] and the next lesson take the version from a tag instead, which is where it belongs; today it is a constant so that nothing distracts from what the build reads.
 
@@ -146,13 +146,13 @@ esac
 $ git checkout -- src/run.sh
 ```
 
-Read the listing first. Every entry says `root/root`, and every timestamp is the same — the commit's own time, not the time the archive was made. Modes survive in the one bit Git tracks: `src/run.sh` and the four tools are `-rwxrwxr-x`, the rest are `-rw-rw-r--`. There is no `.git` directory in it, because that is not part of the tree, and the `.gitignore` is in it, because that is.
+Read the listing first. Every entry says `root/root`, and every timestamp is the same: the commit's own time, not the time the archive was made. Modes survive in the one bit Git tracks: `src/run.sh` and the four tools are `-rwxrwxr-x`, the rest are `-rw-rw-r--`. There is no `.git` directory in it, because that is not part of the tree, and the `.gitignore` is in it, because that is.
 
-Then the important part: the same command, twice, with the same hash. `e0be7468fd02a168a6068588c8c9d657867246ff72007482d05fe8ed640cf192` both times. A tar file of a directory is normally the opposite of reproducible — entry order depends on the filesystem, timestamps and owners come from whatever made it — but `git archive` has none of that to work with. It walks a tree object, whose entries are already sorted and whose content is already fixed, and it takes its one timestamp from the commit. Two archives of the same commit are the same bytes on any machine, in any directory, at any time.
+Then the important part: the same command, twice, with the same hash. `e0be7468fd02a168a6068588c8c9d657867246ff72007482d05fe8ed640cf192` both times. A tar file of a directory is normally the opposite of reproducible (entry order depends on the filesystem, timestamps and owners come from whatever made it), but `git archive` has none of that to work with. It walks a tree object, whose entries are already sorted and whose content is already fixed, and it takes its one timestamp from the commit. Two archives of the same commit are the same bytes on any machine, in any directory, at any time.
 
 That is what makes it a build input rather than a convenience. And the proof is the edit: after appending a line to `src/run.sh`, `git status --short` reports ` M src/run.sh`, the archive's hash is *unchanged*, and the last line of the archived `src/run.sh` is still `esac` while the last line of the file on disk is the new `echo`. The working tree can be in any state at all; the archive of `HEAD` does not notice.
 
-One attribute does change what an archive holds: `export-ignore`, set in `.gitattributes`, keeps paths out of archives while leaving them in the repository — how projects ship a tarball without their CI configuration. [[attributes-and-portability]] covers the attribute system it belongs to.
+One attribute does change what an archive holds: `export-ignore`, set in `.gitattributes`, keeps paths out of archives while leaving them in the repository, which is how projects ship a tarball without their CI configuration. [[attributes-and-portability]] covers the attribute system it belongs to.
 
 ## The files
 
@@ -199,9 +199,9 @@ The script is short enough to read in one pass, and every line of it is about no
 
 `rm -rf dist; mkdir -p dist` is the same hygiene the pipeline in [[testing-in-pipelines]] used before its suite: an output directory that might hold something from an earlier run is an output directory that can make this run lie.
 
-Then the two artifacts, both from `$c`. The tarball is `git archive --format=tar.gz --prefix="app-$v/"`, which is the conventional shape of a source release: one top-level directory named after the version, so unpacking it in a shared directory cannot scatter files. The bundle is assembled from a temporary extraction of the same archive: a shebang, a comment naming the version and commit, the version and the commit as variables, and then `src/run.sh` with its own shebang dropped and its `. report.sh` line replaced by the content of `report.sh`. That is what the `awk` program does — `getline line < inc` reads the included file line by line where the source line was, `next` skips the line that asked for it, and the `/^#!/` rule drops the inner shebang. The result is a single file with no dependencies, which is why `chmod +x` at the end is enough to make it a program.
+Then the two artifacts, both from `$c`. The tarball is `git archive --format=tar.gz --prefix="app-$v/"`, which is the conventional shape of a source release: one top-level directory named after the version, so unpacking it in a shared directory cannot scatter files. The bundle is assembled from a temporary extraction of the same archive: a shebang, a comment naming the version and commit, the version and the commit as variables, and then `src/run.sh` with its own shebang dropped and its `. report.sh` line replaced by the content of `report.sh`. That is what the `awk` program does: `getline line < inc` reads the included file line by line where the source line was, `next` skips the line that asked for it, and the `/^#!/` rule drops the inner shebang. The result is a single file with no dependencies, which is why `chmod +x` at the end is enough to make it a program.
 
-Last, the checksums, written from inside `dist` so the names in the file are bare — `app`, not `dist/app` — and the commit, written to `dist/commit.txt`. Those two files are what everything downstream reads.
+Last, the checksums, written from inside `dist` so the names in the file are bare (`app`, not `dist/app`) and the commit, written to `dist/commit.txt`. Those two files are what everything downstream reads.
 
 ```console runnable
 $ VERSION=1.0.0 sh tools/build.sh HEAD
@@ -268,7 +268,7 @@ drwxrwxr-x root/root         0 2026-10-21 14:33 app-1.0.0/tools/
 
 `build: app 1.0.0 from 81666c80faa2` names what was built and the commit it came from, and then the two hashes. `dist` holds four files: the two artifacts, `SHA256SUMS`, and `commit.txt` with the full commit id.
 
-The bundle is worth reading in full, because it is the clearest example of what "derived from a commit" means. Its second line says `# app 1.0.0, built from 81666c80faa20bbca60368420ce835067ac1b583`. Lines three and four set `VERSION` and `REVISION` to constants. Then comes the code from the commit, with `report.sh` spliced in where the `.` line was — and the two `${VERSION:-0.0.0}` and `${REVISION:-unknown}` defaults left in place, which do nothing here because the values above them are already set, and matter when the same file runs from a checkout where they are not. Running it prints `kv 1.0.0` and `built from 81666c80faa2…`: the program knows its own version and its own commit, because the build put them there.
+The bundle is worth reading in full, because it is the clearest example of what "derived from a commit" means. Its second line says `# app 1.0.0, built from 81666c80faa20bbca60368420ce835067ac1b583`. Lines three and four set `VERSION` and `REVISION` to constants. Then comes the code from the commit, with `report.sh` spliced in where the `.` line was, and the two `${VERSION:-0.0.0}` and `${REVISION:-unknown}` defaults left in place, which do nothing here because the values above them are already set, and matter when the same file runs from a checkout where they are not. Running it prints `kv 1.0.0` and `built from 81666c80faa2…`: the program knows its own version and its own commit, because the build put them there.
 
 `seq 7 | ./dist/app count` prints `7 records`, which is only here to show the thing does work. And `tar -tzvf` on the tarball shows the `app-1.0.0/` prefix on every entry, with the same `root/root` ownership and the same single timestamp as the raw archive, because it is the same archive with a prefix.
 
@@ -292,7 +292,7 @@ diff exit status 0
 
 `sha256sum -c SHA256SUMS` re-reads each named file, hashes it, compares, prints `OK` per line and exits zero. That is the entire interface, and it is the reason the file exists: a release ships with it so that whoever downloads the files can ask the same question without trusting the connection they arrived over.
 
-Then the build runs again, and the two hashes are the same as before — `diff` prints nothing and exits 0. Nothing in the build depends on when it ran, because nothing in the build read anything but the commit.
+Then the build runs again, and the two hashes are the same as before: `diff` prints nothing and exits 0. Nothing in the build depends on when it ran, because nothing in the build read anything but the commit.
 
 That claim is worth attacking properly, so attack it with a dirty tree.
 
@@ -326,9 +326,9 @@ a line nobody committed
 $ git checkout -- src/run.sh
 ```
 
-`src/run.sh` is modified; `git status --short` says so. `build.sh` runs again, and the checksums are *identical* to the ones from before the edit. `grep -n "nobody committed" dist/app` prints nothing and exits 1 — the line is not in the artifact — while the same grep against `src/run.sh` finds it at line 18. The edit exists; it simply is not part of any commit, so it is not part of any build.
+`src/run.sh` is modified; `git status --short` says so. `build.sh` runs again, and the checksums are *identical* to the ones from before the edit. `grep -n "nobody committed" dist/app` prints nothing and exits 1 (the line is not in the artifact) while the same grep against `src/run.sh` finds it at line 18. The edit exists; it simply is not part of any commit, so it is not part of any build.
 
-The contrast is the last two commands. `docker build .` with no revision and no archive — the ordinary thing, the thing almost every project does — builds from the working directory, and the image it produces prints `kv 0.0.0`, `built from unknown`, and then `a line nobody committed`. Three failures in three lines: it does not know its version, it does not know its commit, and it contains code that exists only on this machine. An image like that cannot be rebuilt by anyone, including the person who built it, five minutes later.
+The contrast is the last two commands. `docker build .` with no revision and no archive (the ordinary thing, the thing almost every project does) builds from the working directory, and the image it produces prints `kv 0.0.0`, `built from unknown`, and then `a line nobody committed`. Three failures in three lines: it does not know its version, it does not know its commit, and it contains code that exists only on this machine. An image like that cannot be rebuilt by anyone, including the person who built it, five minutes later.
 
 ## The image
 
@@ -366,7 +366,7 @@ COPY src/ /app/
 ENTRYPOINT ["/bin/sh", "/app/run.sh"]
 ```
 
-`image.sh` is `build.sh`'s argument handling again, and then one pipeline: the commit's archive on standard input, `docker build` reading its context from `-`, and the commit and version handed in as build arguments. A build context on standard input is the same mechanism a `.tar.gz` URL uses; what makes it useful here is that the tar stream is `git archive`'s, so the context is exactly a commit and nothing else — no `.git`, no editor backups, no ignored output, nothing that a `.dockerignore` has to remember to exclude.
+`image.sh` is `build.sh`'s argument handling again, and then one pipeline: the commit's archive on standard input, `docker build` reading its context from `-`, and the commit and version handed in as build arguments. A build context on standard input is the same mechanism a `.tar.gz` URL uses; what makes it useful here is that the tar stream is `git archive`'s, so the context is exactly a commit and nothing else: no `.git`, no editor backups, no ignored output, nothing that a `.dockerignore` has to remember to exclude.
 
 The `Dockerfile` turns those two arguments into three things. `LABEL org.opencontainers.image.version` and `LABEL org.opencontainers.image.revision` are the standard annotation names from the OCI spec, so any tool that reads image metadata knows where to look for them; `ENV` puts the same values in the environment the program reads at run time. The `COPY src/ /app/` and the `ENTRYPOINT` are ordinary.
 
@@ -387,9 +387,9 @@ $ seq 3 | docker run --rm -i app:1.0.0 count
 3 records
 ```
 
-The image id is `sha256:…`, the labels are both present, and running the image prints the version and the commit — the same two lines the bundle printed, from the same source, by a different route. `seq 3 | docker run --rm -i app:1.0.0 count` shows the entrypoint takes arguments and standard input like any other program.
+The image id is `sha256:…`, the labels are both present, and running the image prints the version and the commit, the same two lines the bundle printed, from the same source, by a different route. `seq 3 | docker run --rm -i app:1.0.0 count` shows the entrypoint takes arguments and standard input like any other program.
 
-That label is the whole provenance story for an image, and it is worth being precise about what it is worth. It says what the builder believed. It is not proof: anyone can build an image with any revision label, and the label is just a string in the config. What makes it useful here is that it was not typed — it came from `git rev-parse` in the same script that produced the build context — and what would make it *checkable* is a signature over the pair, which is [[signing-and-releases]]. [[testing-in-pipelines]] built the same kind of claim for test results and ran into the same limit at the end.
+That label is the whole provenance story for an image, and it is worth being precise about what it is worth. It says what the builder believed. It is not proof: anyone can build an image with any revision label, and the label is just a string in the config. What makes it useful here is that it was not typed: it came from `git rev-parse` in the same script that produced the build context, and what would make it *checkable* is a signature over the pair, which is [[signing-and-releases]]. [[testing-in-pipelines]] built the same kind of claim for test results and ran into the same limit at the end.
 
 ## What is reproducible, and what is not
 
@@ -417,13 +417,13 @@ nc-d sha256:7ccd0ae2a90a10d72fc949f57b97d24e59ce34130d57c07233efd8458189a520 cre
 
 Three answers, and they are different answers.
 
-Run `image.sh` again with nothing changed and the id is identical — `sha256:4e4dc361…` both times. That is the build cache: the context is the same bytes, the arguments are the same, so BuildKit returns the result it already has, including its config. Nothing was rebuilt.
+Run `image.sh` again with nothing changed and the id is identical: `sha256:4e4dc361…` both times. That is the build cache: the context is the same bytes, the arguments are the same, so BuildKit returns the result it already has, including its config. Nothing was rebuilt.
 
-Force the work with `--no-cache` and the two builds differ: `nc-a` and `nc-b` have different ids. But `docker image inspect app:nc-a app:nc-b --format "{{.RootFS.Layers}}"` prints the *same two layer digests* for both. The content is identical. What differs is one field in the image config — `created`, `2026-10-21T14:33:…` against a time a fraction of a second later — and because the image id is the hash of the config, a different timestamp is a different id.
+Force the work with `--no-cache` and the two builds differ: `nc-a` and `nc-b` have different ids. But `docker image inspect app:nc-a app:nc-b --format "{{.RootFS.Layers}}"` prints the *same two layer digests* for both. The content is identical. What differs is one field in the image config (`created`, `2026-10-21T14:33:…` against a time a fraction of a second later), and because the image id is the hash of the config, a different timestamp is a different id.
 
 So pin the clock. `SOURCE_DATE_EPOCH=1767225600` is the reproducible-builds convention for "pretend it is this second", and BuildKit honours it: both builds report `created=2026-01-01T00:00:00Z`, and both report the same id, `sha256:ed6c…`. Two builds, two different moments, one image.
 
-`--provenance=false` is the other half of that, and without it this does not work. By default BuildKit attaches a provenance attestation to what it builds — a record of how the build ran — and publishes the result as an OCI *index* holding two manifests: the image for your platform, and a second manifest whose platform is `unknown/unknown` carrying the attestation. That attestation describes the build, so it contains things like start and end times, which change every run, which changes the index digest even when the image inside it is byte for byte the same. Turning it off is not a way of hiding anything; the useful provenance here is the label and the record, both derived from the commit. A pipeline that wants real attestations wants them signed, which is again [[signing-and-releases]].
+`--provenance=false` is the other half of that, and without it this does not work. By default BuildKit attaches a provenance attestation to what it builds (a record of how the build ran) and publishes the result as an OCI *index* holding two manifests: the image for your platform, and a second manifest whose platform is `unknown/unknown` carrying the attestation. That attestation describes the build, so it contains things like start and end times, which change every run, which changes the index digest even when the image inside it is byte for byte the same. Turning it off is not a way of hiding anything; the useful provenance here is the label and the record, both derived from the commit. A pipeline that wants real attestations wants them signed, which is again [[signing-and-releases]].
 
 The honest summary: the archive and the files built from it are reproducible without any special effort, because Git gave us a fixed input. The image is reproducible only if you ask for it, and asking takes two flags.
 
@@ -465,9 +465,9 @@ $ curl -s http://127.0.0.1:5000/v2/app/tags/list; echo
 {"name":"app","tags":["1.0.0"]}
 ```
 
-The lab has a registry running on the loopback interface — `registry:3`, published on `127.0.0.1:5000` only, so nothing outside this machine can reach it — and its catalogue is empty. The same pattern the Docker course used, for the same reason: a real registry speaking the real protocol, with no account anywhere.
+The lab has a registry running on the loopback interface (`registry:3`, published on `127.0.0.1:5000` only, so nothing outside this machine can reach it) and its catalogue is empty. The same pattern the Docker course used, for the same reason: a real registry speaking the real protocol, with no account anywhere.
 
-`publish.sh` does three things. It tags the local image with the registry's address, which is how the daemon knows where a push should go; it pushes, keeping the output in `dist/push.log`; and it reads the digest back out of that log with `sed`, writing it to `dist/image-digest.txt`. The log is worth seeing in full, because the last line is the only place the push tells you what it did: `1.0.0: digest: sha256:4e4dc361cd311290f9471ad09d29cafc0e1d176d21f680a75be3f0f80ed3ff69 size: 669`. Two blobs were uploaded — the Alpine base layer and ours — and the tag `1.0.0` now exists in the repository `app`.
+`publish.sh` does three things. It tags the local image with the registry's address, which is how the daemon knows where a push should go; it pushes, keeping the output in `dist/push.log`; and it reads the digest back out of that log with `sed`, writing it to `dist/image-digest.txt`. The log is worth seeing in full, because the last line is the only place the push tells you what it did: `1.0.0: digest: sha256:4e4dc361cd311290f9471ad09d29cafc0e1d176d21f680a75be3f0f80ed3ff69 size: 669`. Two blobs were uploaded (the Alpine base layer and ours) and the tag `1.0.0` now exists in the repository `app`.
 
 ## What a digest is
 
@@ -519,9 +519,9 @@ $ docker image inspect 127.0.0.1:5000/app:1.0.0 --format "{{index .RepoDigests 0
 
 `crane digest`, `skopeo inspect`, the registry's own `Docker-Content-Digest` header, and `curl` piped into `sha256sum` all answer `sha256:4e4dc361…`. The last one is the definition and the other three are conveniences: an image digest is the SHA-256 of the manifest's bytes, exactly as the registry stores and serves them. Nothing more mysterious than that. Hash the response body of a manifest request and you have computed the digest yourself.
 
-And the manifest is the small JSON document `crane manifest` prints: a media type, a config descriptor — `sha256:0310916a…`, 2139 bytes — and a list of layer descriptors with their own digests and sizes, `4123084` bytes for the Alpine base and `451` for ours. Every one of those is a hash of content. Change a byte in a layer and its digest changes, which changes the manifest, which changes the digest of the manifest. That chain is why a digest identifies an image completely, and why it cannot be forged without being noticed.
+And the manifest is the small JSON document `crane manifest` prints: a media type, a config descriptor (`sha256:0310916a…`, 2139 bytes) and a list of layer descriptors with their own digests and sizes, `4123084` bytes for the Alpine base and `451` for ours. Every one of those is a hash of content. Change a byte in a layer and its digest changes, which changes the manifest, which changes the digest of the manifest. That chain is why a digest identifies an image completely, and why it cannot be forged without being noticed.
 
-Two more lines close the loop. `docker image inspect app:1.0.0 --format "{{.Id}}"` prints the same `sha256:4e4dc361…` the registry reported — on this engine, with the containerd image store, the local image id *is* the digest of the manifest it would push. And `RepoDigests` on the registry-tagged image holds `127.0.0.1:5000/app@sha256:4e4dc361…`, the fully qualified name by which that exact image can be fetched again.
+Two more lines close the loop. `docker image inspect app:1.0.0 --format "{{.Id}}"` prints the same `sha256:4e4dc361…` the registry reported: on this engine, with the containerd image store, the local image id *is* the digest of the manifest it would push. And `RepoDigests` on the registry-tagged image holds `127.0.0.1:5000/app@sha256:4e4dc361…`, the fully qualified name by which that exact image can be fetched again.
 
 ## The record
 
@@ -578,7 +578,7 @@ b687b47db216914e7e2797720fd503796574b126af5f2930a02883568f34eedd  dist/app
 
 `record.sh` writes down what the release is, and the rule it follows is that every line must be re-derivable by someone who has the repository and the files.
 
-It takes the commit from `dist/commit.txt` — not from `HEAD` — and refuses to run if that file is missing, because a record about files it cannot attribute is worse than no record. It verifies the checksums before writing anything. Then it prints: the version; the commit; `source`, the id of the *tree* `src` in that commit, so the record pins the sources and not just the commit that happens to contain them; the two file lines, straight from `SHA256SUMS`; the image digest, read from `dist/image-digest.txt`; and the revision label read back off the local image.
+It takes the commit from `dist/commit.txt` (not from `HEAD`) and refuses to run if that file is missing, because a record about files it cannot attribute is worse than no record. It verifies the checksums before writing anything. Then it prints: the version; the commit; `source`, the id of the *tree* `src` in that commit, so the record pins the sources and not just the commit that happens to contain them; the two file lines, straight from `SHA256SUMS`; the image digest, read from `dist/image-digest.txt`; and the revision label read back off the local image.
 
 Check two of those lines by hand and the point lands. `git rev-parse HEAD:src` prints `2a7dd04d287a7f84e9edc78e20e6cd74f6d29089`, which is the `source` line. `sha256sum dist/app` prints the same hash as the `file` line. [[index-and-tree-plumbing]] is where tree ids come from, and [[testing-in-pipelines]] built a record of the same shape for test results and attached it to the commit with a note; here it is a file beside the artifacts, because it describes the artifacts.
 
@@ -638,11 +638,11 @@ $ diff ../release-1.0.0.txt dist/release.txt; echo "diff exit status $?"
 diff exit status 1
 ```
 
-`act --job build` runs that one job: two steps, `build.sh` and `image.sh`, with their output in the log. The job's environment has `VERSION` from the workflow's `env` block and `REPO` from the `--env` on the command line, which is how a machine job finds the repository — a machine job starts in an empty working directory of the runner's own, so the path has to be handed in, exactly as in [[testing-in-pipelines]].
+`act --job build` runs that one job: two steps, `build.sh` and `image.sh`, with their output in the log. The job's environment has `VERSION` from the workflow's `env` block and `REPO` from the `--env` on the command line, which is how a machine job finds the repository: a machine job starts in an empty working directory of the runner's own, so the path has to be handed in, exactly as in [[testing-in-pipelines]].
 
-Then the whole workflow. `publish` runs after `build` because it says `needs: build`, and the last twenty-two lines show it pushing and then printing the record — version, commit, source, two files, image, label. Because both jobs run on the machine and in the same directory, `publish` can read what `build` left in `dist`. That is convenient here and a trap in general: on hosted runners each job gets a clean machine, and files move between jobs only as uploaded artifacts, which is why [[ci-fundamentals]] spends a lesson on the difference.
+Then the whole workflow. `publish` runs after `build` because it says `needs: build`, and the last twenty-two lines show it pushing and then printing the record: version, commit, source, two files, image, label. Because both jobs run on the machine and in the same directory, `publish` can read what `build` left in `dist`. That is convenient here and a trap in general: on hosted runners each job gets a clean machine, and files move between jobs only as uploaded artifacts, which is why [[ci-fundamentals]] spends a lesson on the difference.
 
-The last command is the interesting one. `diff` against the record kept from the manual run reports *one* line changed: the image digest. Version, commit, source tree and both file checksums are identical, because they are functions of the commit. The image digest is not, because that build did not pin its clock — the same finding as the `twice` block, arriving on its own in a real pipeline.
+The last command is the interesting one. `diff` against the record kept from the manual run reports *one* line changed: the image digest. Version, commit, source tree and both file checksums are identical, because they are functions of the commit. The image digest is not, because that build did not pin its clock, the same finding as the `twice` block, arriving on its own in a real pipeline.
 
 ## A tag is not an identity
 
@@ -704,9 +704,9 @@ Keep the digest the tag `1.0.0` resolves to right now in `D1`. Then make a relea
 
 Now do the thing that happens by accident on every project: build `1.0.0` again, from the *later* commit, and push it to the same tag. The push succeeds. `crane digest` on `127.0.0.1:5000/app:1.0.0` now answers `sha256:…` something else entirely, and the release that everyone has been told to deploy as `app:1.0.0` is not the release that was tested.
 
-What is left is the digest. `crane digest --insecure 127.0.0.1:5000/app@$D1` still answers `D1`: the old manifest was never deleted, only unnamed. Remove the local tags, `docker pull` by that digest, and everything is still there — the labels say `version 1.0.0` and `revision 81666c80…`, running it prints the first commit, and `git log -1` on the label's value lands on `the tool, and the tools that release it`.
+What is left is the digest. `crane digest --insecure 127.0.0.1:5000/app@$D1` still answers `D1`: the old manifest was never deleted, only unnamed. Remove the local tags, `docker pull` by that digest, and everything is still there: the labels say `version 1.0.0` and `revision 81666c80…`, running it prints the first commit, and `git log -1` on the label's value lands on `the tool, and the tools that release it`.
 
-So a tag is a mutable pointer in a registry, as a branch is a mutable pointer in a repository; [[refs-and-storage]] is the same idea on the Git side. A digest is content. Everything downstream of a build — a deployment, an approval, a rollback — should carry the digest and treat the tag as a label for humans, and that is why `record.sh` writes the digest down rather than the tag it was pushed under.
+So a tag is a mutable pointer in a registry, as a branch is a mutable pointer in a repository; [[refs-and-storage]] is the same idea on the Git side. A digest is content. Everything downstream of a build (a deployment, an approval, a rollback) should carry the digest and treat the tag as a label for humans, and that is why `record.sh` writes the digest down rather than the tag it was pushed under.
 
 ## Files that changed after the build
 
@@ -736,9 +736,9 @@ file b8deea3f47a8cc9434284922e3d58e78182d1d063ba0335a120a8deb0e6f6129  app-1.0.1
 image none
 ```
 
-Append one comment line to `dist/app` — the kind of thing a well-meaning script does — and `record.sh` refuses: `the files in dist do not match SHA256SUMS; refusing to describe them`, exit status 1. Asking directly, `sha256sum -c` names which file and how: `app: FAILED`, `app-1.0.1.tar.gz: OK`, a warning line, exit status 1.
+Append one comment line to `dist/app` (the kind of thing a well-meaning script does) and `record.sh` refuses: `the files in dist do not match SHA256SUMS; refusing to describe them`, exit status 1. Asking directly, `sha256sum -c` names which file and how: `app: FAILED`, `app-1.0.1.tar.gz: OK`, a warning line, exit status 1.
 
-This is the modest, real value of a checksum file. It cannot tell you who changed the file or why, and it cannot help at all if whoever changed it also rewrites `SHA256SUMS` — for that you need a signature over the checksum file, which is [[signing-and-releases]]. What it does catch is everything that is not an attack: a partial download, a disk error, a build that half-ran, a script that edited an artifact in place, a file copied from the wrong directory. Most release incidents are in that list.
+This is the modest, real value of a checksum file. It cannot tell you who changed the file or why, and it cannot help at all if whoever changed it also rewrites `SHA256SUMS`. For that you need a signature over the checksum file, which is [[signing-and-releases]]. What it does catch is everything that is not an attack: a partial download, a disk error, a build that half-ran, a script that edited an artifact in place, a file copied from the wrong directory. Most release incidents are in that list.
 
 Rebuilding puts things right, and the new record says `image none`, which is the record being honest: `build.sh` deleted `dist`, so `image-digest.txt` is gone with it, and there is no published image for these files yet. A record that still claimed the old digest would be claiming that a digest describes files it has never seen.
 
@@ -863,11 +863,11 @@ built from b55254291518414bd8a169f3b46ccd664689d31b
 and one more line
 ```
 
-`oras push` uploads each file as a layer with its name in the `org.opencontainers.image.title` annotation, under an artifact type of our choosing — `application/vnd.example.release.v1` — and gives the result a digest like any other manifest. The registry's catalogue now lists `app` and `app-files`. The manifest `oras manifest fetch` prints is the same shape as the image manifest from earlier: a config descriptor, here the standard empty `{}` with media type `application/vnd.oci.empty.v1+json`, and three layer descriptors whose digests are the sha256 of the files themselves — compare the `app` layer's digest with the `file app` line in the record and they are the same hash.
+`oras push` uploads each file as a layer with its name in the `org.opencontainers.image.title` annotation, under an artifact type of our choosing (`application/vnd.example.release.v1`) and gives the result a digest like any other manifest. The registry's catalogue now lists `app` and `app-files`. The manifest `oras manifest fetch` prints is the same shape as the image manifest from earlier: a config descriptor, here the standard empty `{}` with media type `application/vnd.oci.empty.v1+json`, and three layer descriptors whose digests are the sha256 of the files themselves. Compare the `app` layer's digest with the `file app` line in the record and they are the same hash.
 
-Pulling into an empty directory brings all three files back, and `sha256sum -c SHA256SUMS` says `OK` for both — the transport is content-addressed end to end, so this is not luck.
+Pulling into an empty directory brings all three files back, and `sha256sum -c SHA256SUMS` says `OK` for both: the transport is content-addressed end to end, so this is not luck.
 
-Then the one thing that does not survive: `./app` fails with `permission denied` and exit status 126. A layer of this kind carries the file's bytes and its name, and not its mode. The tarball does — `tar -tzvf` shows `-rwxrwxr-x` on `app-1.0.1/src/run.sh` — which is one of several reasons a release ships an archive rather than loose files. For the bundle, one `chmod +x` and it runs, printing the version and commit of the second release.
+Then the one thing that does not survive: `./app` fails with `permission denied` and exit status 126. A layer of this kind carries the file's bytes and its name, and not its mode. The tarball does (`tar -tzvf` shows `-rwxrwxr-x` on `app-1.0.1/src/run.sh`), which is one of several reasons a release ships an archive rather than loose files. For the bundle, one `chmod +x` and it runs, printing the version and commit of the second release.
 
 ## Rebuilding a finished release
 
@@ -912,7 +912,7 @@ b55254291518414bd8a169f3b46ccd664689d31b
 
 Ask for a revision that does not exist and the build refuses by name: `build: v0.9.0 is not a commit in this repository`, exit status 1. That is `git rev-parse --verify --quiet` doing its job before anything is written.
 
-Ask for the tag that does exist and the build runs — from the tag's commit, `81666c80faa2`, while the checkout stays where it is. The two hashes it prints are the same two hashes the first release recorded, which `grep "^file" ../release-1.0.0.txt` shows side by side: `b687b47db216…` for `app`, `bfcdfe600ac1…` for the tarball. Not similar. Identical. And `dist/commit.txt` holds the tagged commit, so the record is written about that commit — `commit 81666c80faa2…` — even though `git rev-parse HEAD` says `b55254291518…`.
+Ask for the tag that does exist and the build runs, from the tag's commit, `81666c80faa2`, while the checkout stays where it is. The two hashes it prints are the same two hashes the first release recorded, which `grep "^file" ../release-1.0.0.txt` shows side by side: `b687b47db216…` for `app`, `bfcdfe600ac1…` for the tarball. Not similar. Identical. And `dist/commit.txt` holds the tagged commit, so the record is written about that commit (`commit 81666c80faa2…`) even though `git rev-parse HEAD` says `b55254291518…`.
 
 That gap between the two is the whole lesson in two lines of output. The release is a function of a commit. The working directory is where you happen to be standing.
 
@@ -931,7 +931,7 @@ goal: |
 
   `build.sh` needs the version in the environment and the revision as its argument.
 hints:
-  - '`VERSION=1.0.0 sh tools/build.sh <revision>` — the revision can be a tag, and the script resolves it.'
+  - '`VERSION=1.0.0 sh tools/build.sh <revision>`: the revision can be a tag, and the script resolves it.'
   - 'The bundle is `dist/app`, and it is executable.'
   - '`sha256sum -c` reads the names in the file relative to the directory it runs in.'
   - 'The build writes the commit it used next to the files, so nothing has to be parsed out of its output.'
@@ -1133,7 +1133,7 @@ options:
   - text: "It is the only way to get the commit id into the build, since a build that reads the working tree has no way to call `git rev-parse`"
   - text: "It avoids file locking: building from the working tree would block anyone editing the same files, and the archive gives the build a private copy to hold open"
 explain: |
-  "Usually clean" is the problem. A build that reads the working tree is correct exactly as often as the tree happens to be right, and nothing about it tells you which times those were. The archive removes the question: `git archive` walks a tree object whose entries are already sorted and whose content is already fixed, and takes its one timestamp from the commit, so two archives of the same commit are the same bytes anywhere — which the lesson shows twice, once with a clean tree and once with an edit in place that the archive ignores. Everything downstream inherits that property, which is why the two file checksums come out identical across four separate builds and across a month of other work. Answer **b** may even be true on a huge repository, and it is not why the archive is there. Answer **c** is wrong — any build can run `git rev-parse` — and the reason to pass the commit in as a build argument is that the *context* no longer contains a `.git` directory to ask. Answer **d** invents a locking model Git does not have.
+  "Usually clean" is the problem. A build that reads the working tree is correct exactly as often as the tree happens to be right, and nothing about it tells you which times those were. The archive removes the question: `git archive` walks a tree object whose entries are already sorted and whose content is already fixed, and takes its one timestamp from the commit, so two archives of the same commit are the same bytes anywhere, which the lesson shows twice, once with a clean tree and once with an edit in place that the archive ignores. Everything downstream inherits that property, which is why the two file checksums come out identical across four separate builds and across a month of other work. Answer **b** may even be true on a huge repository, and it is not why the archive is there. Answer **c** is wrong (any build can run `git rev-parse`) and the reason to pass the commit in as a build argument is that the *context* no longer contains a `.git` directory to ask. Answer **d** invents a locking model Git does not have.
 ```
 ```quiz
 id: rel-what-the-digest-is
@@ -1145,7 +1145,7 @@ options:
   - text: "The image's filesystem after all layers are applied, computed by the daemon when the build finishes"
   - text: "The tag plus the repository name plus the push time, signed by the registry so that a tag cannot be reused"
 explain: |
-  The digest is the SHA-256 of the manifest's bytes, which is why `curl` piped into `sha256sum` computes it without any image tooling at all. The manifest itself contains only descriptors — a config digest and size, and a digest and size per layer — so it is tiny, and hashing it still commits to the whole image: change a layer and its digest changes, which changes the manifest, which changes the manifest's hash. Answer **b** is the tempting one and the lesson disproves it directly: the two `--no-cache` builds have identical `RootFS.Layers` and different digests, because the config in between them differs by its `created` timestamp. Answer **c** describes something nobody computes; there is no single filesystem hash in the format. Answer **d** has it backwards — the digest is content, not a receipt, and a tag can be reused freely, which is the point of the block where it moves.
+  The digest is the SHA-256 of the manifest's bytes, which is why `curl` piped into `sha256sum` computes it without any image tooling at all. The manifest itself contains only descriptors (a config digest and size, and a digest and size per layer), so it is tiny, and hashing it still commits to the whole image: change a layer and its digest changes, which changes the manifest, which changes the manifest's hash. Answer **b** is the tempting one and the lesson disproves it directly: the two `--no-cache` builds have identical `RootFS.Layers` and different digests, because the config in between them differs by its `created` timestamp. Answer **c** describes something nobody computes; there is no single filesystem hash in the format. Answer **d** has it backwards: the digest is content, not a receipt, and a tag can be reused freely, which is the point of the block where it moves.
 ```
 ```quiz
 id: rel-tag-versus-digest
@@ -1157,17 +1157,17 @@ options:
   - text: "The tag still resolves to the first manifest, and the second push created a second manifest that is only reachable by digest"
   - text: "Both manifests are deleted and the tag becomes a list, so pulling `app:1.0.0` fetches whichever of the two the registry answers with first"
 explain: |
-  A registry tag is a mutable pointer, exactly as a branch is on the Git side: the second push moves it, the first manifest is unnamed rather than removed, and `crane digest` on the old digest still answers, which the lesson shows by removing the local tags and pulling by digest — labels, revision and all still intact. This is the whole argument for recording the digest and for deployments carrying digests rather than tags: a tag is a name people use, and names get reused, usually by someone with a good reason and no idea what was already called that. Answer **b** describes tag immutability, which some registries can be configured to enforce and plain `registry:3` does not. Answer **c** gets the direction wrong — the push would be pointless if it did not move the tag. Answer **d** is not how any registry behaves; nothing is deleted on a push.
+  A registry tag is a mutable pointer, exactly as a branch is on the Git side: the second push moves it, the first manifest is unnamed rather than removed, and `crane digest` on the old digest still answers, which the lesson shows by removing the local tags and pulling by digest (labels, revision and all still intact). This is the whole argument for recording the digest and for deployments carrying digests rather than tags: a tag is a name people use, and names get reused, usually by someone with a good reason and no idea what was already called that. Answer **b** describes tag immutability, which some registries can be configured to enforce and plain `registry:3` does not. Answer **c** gets the direction wrong: the push would be pointless if it did not move the tag. Answer **d** is not how any registry behaves; nothing is deleted on a push.
 ```
 ```quiz
 id: rel-what-the-sums-catch
 question: "The release ships `SHA256SUMS`, and `record.sh` refuses to write a record when `sha256sum -c` fails. What does that protect against, and what does it not?"
 options:
-  - text: "It catches any change to the files after the build — a truncated copy, a script that edited an artifact in place, a half-finished build — and it catches nothing from someone who can also rewrite `SHA256SUMS`, which needs a signature over the checksum file"
+  - text: "It catches any change to the files after the build (a truncated copy, a script that edited an artifact in place, a half-finished build) and it catches nothing from someone who can also rewrite `SHA256SUMS`, which needs a signature over the checksum file"
     correct: true
   - text: "It proves the files were built from the recorded commit, because the checksums were computed from the commit's archive rather than from the files on disk"
   - text: "It protects the image as well, since the image digest in the record is one of the lines `sha256sum -c` verifies"
   - text: "It makes the release tamper-proof, because an attacker who changes a file cannot produce another file with the same SHA-256"
 explain: |
-  A checksum file answers one question — are these the bytes that were there when the sums were written — and the honest reading of it is that most release incidents are accidents, and accidents is what it catches: the truncated download, the half-run build, the well-meaning script that appended a line to `dist/app`, which is the failure the lesson stages. What it cannot do is survive anyone who can write to the directory, because they can recompute `SHA256SUMS` too; closing that needs a signature over the checksum file, and that is the next thing a release pipeline adds. Answer **b** claims more than the file says: the sums were computed from the files in `dist`, and what ties those files to a commit is that the build read nothing else — a property of the build, not of the checksums. Answer **c** confuses the two halves of the record; `sha256sum -c` reads the lines in `SHA256SUMS`, which name two files and no image. Answer **d** is true about SHA-256 and irrelevant: nobody needs a collision when they can edit both files.
+  A checksum file answers one question (are these the bytes that were there when the sums were written) and the honest reading of it is that most release incidents are accidents, and accidents is what it catches: the truncated download, the half-run build, the well-meaning script that appended a line to `dist/app`, which is the failure the lesson stages. What it cannot do is survive anyone who can write to the directory, because they can recompute `SHA256SUMS` too; closing that needs a signature over the checksum file, and that is the next thing a release pipeline adds. Answer **b** claims more than the file says: the sums were computed from the files in `dist`, and what ties those files to a commit is that the build read nothing else, a property of the build, not of the checksums. Answer **c** confuses the two halves of the record; `sha256sum -c` reads the lines in `SHA256SUMS`, which name two files and no image. Answer **d** is true about SHA-256 and irrelevant: nobody needs a collision when they can edit both files.
 ```

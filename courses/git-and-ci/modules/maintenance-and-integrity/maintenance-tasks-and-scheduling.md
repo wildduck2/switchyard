@@ -58,7 +58,7 @@ entries 0
 $ cp -r ../yard ../spare; cp -r ../yard ../untouched
 ```
 
-Twelve loose objects, twenty-five in two packs, three files under `.git/refs`, and `objects/info` empty — `ls -A` printing nothing with a status of 0 is an empty directory, not a missing one. The two copies made at the end are for the second half of the lesson, taken now while the repository is still untidy.
+Twelve loose objects, twenty-five in two packs, three files under `.git/refs`, and `objects/info` empty: `ls -A` printing nothing with a status of 0 is an empty directory, not a missing one. The two copies made at the end are for the second half of the lesson, taken now while the repository is still untidy.
 
 Every number above is work for a named task, and `git maintenance run --task=<name>` runs exactly one of them.
 
@@ -79,7 +79,7 @@ $ git commit-graph verify; print "status $?"
 status 0
 ```
 
-A silent success, and the file does not land where [[packs-and-performance]] put it. The task writes `objects/info/commit-graphs/`: a chain file naming one layer, and the layer itself. It writes a split chain on purpose — a scheduled job must stay cheap on a repository that grows all day, so each run adds a layer rather than rewriting the whole graph, and `git commit-graph verify` reads the chain as one graph.
+A silent success, and the file does not land where [[packs-and-performance]] put it. The task writes `objects/info/commit-graphs/`: a chain file naming one layer, and the layer itself. It writes a split chain on purpose: a scheduled job must stay cheap on a repository that grows all day, so each run adds a layer rather than rewriting the whole graph, and `git commit-graph verify` reads the chain as one graph.
 
 ## The loose-objects task, which takes two runs
 
@@ -98,7 +98,7 @@ packs: 3
 size-pack: 7
 ```
 
-A pack appeared — three now instead of two, and in-pack went from twenty-five to thirty-seven — but the twelve loose files are all still there. Nothing is wrong: this task does its two jobs in one order. First it deletes loose objects that are already stored in a pack; then it writes a new pack from up to fifty thousand of the loose objects it found. On this run there was nothing to delete, because none of the loose objects were packed yet.
+A pack appeared (three now instead of two, and in-pack went from twenty-five to thirty-seven), but the twelve loose files are all still there. Nothing is wrong: this task does its two jobs in one order. First it deletes loose objects that are already stored in a pack; then it writes a new pack from up to fifty thousand of the loose objects it found. On this run there was nothing to delete, because none of the loose objects were packed yet.
 
 ```console runnable
 $ git maintenance run --task=loose-objects; print "status $?"
@@ -157,7 +157,7 @@ $ git multi-pack-index verify; print "status $?"
 status 0
 ```
 
-The second run expires them. Two packs, thirty-seven entries for thirty-seven objects, a verified index — and the order is the point. The task runs expire before repack, so the deletions it performs are always from the previous run's work, never from its own.
+The second run expires them. Two packs, thirty-seven entries for thirty-seven objects, a verified index, and the order is the point. The task runs expire before repack, so the deletions it performs are always from the previous run's work, never from its own.
 
 ## Packing the refs, and getting a task name wrong
 
@@ -227,7 +227,7 @@ $ find .git/refs -type f | wc -l
 0
 ```
 
-The hourly run writes the commit-graph. The daily run does the loose-object pass and the incremental repack — twelve loose objects still there after it, because that was their first pass, and four packs. The weekly run packs the refs.
+The hourly run writes the commit-graph. The daily run does the loose-object pass and the incremental repack: twelve loose objects still there after it, because that was their first pass, and four packs. The weekly run packs the refs.
 
 Two details worth keeping. A cadence includes everything more frequent than itself, which is why the weekly run also did the daily work. And the strategy had to be supplied: with no `maintenance.strategy` set, scheduled maintenance runs nothing at all, which is the safe default for a repository nobody has opted in.
 
@@ -272,7 +272,7 @@ Before registering, the repository has no `maintenance` config at all. Afterward
 - `maintenance.auto = false` in the repository's own config: foreground maintenance is now off, because the schedule owns upkeep and an automatic `gc` in the middle of a commit would duplicate it.
 - `maintenance.strategy = incremental` in the repository's own config: the cadence table from the previous section.
 
-`git maintenance unregister` empties the config file — the repository is off the list — and leaves both local keys exactly as they were. The manual page says so for `maintenance.auto`, and it matters: a repository that has been registered and unregistered still has foreground maintenance disabled, and nothing will turn it back on but you.
+`git maintenance unregister` empties the config file (the repository is off the list) and leaves both local keys exactly as they were. The manual page says so for `maintenance.auto`, and it matters: a repository that has been registered and unregistered still has foreground maintenance disabled, and nothing will turn it back on but you.
 
 ## Starting a schedule
 
@@ -306,7 +306,7 @@ status 0
 
 `git maintenance start` is the registering above plus installing the thing that calls `git maintenance run --schedule=<cadence>` hourly, daily and weekly, using whichever scheduler the platform has: cron entries, a systemd user timer, a launchd plist or a Windows scheduled task. This container runs no init scheduler, so the systemd-timer attempt is refused with a fatal error and a status of 128.
 
-That block is run in the second copy, the one nothing has touched, so the two config queries say something useful: no `maintenance` keys before the attempt, and none after it either. `start` checks for a usable scheduler before it registers anything, so a refusal leaves the repository exactly as it was — worth knowing, because the opposite would leave a half-configured repository behind on every machine where the scheduler is missing.
+That block is run in the second copy, the one nothing has touched, so the two config queries say something useful: no `maintenance` keys before the attempt, and none after it either. `start` checks for a usable scheduler before it registers anything, so a refusal leaves the repository exactly as it was, worth knowing, because the opposite would leave a half-configured repository behind on every machine where the scheduler is missing.
 
 `git maintenance stop` succeeds anyway, because removing a schedule that is not there is not an error. The last two runs are the quiet ones: `--task=prefetch` has no remote to prefetch from, and `--auto` checks whether any task's threshold has been crossed and does nothing when none has. Both are successes, and in a scheduled job that is what most runs look like.
 
@@ -506,7 +506,7 @@ solution: |
 
 ```quiz
 id: maint-loose-two-runs
-question: "`git maintenance run --task=loose-objects` has just run, and the twelve loose objects are still there — but there is a new pack. What happened?"
+question: "`git maintenance run --task=loose-objects` has just run, and the twelve loose objects are still there, but there is a new pack. What happened?"
 options:
   - text: "The task packed them this run and deletes them on the next one, so that nothing is deleted in the run that packed it"
     correct: true
@@ -547,7 +547,7 @@ explain: |
 id: maint-start-fails
 question: "`git maintenance start --scheduler=systemd-timer` exits 128 with a fatal error about systemctl. What has it done to the repository?"
 options:
-  - text: "Nothing — it looks for a usable scheduler before it registers anything, so an untouched repository still has no `maintenance` keys afterwards"
+  - text: "Nothing: it looks for a usable scheduler before it registers anything, so an untouched repository still has no `maintenance` keys afterwards"
     correct: true
   - text: "It registered the repository first, so the config keys are set even though no schedule exists"
   - text: "It installed the timer files and only failed to enable them, so maintenance will start after a reboot"

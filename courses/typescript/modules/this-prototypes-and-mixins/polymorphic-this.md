@@ -1,7 +1,7 @@
 ---
 id: polymorphic-this
 title: "Polymorphic this"
-summary: "A method typed to return `this` returns the *calling* type, not the class where the method is written — so a base method that returns `this` keeps a subclass's extra methods available through a chain. This `this` return type is the engine of fluent, subclass-aware builder APIs: every call hands back the exact subtype, so chaining a base method and then a subclass method type-checks. This lesson builds a fluent base, extends it, chains across both levels, and shows the `TS2339` error you get the moment a method returns the fixed base type instead of `this`."
+summary: "A method typed to return `this` returns the *calling* type, not the class where the method is written, so a base method that returns `this` keeps a subclass's extra methods available through a chain. This `this` return type is the engine of fluent, subclass-aware builder APIs: every call hands back the exact subtype, so chaining a base method and then a subclass method type-checks. This lesson builds a fluent base, extends it, chains across both levels, and shows the `TS2339` error you get the moment a method returns the fixed base type instead of `this`."
 minutes: 25
 objectives:
   - "Type a method's return as `this` for subclass-aware chaining"
@@ -20,7 +20,7 @@ resources:
   - title: "TypeScript Handbook: Classes"
     url: https://www.typescriptlang.org/docs/handbook/2/classes.html#class-heritage
     kind: docs
-    note: "Background on class heritage and how a subtype relates to its base — the relationship a `this` return type tracks so chained calls keep the subtype."
+    note: "Background on class heritage and how a subtype relates to its base, the relationship a `this` return type tracks so chained calls keep the subtype."
   - title: "MDN: Chaining"
     url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Operators/Optional_chaining
     kind: reference
@@ -29,7 +29,7 @@ resources:
 
 ## this as a return type
 
-A method can be typed to return `this` — a special type that means "the type of whatever object this method was called on." Written in a base class, it does *not* mean "the base type"; it means the exact subtype at the call site. That is precisely what a fluent API needs: each method returns the object so you can keep calling, and with `this` as the return type, the object keeps its full subtype the whole way down the chain. Here a base `Box` and a subclass `LabeledBox` both return `this`, and a single expression mixes their methods:
+A method can be typed to return `this`, a special type that means "the type of whatever object this method was called on." Written in a base class, it does *not* mean "the base type"; it means the exact subtype at the call site. That is precisely what a fluent API needs: each method returns the object so you can keep calling, and with `this` as the return type, the object keeps its full subtype the whole way down the chain. Here a base `Box` and a subclass `LabeledBox` both return `this`, and a single expression mixes their methods:
 
 ```console runnable
 $ cd ~/lab/this-prototypes-and-mixins
@@ -62,13 +62,13 @@ $ tsx fluent.ts
 x: a,b
 ```
 
-Follow the chain on `new LabeledBox()`. `.add("a")` is defined on `Box` and returns `this` — and because it was called on a `LabeledBox`, its return type is `LabeledBox`, not `Box`. So `.setLabel("x")`, which only `LabeledBox` has, is available next. `setLabel` also returns `this` (a `LabeledBox`), so `.add("b")` chains again. The runtime result is a box labelled `x` holding `a` and `b`, printing `x: a,b`. One `this` return type on the base method carried the subtype `LabeledBox` through every link.
+Follow the chain on `new LabeledBox()`. `.add("a")` is defined on `Box` and returns `this`, and because it was called on a `LabeledBox`, its return type is `LabeledBox`, not `Box`. So `.setLabel("x")`, which only `LabeledBox` has, is available next. `setLabel` also returns `this` (a `LabeledBox`), so `.add("b")` chains again. The runtime result is a box labelled `x` holding `a` and `b`, printing `x: a,b`. One `this` return type on the base method carried the subtype `LabeledBox` through every link.
 
 ```quiz
 id: pt-this-return
 question: "A base method `add()` is typed `add(): this`. Called on a subclass instance, what type does `add()` return?"
 options:
-  - text: "The subclass type — `this` resolves to the type of the object the method was called on"
+  - text: "The subclass type: `this` resolves to the type of the object the method was called on"
     correct: true
   - "The base class type, always"
   - "`void`"
@@ -78,7 +78,7 @@ explain: "`this` as a return type is polymorphic: it is the type of the receiver
 
 ## What goes wrong with a fixed return type
 
-Swap the `this` return for the concrete base type and the chain breaks at compile time. If `add` is declared to return `Box`, then after `.add(...)` the compiler only knows it has a `Box` — it has forgotten the object is really a `LabeledBox` — so a following `.setLabel(...)` is rejected:
+Swap the `this` return for the concrete base type and the chain breaks at compile time. If `add` is declared to return `Box`, then after `.add(...)` the compiler only knows it has a `Box`. It has forgotten the object is really a `LabeledBox`, so a following `.setLabel(...)` is rejected:
 
 ```console runnable
 $ cat > fluent-bad.ts <<'EOF'
@@ -105,7 +105,7 @@ $ tsc --noEmit fluent-bad.ts
 fluent-bad.ts(17,37): error TS2339: Property 'setLabel' does not exist on type 'Box'.
 ```
 
-`TS2339` is the whole argument for `this`. `add(): Box` throws away the subtype: at runtime the object is still a `LabeledBox` (returning `this` returns the real object), but the *type* after `.add("a")` is now `Box`, and `Box` has no `setLabel`, so the chain is rejected at column 37 — right where `.setLabel` is read. Returning `this` instead keeps the static type in step with the runtime object. When you write a fluent or builder API meant to be subclassed, every chainable method returns `this`, never the class name. The `this` type also powers `this`-based type guards (`asserts this is …`), which [[type-guards-and-assertions]] covers.
+`TS2339` is the whole argument for `this`. `add(): Box` throws away the subtype: at runtime the object is still a `LabeledBox` (returning `this` returns the real object), but the *type* after `.add("a")` is now `Box`, and `Box` has no `setLabel`, so the chain is rejected at column 37, right where `.setLabel` is read. Returning `this` instead keeps the static type in step with the runtime object. When you write a fluent or builder API meant to be subclassed, every chainable method returns `this`, never the class name. The `this` type also powers `this`-based type guards (`asserts this is …`), which [[type-guards-and-assertions]] covers.
 
 ```quiz
 id: pt-fixed-return

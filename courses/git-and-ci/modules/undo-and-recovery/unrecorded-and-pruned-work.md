@@ -142,7 +142,7 @@ Deck oven: 40 minutes
 
 Three ordinary commands, each of them something people run every day.
 
-`git rm --cached night.md` takes the file out of the index without deleting it, and `rm night.md` then deletes it — between them, nothing points at the blob any more. `git restore oven.md` rewrites the file from the index, discarding the unstaged edit. `git clean -fd` deletes untracked files and directories, reporting `Removing notes.md` as it goes.
+`git rm --cached night.md` takes the file out of the index without deleting it, and `rm night.md` then deletes it. Between them, nothing points at the blob any more. `git restore oven.md` rewrites the file from the index, discarding the unstaged edit. `git clean -fd` deletes untracked files and directories, reporting `Removing notes.md` as it goes.
 
 `git status --short` prints nothing and `ls` shows two files. The working directory looks like a clean checkout of the only commit. Two of those three changes took content with them that Git never held.
 
@@ -220,7 +220,7 @@ $ git show --stat --oneline $(cat .git/lost-found/commit/*)
  1 file changed, 2 insertions(+)
 ```
 
-The recovered night list is committed and then reset away, which makes the commit unreachable — the situation from the two previous lessons.
+The recovered night list is committed and then reset away, which makes the commit unreachable: the situation from the two previous lessons.
 
 The second `git fsck --lost-found` adds `commit/2cec93b...` to the directory, and `other` still holds the blob from the first run: `fsck` adds to this folder and never tidies it.
 
@@ -253,7 +253,7 @@ unreachable tree 7308f45bffc15549098ea8d79ee02c5585870a46
 
 Two things are protecting them. The reflog still has an entry for the commit, and `git prune` treats reflogs as roots in the same way `git fsck` does. And `git prune` has a grace period: by default it only removes unreachable objects older than two weeks, so objects made minutes ago are kept even when nothing points at them.
 
-Expiring the reflogs removes the first protection. The second `git prune --dry-run --verbose` then lists all three objects — the commit, its tree and the blob — each with its type, and `git fsck --unreachable` agrees.
+Expiring the reflogs removes the first protection. The second `git prune --dry-run --verbose` then lists all three objects (the commit, its tree and the blob), each with its type, and `git fsck --unreachable` agrees.
 
 ## After the collection
 
@@ -345,7 +345,7 @@ Deck oven: 40 minutes
 Second deck: 50 minutes
 ```
 
-The snapshot taken at the start is now the only copy of two of the three pieces of work. `diff` shows what the repository is missing — the second deck line — and `cp` puts it back. `notes.md` comes back the same way, and `git status --short` shows them as exactly what they were before: an unstaged edit and an untracked file.
+The snapshot taken at the start is now the only copy of two of the three pieces of work. `diff` shows what the repository is missing (the second deck line) and `cp` puts it back. `notes.md` comes back the same way, and `git status --short` shows them as exactly what they were before: an unstaged edit and an untracked file.
 
 Nothing clever happened there. That is the point. Work that Git was never told about is recovered the way any other file is recovered: from a copy somebody made.
 
@@ -363,7 +363,7 @@ $ ls -A ~/.openvscode-server/data/User/History | wc -l
 $ grep -rl "Second deck" ~/.openvscode-server/data/User/History
 ```
 
-The directory exists and is empty, because nothing in this lesson was edited through the editor — every file here was written by `printf`. On a machine where you have been editing files in the editor, that directory holds a folder per file, each with an `entries.json` index and a numbered copy of the file for every save, and a search like the one above finds your lost line in a few milliseconds.
+The directory exists and is empty, because nothing in this lesson was edited through the editor: every file here was written by `printf`. On a machine where you have been editing files in the editor, that directory holds a folder per file, each with an `entries.json` index and a numbered copy of the file for every save, and a search like the one above finds your lost line in a few milliseconds.
 
 It is worth knowing about before you need it, along with the other places unrecorded content tends to survive: your editor's undo buffer in a tab that is still open, a terminal scrollback, a `.swp` file, and whatever your operating system's file history or your synced folder kept. Making the editor and Git agree about the rest of their jobs is [[environments-and-editors]].
 
@@ -393,7 +393,7 @@ $ git -C yard status --short
 $ git -C yard fsck --unreachable
 ```
 
-One commit, three files, two of them untracked or modified — and the repository is clean of unreachable objects, because everything that was in it has either been recovered or pruned.
+One commit, three files, two of them untracked or modified, and the repository is clean of unreachable objects, because everything that was in it has either been recovered or pruned.
 
 ## What to remember
 

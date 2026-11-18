@@ -5,8 +5,8 @@ intro: |
   type checked. A type parameter is a variable that stands for a type: you
   declare it with `<T>`, the compiler infers it from the values at each call,
   and it is erased before the code runs, so you can never use it as a value.
-  The same parameter goes on interfaces and aliases — a `Box<T>`, a
-  `Pair<A, B>`, a generic `Result<T>` union an interface could not name — and
+  The same parameter goes on interfaces and aliases (a `Box<T>`, a
+  `Pair<A, B>`, a generic `Result<T>` union an interface could not name) and
   on classes, where it is in scope for the whole body but forbidden on a
   static member. Inference reads a type parameter from the arguments; a
   parameter used only in the return has no source and falls back to
@@ -33,11 +33,11 @@ questions:
       - "A runtime value you can read inside the function"
       - "A fixed alias for `any`"
       - "A special keyword that only works on arrays"
-    explain: "A type parameter is a placeholder for a type, filled in per call — usually by inference from the argument. It exists only in the type system and keeps the link between input and output."
+    explain: "A type parameter is a placeholder for a type, filled in per call, usually by inference from the argument. It exists only in the type system and keeps the link between input and output."
   - id: e-gen-infer-wide
     question: "Given `function identity<T>(x: T): T` and `const xs = [1, 2, 3]`, what type does `const r = identity(xs)` get?"
     options:
-      - text: "`number[]` — `T` is inferred from `xs`"
+      - text: "`number[]`: `T` is inferred from `xs`"
         correct: true
       - "`unknown[]`"
       - "`any[]`"
@@ -69,7 +69,7 @@ questions:
       - "`Box` cannot hold a number"
       - "Interfaces cannot be generic"
       - "`value` must be named `data`"
-    explain: "Using a generic type means supplying its argument, unless the parameter has a default. `Box` alone is incomplete — TS2314 — and `Box<number>` fixes it."
+    explain: "Using a generic type means supplying its argument, unless the parameter has a default. `Box` alone is incomplete (TS2314), and `Box<number>` fixes it."
   - id: e-gen-alias-union
     question: "Why must `type Result<T> = { ok: true; data: T } | { ok: false; error: string }` be an alias, not an interface?"
     options:
@@ -82,16 +82,16 @@ questions:
   - id: e-gen-class-scope
     question: "In `class Stack<T>`, where is the type parameter `T` usable?"
     options:
-      - text: "Throughout the instance body — field types, method parameters and returns — but not on a static member"
+      - text: "Throughout the instance body (field types, method parameters and returns), but not on a static member"
         correct: true
       - "Only in the constructor"
       - "Only on static members"
       - "Only in return types"
-    explain: "A class type parameter is in scope for the whole instance body. A static member belongs to the class, not an instance, so it cannot reference `T` — that is TS2302."
+    explain: "A class type parameter is in scope for the whole instance body. A static member belongs to the class, not an instance, so it cannot reference `T`. That is TS2302."
   - id: e-gen-static-param
     question: "What does `static empty: T` inside `class Box<T>` produce?"
     options:
-      - text: "A TS2302 error — a static member cannot reference the class type parameter"
+      - text: "A TS2302 error: a static member cannot reference the class type parameter"
         correct: true
       - "A shared value of type `T`"
       - "Nothing; it compiles fine"
@@ -100,9 +100,9 @@ questions:
   - id: e-gen-constructor-infer
     question: "For `class Wrapper<T> { constructor(value: T) {...} }`, what is `new Wrapper(42)`?"
     options:
-      - text: "`Wrapper<number>` — `T` is inferred from the constructor argument"
+      - text: "`Wrapper<number>`: `T` is inferred from the constructor argument"
         correct: true
-      - "`Wrapper<unknown>` — classes never infer"
+      - "`Wrapper<unknown>`: classes never infer"
       - "A TS2314 error for the missing argument"
       - "`Wrapper<any>`"
     explain: "When the constructor takes an argument typed `T`, the compiler infers the type parameter from it, just like a function call. `new Wrapper(42)` is `Wrapper<number>`."
@@ -118,7 +118,7 @@ questions:
   - id: e-gen-return-only
     question: "`const r = make()` where `function make<T>(): T[]` gives `r` what type?"
     options:
-      - text: "`unknown[]` — `T` appears only in the return, so there is nothing to infer it from"
+      - text: "`unknown[]`: `T` appears only in the return, so there is nothing to infer it from"
         correct: true
       - "`any[]`"
       - "`never[]`"
@@ -145,7 +145,7 @@ questions:
   - id: e-gen-default-fallback
     question: "With `interface Container<T = string>`, what is `value` in `const a: Container = { value: \"x\" }`?"
     options:
-      - text: "`string` — the omitted argument falls back to the default"
+      - text: "`string`: the omitted argument falls back to the default"
         correct: true
       - "`unknown`"
       - "`any`"
@@ -168,7 +168,7 @@ questions:
       - "It restricts `T` to `string` only"
       - "It makes `T` equal to `any`"
       - "It forbids omitting the argument"
-    explain: "A default is a fallback, not a constraint. It does not limit `T` — you can still pass `Container<number>`. Restricting `T` is `extends`, covered in the next part."
+    explain: "A default is a fallback, not a constraint. It does not limit `T`. You can still pass `Container<number>`. Restricting `T` is `extends`, covered in the next part."
   - id: e-gen-any-meaning
     question: "What does typing a value `any` actually do?"
     options:
@@ -190,7 +190,7 @@ questions:
   - id: e-gen-any-vs-unknown
     question: "When you genuinely do not know a value's type, what should you prefer over `any`?"
     options:
-      - text: "`unknown` — it accepts any value but forces a check before use"
+      - text: "`unknown`: it accepts any value but forces a check before use"
         correct: true
       - "`any`, because it is simpler"
       - "`never`"
@@ -199,7 +199,7 @@ questions:
   - id: e-gen-erasure
     question: "What do `Stack<number>` and `Stack<string>` compile to?"
     options:
-      - text: "The same class — the type argument is erased, and you cannot ask an instance which `T` it used"
+      - text: "The same class: the type argument is erased, and you cannot ask an instance which `T` it used"
         correct: true
       - "Two separate classes in the output"
       - "A single class plus a runtime tag for `T`"
@@ -208,7 +208,7 @@ questions:
   - id: e-gen-prefer-generic
     question: "When should a function that works across many types use a type parameter rather than `any`?"
     options:
-      - text: "Almost always — a type parameter keeps every type checked while `any` abandons checking"
+      - text: "Almost always: a type parameter keeps every type checked while `any` abandons checking"
         correct: true
       - "Never; `any` is always clearer"
       - "Only inside classes"

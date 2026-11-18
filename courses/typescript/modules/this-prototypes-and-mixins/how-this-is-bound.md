@@ -1,7 +1,7 @@
 ---
 id: how-this-is-bound
 title: "How this is bound"
-summary: "The value of `this` inside a function is not fixed when the function is written — it is decided every time the function is called, by *how* it is called. Four rules settle it: a method call binds `this` to the object before the dot, a plain call leaves it `undefined` in strict mode, `call`/`apply`/`bind` set it explicitly, and `new` points it at a fresh instance. This lesson walks each rule with real output, shows the classic bug where a method pulled off its object loses its `this`, and uses TypeScript's `this` parameter to catch a wrong call before it runs."
+summary: "The value of `this` inside a function is not fixed when the function is written. It is decided every time the function is called, by *how* it is called. Four rules settle it: a method call binds `this` to the object before the dot, a plain call leaves it `undefined` in strict mode, `call`/`apply`/`bind` set it explicitly, and `new` points it at a fresh instance. This lesson walks each rule with real output, shows the classic bug where a method pulled off its object loses its `this`, and uses TypeScript's `this` parameter to catch a wrong call before it runs."
 minutes: 26
 objectives:
   - "Determine `this` from the call site, not the definition site"
@@ -20,8 +20,8 @@ resources:
   - title: "MDN: Function.prototype.bind"
     url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Function/bind
     kind: reference
-    note: "The method that returns a new function with `this` permanently fixed — the standard fix when you must pass a method somewhere that would otherwise strip its `this`."
-  - title: "TypeScript Handbook: Functions — this"
+    note: "The method that returns a new function with `this` permanently fixed, the standard fix when you must pass a method somewhere that would otherwise strip its `this`."
+  - title: "TypeScript Handbook: Functions (this)"
     url: https://www.typescriptlang.org/docs/handbook/2/classes.html#this-at-runtime-in-classes
     kind: docs
     note: "How `this` behaves at runtime in class methods, and why an unbound method reference is a type-checked hazard TypeScript can warn about."
@@ -29,7 +29,7 @@ resources:
 
 ## The call site decides
 
-In most languages a method always knows what object it belongs to. JavaScript does not work that way. The `this` inside a function is a hidden parameter, filled in fresh **on every call**, and what fills it depends entirely on how the call is written — not on where the function was defined. There are four rules, and the first two are easiest to see side by side. Start with a method called the ordinary way, then the *same* method pulled off its object and called alone:
+In most languages a method always knows what object it belongs to. JavaScript does not work that way. The `this` inside a function is a hidden parameter, filled in fresh **on every call**, and what fills it depends entirely on how the call is written, not on where the function was defined. There are four rules, and the first two are easiest to see side by side. Start with a method called the ordinary way, then the *same* method pulled off its object and called alone:
 
 ```console runnable
 $ mkdir -p ~/lab/this-prototypes-and-mixins
@@ -63,15 +63,15 @@ $ tsx detach.ts
 TypeError: Cannot read properties of undefined (reading 'count')
 ```
 
-`c.inc()` is a **method call**: the thing before the dot is `c`, so `this` is `c`, and `this.count` climbs 1, then 2. Then `const fn = c.inc` copies the function out — just the function, with no attached object. Calling `fn()` is a **plain call**: there is nothing before a dot, so the method rule does not apply. Inside a class (class bodies are always strict mode) a plain call leaves `this` as `undefined`, and `undefined.count` throws. The function never changed; only the call did. This is the single most common `this` bug in JavaScript, and the next lesson's arrow functions exist largely to avoid it.
+`c.inc()` is a **method call**: the thing before the dot is `c`, so `this` is `c`, and `this.count` climbs 1, then 2. Then `const fn = c.inc` copies the function out: just the function, with no attached object. Calling `fn()` is a **plain call**: there is nothing before a dot, so the method rule does not apply. Inside a class (class bodies are always strict mode) a plain call leaves `this` as `undefined`, and `undefined.count` throws. The function never changed; only the call did. This is the single most common `this` bug in JavaScript, and the next lesson's arrow functions exist largely to avoid it.
 
 ```quiz
 id: htib-call-site
 question: "A method `obj.run` is copied with `const r = obj.run`, then called as `r()`. What is `this` inside that call?"
 options:
-  - text: "`undefined` — a plain call in strict mode binds no object, so `this.anything` throws"
+  - text: "`undefined`: a plain call in strict mode binds no object, so `this.anything` throws"
     correct: true
-  - "`obj` — `this` is fixed to where the method was defined"
+  - "`obj`: `this` is fixed to where the method was defined"
   - "The `r` variable"
   - "The global object, always"
 explain: "`this` is set by the call site. `r()` has nothing before a dot, so the method rule does not apply; in strict mode (which includes every class body and ES module) a plain call binds `this` to `undefined`. Copying the function detached it from `obj`."
@@ -79,7 +79,7 @@ explain: "`this` is set by the call site. `r()` has nothing before a dot, so the
 
 ## Setting this on purpose: call, apply, bind
 
-When you want to choose `this` yourself, three function methods do it. `call` and `apply` invoke the function immediately with a `this` you supply — `call` takes the arguments one by one, `apply` takes them as an array. `bind` is different: it does not call anything, it returns a *new* function with `this` locked in for every future call:
+When you want to choose `this` yourself, three function methods do it. `call` and `apply` invoke the function immediately with a `this` you supply. `call` takes the arguments one by one, `apply` takes them as an array. `bind` is different: it does not call anything, it returns a *new* function with `this` locked in for every future call:
 
 ```console runnable
 $ cat > explicit.ts <<'EOF'
@@ -103,11 +103,11 @@ hello, Grace
 hey, Ada
 ```
 
-Each line picks `this` explicitly: `call(ada, …)` runs `greet` with `this` as `ada`, `apply(grace, […])` does the same with `grace` and an argument array, and `bind(ada)` hands back `greetAda`, a function that will use `ada` as `this` no matter how it is later called. `bind` is the real-world tool: when you must pass a method into something that would otherwise strip its `this` — an event handler, a `setTimeout`, a callback — `obj.method.bind(obj)` keeps it attached. (The first parameter here, `this: { name: string }`, is explained just below.) The fourth and last rule is `new`: calling a constructor with `new` creates a brand-new object and binds `this` to it, which is the class story from [[classes]].
+Each line picks `this` explicitly: `call(ada, …)` runs `greet` with `this` as `ada`, `apply(grace, […])` does the same with `grace` and an argument array, and `bind(ada)` hands back `greetAda`, a function that will use `ada` as `this` no matter how it is later called. `bind` is the real-world tool: when you must pass a method into something that would otherwise strip its `this` (an event handler, a `setTimeout`, a callback), `obj.method.bind(obj)` keeps it attached. (The first parameter here, `this: { name: string }`, is explained just below.) The fourth and last rule is `new`: calling a constructor with `new` creates a brand-new object and binds `this` to it, which is the class story from [[classes]].
 
 ## TypeScript's this parameter
 
-TypeScript can type-check `this` itself. You declare a fake first parameter named `this` — it is erased at compile time and is not a real argument — giving the type that `this` must be. Then a call with the wrong (or missing) `this` is a compile error, not a runtime surprise:
+TypeScript can type-check `this` itself. You declare a fake first parameter named `this` (it is erased at compile time and is not a real argument), giving the type that `this` must be. Then a call with the wrong (or missing) `this` is a compile error, not a runtime surprise:
 
 ```console runnable
 $ cat > thisparam.ts <<'EOF'
@@ -123,7 +123,7 @@ $ tsc --noEmit thisparam.ts
 thisparam.ts(6,1): error TS2684: The 'this' context of type 'void' is not assignable to method's 'this' of type '{ name: string; }'.
 ```
 
-`TS2684` catches the detached call. `greet` says "my `this` must be `{ name: string }`," but `detached("hi")` is a plain call whose `this` would be `void` (nothing), which is not that type — so the compiler refuses it. The `this` parameter costs nothing at runtime (it vanishes in the emitted JavaScript) and turns the most common `this` mistake into a red squiggle. Note the column: the error points at `detached` on line 6, the call site, because the call site is where `this` is decided.
+`TS2684` catches the detached call. `greet` says "my `this` must be `{ name: string }`," but `detached("hi")` is a plain call whose `this` would be `void` (nothing), which is not that type, so the compiler refuses it. The `this` parameter costs nothing at runtime (it vanishes in the emitted JavaScript) and turns the most common `this` mistake into a red squiggle. Note the column: the error points at `detached` on line 6, the call site, because the call site is where `this` is decided.
 
 ```quiz
 id: htib-bind
@@ -199,7 +199,7 @@ setup: |
   mkdir -p /home/learner/lab/this-prototypes-and-mixins
 hints:
   - 'The `this` parameter is a fake first parameter: `function label(this: { tag: string }) { ... }`.'
-  - 'Assign `const loose = label`, then call `loose()` — a plain call with no `this`.'
+  - 'Assign `const loose = label`, then call `loose()`, a plain call with no `this`.'
   - 'Grep the compiler output for `TS2684`.'
 checks:
   - name: The wrong-this call is a TS2684 error

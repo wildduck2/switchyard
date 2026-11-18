@@ -118,11 +118,11 @@ $ psql -c "create view v_using as select * from emp e join dept d using (dept_id
 CREATE VIEW
 ```
 
-The `USING` form builds a view straight away, because its merged key leaves one column of that name. The `ON` form has to be written out with an explicit select list first — which is what you should have done anyway. The same restriction applies to `CREATE TABLE AS` and to a `WITH` query someone later selects columns from by name, and [[views]] has the rest of the rules.
+The `USING` form builds a view straight away, because its merged key leaves one column of that name. The `ON` form has to be written out with an explicit select list first, which is what you should have done anyway. The same restriction applies to `CREATE TABLE AS` and to a `WITH` query someone later selects columns from by name, and [[views]] has the rest of the rules.
 
 This is the practical argument for `USING` over `ON` when the key names match: it removes a duplicate you would otherwise have to clean up by hand.
 
-Qualified names still work after `USING` — the merge adds a column, it does not take the originals away:
+Qualified names still work after `USING`. The merge adds a column, it does not take the originals away:
 
 ```console runnable
 $ psql -c "select e.dept_id, d.dept_id from emp e join dept d using (dept_id) order by e.emp_id limit 2"
@@ -179,7 +179,7 @@ $ psql -tA -F '|' -c "select (select count(*) from (select dept_id from emp e fu
 0|2
 ```
 
-For a full join this is exactly what you want: one key column that identifies the row whichever side it came from, instead of two columns and a `coalesce` written by hand. It is also a trap if you were relying on a null key to tell you which side was missing — use the other table's primary key for that, as the outer-joins lesson did.
+For a full join this is exactly what you want: one key column that identifies the row whichever side it came from, instead of two columns and a `coalesce` written by hand. It is also a trap if you were relying on a null key to tell you which side was missing: use the other table's primary key for that, as the outer-joins lesson did.
 
 ## The column somebody adds
 
@@ -244,7 +244,7 @@ $ mysql learner -N -B -e "create table e2 (eid int, name varchar(9), did int); c
 3
 ```
 
-They agree on the degenerate case too — a natural join of two tables with nothing in common returns the product in all three engines, with no warning anywhere:
+They agree on the degenerate case too. A natural join of two tables with nothing in common returns the product in all three engines, with no warning anywhere:
 
 ```console runnable
 $ sqlite3 ":memory:" "create table p (a int); create table q (b int); insert into p values (1),(2),(3); insert into q values (1),(2); select count(*) from p natural join q;"
@@ -262,11 +262,11 @@ $ mysql learner -N -B -e "create table p1 (a int); create table q1 (b int); inse
 id: using-column-counts
 question: "`emp` has three columns and `dept` has two, sharing only `dept_id`. How many columns does each of ON, USING and NATURAL return from `select *`?"
 options:
-  - text: "Five, four and four — ON keeps both key columns, USING merges them into one, NATURAL does what USING would have done for the shared name"
+  - text: "Five, four and four: ON keeps both key columns, USING merges them into one, NATURAL does what USING would have done for the shared name"
     correct: true
-  - text: "Five, five and four — USING keeps both columns but hides one from select *"
-  - text: "Four, four and four — every join form deduplicates the key"
-  - text: "Five, four and five — NATURAL adds a column recording which names it matched"
+  - text: "Five, five and four: USING keeps both columns but hides one from select *"
+  - text: "Four, four and four: every join form deduplicates the key"
+  - text: "Five, four and five: NATURAL adds a column recording which names it matched"
 explain: "ON compares two columns and leaves both in place, so the key appears twice. USING merges the named column into a single one placed first. NATURAL is USING with the column list filled in from the shared names, which here is just the one."
 ```
 
@@ -278,7 +278,7 @@ options:
     correct: true
   - text: "Add a column alias to the view's name, or create it as a materialized view"
   - text: "Use NATURAL JOIN, which is the only form a view accepts"
-  - text: "Nothing — a view cannot be created over a join of two tables that share a column name"
+  - text: "Nothing: a view cannot be created over a join of two tables that share a column name"
 explain: "A query result may have duplicate column names; a view must name each of its columns once. USING removes the duplicate at the source, and naming the columns you actually want removes it and documents the view at the same time."
 ```
 
@@ -315,7 +315,7 @@ options:
   - text: "Zero rows, because no column could match"
   - text: "An error saying no common columns were found"
   - text: "The rows of a, with b's columns null"
-explain: "A NATURAL JOIN with an empty set of shared names has an empty join condition, which is a cross join. A mistyped column name during a rename can therefore replace a small result with a product — the worst of the failure modes, because the query still looks correct."
+explain: "A NATURAL JOIN with an empty set of shared names has an empty join condition, which is a cross join. A mistyped column name during a rename can therefore replace a small result with a product, the worst of the failure modes, because the query still looks correct."
 ```
 
 ```quiz
@@ -453,7 +453,7 @@ id: using-the-merged-key
 title: "The key an outer join merges"
 goal: |
   In `/home/learner/lab/joins/merged`, the setup has created `emp (emp_id, name, dept_id)` with
-  four rows — one of whom is in a department that does not exist — and `dept (dept_id, name)` with
+  four rows (one of whom is in a department that does not exist) and `dept (dept_id, name)` with
   three, one of which has nobody in it.
 
   1. Write `full.txt`: one line per row of `emp FULL JOIN dept USING (dept_id)`, as

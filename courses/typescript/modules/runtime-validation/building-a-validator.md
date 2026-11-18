@@ -1,7 +1,7 @@
 ---
 id: building-a-validator
 title: "Building a validator"
-summary: "A schema library looks like magic until you build a small one yourself, and the machinery turns out to be two ideas you already know: a validator is a function with a type-predicate return (`value is T`), and a combinator is a function that builds a bigger validator out of smaller ones. This lesson defines a `Validator<T>` type, writes the `isString` and `isNumber` primitives, builds an `object` combinator that assembles a validator from a map of field validators, and watches the compiler narrow `unknown` to the exact object type inside the `if` — the same narrowing Zod gives you, written out so you can see how it works."
+summary: "A schema library looks like magic until you build a small one yourself, and the machinery turns out to be two ideas you already know: a validator is a function with a type-predicate return (`value is T`), and a combinator is a function that builds a bigger validator out of smaller ones. This lesson defines a `Validator<T>` type, writes the `isString` and `isNumber` primitives, builds an `object` combinator that assembles a validator from a map of field validators, and watches the compiler narrow `unknown` to the exact object type inside the `if`, the same narrowing Zod gives you, written out so you can see how it works."
 minutes: 26
 objectives:
   - "Define a `Validator<T>` as a function returning the type predicate `value is T`"
@@ -35,7 +35,7 @@ You met type predicates back in [[type-guards-and-assertions]]: a function whose
 type Validator<T> = (value: unknown) => value is T
 ```
 
-A `Validator<T>` takes an `unknown` and answers one question — "is this a `T`?" — in a way the compiler believes. Build one for each primitive by wrapping a `typeof` check:
+A `Validator<T>` takes an `unknown` and answers one question ("is this a `T`?") in a way the compiler believes. Build one for each primitive by wrapping a `typeof` check:
 
 ```ts
 const isString: Validator<string> = (v): v is string => typeof v === "string"
@@ -93,13 +93,13 @@ console.log("bad is a user:", isUser(bad))
 EOF
 ```
 
-Read the combinator from the type outward. The parameter type `{ [K in keyof T]: Validator<T[K]> }` is a **mapped type**: for a target `T`, it demands a validator for each key `K`, and that validator must prove the field's type `T[K]`. So `object<{ name: string; age: number }>` requires exactly `{ name: Validator<string>, age: Validator<number> }` — the compiler will reject a shape that is missing a field or validates the wrong type. The returned function checks that the value is a non-null object, then runs each field's validator against the matching property; if any fails, the whole thing fails.
+Read the combinator from the type outward. The parameter type `{ [K in keyof T]: Validator<T[K]> }` is a **mapped type**: for a target `T`, it demands a validator for each key `K`, and that validator must prove the field's type `T[K]`. So `object<{ name: string; age: number }>` requires exactly `{ name: Validator<string>, age: Validator<number> }`. The compiler will reject a shape that is missing a field or validates the wrong type. The returned function checks that the value is a non-null object, then runs each field's validator against the matching property; if any fails, the whole thing fails.
 
 ```console
 $ tsc --noEmit validator.ts
 ```
 
-Clean — the types line up. Now run it:
+Clean: the types line up. Now run it:
 
 ```console
 $ tsx validator.ts
@@ -107,7 +107,7 @@ Ada is 36
 bad is a user: false
 ```
 
-The first object passes every field check, so `isUser(good)` is `true` and — this is the payoff — inside the `if`, `good` is narrowed from `unknown` to `{ name: string; age: number }`. That is why `good.name` and `good.age` compile: the type predicate told the compiler what `good` is. The second object has a string where a number belongs, so `isNumber` returns `false`, the object validator short-circuits, and `isUser(bad)` is `false`. You have rebuilt the core of what a schema library does — validate and narrow — out of a predicate and a combinator.
+The first object passes every field check, so `isUser(good)` is `true` and, this is the payoff, inside the `if`, `good` is narrowed from `unknown` to `{ name: string; age: number }`. That is why `good.name` and `good.age` compile: the type predicate told the compiler what `good` is. The second object has a string where a number belongs, so `isNumber` returns `false`, the object validator short-circuits, and `isUser(bad)` is `false`. You have rebuilt the core of what a schema library does (validate and narrow) out of a predicate and a combinator.
 
 ## Validators compose
 
@@ -119,7 +119,7 @@ function array<T>(item: Validator<T>): Validator<T[]> {
 }
 ```
 
-Now `array(isString)` is a `Validator<string[]>`, and `object({ tags: array(isString) })` validates an object whose `tags` is an array of strings — the pieces click together with no new machinery. This is the whole trick behind schema libraries: a handful of primitive validators, a few combinators, and types that flow through the composition so the narrowed result is always exact. You will almost always reach for Zod in real code, because it also gives you error reporting, coercion, and the inferred type. But knowing it is just predicates and combinators means it is never a black box.
+Now `array(isString)` is a `Validator<string[]>`, and `object({ tags: array(isString) })` validates an object whose `tags` is an array of strings. The pieces click together with no new machinery. This is the whole trick behind schema libraries: a handful of primitive validators, a few combinators, and types that flow through the composition so the narrowed result is always exact. You will almost always reach for Zod in real code, because it also gives you error reporting, coercion, and the inferred type. But knowing it is just predicates and combinators means it is never a black box.
 
 ```quiz
 id: bav-validator-type
@@ -149,7 +149,7 @@ explain: "`object` and `array` are combinators: they accept validators for the p
 - **Forgetting the `null` check.** `typeof null === "object"`, so an object validator that checks only `typeof v === "object"` will treat `null` as a valid object and then crash reading a property. Always pair it with `v !== null`.
 - **Letting `NaN` through `isNumber`.** `typeof NaN === "number"` is `true`, so a bare `typeof` check accepts `NaN`. Decide deliberately; most validators should reject it with `!Number.isNaN(v)`.
 - **Returning `boolean` instead of a predicate.** If `isUser` were typed `=> boolean`, the `if` would still run but `good` would stay `unknown` inside it, and `good.name` would not compile. The `value is T` return is what carries the narrowing.
-- **Not treating the value as `unknown` first.** Casting the input to the target type at the top of the validator (`const u = v as User`) defeats the purpose — you would be asserting the very thing you are supposed to check. Keep the parameter `unknown` and narrow through real runtime checks.
+- **Not treating the value as `unknown` first.** Casting the input to the target type at the top of the validator (`const u = v as User`) defeats the purpose: you would be asserting the very thing you are supposed to check. Keep the parameter `unknown` and narrow through real runtime checks.
 ```
 
 ```task

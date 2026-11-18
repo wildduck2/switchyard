@@ -1,7 +1,7 @@
 ---
 id: dates-and-intl
 title: Dates and Intl
-summary: "A `Date` is a single instant, stored as the number of milliseconds since the start of 1970 UTC. That one fact explains most of its quirks: the same instant reads differently in different time zones, so the local getters depend on the machine while the UTC getters are portable, and — the classic trap — months are numbered from zero. Formatting a date, a number or a list for a human is a separate job, and the `Intl` object does it properly for any locale: currency, grouping, long dates, lists and relative times. This lesson covers reading a `Date` safely and formatting with `Intl`."
+summary: "A `Date` is a single instant, stored as the number of milliseconds since the start of 1970 UTC. That one fact explains most of its quirks: the same instant reads differently in different time zones, so the local getters depend on the machine while the UTC getters are portable, and, the classic trap, months are numbered from zero. Formatting a date, a number or a list for a human is a separate job, and the `Intl` object does it properly for any locale: currency, grouping, long dates, lists and relative times. This lesson covers reading a `Date` safely and formatting with `Intl`."
 minutes: 25
 objectives:
   - "Create a `Date` from an ISO string and from `Date.now()`"
@@ -22,7 +22,7 @@ resources:
   - title: "MDN: Intl.DateTimeFormat"
     url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Intl/DateTimeFormat
     kind: reference
-    note: "The date-and-time formatter, including the `timeZone` option that makes output deterministic — which this lesson leans on."
+    note: "The date-and-time formatter, including the `timeZone` option that makes output deterministic, which this lesson leans on."
 ---
 
 ## A Date is a number of milliseconds
@@ -45,13 +45,13 @@ $ node instant.ts
 2026-01-15T09:30:00.000Z
 ```
 
-`getTime()` is the underlying number — `1768469400000` milliseconds since the epoch — and it is the right way to compare or subtract two dates, since it is just arithmetic. `toISOString()` always renders in UTC with the `Z` suffix, so it is the same on every machine; it is the string to log, store, or send. The `Z` means "Zulu," i.e. UTC.
+`getTime()` is the underlying number (`1768469400000` milliseconds since the epoch) and it is the right way to compare or subtract two dates, since it is just arithmetic. `toISOString()` always renders in UTC with the `Z` suffix, so it is the same on every machine; it is the string to log, store, or send. The `Z` means "Zulu," i.e. UTC.
 
 For the current instant, `Date.now()` returns the millisecond number directly, and `new Date()` with no argument wraps it in an object.
 
 ## UTC getters are portable; local getters are not
 
-To pull a date apart — year, month, day — a `Date` offers two parallel sets of getters. The UTC set (`getUTCFullYear`, `getUTCMonth`, …) reads the instant in UTC and gives the same answer everywhere. The plain set (`getFullYear`, `getMonth`, …) reads it in the machine's local time zone, so its answer depends on where the code runs. For anything portable — tests, stored values, servers — use the UTC getters:
+To pull a date apart (year, month, day) a `Date` offers two parallel sets of getters. The UTC set (`getUTCFullYear`, `getUTCMonth`, …) reads the instant in UTC and gives the same answer everywhere. The plain set (`getFullYear`, `getMonth`, …) reads it in the machine's local time zone, so its answer depends on where the code runs. For anything portable (tests, stored values, servers) use the UTC getters:
 
 ```console runnable
 $ cat > parts.ts <<'EOF'
@@ -67,23 +67,23 @@ $ node parts.ts
 15
 ```
 
-The year is `2026` and the day of the month is `15`, as you would expect. But look at the month: `0`. **Months are zero-based** — January is `0`, December is `11`. This is one of the most reliable sources of off-by-one bugs in all of JavaScript, inherited from an old C library and never fixed. The day of the month (`getUTCDate`) is one-based, so a date can legitimately read month `0`, date `15`. Burn it in: add one to a month before you show it.
+The year is `2026` and the day of the month is `15`, as you would expect. But look at the month: `0`. **Months are zero-based**: January is `0`, December is `11`. This is one of the most reliable sources of off-by-one bugs in all of JavaScript, inherited from an old C library and never fixed. The day of the month (`getUTCDate`) is one-based, so a date can legitimately read month `0`, date `15`. Burn it in: add one to a month before you show it.
 
 ```quiz
 id: di-month-zero
 question: "For `new Date(\"2026-01-15T09:30:00Z\")`, what does `getUTCMonth()` return?"
 options:
-  - text: "`0` — months are zero-based, so January is 0"
+  - text: "`0`: months are zero-based, so January is 0"
     correct: true
-  - "`1` — January is the first month"
-  - "`15` — it returns the day"
+  - "`1`: January is the first month"
+  - "`15`: it returns the day"
   - "`\"January\"`"
 explain: "`getMonth` and `getUTCMonth` number months from 0 (January) to 11 (December). The *day* of the month, from `getUTCDate`, is one-based. Mixing these up is a classic off-by-one bug."
 ```
 
 ## Intl.NumberFormat: numbers for humans
 
-Reading a date's parts is one thing; showing a value to a person in their own conventions is another, and you should never build that by hand. `Intl.NumberFormat` formats a number for a locale — grouping separators, decimal places, currency symbols. Create a formatter once with a locale and options, then call `format`:
+Reading a date's parts is one thing; showing a value to a person in their own conventions is another, and you should never build that by hand. `Intl.NumberFormat` formats a number for a locale: grouping separators, decimal places, currency symbols. Create a formatter once with a locale and options, then call `format`:
 
 ```console runnable
 $ cat > money.ts <<'EOF'
@@ -99,11 +99,11 @@ $1,234.50
 1,234,567.89
 ```
 
-The currency formatter added the `$`, grouped the thousands, and padded to two decimal places — `$1,234.50`, not `$1234.5`. The plain formatter grouped `1,234,567.89` with commas. Pass a different locale, like `"de-DE"`, and the separators and symbol placement change to match. Pinning the locale to `"en-US"` here makes the output deterministic; with no locale argument, the formatter uses the machine's default, which varies.
+The currency formatter added the `$`, grouped the thousands, and padded to two decimal places: `$1,234.50`, not `$1234.5`. The plain formatter grouped `1,234,567.89` with commas. Pass a different locale, like `"de-DE"`, and the separators and symbol placement change to match. Pinning the locale to `"en-US"` here makes the output deterministic; with no locale argument, the formatter uses the machine's default, which varies.
 
 ## The other Intl formatters
 
-The same pattern — construct with a locale, then `format` — covers dates, lists and relative times. For dates, pass `timeZone: "UTC"` so the output does not depend on the machine:
+The same pattern (construct with a locale, then `format`) covers dates, lists and relative times. For dates, pass `timeZone: "UTC"` so the output does not depend on the machine:
 
 ```console runnable
 $ cat > format.ts <<'EOF'
@@ -126,7 +126,7 @@ yesterday
 in 3 hours
 ```
 
-`DateTimeFormat` with `dateStyle: "long"` wrote `January 15, 2026` — month spelled out, no zero-based arithmetic for you to get wrong. `ListFormat` joined the names with the right commas and `and`. `RelativeTimeFormat` with `numeric: "auto"` was clever enough to say `yesterday` for `-1` day rather than "1 day ago," and `in 3 hours` for a positive count. These are the tools to reach for instead of string-concatenating human text — they are built in, correct, and localizable.
+`DateTimeFormat` with `dateStyle: "long"` wrote `January 15, 2026`: month spelled out, no zero-based arithmetic for you to get wrong. `ListFormat` joined the names with the right commas and `and`. `RelativeTimeFormat` with `numeric: "auto"` was clever enough to say `yesterday` for `-1` day rather than "1 day ago," and `in 3 hours` for a positive count. These are the tools to reach for instead of string-concatenating human text. They are built in, correct, and localizable.
 
 ```quiz
 id: di-intl-pattern
@@ -186,7 +186,7 @@ solution: |
 id: di-utc-parts
 title: Read a Date in UTC
 goal: |
-  Still in `~/lab/the-standard-library/dates`, write `when.ts` that takes the instant `"2026-07-04T18:00:00Z"`, and prints its UTC year, its UTC month *as a human sees it* (1-based, so add one), and its UTC day — one per line.
+  Still in `~/lab/the-standard-library/dates`, write `when.ts` that takes the instant `"2026-07-04T18:00:00Z"`, and prints its UTC year, its UTC month *as a human sees it* (1-based, so add one), and its UTC day, one per line.
 
   The output must be exactly:
 

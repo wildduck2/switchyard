@@ -1,7 +1,7 @@
 ---
 id: loops
 title: Loops
-summary: "JavaScript has several loops, and the choice between them is really a choice about what you are iterating. The C-style `for` counts with an index; `while` repeats until a condition goes false; `for...of` walks the *values* of anything iterable — an array, a string, a Map; and `for...in` walks the *keys*, which on an array means the string indices, a classic trap. This lesson runs each one, and fixes the one rule worth memorizing: `for...of` gives you values, `for...in` gives you keys."
+summary: "JavaScript has several loops, and the choice between them is really a choice about what you are iterating. The C-style `for` counts with an index; `while` repeats until a condition goes false; `for...of` walks the *values* of anything iterable (an array, a string, a Map); and `for...in` walks the *keys*, which on an array means the string indices, a classic trap. This lesson runs each one, and fixes the one rule worth memorizing: `for...of` gives you values, `for...in` gives you keys."
 minutes: 20
 objectives:
   - "Count with a C-style `for` and repeat with `while`"
@@ -23,12 +23,12 @@ resources:
   - title: "MDN: Iteration protocols"
     url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Iteration_protocols
     kind: reference
-    note: "What makes a value iterable — the protocol `for...of` consumes. The full story is a later module; this is the reference for why arrays, strings and Maps all work with it."
+    note: "What makes a value iterable, the protocol `for...of` consumes. The full story is a later module; this is the reference for why arrays, strings and Maps all work with it."
 ---
 
 ## Counting with for and while
 
-The C-style `for` has three parts in its header: an initializer, a condition tested before each pass, and an update run after each pass. A `while` is simpler — it has only the condition, and repeats its body as long as that stays truthy:
+The C-style `for` has three parts in its header: an initializer, a condition tested before each pass, and an update run after each pass. A `while` is simpler. It has only the condition, and repeats its body as long as that stays truthy:
 
 ```console runnable
 $ mkdir -p ~/lab/control-flow/loops
@@ -55,11 +55,11 @@ while 2
 while 1
 ```
 
-The `for` loop declares `i` as `1`, runs while `i <= 3`, and does `i++` after each pass, so it prints `1`, `2`, `3`. Declare the counter with `let`, not `const` — it is reassigned every pass. The `while` loop keeps going until `n` reaches `0`; forget the `n--` and it would run forever, which is the hazard a `while` carries that a counting `for` does not.
+The `for` loop declares `i` as `1`, runs while `i <= 3`, and does `i++` after each pass, so it prints `1`, `2`, `3`. Declare the counter with `let`, not `const`. It is reassigned every pass. The `while` loop keeps going until `n` reaches `0`; forget the `n--` and it would run forever, which is the hazard a `while` carries that a counting `for` does not.
 
 ## for...of walks values
 
-To visit each **value** of an array — or a string, a `Map`, a `Set`, anything iterable — use `for...of`. It hands you the values directly, with no index to manage:
+To visit each **value** of an array (or a string, a `Map`, a `Set`, anything iterable), use `for...of`. It hands you the values directly, with no index to manage:
 
 ```console runnable
 $ cat > forof.ts <<'EOF'
@@ -105,7 +105,7 @@ string 0
 string 1
 ```
 
-The first loop prints the object's keys, `name` and `age` — useful. The second is the trap: an array's keys are its **indices**, and `for...in` yields them as **strings**, not numbers — `typeof i` is `"string"`, and the values are `"0"` and `"1"`. So `for...in` over an array gives you `"0"`, `"1"`, ... as text, never the elements `"a"`, `"b"`. Use `for...of` to get an array's values, and reserve `for...in` for plain objects' keys. The rule in one line: **`for...of` is values, `for...in` is keys.**
+The first loop prints the object's keys, `name` and `age`, useful. The second is the trap: an array's keys are its **indices**, and `for...in` yields them as **strings**, not numbers. `typeof i` is `"string"`, and the values are `"0"` and `"1"`. So `for...in` over an array gives you `"0"`, `"1"`, ... as text, never the elements `"a"`, `"b"`. Use `for...of` to get an array's values, and reserve `for...in` for plain objects' keys. The rule in one line: **`for...of` is values, `for...in` is keys.**
 
 ```quiz
 id: cf-lp-ofin
@@ -116,19 +116,19 @@ options:
   - "`for (const x in items)`"
   - "Both give the same thing"
   - "Neither; use `items.keys()`"
-explain: "`for...of` iterates values. `for...in` iterates keys — for an array that is the string indices `\"0\"`, `\"1\"`, ..., not the elements. Reach for `for...of` to visit values."
+explain: "`for...of` iterates values. `for...in` iterates keys: for an array that is the string indices `\"0\"`, `\"1\"`, ..., not the elements. Reach for `for...of` to visit values."
 ```
 
 ```quiz
 id: cf-lp-forin-type
 question: "In `for (const i in someArray)`, what is the type and value of `i` on the first pass of a non-empty array?"
 options:
-  - text: "The string `\"0\"` — `for...in` keys are always strings"
+  - text: "The string `\"0\"`: `for...in` keys are always strings"
     correct: true
   - "The number `0`"
   - "The first element of the array"
   - "`undefined`"
-explain: "`for...in` yields property names, which are strings. An array's keys are its indices as strings, so `i` is `\"0\"`, `\"1\"`, ... — a frequent source of bugs when code expects numbers or values."
+explain: "`for...in` yields property names, which are strings. An array's keys are its indices as strings, so `i` is `\"0\"`, `\"1\"`, ... (a frequent source of bugs when code expects numbers or values)."
 ```
 
 ```mistakes
@@ -190,7 +190,7 @@ setup: |
   mkdir -p /home/learner/lab/control-flow/loops
 hints:
   - 'Use `for (const key in user)`.'
-  - 'Print `key`, not `user[key]` — you want the names.'
+  - 'Print `key`, not `user[key]`: you want the names.'
   - 'Object keys iterate in insertion order for string keys.'
 checks:
   - name: The three keys print in order

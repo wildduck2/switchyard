@@ -1,7 +1,7 @@
 ---
 id: layering-references
 title: "Layering references"
-summary: "The shape of a project graph decides how much rebuilds and how much stays cached, so where you draw the boundaries is a performance decision as much as an organizational one. This lesson builds a three-layer graph — a leaf `shared` project, a `core` that depends on it, and an `app` on top — watches `tsc --build` build them in dependency order, edits one layer to see exactly which projects rebuild, and draws out the design rules: keep shared code in small leaf projects, let dependencies flow one way, and split along the lines that change independently."
+summary: "The shape of a project graph decides how much rebuilds and how much stays cached, so where you draw the boundaries is a performance decision as much as an organizational one. This lesson builds a three-layer graph (a leaf `shared` project, a `core` that depends on it, and an `app` on top), watches `tsc --build` build them in dependency order, edits one layer to see exactly which projects rebuild, and draws out the design rules: keep shared code in small leaf projects, let dependencies flow one way, and split along the lines that change independently."
 minutes: 24
 objectives:
   - "Build a three-layer project graph and read its build order"
@@ -10,7 +10,7 @@ objectives:
   - "Keep dependencies flowing one way, from leaves up to the app"
   - "Choose project boundaries along the seams that change independently"
 sources:
-  - title: "TypeScript Handbook: Project References — Structuring for build mode"
+  - title: "TypeScript Handbook: Project References (Structuring for build mode)"
     url: https://www.typescriptlang.org/docs/handbook/project-references.html#structuring-for-build-mode
   - title: "TypeScript Handbook: Project References"
     url: https://www.typescriptlang.org/docs/handbook/project-references.html
@@ -22,18 +22,18 @@ resources:
   - title: "TSConfig Reference: references"
     url: https://www.typescriptlang.org/tsconfig/#references
     kind: reference
-    note: "The array each project uses to name the projects it depends on. In a layered graph these references are the edges — the one-way links from each layer down to the one below it."
+    note: "The array each project uses to name the projects it depends on. In a layered graph these references are the edges, the one-way links from each layer down to the one below it."
 ---
 
 ## Boundaries are a build decision
 
-Once a codebase is a graph of projects, the shape of that graph is not just tidiness — it decides what the compiler has to redo after an edit. Build mode re-checks and re-emits a project when one of its inputs changes, and it re-checks every project that *references* that one, directly or through the chain. So a change low in the graph ripples upward to everything above it, and a change at the top ripples nowhere.
+Once a codebase is a graph of projects, the shape of that graph is not just tidiness: it decides what the compiler has to redo after an edit. Build mode re-checks and re-emits a project when one of its inputs changes, and it re-checks every project that *references* that one, directly or through the chain. So a change low in the graph ripples upward to everything above it, and a change at the top ripples nowhere.
 
 That gives a concrete rule for where to put code. Code that changes often and is used by one place belongs near the top, where a change rebuilds only itself. Code that many projects depend on belongs in a small leaf project that changes rarely, so the frequent edits elsewhere never touch it. The layers are not about neatness; they are about keeping the blast radius of a typical edit small.
 
 ## A three-layer graph
 
-Here is the smallest graph that shows a real layering: a `shared` leaf (a branded-id type, the kind of thing every layer needs), a `core` that builds on it, and an `app` on top. Dependencies point one way — `app` → `core` → `shared` — and each lower layer is composite because something references it:
+Here is the smallest graph that shows a real layering: a `shared` leaf (a branded-id type, the kind of thing every layer needs), a `core` that builds on it, and an `app` on top. Dependencies point one way (`app` → `core` → `shared`) and each lower layer is composite because something references it:
 
 ```console runnable
 $ mkdir -p ~/lab/project-references-and-monorepos/layers/packages/shared/src ~/lab/project-references-and-monorepos/layers/packages/core/src ~/lab/project-references-and-monorepos/layers/packages/app/src
@@ -127,7 +127,7 @@ u_1
 
 ## Where a change lands
 
-Now feel the layering. Edit the **top** layer, `app`, and rebuild — only `app` is out of date, because nothing references it:
+Now feel the layering. Edit the **top** layer, `app`, and rebuild. Only `app` is out of date, because nothing references it:
 
 ```console runnable
 $ echo 'import { idOf } from "../../core/dist/index.js"' > packages/app/src/index.ts
@@ -152,7 +152,7 @@ $ tsc -b --verbose
 10:12:10 AM - Building project 'packages/app/tsconfig.json'...
 ```
 
-`shared` and `core` are skipped — "up to date" — and only `app` rebuilds. A change at the top costs one project. Edit the **bottom** layer, `shared`, and the cost is the whole chain above it:
+`shared` and `core` are skipped ("up to date") and only `app` rebuilds. A change at the top costs one project. Edit the **bottom** layer, `shared`, and the cost is the whole chain above it:
 
 ```console runnable
 $ echo 'export type ID = string & { readonly brand: unique symbol }' > packages/shared/src/index.ts
@@ -187,21 +187,21 @@ Editing `shared` rebuilt all three, and the reasons name the chain: `core` and `
 id: lr-blast-radius
 question: "In an `app` → `core` → `shared` graph, you edit only `core`. Which projects does `tsc -b` rebuild?"
 options:
-  - text: "`core` and `app` — the edited project and everything that references it, directly or through the chain"
+  - text: "`core` and `app`: the edited project and everything that references it, directly or through the chain"
     correct: true
-  - "Only `core` — a project rebuild never affects others"
-  - "All three — any edit rebuilds the whole graph"
-  - "`core` and `shared` — a project rebuilds its dependencies"
-explain: "A change rebuilds the edited project and every project above it that references it. `app` references `core`, so both rebuild; `shared` is below `core` and is unaffected. Dependencies are not rebuilt by their dependents — they were already current."
+  - "Only `core`: a project rebuild never affects others"
+  - "All three: any edit rebuilds the whole graph"
+  - "`core` and `shared`: a project rebuilds its dependencies"
+explain: "A change rebuilds the edited project and every project above it that references it. `app` references `core`, so both rebuild; `shared` is below `core` and is unaffected. Dependencies are not rebuilt by their dependents: they were already current."
 ```
 
 ## Designing the layers
 
 The three-layer example scales to the rules you actually use:
 
-- **Put widely-used code in small leaf projects.** A `shared` or `types` project that many others reference should be small and stable. It is at the bottom, so every edit to it is expensive — keep those edits rare by keeping the project focused.
+- **Put widely-used code in small leaf projects.** A `shared` or `types` project that many others reference should be small and stable. It is at the bottom, so every edit to it is expensive, so keep those edits rare by keeping the project focused.
 - **Let dependencies flow one way.** `app` depends on `core` depends on `shared`, never the reverse. One-way flow is what makes the graph a layering at all; a back-edge is a cycle, which the next lesson shows the compiler rejects outright.
-- **Split along seams that change independently.** The point of a boundary is that one side can change without re-checking the other. If two "projects" always change together, the boundary buys nothing but overhead — merge them. If one folder is edited constantly and another never, that seam is worth a boundary.
+- **Split along seams that change independently.** The point of a boundary is that one side can change without re-checking the other. If two "projects" always change together, the boundary buys nothing but overhead. Merge them. If one folder is edited constantly and another never, that seam is worth a boundary.
 - **Keep the frequently-edited code near the top.** A UI or a CLI that you touch all day should sit high in the graph, where its rebuilds cost only itself. Pushing volatile code down into a leaf makes every small change re-check everything above it.
 
 A good layering is one where the edit you make most often rebuilds the least. That is the whole game: the graph's shape is a bet about which parts of the codebase change together, and a bet that pays off keeps the inner loop fast.
@@ -209,7 +209,7 @@ A good layering is one where the edit you make most often rebuilds the least. Th
 ```mistakes
 - **Putting volatile code in a leaf project.** Code at the bottom of the graph is re-checked by everything above it on every change. Frequently-edited code belongs near the top, not in a shared leaf.
 - **Letting dependencies point both ways.** `app` → `core` → `shared` is a layering; a `shared` that reaches back into `core` is a cycle the compiler rejects. Keep the arrows flowing one direction.
-- **Splitting two things that always change together.** A boundary only pays off when the two sides can change independently. A project that is always edited alongside its neighbor is overhead — the win is in seams that move on their own.
+- **Splitting two things that always change together.** A boundary only pays off when the two sides can change independently. A project that is always edited alongside its neighbor is overhead. The win is in seams that move on their own.
 - **Making one giant project to avoid the overhead.** The opposite mistake: one project means every edit re-checks everything. The boundaries are what keep rebuilds small; the skill is drawing them where changes actually divide.
 ```
 

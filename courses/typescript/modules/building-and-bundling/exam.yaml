@@ -2,10 +2,10 @@ id: building-and-bundling-exam
 title: "Exam: [[building-and-bundling]]"
 intro: |
   Six lessons about turning TypeScript source into something you can run and
-  ship. `tsc` as a build tool — one file per module, no bundling, and the
+  ship. `tsc` as a build tool: one file per module, no bundling, and the
   three switches (`--noEmit`, the emit-on-error default, `noEmitOnError`) that
   decide whether it writes anything. Bundlers, which do what `tsc` will not:
-  follow the imports into one file, tree-shake the dead code, minify — and
+  follow the imports into one file, tree-shake the dead code, minify, and
   which strip types without checking them, so `tsc --noEmit` still has a job.
   Dual ESM and CommonJS from one source, built twice and routed by an
   `exports` map, with the dual-package hazard as the reason to think twice.
@@ -27,7 +27,7 @@ questions:
   - id: e-bb-no-bundle
     question: "You compile a project of several modules with `tsc`. What shape is the output?"
     options:
-      - text: "One output file per source file, with the imports between them left in place — `tsc` does not bundle"
+      - text: "One output file per source file, with the imports between them left in place: `tsc` does not bundle"
         correct: true
       - "One bundled file with every module concatenated"
       - "One minified file with imports inlined"
@@ -45,7 +45,7 @@ questions:
   - id: e-bb-emit-on-error
     question: "By default, `tsc` finds a type error and exits non-zero. What is in the output folder?"
     options:
-      - text: "The emitted `.js` — the default emits even on a type error"
+      - text: "The emitted `.js`: the default emits even on a type error"
         correct: true
       - "Nothing; a type error always blocks emit"
       - "Only a `.d.ts`, never the `.js`"
@@ -81,7 +81,7 @@ questions:
   - id: e-bb-tree-shake
     question: "A module exports two functions; the entry point imports only one. What does a bundler do with the other?"
     options:
-      - text: "Drops it from the output — it is dead code, reached by no import"
+      - text: "Drops it from the output: it is dead code, reached by no import"
         correct: true
       - "Includes it, since it is exported"
       - "Moves it to a separate chunk"
@@ -99,7 +99,7 @@ questions:
   - id: e-bb-dual-module-option
     question: "To build the same source as both ESM and CommonJS, which compiler option differs between the two builds?"
     options:
-      - text: "`module` — `esnext` keeps import/export, `commonjs` rewrites to require/exports"
+      - text: "`module`: `esnext` keeps import/export, `commonjs` rewrites to require/exports"
         correct: true
       - "`target`"
       - "`strict`"
@@ -108,7 +108,7 @@ questions:
   - id: e-bb-exports-conditions
     question: "In a package's `exports` map, what decides whether a consumer gets the ESM file or the CommonJS file?"
     options:
-      - text: "The condition matched — `import` for an `import`, `require` for a `require`"
+      - text: "The condition matched: `import` for an `import`, `require` for a `require`"
         correct: true
       - "The alphabetical order of the paths"
       - "The file extension requested"
@@ -135,7 +135,7 @@ questions:
   - id: e-bb-declarationmap
     question: "What does `declarationMap: true` give a consumer of your package?"
     options:
-      - text: "Go-to-definition that lands in your original `.ts` source rather than the `.d.ts` — if the source ships too"
+      - text: "Go-to-definition that lands in your original `.ts` source rather than the `.d.ts`, if the source ships too"
         correct: true
       - "Smaller declaration files"
       - "Runtime debugging of the JavaScript"
@@ -162,7 +162,7 @@ questions:
   - id: e-bb-bundle-dts
     question: "`tsc` emits one `.d.ts` per module, but a published package often wants a single declaration file. What produces it?"
     options:
-      - text: "A separate tool — API Extractor, `rollup-plugin-dts`, or tsup's `--dts` — that rolls the declarations into one"
+      - text: "A separate tool (API Extractor, `rollup-plugin-dts`, or tsup's `--dts`) that rolls the declarations into one"
         correct: true
       - "`tsc --bundleDeclarations`"
       - "Setting `declaration: single` in tsconfig"
@@ -185,7 +185,7 @@ questions:
       - "It produces no usable map"
       - "It only works with CommonJS"
       - "It disables tree-shaking"
-    explain: "Inline maps carry the map — and with `inlineSources`, your source — inside the deployed `.js`. That bloats every file users download and ships your source. Inline maps are for development."
+    explain: "Inline maps carry the map (and with `inlineSources`, your source) inside the deployed `.js`. That bloats every file users download and ships your source. Inline maps are for development."
   - id: e-bb-maps-responsibly
     question: "What is the responsible way to handle source maps for a public web app?"
     options:
@@ -212,7 +212,7 @@ questions:
       - "It skips type-checking your own source"
       - "It removes `.d.ts` files from the output"
       - "It disables the standard library types"
-    explain: "By default `tsc` checks every dependency's declarations on each build. `skipLibCheck` tells it to trust them and check only your source — faster, and it avoids errors inside a dependency's `.d.ts`. The small risk is a cross-dependency mismatch going unreported."
+    explain: "By default `tsc` checks every dependency's declarations on each build. `skipLibCheck` tells it to trust them and check only your source. Faster, and it avoids errors inside a dependency's `.d.ts`. The small risk is a cross-dependency mismatch going unreported."
   - id: e-bb-native
     question: "What is the single biggest build-performance change in TypeScript 7, needing no configuration?"
     options:
@@ -225,8 +225,8 @@ questions:
 practical:
   intro: |
     Starting resets the sandbox and empties `~/lab`, so each task builds from
-    nothing. You will produce a real build — compiled JavaScript with its
-    declarations and a source map — and then bundle an application into a
+    nothing. You will produce a real build (compiled JavaScript with its
+    declarations and a source map) and then bundle an application into a
     single file. The grader checks the files each build leaves behind and the
     output when they run.
   tasks:
@@ -234,14 +234,14 @@ practical:
       title: A shippable build with types and a map
       goal: |
         Work in `~/lab/exam-building-and-bundling/pkg`. Put
-        `export function kebab(s: string): string` in `src/index.ts` — it
+        `export function kebab(s: string): string` in `src/index.ts`. It
         lowercases the string and replaces runs of whitespace with a single
         `-`. Write a `tsconfig.json` with `rootDir` `src`, `outDir` `dist`, and
         `declaration`, `declarationMap`, and `sourceMap` all on. Build with
         `tsc -p .`.
 
         After the build, `dist` must contain the runtime file, the
-        declaration, the declaration map, and the source map — four files:
+        declaration, the declaration map, and the source map, four files:
 
         ```
         index.d.ts
@@ -299,8 +299,8 @@ practical:
         `greet("exam")`. Install esbuild and bundle `src/index.ts` into
         `dist/app.js` with `--bundle --format=esm`.
 
-        The bundle must be one self-contained file — the helper inlined, no
-        live import left — that runs and prints:
+        The bundle must be one self-contained file (the helper inlined, no
+        live import left) that runs and prints:
 
         ```
         Hi, exam

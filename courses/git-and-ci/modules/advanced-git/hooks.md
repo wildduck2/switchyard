@@ -26,7 +26,7 @@ resources:
 
 ## Scripts Git runs for you
 
-At fixed points in its work — before making a commit, after making one, before sending a push, before accepting one — Git looks for an executable with a particular name and runs it. That is the whole mechanism. If the hook's name begins with `pre` and it exits non-zero, Git abandons the operation; if it runs after the fact, its exit status is ignored.
+At fixed points in its work (before making a commit, after making one, before sending a push, before accepting one), Git looks for an executable with a particular name and runs it. That is the whole mechanism. If the hook's name begins with `pre` and it exits non-zero, Git abandons the operation; if it runs after the fact, its exit status is ignored.
 
 That is enough to build most of what people mean by "our rules": a check that nothing half-finished gets committed, a house style for commit messages, a refusal to push something that is not ready, and a shared repository that will not accept branches it does not want.
 
@@ -141,11 +141,11 @@ $ git ls-files -s githooks
 100755 77270b66ff0dcbad5fe38457fbcfaac4ebb4c303 0	githooks/pre-commit
 ```
 
-Three steps: write the file, make it executable — Git will not run a file without the execute bit — and tell Git where to look. `git config get core.hooksPath` reads the setting back.
+Three steps: write the file, make it executable (Git will not run a file without the execute bit) and tell Git where to look. `git config get core.hooksPath` reads the setting back.
 
 The hook itself is an ordinary shell script. It looks at the staged change with `git diff --cached`, and exits 1 if an added line still says TODO. Note what it excludes: the hooks directory itself, because a hook that greps for a word it contains would always match itself. It prints a line on the way out too, so you can see that it ran.
 
-Committing it runs it — you can see the hook's own line appear during its own commit — and `git ls-files -s` shows it recorded as `100755`, the executable mode. That matters: anybody who clones this project gets a file that is already executable.
+Committing it runs it (you can see the hook's own line appear during its own commit) and `git ls-files -s` shows it recorded as `100755`, the executable mode. That matters: anybody who clones this project gets a file that is already executable.
 
 Afterwards, `git hook run pre-commit` runs it with nothing staged, which is a perfectly good way to try a hook while you are writing it.
 
@@ -167,7 +167,7 @@ $ git status --short
 M  yard.md
 ```
 
-The hook printed its complaint and exited 1, so `git commit` stopped. Nothing was committed — `git log` is where it was — and nothing was lost either: the staged change is still staged, waiting for you to fix it. A refusing hook costs you nothing but the attempt.
+The hook printed its complaint and exited 1, so `git commit` stopped. Nothing was committed (`git log` is where it was) and nothing was lost either: the staged change is still staged, waiting for you to fix it. A refusing hook costs you nothing but the attempt.
 
 ## Going round it
 
@@ -197,7 +197,7 @@ f49d96f Start the yard book
 
 `git commit --no-verify` skips `pre-commit` and `commit-msg` entirely, and the commit is made.
 
-That is deliberate, and it is the honest thing about client-side hooks: they are a convenience for the person typing, not a control over them. Anyone can pass `--no-verify`, point `core.hooksPath` somewhere empty, or simply not set it. Treat them as a way to catch your own mistakes early — and put anything that genuinely must hold on the far side of the push, where the person pushing does not get a vote.
+That is deliberate, and it is the honest thing about client-side hooks: they are a convenience for the person typing, not a control over them. Anyone can pass `--no-verify`, point `core.hooksPath` somewhere empty, or simply not set it. Treat them as a way to catch your own mistakes early, and put anything that genuinely must hold on the far side of the push, where the person pushing does not get a vote.
 
 Here the bypassed commit is thrown away with `git reset --hard`, the TODO line is replaced with a real one, and the commit goes through with the hook's approval.
 
@@ -249,7 +249,7 @@ $ git log --oneline -1
 e93e78e Add the oven list
 ```
 
-`commit-msg` runs after the message has been written and before the commit is made, and Git passes it one argument: the path of the file holding the proposed message. The hook reads the first line and applies two rules — a capital letter to start, and no more than fifty characters.
+`commit-msg` runs after the message has been written and before the commit is made, and Git passes it one argument: the path of the file holding the proposed message. The hook reads the first line and applies two rules: a capital letter to start, and no more than fifty characters.
 
 Both rejections are the hook's own text, and in both cases nothing was committed. The third attempt satisfies both rules and goes in. Note the order in the output: `pre-commit` ran first, then `commit-msg`. They are separate hooks and both have to be happy.
 
@@ -285,9 +285,9 @@ $ cat .git/commits.log
 5697c6e Add a post-commit hook
 ```
 
-`post-commit` runs once the commit exists. This one appends a line to a log file and then deliberately exits 1 — and the commit is still there, with `git commit` reporting success.
+`post-commit` runs once the commit exists. This one appends a line to a log file and then deliberately exits 1, and the commit is still there, with `git commit` reporting success.
 
-That is the rule for every hook that runs after the fact: the operation has already happened, so refusing it is not on the table and the exit status is ignored. `post-commit`, `post-merge`, `post-checkout` and `post-receive` are for reacting — notifying, logging, kicking off a build — not for deciding.
+That is the rule for every hook that runs after the fact: the operation has already happened, so refusing it is not on the table and the exit status is ignored. `post-commit`, `post-merge`, `post-checkout` and `post-receive` are for reacting (notifying, logging, kicking off a build), not for deciding.
 
 ## Before a push
 
@@ -351,7 +351,7 @@ f49d96f Start the yard book
 
 `pre-push` runs on your machine before anything is sent. Git gives it the remote's name and URL as arguments, and on standard input one line per ref being pushed: the local ref, the hash being pushed, the remote ref, and the hash the remote has now. A remote hash of all zeros means the branch is new over there, which is why the hook has a case for it.
 
-This hook builds the range `<remote hash>..<local hash>` — exactly the commits that are about to travel — and refuses if any of their subjects starts with WIP. The refusal stops the push before the network is touched, and `git push` reports its own failure underneath the hook's message.
+This hook builds the range `<remote hash>..<local hash>` (exactly the commits that are about to travel) and refuses if any of their subjects starts with WIP. The refusal stops the push before the network is touched, and `git push` reports its own failure underneath the hook's message.
 
 Amending the commit to a real message satisfies the hook, and the same push succeeds.
 
@@ -403,7 +403,7 @@ exit 1
 $ git switch -q main
 ```
 
-`update` runs in the receiving repository, once for each ref being pushed, with three arguments: the ref, the hash it has now, and the hash being pushed. Exiting non-zero rejects that ref — and only that ref, which is why `update` is the hook to use when some refs should be allowed and others not. Its sibling `pre-receive` runs once for the whole push with all the lines on standard input, so it can accept or reject everything together.
+`update` runs in the receiving repository, once for each ref being pushed, with three arguments: the ref, the hash it has now, and the hash being pushed. Exiting non-zero rejects that ref, and only that ref, which is why `update` is the hook to use when some refs should be allowed and others not. Its sibling `pre-receive` runs once for the whole push with all the lines on standard input, so it can accept or reject everything together.
 
 Look at how the output arrives: the hook's own lines come back prefixed with `remote:`, because they were produced on the other side and relayed to you. Then Git summarises with `! [remote rejected] counter-sign -> counter-sign (hook declined)` and fails.
 
@@ -441,7 +441,7 @@ $ cd yard
 
 The clone has the `githooks` directory, with its files still executable, because that directory is tracked content like any other. Its `.git/hooks` holds nothing but the usual samples, because `.git` is not part of what gets cloned.
 
-What it does *not* have is `core.hooksPath`. That setting lives in `.git/config`, which is per-clone, so the hooks are present and switched off. Somebody has to run `git config set --local core.hooksPath githooks` in every clone — usually as a line in a setup script, or a one-off in the project's instructions.
+What it does *not* have is `core.hooksPath`. That setting lives in `.git/config`, which is per-clone, so the hooks are present and switched off. Somebody has to run `git config set --local core.hooksPath githooks` in every clone, usually as a line in a setup script, or a one-off in the project's instructions.
 
 Annoying, and also the reason cloning a repository from a stranger does not run their code: if hooks arrived switched on, every clone would be an invitation to execute whatever the author put in them.
 
@@ -483,7 +483,7 @@ A hook is an executable Git runs by name. `.git/hooks` holds samples that do not
 
 `pre-commit` and `commit-msg` can refuse a commit by exiting non-zero; `commit-msg` is handed the path of the message file. `post-commit` and the other hooks that run afterwards have their exit status ignored. `pre-push` is given the refs being pushed on standard input and can stop a push before it starts.
 
-`--no-verify` skips the client-side hooks for one command, and does nothing at all to the receiving repository's `pre-receive`, `update` and `post-receive`. Rules that have to hold for everybody belong there, or in the build that runs after the push — which is [[ci-fundamentals]]. The policy side of this, including what a shared repository can sensibly enforce and what it cannot, is [[hooks-and-policy]]; the configuration levels that decide where `core.hooksPath` is read from are in [[configuration-and-credentials]].
+`--no-verify` skips the client-side hooks for one command, and does nothing at all to the receiving repository's `pre-receive`, `update` and `post-receive`. Rules that have to hold for everybody belong there, or in the build that runs after the push, which is [[ci-fundamentals]]. The policy side of this, including what a shared repository can sensibly enforce and what it cannot, is [[hooks-and-policy]]; the configuration levels that decide where `core.hooksPath` is read from are in [[configuration-and-credentials]].
 
 ```quiz
 id: hooks-exit-status
@@ -525,12 +525,12 @@ explain: "--no-verify is an instruction to your Git about your hooks. The receiv
 id: hooks-clone
 question: "A project keeps its hooks in a tracked githooks/ directory and sets core.hooksPath. What does a fresh clone get?"
 options:
-  - text: "The hook files, still executable, but not the setting — core.hooksPath has to be set in each clone"
+  - text: "The hook files, still executable, but not the setting: core.hooksPath has to be set in each clone"
     correct: true
   - "Both the files and the setting, because .gitconfig is cloned with the project"
   - "Neither; hooks are never cloned"
   - "The setting, but the files have to be fetched separately"
-explain: "Tracked files are cloned, including their execute bit. .git/config is per-clone, so the hooks arrive switched off — which is also why a clone cannot run a stranger's code at you."
+explain: "Tracked files are cloned, including their execute bit. .git/config is per-clone, so the hooks arrive switched off, which is also why a clone cannot run a stranger's code at you."
 ```
 
 ```task
@@ -545,7 +545,7 @@ goal: |
 
   on standard error and refuse the commit. Leave its own directory out of what it searches, or it will match itself.
 
-  Then prove it works: add the line `TODO: work out the delivery window` to the end of `yard.md`, stage it, try to commit it with the message `Note the delivery window`, and save what the hook said into `rejected.txt` in the repository. Leave that attempt exactly where it ends up — staged, and not committed.
+  Then prove it works: add the line `TODO: work out the delivery window` to the end of `yard.md`, stage it, try to commit it with the message `Note the delivery window`, and save what the hook said into `rejected.txt` in the repository. Leave that attempt exactly where it ends up: staged, and not committed.
 setup: |
   HOOKS_DIR=/home/learner/lab/advanced-git/stop
   @include shared/hooks-start.sh
@@ -598,13 +598,13 @@ title: Hold the commit message to a shape
 goal: |
   `~/lab/advanced-git/message/yard` already has a `pre-commit` hook in `githooks` and `core.hooksPath` set.
 
-  Add a `commit-msg` hook beside it that reads the first line of the proposed message — Git passes the path of the file holding it as the first argument — and refuses any subject that does not start with a capital letter, printing exactly
+  Add a `commit-msg` hook beside it that reads the first line of the proposed message (Git passes the path of the file holding it as the first argument) and refuses any subject that does not start with a capital letter, printing exactly
 
   `commit-msg: the subject must start with a capital letter`
 
   on standard error. Commit the hook with the message `Add a commit-msg hook`.
 
-  Then prove it: create `oven.md` holding the single line `Rack oven: 25 minutes`, stage it, try to commit with the message `add the oven list`, and save what the hooks said into `rejected.txt` — the `pre-commit` hook writes to the same place, so its line lands in there too. Finally commit the same change properly with the message `Add the oven list`.
+  Then prove it: create `oven.md` holding the single line `Rack oven: 25 minutes`, stage it, try to commit with the message `add the oven list`, and save what the hooks said into `rejected.txt`. The `pre-commit` hook writes to the same place, so its line lands in there too. Finally commit the same change properly with the message `Add the oven list`.
 setup: |
   HOOKS_DIR=/home/learner/lab/advanced-git/message
   HOOKS_SHAPE=armed

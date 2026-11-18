@@ -1,7 +1,7 @@
 ---
 id: rebuilding-the-utility-types
 title: "Rebuilding the utility types"
-summary: "The standard library's `Partial`, `Readonly` and `Pick` are not compiler magic — each is a one-line mapped type, and now you can write them. `Partial<T>` adds `?` to every member, `Readonly<T>` adds `readonly`, and `Pick<T, K>` maps over a chosen subset of keys with a `K extends keyof T` constraint. This lesson rebuilds all three from scratch, proves each is interchangeable with the real one by assigning across them, and shows the constraint on `Pick` rejecting a key the type does not have. Reading these as plain mapped types takes the mystery out of every utility type you will meet."
+summary: "The standard library's `Partial`, `Readonly` and `Pick` are not compiler magic. Each is a one-line mapped type, and now you can write them. `Partial<T>` adds `?` to every member, `Readonly<T>` adds `readonly`, and `Pick<T, K>` maps over a chosen subset of keys with a `K extends keyof T` constraint. This lesson rebuilds all three from scratch, proves each is interchangeable with the real one by assigning across them, and shows the constraint on `Pick` rejecting a key the type does not have. Reading these as plain mapped types takes the mystery out of every utility type you will meet."
 minutes: 25
 objectives:
   - "Rebuild `Partial<T>` as a mapped type that adds `?`"
@@ -76,7 +76,7 @@ declare const r: R;
 declare const named: Named;
 ```
 
-Each is one line. `MyPartial` loops and adds `?`; `MyReadonly` loops and adds `readonly`; `MyPick` loops over `K` — a subset of keys, constrained to `keyof T` so you cannot pick a key that is not there — and copies each value with `T[P]`. These are, member for member, the definitions in the standard library.
+Each is one line. `MyPartial` loops and adds `?`; `MyReadonly` loops and adds `readonly`; `MyPick` loops over `K` (a subset of keys, constrained to `keyof T` so you cannot pick a key that is not there), and copies each value with `T[P]`. These are, member for member, the definitions in the standard library.
 
 ```quiz
 id: mt-rebuild-pick
@@ -92,7 +92,7 @@ explain: "The constraint `K extends keyof T` ties the chosen keys to the type's 
 
 ## Proving they are interchangeable
 
-A rebuilt utility is not just similar to the library's — it is the same type, so the two are mutually assignable. Assign a library `Partial<User>` into your `MyPartial<User>` and back again, with no error:
+A rebuilt utility is not just similar to the library's. It is the same type, so the two are mutually assignable. Assign a library `Partial<User>` into your `MyPartial<User>` and back again, with no error:
 
 ```console runnable
 $ cat > equiv.ts <<'EOF'
@@ -110,11 +110,11 @@ $ echo "exit $?"
 exit 0
 ```
 
-Both assignments type-check. `MyPartial<User>` and `Partial<User>` resolve to the identical shape `{ id?: number; name?: string }`, so the compiler treats them as the same type — structural typing at work. Your hand-built version is a drop-in for the real one.
+Both assignments type-check. `MyPartial<User>` and `Partial<User>` resolve to the identical shape `{ id?: number; name?: string }`, so the compiler treats them as the same type: structural typing at work. Your hand-built version is a drop-in for the real one.
 
 ## The constraint catches a bad key
 
-The `K extends keyof T` constraint on `MyPick` is not decoration — it rejects a key the type does not have, at the point you name it:
+The `K extends keyof T` constraint on `MyPick` is not decoration. It rejects a key the type does not have, at the point you name it:
 
 ```console runnable
 $ cat > pickbad.ts <<'EOF'
@@ -132,7 +132,7 @@ pickbad.ts(3,25): error TS2344: Type '"email"' does not satisfy the constraint '
 ```mistakes
 - **Writing `Pick` without the constraint.** `type MyPick<T, K> = { [P in K]: T[P] }` fails, because `T[P]` is only valid when `P` is a key of `T`. The `K extends keyof T` constraint is what makes `T[P]` legal.
 - **Thinking a rebuilt utility is a different type.** Structural typing means `MyPartial<T>` and `Partial<T>` are interchangeable when they resolve to the same shape. You are not making a copy; you are writing the same type.
-- **Reaching for a hand-built utility in real code.** Now that you understand them, use the built-in `Partial`, `Readonly`, `Pick`, `Record` and `Required` — they are tested and recognized. Rebuild them to learn, not to ship.
+- **Reaching for a hand-built utility in real code.** Now that you understand them, use the built-in `Partial`, `Readonly`, `Pick`, `Record` and `Required`. They are tested and recognized. Rebuild them to learn, not to ship.
 - **Expecting `Pick` to deep-pick.** `Pick<T, K>` selects top-level keys only. There is no path syntax; to reach nested members you compose `Pick` with indexed access or another mapped type.
 ```
 

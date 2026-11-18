@@ -1,7 +1,7 @@
 ---
 id: protected-branches-and-review-status
 title: "Protected branches and review status"
-summary: "A protected branch is a rule a server applies to a push. This lesson installs a pre-receive hook that reads a service's review and check records, runs it by hand to see its verdict, then pushes against it: no actor, no approval, a self-approval, no checks, a failed check, and finally a clean landing — followed by one more commit, which the earlier approval does not authorize, and by a deletion and a rewrite the branch refuses outright while an ordinary branch moves freely."
+summary: "A protected branch is a rule a server applies to a push. This lesson installs a pre-receive hook that reads a service's review and check records, runs it by hand to see its verdict, then pushes against it: no actor, no approval, a self-approval, no checks, a failed check, and finally a clean landing, followed by one more commit, which the earlier approval does not authorize, and by a deletion and a rewrite the branch refuses outright while an ordinary branch moves freely."
 minutes: 70
 objectives:
   - "Install a pre-receive hook in a bare repository and advertise push options"
@@ -35,11 +35,11 @@ resources:
 
 ## A protected branch is a rule about a push
 
-Everything a hosting service calls branch protection happens at one moment: a push arrives, and the server decides whether to let the ref move. Approvals, required checks, "dismiss stale reviews", "include administrators", no force pushes, no deletions — each of those is a condition the server tests against the push in front of it, and the whole decision is yes or no.
+Everything a hosting service calls branch protection happens at one moment: a push arrives, and the server decides whether to let the ref move. Approvals, required checks, "dismiss stale reviews", "include administrators", no force pushes, no deletions: each of those is a condition the server tests against the push in front of it, and the whole decision is yes or no.
 
 That makes it something you can hold in one hand. The server's side of this lab is a bare repository, a JSON file holding what the service knows, and one `pre-receive` hook that reads both and exits zero or non-zero. Nothing else is involved.
 
-The important part is not the hook. It is what the records can and cannot say. A review names a commit. A check run names a commit. Neither names a branch, and neither names a proposal — so the question the server can answer precisely is "has *this* commit been approved and checked", and every other question is a guess. That is why a push of one more commit, however small, lands you back at the start: the thing in front of the server has never been reviewed by anybody.
+The important part is not the hook. It is what the records can and cannot say. A review names a commit. A check run names a commit. Neither names a branch, and neither names a proposal, so the question the server can answer precisely is "has *this* commit been approved and checked", and every other question is a guess. That is why a push of one more commit, however small, lands you back at the start: the thing in front of the server has never been reviewed by anybody.
 
 ## What the lab holds
 
@@ -79,7 +79,7 @@ $ ls /srv/git/gate/yard.git/hooks/pre-receive
 ls: cannot access '/srv/git/gate/yard.git/hooks/pre-receive': No such file or directory
 ```
 
-The records are a smaller version of the store from the previous lesson: the protected branches, the reviews and the check runs, all empty to begin with. `gate.records` in the repository's own configuration is how the hook finds the file, so the hook has no path baked into it. And there is no hook yet — the `ls` of the hooks directory fails on purpose.
+The records are a smaller version of the store from the previous lesson: the protected branches, the reviews and the check runs, all empty to begin with. `gate.records` in the repository's own configuration is how the hook finds the file, so the hook has no path baked into it. And there is no hook yet: the `ls` of the hooks directory fails on purpose.
 
 ## The rules
 
@@ -201,7 +201,7 @@ $ (cd /srv/git/gate/yard.git && printf '%s %s refs/heads/main\n' $M $M | GIT_PUS
 1204651 has no approval from anybody other than day-baker
 ```
 
-This is worth doing before any push, and worth remembering whenever a hook misbehaves. A hook is a program that reads lines of `<old> <new> <ref>` on standard input and exits; nothing stops you from feeding it a line yourself. Here the same commit is given as both the old and the new value — a push that moves nothing — so the ancestor test passes and the verdict comes from the records.
+This is worth doing before any push, and worth remembering whenever a hook misbehaves. A hook is a program that reads lines of `<old> <new> <ref>` on standard input and exits; nothing stops you from feeding it a line yourself. Here the same commit is given as both the old and the new value (a push that moves nothing) so the ancestor test passes and the verdict comes from the records.
 
 Both verdicts are refusals: the first because no actor was given, the second because nothing has been approved. No push was involved, nothing was written, and the hook has already told us what it thinks.
 
@@ -278,7 +278,7 @@ error: failed to push some refs to '/srv/git/gate/yard.git'
 
 `record.sh` is what a service writes when somebody presses the approve button: a row naming a person, a verdict and a commit. The check branch replaces an earlier result for the same check and the same commit, which is what happens when a check is run again.
 
-The approval is there, for the right commit, and the push is still refused — because the approver and the pusher are the same person. That rule is the reason review exists, and it is a rule about people, not about commits: the record is perfectly valid, it just cannot authorize its author's own push.
+The approval is there, for the right commit, and the push is still refused, because the approver and the pusher are the same person. That rule is the reason review exists, and it is a rule about people, not about commits: the record is perfectly valid, it just cannot authorize its author's own push.
 
 The hook prints what it did find, as every refusal should. A message that says only no is a message somebody will have to debug.
 
@@ -325,7 +325,7 @@ $ git -C /srv/git/gate/yard.git log --oneline -1 main
 c712903 Note the compost day
 ```
 
-A failing check names itself in the refusal. Recording `tests` again, with `success`, replaces that result rather than adding a second one — the records hold one result per check per commit.
+A failing check names itself in the refusal. Recording `tests` again, with `success`, replaces that result rather than adding a second one: the records hold one result per check per commit.
 
 With an approval from somebody else and two passing runs, the push lands, and the hook says so on its way out: the commit, who approved it, how many checks passed. The bare repository's `main` is now the commit that was reviewed, which is the only thing branch protection was ever for.
 
@@ -351,7 +351,7 @@ $ git -C /srv/git/gate/yard.git rev-parse --short main
 c712903
 ```
 
-This is the lesson. The new commit is small, the previous one is approved, the branch is the same branch, the person is the same person — and the push is refused, because the records hold approvals for `c712903` and the thing being pushed is `495bdc2`.
+This is the lesson. The new commit is small, the previous one is approved, the branch is the same branch, the person is the same person. And the push is refused, because the records hold approvals for `c712903` and the thing being pushed is `495bdc2`.
 
 A hosting service with "dismiss stale reviews" turned off will show you a green check mark here. It is not lying: somebody did approve something. It is answering a question about the proposal, while the server is answering a question about the commit. The two answers come apart the moment anybody pushes again, and the second one is the one that decides whether your code runs in production.
 
@@ -402,7 +402,7 @@ $ git -C work reset -q --hard origin/main
 
 Two refusals that have nothing to do with reviews.
 
-A deletion arrives with an all-zeroes new value, and a protected branch refuses it before looking at any record. A rewrite — the local branch moved back a commit and the push forced — is refused by the ancestor test, with both short hashes in the message so the person pushing can see which way the branch was being dragged.
+A deletion arrives with an all-zeroes new value, and a protected branch refuses it before looking at any record. A rewrite (the local branch moved back a commit and the push forced) is refused by the ancestor test, with both short hashes in the message so the person pushing can see which way the branch was being dragged.
 
 Git has switches of its own for these two, `receive.denyDeletes` and `receive.denyNonFastForwards`, and they apply to every ref in the repository. The hook tests the branches the records name instead, which is why the next block can push freely.
 

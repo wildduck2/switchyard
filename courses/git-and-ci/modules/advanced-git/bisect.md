@@ -145,7 +145,7 @@ $ git log --oneline | wc -l
 16
 ```
 
-`20.5` is the symptom. `git show b7084b2:total.sh` prints the version of the file that the first commit holds — `git show <commit>:<path>` reads a file out of history without checking anything out — and piping it into `sh` runs that old version against today's `prices.txt`. It prints `20.50`. So the data is fine and the script changed.
+`20.5` is the symptom. `git show b7084b2:total.sh` prints the version of the file that the first commit holds (`git show <commit>:<path>` reads a file out of history without checking anything out) and piping it into `sh` runs that old version against today's `prices.txt`. It prints `20.50`. So the data is fine and the script changed.
 
 Sixteen commits. Checking them one at a time, oldest first, is sixteen checkouts and sixteen runs in the worst case. Halving the range instead takes four, because four doublings get you past sixteen. That is what `git bisect` does, and the saving grows the way a logarithm does: a thousand commits is ten questions.
 
@@ -193,7 +193,7 @@ dde8696 Note Tuesday in the diary
 
 As soon as Git has both ends it works out the midpoint, checks it out, and tells you how much is left: `Bisecting: 7 revisions left to test after this (roughly 3 steps)`. That is the whole user interface. You are now on a detached HEAD at the commit Git wants an answer about, and `git status` says so, along with the reminder that `git bisect reset` is how you leave.
 
-`git bisect view --oneline` lists the commits still under suspicion — everything reachable from the bad end that is not reachable from the good one. Fifteen commits, one of which is the first bad one.
+`git bisect view --oneline` lists the commits still under suspicion: everything reachable from the bad end that is not reachable from the good one. Fifteen commits, one of which is the first bad one.
 
 ## Walking the halves
 
@@ -253,11 +253,11 @@ Four answers and it is over. Read what happened at each step:
 
 - `0078e96 Note Sunday in the diary` prints `20.50`, so it is good, and everything older than it is out of the search. `7 revisions left` becomes `3`.
 - `ab11d94 Note the second Wednesday in the diary` prints `20.5`, so it is bad, and everything newer than it is out. `3` becomes `1`.
-- `7ace116 Move the total script into bin` cannot be tested at all: at that commit there is no `total.sh` at the top level, so the shell cannot open it and the command fails with status 2. This is what `git bisect skip` is for — it tells Git "I cannot answer about this one, give me a different one". Git picks the neighbouring commit instead.
+- `7ace116 Move the total script into bin` cannot be tested at all: at that commit there is no `total.sh` at the top level, so the shell cannot open it and the command fails with status 2. This is what `git bisect skip` is for: it tells Git "I cannot answer about this one, give me a different one". Git picks the neighbouring commit instead.
 - `e3ae60d Call the moved script from the top level` prints `20.5`: bad.
 - `ee84143 Tidy the total script` prints `20.5`: bad, and there is nothing left between it and the last good commit.
 
-So Git names it. `ee84143f45ed4c1e1f315e9b4b7505e48cda6cfd is the first bad commit`, with the commit shown in full underneath — and the diffstat says `total.sh | 2 +-`, one line changed. That is the commit that replaced `printf "%.2f\n", total` with `print total`.
+So Git names it. `ee84143f45ed4c1e1f315e9b4b7505e48cda6cfd is the first bad commit`, with the commit shown in full underneath, and the diffstat says `total.sh | 2 +-`, one line changed. That is the commit that replaced `printf "%.2f\n", total` with `print total`.
 
 A skipped commit does not vanish from the search; it stays in the range as an unknown. If the first bad commit turns out to be one Git could not rule out, it says so, listing every candidate rather than naming one.
 
@@ -309,7 +309,7 @@ The status is the whole interface, and it has three parts:
 
 - `0` means good.
 - `1` to `127`, apart from `125`, means bad.
-- `125` means this commit cannot be tested — the same as `git bisect skip`.
+- `125` means this commit cannot be tested, the same as `git bisect skip`.
 - `128` and above aborts the bisect, which is how a test says "something is badly wrong, stop".
 
 ```console runnable
@@ -359,7 +359,7 @@ Switched to branch 'main'
 
 The script is three lines: refuse to answer if `total.sh` is not there, otherwise compare the output with `20.50`. `test` exits `0` when the comparison holds and `1` when it does not, which is exactly what `git bisect run` wants, so there is nothing else to write.
 
-`test.sh` is not committed. That matters: `git bisect` checks out a different commit at every step, and an untracked file is left alone by a checkout while a tracked one would be replaced by whatever that commit holds — or would stop the checkout. Keep the test outside the commits being tested, either untracked like this or somewhere else on disk entirely.
+`test.sh` is not committed. That matters: `git bisect` checks out a different commit at every step, and an untracked file is left alone by a checkout while a tracked one would be replaced by whatever that commit holds, or would stop the checkout. Keep the test outside the commits being tested, either untracked like this or somewhere else on disk entirely.
 
 The run took the same five steps the hand walk took, skipped the same commit for the same reason, and named the same commit. `running 'sh' 'test.sh'` is Git echoing the command before each step, and `bisect found first bad commit` is the line that says the run ended properly rather than by running out of commits.
 
@@ -402,7 +402,7 @@ $ git bisect reset
 Already on 'main'
 ```
 
-`git bisect replay <file>` reads a log back and re-runs the decisions in it. Nothing is re-tested — the file already holds the answers — so it finishes immediately at the same verdict.
+`git bisect replay <file>` reads a log back and re-runs the decisions in it. Nothing is re-tested (the file already holds the answers) so it finishes immediately at the same verdict.
 
 It is most useful when a hunt went wrong. If you answered one step incorrectly, you can edit that line out of the log file and replay the rest, instead of starting from nothing.
 
@@ -489,7 +489,7 @@ $ git status --short
 
 Two decimal places back, the test passes, and the fix is one commit on top. Finding the commit was the work; the change itself was obvious once the diffstat said `total.sh | 2 +-`.
 
-`git status --short` still lists `hunt.txt` and `test.sh` as untracked, which is right — they are the hunt, not the project. The repository has one more commit and nothing else has moved.
+`git status --short` still lists `hunt.txt` and `test.sh` as untracked, which is right: they are the hunt, not the project. The repository has one more commit and nothing else has moved.
 
 ## What to remember
 
@@ -499,7 +499,7 @@ Two decimal places back, the test passes, and the fix is one commit on top. Find
 
 `git bisect log` records the hunt and `git bisect replay` repeats it. `--term-old` and `--term-new` let you hunt for something other than a bug.
 
-The whole thing rests on having a test you can run at an old commit — which is a reason to keep tests cheap to run and independent of the rest of the project, and a thread picked up again in [[testing-in-pipelines]]. For hunting through history by hand, without a test to run, [[inspecting-history]] has the searching commands, and [[debugging-and-automation]] goes further into scripting Git itself.
+The whole thing rests on having a test you can run at an old commit, which is a reason to keep tests cheap to run and independent of the rest of the project, and a thread picked up again in [[testing-in-pipelines]]. For hunting through history by hand, without a test to run, [[inspecting-history]] has the searching commands, and [[debugging-and-automation]] goes further into scripting Git itself.
 
 ```quiz
 id: bisect-how-many
@@ -546,7 +546,7 @@ options:
   - "Discards the answers so far and starts the same hunt again from the beginning"
   - "Marks the current commit as neither good nor bad"
   - "Undoes the commit that the bisect identified"
-explain: "It is how you leave. Until it runs you are on a detached HEAD in the middle of a search, and git status keeps saying so. To start the same hunt again, reset first and then start again — or replay a saved log."
+explain: "It is how you leave. Until it runs you are on a detached HEAD in the middle of a search, and git status keeps saying so. To start the same hunt again, reset first and then start again, or replay a saved log."
 ```
 
 ```task
@@ -557,7 +557,7 @@ goal: |
 
   Find the first commit where the output stopped being `20.50`, answering each step yourself.
 
-  Write the short hash of that commit — seven characters, as `git rev-parse --short` prints it — into `culprit.txt`, and leave the repository back on `main` with the bisect session finished.
+  Write the short hash of that commit (seven characters, as `git rev-parse --short` prints it) into `culprit.txt`, and leave the repository back on `main` with the bisect session finished.
 setup: |
   BISECT_DIR=/home/learner/lab/advanced-git/hunt
   @include shared/bisect-start.sh
@@ -701,7 +701,7 @@ solution: |
 id: bisect-your-own-words
 title: Hunt with your own two words
 goal: |
-  `~/lab/advanced-git/hunt-terms/` is the sixteen commits again. Nothing here is a bug exactly — the script's output format changed — so run the hunt with your own names for the two states instead of `good` and `bad`.
+  `~/lab/advanced-git/hunt-terms/` is the sixteen commits again. Nothing here is a bug exactly (the script's output format changed), so run the hunt with your own names for the two states instead of `good` and `bad`.
 
   Start a session whose old state is called `works` and whose new state is called `broken`, in a `git bisect start` of its own with no commits named on it. Then mark the tip `broken` and `b7084b2` `works`, and let `git bisect run` finish the hunt with a `test.sh` of the same kind as before.
 
@@ -712,7 +712,7 @@ setup: |
 hints:
   - 'git bisect start --term-old=works --term-new=broken sets the words for the session.'
   - 'From then on the commands are git bisect works and git bisect broken; git bisect terms prints which is which.'
-  - 'git bisect run works unchanged — the exit statuses mean the same thing whatever the states are called.'
+  - 'git bisect run works unchanged: the exit statuses mean the same thing whatever the states are called.'
 checks:
   - name: found.txt names the commit the run identified
     run: cd /home/learner/lab/advanced-git/hunt-terms && cat found.txt

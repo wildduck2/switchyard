@@ -29,8 +29,8 @@ resources:
 
 Every lesson so far has queried tables that were already there. This one makes them. `CREATE TABLE`
 is a short statement with a long shadow: it writes rows into half a dozen catalog tables, opens a
-file on disk, adds six columns you did not ask for, and fixes decisions — the column order, the
-types, the schema — that are awkward to change afterwards.
+file on disk, adds six columns you did not ask for, and fixes decisions (the column order, the
+types, the schema) that are awkward to change afterwards.
 
 The statement itself is a name and a list of name-and-type pairs:
 
@@ -58,7 +58,7 @@ $ psql -c "\d book"
 
 ```
 
-Four things to read there. The title says `public.book`, not `book` — every table lives in a
+Four things to read there. The title says `public.book`, not `book`: every table lives in a
 schema, and this one landed in `public`. The types came back expanded: `int` is a 32-bit integer
 whose spelled-out name is `integer`. `Collation` is empty because none was asked for and the text
 column takes the database default. `Nullable` is empty because nothing forbids a null yet, and
@@ -81,7 +81,7 @@ Access method: heap
 
 `Storage` is `plain` for the two integers and `extended` for the text: a fixed-width value is
 always stored in the row, while a variable-width one may be compressed and moved out of it. The
-`Access method` line says `heap`, the default table structure — rows in 8kB pages, in no
+`Access method` line says `heap`, the default table structure: rows in 8kB pages, in no
 particular order.
 
 ## The row the server wrote
@@ -104,12 +104,12 @@ has_toast   | t
 
 `relkind` is `r` for an ordinary table. `relnatts` is the number of columns you declared.
 `relhasindex` is false because nothing has created one. `reltuples` is -1, which means nobody has
-counted the rows yet — not zero, which would be a claim. `relpages` is 0 because the file has no
+counted the rows yet: not zero, which would be a claim. `relpages` is 0 because the file has no
 pages in it. The last two columns are the subject of the next two sections.
 
 ## The columns it wrote
 
-The columns live in `pg_attribute`, one row each, keyed by the table's oid — which
+The columns live in `pg_attribute`, one row each, keyed by the table's oid, which
 `'book'::regclass` produces from the name:
 
 ```console runnable
@@ -129,7 +129,7 @@ $ psql -c "select attnum, attname, atttypid::regtype as type, attlen, attalign, 
 ```
 
 Nine rows for a three-column table. `attnum` numbers your columns from 1 in the order you wrote
-them, and that number is how the row is stored for ever — the name is a label on top of it.
+them, and that number is how the row is stored for ever: the name is a label on top of it.
 `attlen` is the width in bytes, and -1 means variable, which is what makes `text` different in kind
 from `integer` and not merely wider. `attalign` is the alignment the value needs: `i` for four
 bytes, `s` for two, `d` for eight, `c` for one. `attnotnull` and `atthasdef` are the two columns
@@ -169,7 +169,7 @@ $ psql -c "select ctid, id, title from book"
 (1 row)
 ```
 
-`(0,1)` is page 0, slot 1 — the first row of the first page.
+`(0,1)` is page 0, slot 1: the first row of the first page.
 
 ## The portable version
 
@@ -233,7 +233,7 @@ pg_toast_25934|pg_toast
 ```
 
 A table with any variable-width column gets a second table, in the `pg_toast` schema, named after
-the main table's oid — so that number differs on your machine too. Values too large for a page go
+the main table's oid, so that number differs on your machine too. Values too large for a page go
 there in pieces, compressed, and the row keeps a pointer to them. That is what `Storage: extended`
 meant. A table whose every column is fixed-width needs no such thing:
 
@@ -269,7 +269,7 @@ CREATE TABLE
 ```
 
 Read the second one carefully. It says `CREATE TABLE`, the same tag as a real creation, and the
-table still has its three original columns — the `(id int)` you just asked for was ignored
+table still has its three original columns: the `(id int)` you just asked for was ignored
 entirely. `IF NOT EXISTS` means *if a table of this name exists, do nothing*, not *make the table
 look like this*. That is why it is safe in a setup script and useless as a migration.
 
@@ -374,7 +374,7 @@ $ psql -c "select * from void"
 
 `\d` prints a header with nothing under it, and `select *` prints a separator line and a row count
 with no columns between them. Two rows exist and are indistinguishable, which is the clearest
-demonstration in this course that a row is not its values — it is a slot that holds them.
+demonstration in this course that a row is not its values: it is a slot that holds them.
 
 ```console runnable
 $ psql -q -c "DROP TABLE void"
@@ -395,7 +395,7 @@ The path is `"$user", public`: a schema named after the connecting role if one e
 `public`. The first entry that exists is where an unqualified `CREATE TABLE` writes, and there is
 no schema called `learner`, so `public` wins.
 
-Qualify the name and the table goes elsewhere — and a second table of the same name is then no
+Qualify the name and the table goes elsewhere, and a second table of the same name is then no
 conflict at all:
 
 ```console runnable
@@ -499,8 +499,8 @@ $ psql -c "select relname, relkind, relnatts, relpages from pg_class where relna
 `S` is a sequence, `i` an index, `r` an ordinary table, `v` a view. The sequence has three columns
 of its own and one page on disk, because a sequence is a one-row table. The index has one column
 and two pages. The view has three columns and no pages at all, because it stores a query rather
-than rows. There are more kinds — `m` for a materialised view, `p` for a partitioned table, `c`
-for a composite type, `t` for a TOAST table — and `relnatts` and `relpages` mean the same thing for
+than rows. There are more kinds: `m` for a materialised view, `p` for a partitioned table, `c`
+for a composite type, `t` for a TOAST table, and `relnatts` and `relpages` mean the same thing for
 all of them.
 
 ```console runnable
@@ -621,8 +621,8 @@ LINE 1: select * from ghost
 ```
 
 That is worth more than it looks: a migration that creates four tables and fails on the fourth can
-leave the database exactly as it found it. MySQL cannot do this — DDL there commits the
-transaction around it — which is why migration tools treat the two engines differently.
+leave the database exactly as it found it. MySQL cannot do this (DDL there commits the
+transaction around it) which is why migration tools treat the two engines differently.
 
 ## What the server knows before you count
 
@@ -651,7 +651,7 @@ $ psql -q -c "DROP TABLE est"
 Those two columns are the planner's estimate, not a count, and they are written by `ANALYZE`,
 `VACUUM` and the autovacuum daemon rather than by the statement that changed the rows. Run the
 first query a minute later rather than immediately and you may find the numbers filled in anyway,
-because the daemon got there first — which is exactly why a fixture in this course ends with an
+because the daemon got there first, which is exactly why a fixture in this course ends with an
 explicit `ANALYZE`. It makes the plan predictable now instead of a minute from now, and
 [[explain-and-the-planner]] is where those numbers are spent.
 

@@ -1064,7 +1064,7 @@ slirp4netns with the `builtin` port driver is one of several pairs. The docs com
 | `gvisor-tap-vsock` | `gvisor-tap-vsock` | Slow | Slow | ❌ | ✅ | Not recommended. Use `builtin` port driver instead. |
 | `slirp4netns` | `slirp4netns` | Slow | Slow | ✅ | ✅ | |
 | `pasta` | `implicit` | Slow | Fast | ✅ | ✅ | Experimental; Needs pasta version 2023_12_04 or later |
-| `pasta` | `pesto` | — | — | — | — | IPv4 only; needs Docker Engine 29.8+ |
+| `pasta` | `pesto` | n/a | n/a | n/a | n/a | IPv4 only; needs Docker Engine 29.8+ |
 | `lxc-user-nic` | `builtin` | Fast | Fast | ✅ (*) | ❌ | Experimental |
 | `bypass4netns` | `bypass4netns` | Fast | Fast | ✅ | ✅ | Not integrated to RootlessKit as it needs a custom seccomp profile |
 
@@ -1605,7 +1605,7 @@ exec /bin/true: resource temporarily unavailable
 started
 ```
 
-- **`exec /bin/true: resource temporarily unavailable`** with `nproc=4`, and **`started`** with `nproc=6`. runc's own process switches to UID 2000 before it runs the command, and its threads already count against the limit at that moment. execve(2): "EAGAIN (since Linux 3.1) Having changed its real UID using one of the set*uid() calls, the caller was—and is now still—above its RLIMIT_NPROC resource limit (see setrlimit(2))."
+- **`exec /bin/true: resource temporarily unavailable`** with `nproc=4`, and **`started`** with `nproc=6`. runc's own process switches to UID 2000 before it runs the command, and its threads already count against the limit at that moment. execve(2): "EAGAIN (since Linux 3.1) Having changed its real UID using one of the set*uid() calls, the caller was, and is now still, above its RLIMIT_NPROC resource limit (see setrlimit(2))."
 
 ```console runnable
 $ docker run --rm --user 2000 --ulimit nproc=3 alpine:3.22 sh -c 'for i in 1 2 3; do sleep 2 & done; wait'

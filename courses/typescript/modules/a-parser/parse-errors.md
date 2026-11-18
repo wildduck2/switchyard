@@ -10,7 +10,7 @@ objectives:
   - "Reject trailing tokens after an otherwise complete statement"
   - "Explain fail-fast versus error recovery, and which this parser uses"
 sources:
-  - title: "Crafting Interpreters: Parsing Expressions — Syntax Errors"
+  - title: "Crafting Interpreters: Parsing Expressions (Syntax Errors)"
     url: https://craftinginterpreters.com/parsing-expressions.html#syntax-errors
   - title: "MDN: Error and custom error types"
     url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Error
@@ -24,12 +24,12 @@ resources:
   - title: "Error recovery in parsing"
     url: https://craftinginterpreters.com/parsing-expressions.html#synchronizing-a-recursive-descent-parser
     kind: docs
-    note: "What a larger parser does to report several errors in one pass — synchronising to a known token and continuing. Context for why this parser stops at the first error instead."
+    note: "What a larger parser does to report several errors in one pass, synchronising to a known token and continuing. Context for why this parser stops at the first error instead."
 ---
 
 ## An error needs a place
 
-Up to now every failure was a bare `throw new Error("Expected ...")`. That tells you *what* went wrong but not *where*, and in a query of any length "expected a value" with no location is a riddle. The fix is to attach the token the parser was looking at when it gave up — and every token already carries its position, because the lexer recorded `line` and `column` on each one.
+Up to now every failure was a bare `throw new Error("Expected ...")`. That tells you *what* went wrong but not *where*, and in a query of any length "expected a value" with no location is a riddle. The fix is to attach the token the parser was looking at when it gave up, and every token already carries its position, because the lexer recorded `line` and `column` on each one.
 
 A small subclass of `Error` holds that token:
 
@@ -47,7 +47,7 @@ export class ParseError extends Error {
 }
 ```
 
-`ParseError extends Error`, so it is a normal exception — it can be thrown, caught, and has a `message` and a stack. What it adds is the `token` field: the exact token where parsing failed, with its `line`, `column`, and `text`. Setting `this.name = "ParseError"` makes the class show up by that name in a stack trace. A caller that catches one can read `err.token.line` and `err.token.column` and point at the source.
+`ParseError extends Error`, so it is a normal exception: it can be thrown, caught, and has a `message` and a stack. What it adds is the `token` field: the exact token where parsing failed, with its `line`, `column`, and `text`. Setting `this.name = "ParseError"` makes the class show up by that name in a stack trace. A caller that catches one can read `err.token.line` and `err.token.column` and point at the source.
 
 ## Every failure flows through `expect`
 
@@ -77,7 +77,7 @@ explain: "The token is the single source of truth for where and what: `token.lin
 
 ## Rejecting trailing junk
 
-There is a gap the clause-parsing left open: `parseSelect` stops once it has the clauses, so `SELECT * FROM users garbage` parses the valid prefix and silently ignores `garbage`. A complete parse should consume **all** the input — anything left over is an error. The check is one line, because the lexer put an `EOF` token at the end: after the statement, the next token must be `EOF`.
+There is a gap the clause-parsing left open: `parseSelect` stops once it has the clauses, so `SELECT * FROM users garbage` parses the valid prefix and silently ignores `garbage`. A complete parse should consume **all** the input: anything left over is an error. The check is one line, because the lexer put an `EOF` token at the end: after the statement, the next token must be `EOF`.
 
 ```ts
 parseSelect(): SelectStatement {
@@ -115,7 +115,7 @@ SELECT * FROM users WHERE (age > 18  ->  Expected a closing ) but found "end of 
 SELECT * FROM users extra  ->  Unexpected trailing token "extra" (line 1, column 21)
 ```
 
-Each message names what was expected, what was found, and exactly where. `SELECT id users` is missing its `FROM`, caught at column 11 where `users` sits. `SELECT FROM users` has no column before `FROM`, so `parseColumns` demanded a name and found the `FROM` keyword at column 8. The unclosed `(age > 18` runs to the end: the parser wanted a `)` and hit `end of input`. And `SELECT * FROM users extra` is a complete statement with a stray `extra` — the trailing-token guard, pointing at column 21. The code that produced these just catches the `ParseError` and reads its token:
+Each message names what was expected, what was found, and exactly where. `SELECT id users` is missing its `FROM`, caught at column 11 where `users` sits. `SELECT FROM users` has no column before `FROM`, so `parseColumns` demanded a name and found the `FROM` keyword at column 8. The unclosed `(age > 18` runs to the end: the parser wanted a `)` and hit `end of input`. And `SELECT * FROM users extra` is a complete statement with a stray `extra`: the trailing-token guard, pointing at column 21. The code that produced these just catches the `ParseError` and reads its token:
 
 ```ts
 try {
@@ -129,13 +129,13 @@ try {
 }
 ```
 
-The `instanceof ParseError` check is what makes the position available: inside that branch the type is narrowed to `ParseError`, so `err.token` is known to exist. Anything that is not a `ParseError` is re-thrown unchanged — a real bug should not be swallowed by the error reporter.
+The `instanceof ParseError` check is what makes the position available: inside that branch the type is narrowed to `ParseError`, so `err.token` is known to exist. Anything that is not a `ParseError` is re-thrown unchanged. A real bug should not be swallowed by the error reporter.
 
 ## Fail fast, or recover?
 
 The objective mentions recovering "where sensible," so be precise about what this parser does. It **fails fast**: the first `ParseError` stops the parse and propagates out. It does not try to skip past the bad token and keep going to report a second error in the same run.
 
-That is the right call for a parser this size. Error **recovery** — synchronising to a known boundary like the next statement and continuing so one run can report several errors — earns its keep in a compiler parsing thousands of lines, where re-running after each fix is slow. It also risks cascading nonsense: a parser that guesses how to recover often invents errors that are not really there. For a single SQL statement, one precise, well-located error is more useful than three speculative ones, and "recover where sensible" sensibly means: here, do not. The lever you have already pulled toward good errors is precision — the exact token, the exact column — not quantity.
+That is the right call for a parser this size. Error **recovery** (synchronising to a known boundary like the next statement and continuing so one run can report several errors) earns its keep in a compiler parsing thousands of lines, where re-running after each fix is slow. It also risks cascading nonsense: a parser that guesses how to recover often invents errors that are not really there. For a single SQL statement, one precise, well-located error is more useful than three speculative ones, and "recover where sensible" sensibly means: here, do not. The lever you have already pulled toward good errors is precision (the exact token, the exact column), not quantity.
 
 ```quiz
 id: pe-trailing-guard
@@ -153,10 +153,10 @@ explain: "`parseSelect` consumes the clauses and returns as soon as it has them,
 
 ```mistakes
 - **Throwing a string or a plain `Error`.** `throw "bad token"` loses the position and cannot be caught by type. A `ParseError` subclass with the token lets callers narrow with `instanceof` and read `token.line`/`token.column`.
-- **Formatting the position inside the parser.** Baking `(line 1, column 11)` into the message means every caller gets the parser's formatting. Carry the token and let the reporter decide how to show it — a terminal and an editor want different things.
+- **Formatting the position inside the parser.** Baking `(line 1, column 11)` into the message means every caller gets the parser's formatting. Carry the token and let the reporter decide how to show it. A terminal and an editor want different things.
 - **Catching every throw and swallowing it.** A bare `catch {}` around `parse` hides real bugs as if they were parse errors. Check `instanceof ParseError` and re-throw anything else.
-- **Forgetting the trailing-token guard.** Without the `EOF` check a half-valid query parses its prefix and drops the rest silently — the worst kind of bug, because it looks like it worked.
-- **Reporting the previous token's position.** Build the error from `peek()`, the token that failed the check — not from the last token `advance` returned. The failure is where the cursor is now, not where it was.
+- **Forgetting the trailing-token guard.** Without the `EOF` check a half-valid query parses its prefix and drops the rest silently: the worst kind of bug, because it looks like it worked.
+- **Reporting the previous token's position.** Build the error from `peek()`, the token that failed the check, not from the last token `advance` returned. The failure is where the cursor is now, not where it was.
 ```
 
 ## Practice

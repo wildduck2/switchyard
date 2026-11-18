@@ -67,7 +67,7 @@ $ psql -c "select count(*) as authors, (select count(*) from books) as books, (s
 
 Twelve possible pairs, three of which satisfy the condition. That is the definition of an inner join, and it is also the only model you need to predict a result: **the row count is the number of matching pairs**, not the size of either table. A join of a 10-row table to a 1000-row table can return 0 rows or 10000; nothing about the inputs says which.
 
-The server does not actually build the twelve pairs and throw nine away — it picks an algorithm that finds the matches directly — but the answer is defined as if it did, and reasoning that way is never wrong.
+The server does not actually build the twelve pairs and throw nine away (it picks an algorithm that finds the matches directly), but the answer is defined as if it did, and reasoning that way is never wrong.
 
 ## ON, and the older comma form
 
@@ -116,7 +116,7 @@ LINE 1: select id from authors a join books b on b.author_id = a.id
                ^
 ```
 
-The fix is a qualified name — `a.id` or `b.id`. The single-letter aliases above are the usual style for a join of two or three tables; past that, short meaningful names read better than `a`, `b`, `c`, `d`. An alias also replaces the table name entirely: once you write `authors a`, the name `authors` is no longer available in that query.
+The fix is a qualified name: `a.id` or `b.id`. The single-letter aliases above are the usual style for a join of two or three tables; past that, short meaningful names read better than `a`, `b`, `c`, `d`. An alias also replaces the table name entirely: once you write `authors a`, the name `authors` is no longer available in that query.
 
 `select *` works but is rarely what you want, because it returns both tables whole, including the key twice:
 
@@ -153,7 +153,7 @@ $ psql -c "select a.name, b.title, s.region, s.qty from authors a join books b o
 (4 rows)
 ```
 
-Ana now appears three times rather than two, because Tides sold in two regions. That is not a defect — each row is a real author-book-sale triple — but it is the thing that breaks aggregates:
+Ana now appears three times rather than two, because Tides sold in two regions. That is not a defect (each row is a real author-book-sale triple), but it is the thing that breaks aggregates:
 
 ```console runnable
 $ psql -c "select a.name, count(*) as rows, sum(s.qty) as qty from authors a join books b on b.author_id = a.id join sales s on s.book_id = b.id group by a.name order by a.name"
@@ -164,7 +164,7 @@ $ psql -c "select a.name, count(*) as rows, sum(s.qty) as qty from authors a joi
 (2 rows)
 ```
 
-`sum(s.qty)` is right: ten units really were sold. But `count(*)` is 3, and anybody reading it as "Ana's books" is wrong — she has two. The fix in this case is to count the thing you mean:
+`sum(s.qty)` is right: ten units really were sold. But `count(*)` is 3, and anybody reading it as "Ana's books" is wrong: she has two. The fix in this case is to count the thing you mean:
 
 ```console runnable
 $ psql -c "select a.name, count(distinct b.id) as books from authors a join books b on b.author_id = a.id join sales s on s.book_id = b.id group by a.name order by a.name"
@@ -175,7 +175,7 @@ $ psql -c "select a.name, count(distinct b.id) as books from authors a join book
 (2 rows)
 ```
 
-`count(distinct …)` works here and stops working the moment you need to sum a column from the duplicated side — `sum(b.pages)` over those three rows would count Tides twice. The last lesson of this module is the whole story on this, and the general answer, which belongs with [[grouping-and-aggregates]], is to aggregate before joining rather than after.
+`count(distinct …)` works here and stops working the moment you need to sum a column from the duplicated side: `sum(b.pages)` over those three rows would count Tides twice. The last lesson of this module is the whole story on this, and the general answer, which belongs with [[grouping-and-aggregates]], is to aggregate before joining rather than after.
 
 ## Joining on something other than equality
 
@@ -206,7 +206,7 @@ $ psql -c "select b1.title, b2.title from books b1 join books b2 on b1.author_id
 
 One pair: Ana's earlier book and her later one. The `<` makes each pair appear once rather than twice, which an `<>` would not. A later lesson in this module takes self joins further.
 
-Inequality joins are also how you join to a range table — a price list valid between two dates, a tier whose bounds are columns — and the condition is then `on v between t.lo and t.hi`.
+Inequality joins are also how you join to a range table (a price list valid between two dates, a tier whose bounds are columns) and the condition is then `on v between t.lo and t.hi`.
 
 ## The plan
 
@@ -222,7 +222,7 @@ $ psql -c "explain (costs off) select a.name, b.title from authors a join books 
 (5 rows)
 ```
 
-A hash join: build a hash table of the smaller side, scan the larger side, probe. The server has three algorithms — hash join, merge join and nested loop — and chooses between them from the row estimates, the available indexes and the condition. An inequality join cannot be a hash join, because hashing answers only "equal"; that is why a join on `between` is slower than one on `=`, and why the fix is usually an index rather than a rewrite. [[explain-and-the-planner]] is where reading these properly belongs.
+A hash join: build a hash table of the smaller side, scan the larger side, probe. The server has three algorithms (hash join, merge join and nested loop) and chooses between them from the row estimates, the available indexes and the condition. An inequality join cannot be a hash join, because hashing answers only "equal"; that is why a join on `between` is slower than one on `=`, and why the fix is usually an index rather than a rewrite. [[explain-and-the-planner]] is where reading these properly belongs.
 
 The important point for now is that the join you write does not name an algorithm. `JOIN … ON` is a statement of what you want, and the plan is the server's answer to how.
 
@@ -266,7 +266,7 @@ In MySQL, `JOIN` with no `ON` is a cross join, and `CROSS JOIN`, `JOIN` and `INN
 id: inner-row-count
 question: "A 10-row table is inner joined to a 1000-row table. How many rows can the result have?"
 options:
-  - text: "Anything from 0 to 10000 — the count is the number of matching pairs, which neither table size predicts"
+  - text: "Anything from 0 to 10000: the count is the number of matching pairs, which neither table size predicts"
     correct: true
   - text: "Between 10 and 1000, since each row of the smaller table matches at least once"
   - text: "Exactly 1000, since the larger table drives the join"
@@ -278,7 +278,7 @@ explain: "An inner join is the product filtered by the condition. With no matche
 id: inner-null-key
 question: "A books table has one row whose author_id is null. It does not appear in `books JOIN authors ON authors.id = books.author_id`. Why, and what warns you?"
 options:
-  - text: "The comparison with null is null rather than true, so no pair survives — and nothing warns; the row is silently absent"
+  - text: "The comparison with null is null rather than true, so no pair survives, and nothing warns; the row is silently absent"
     correct: true
   - text: "The foreign key constraint excludes it from joins"
   - text: "It appears but with null columns from the other side, which the client hides"
@@ -290,7 +290,7 @@ explain: "An inner join keeps only pairs for which the condition is true, and a 
 id: inner-on-vs-where
 question: "Moving `b.year > 2019` from ON to WHERE leaves an inner join's result unchanged. Why is it still worth putting the join condition in ON?"
 options:
-  - text: "Because the equivalence holds only for inner joins — in an outer join the two give different answers, and the habit is what keeps that right"
+  - text: "Because the equivalence holds only for inner joins: in an outer join the two give different answers, and the habit is what keeps that right"
     correct: true
   - text: "Because the planner can only use an index on a condition written in ON"
   - text: "Because WHERE is evaluated before the join and ON after it"
@@ -307,7 +307,7 @@ options:
   - text: "The join produced a cartesian product; adding DISTINCT to the select list fixes it"
   - text: "count(*) counted the null row; count(b.id) fixes it"
   - text: "GROUP BY needs the book id as well, which restores the count"
-explain: "Each row is a real author-book-sale triple, so nothing is wrong with the data. count(distinct b.id) answers the question asked here, but it does not help when you need to sum a column from the duplicated side — then the sale rows must be aggregated per book before being joined."
+explain: "Each row is a real author-book-sale triple, so nothing is wrong with the data. count(distinct b.id) answers the question asked here, but it does not help when you need to sum a column from the duplicated side. Then the sale rows must be aggregated per book before being joined."
 ```
 
 ```quiz

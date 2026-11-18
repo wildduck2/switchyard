@@ -1,7 +1,7 @@
 ---
 id: credential-helper-selection
 title: "Selecting and testing helpers"
-summary: "Every machine answers the password question differently, and the setting that decides is one string. This lesson reads that string the way Git does — as a bare word, a path or a shell command — writes a helper from scratch and watches it answer, save and delete, then settles the order Git tries its sources in and how to find out which one actually ran. The platform helpers everybody ends up using are named and placed, and so is the one transport that never asks at all."
+summary: "Every machine answers the password question differently, and the setting that decides is one string. This lesson reads that string the way Git does (as a bare word, a path or a shell command), writes a helper from scratch and watches it answer, save and delete, then settles the order Git tries its sources in and how to find out which one actually ran. The platform helpers everybody ends up using are named and placed, and so is the one transport that never asks at all."
 minutes: 75
 objectives:
   - "Read a credential.helper value the three ways Git can: a bare word, an absolute path or a shell command"
@@ -38,7 +38,7 @@ resources:
 
 `credential.helper` holds a string, and Git reads it in one of three ways.
 
-A value with no slash in it — `store`, `cache`, `osxkeychain`, `manager` — is a **bare word**, and Git runs `git credential-<word>`. That is the same mechanism that makes any `git-foo` on your `PATH` available as `git foo`, so a helper is just a program with the right name in the right place.
+A value with no slash in it (`store`, `cache`, `osxkeychain`, `manager`) is a **bare word**, and Git runs `git credential-<word>`. That is the same mechanism that makes any `git-foo` on your `PATH` available as `git foo`, so a helper is just a program with the right name in the right place.
 
 A value starting with `/` is a **path**, and Git runs it directly. The name does not matter, but the path does: only an absolute one is recognised. A relative path, or one written with a `~`, is not a path as far as this rule is concerned, and gets turned into a program name instead.
 
@@ -100,7 +100,7 @@ esac
 $ ls -1 ../vault
 ```
 
-The lab folder holds `tools`, with two programs named `git-credential-vault` and `git-credential-offline` — named that way so the bare-word form can find them later — and an empty `vault` directory. Read `git-credential-vault` now: it is twenty lines, and it is a complete helper. Read the request, pick out `host`, `username` and `password`, and then answer, save or delete. A helper for a real keychain differs from it only in what it does with the entry.
+The lab folder holds `tools`, with two programs named `git-credential-vault` and `git-credential-offline` (named that way so the bare-word form can find them later) and an empty `vault` directory. Read `git-credential-vault` now: it is twenty lines, and it is a complete helper. Read the request, pick out `host`, `username` and `password`, and then answer, save or delete. A helper for a real keychain differs from it only in what it does with the entry.
 
 ## What is already there
 
@@ -123,7 +123,7 @@ $ git credential-osxkeychain get
 git: 'credential-osxkeychain' is not a git command. See 'git --help'.
 ```
 
-`git --exec-path` prints the directory Git searches first for subcommands, and `git-credential-store` turns out to be a symlink to the `git` binary itself — the built-in helpers are compiled in, and the names are there so that the bare-word rule can find them. `git-credential` is the plumbing command you have been using as `git credential`; `git-credential-cache--daemon` is the process the cache helper starts.
+`git --exec-path` prints the directory Git searches first for subcommands, and `git-credential-store` turns out to be a symlink to the `git` binary itself: the built-in helpers are compiled in, and the names are there so that the bare-word rule can find them. `git-credential` is the plumbing command you have been using as `git credential`; `git-credential-cache--daemon` is the process the cache helper starts.
 
 Asking for a helper that is not installed produces the ordinary not-a-git-command message, which is worth recognising: a machine configured with `osxkeychain` by somebody's dotfiles will say exactly this on a Linux box, once per request, and then fall through to asking.
 
@@ -166,9 +166,9 @@ $ printf "protocol=https\nhost=other.example\n\n" | GIT_TERMINAL_PROMPT=0 git cr
 fatal: could not read Username for 'https://other.example': terminal prompts disabled
 ```
 
-`git credential approve` sent `store`, and the helper wrote `vault/yard.example` — with mode `-rw-------`, because the helper sets `umask 077` before writing, which is the least a helper holding a password should do. `fill` then gets it back.
+`git credential approve` sent `store`, and the helper wrote `vault/yard.example`, with mode `-rw-------`, because the helper sets `umask 077` before writing, which is the least a helper holding a password should do. `fill` then gets it back.
 
-The second request is for a host the vault knows nothing about. The helper exits 0 having printed nothing; that is a **decline**, Git treats it as no answer, and because the terminal is forbidden the command fails. A helper that declines is normal and silent — it is what every helper does for every host it has never heard of.
+The second request is for a host the vault knows nothing about. The helper exits 0 having printed nothing; that is a **decline**, Git treats it as no answer, and because the terminal is forbidden the command fails. A helper that declines is normal and silent: it is what every helper does for every host it has never heard of.
 
 Testing a helper this way, with `git credential fill` and a request typed by hand, is the whole technique this lesson is for. No server, no push, no waiting: you can tell in one command whether a helper answers, declines or breaks.
 
@@ -203,7 +203,7 @@ git: 'credential-nosuchthing' is not a git command. See 'git --help'.
 fatal: could not read Username for 'https://yard.example': terminal prompts disabled
 ```
 
-Putting `tools` on `PATH` makes the bare word `vault` work, because the file is called `git-credential-vault`. Nothing else changed — same program, same answer.
+Putting `tools` on `PATH` makes the bare word `vault` work, because the file is called `git-credential-vault`. Nothing else changed: same program, same answer.
 
 The `!` form runs a shell command. This one invents an answer with `printf`, which is a perfectly good helper for a test and a terrible one for anything else; the serious use is wrapping a real helper that needs quoting Git would mangle, as in `!aws codecommit credential-helper $@`.
 
@@ -269,7 +269,7 @@ username=day
 password=labpass
 ```
 
-`offline` exits 3 with a complaint on standard error. Git prints the complaint and carries on — a failing helper is not fatal, it is skipped, and the only trace it leaves is that line. Set a broken helper globally and you will see that message on every single Git operation that needs a credential, which is how most people discover it.
+`offline` exits 3 with a complaint on standard error. Git prints the complaint and carries on: a failing helper is not fatal, it is skipped, and the only trace it leaves is that line. Set a broken helper globally and you will see that message on every single Git operation that needs a credential, which is how most people discover it.
 
 Add the vault behind it and the pair works: `approve` reaches both, `offline` complains and `vault` saves, and the next `fill` is answered by the vault with `offline` complaining ahead of it. The complaint is noise, not a failure.
 
@@ -305,9 +305,9 @@ username=night
 password=labpass2
 ```
 
-For `other.example` the vault declines and `GIT_ASKPASS` answers — a different username and password, which is how you can tell the two apart in the output. For `yard.example` the vault answers and the askpass program is never run, which is the ordering: **helpers, then askpass, then the terminal**.
+For `other.example` the vault declines and `GIT_ASKPASS` answers: a different username and password, which is how you can tell the two apart in the output. For `yard.example` the vault answers and the askpass program is never run, which is the ordering: **helpers, then askpass, then the terminal**.
 
-`core.askPass` is the configured form of the same thing, and the last run shows something worth remembering: `GIT_TERMINAL_PROMPT=0` did not stop it. That variable forbids the *terminal*, not an askpass program. A job that must never ask for anything needs both — no askpass configured and no terminal allowed — or it will sit there waiting on a program that cannot answer.
+`core.askPass` is the configured form of the same thing, and the last run shows something worth remembering: `GIT_TERMINAL_PROMPT=0` did not stop it. That variable forbids the *terminal*, not an askpass program. A job that must never ask for anything needs both (no askpass configured and no terminal allowed) or it will sit there waiting on a program that cannot answer.
 
 The full order Git uses is: every configured helper, in order; then `GIT_ASKPASS`; then `core.askPass`; then `SSH_ASKPASS`; then the terminal. `SSH_ASKPASS` is in the list because the same prompting code serves both, which is why an SSH setup can accidentally supply Git's HTTPS password prompt.
 
@@ -367,7 +367,7 @@ None of the helpers people actually use are in this image, so here is the map.
 
 **`netrc`** reads the old `~/.netrc` format, including a GPG-encrypted `~/.netrc.gpg`, which makes it the simplest encrypted-at-rest option.
 
-**Cloud providers** ship their own: the AWS CLI answers CodeCommit requests through `aws codecommit credential-helper $@`, `gcloud` has one for Cloud Source Repositories, and GitHub's own CLI installs itself as a helper with `gh auth setup-git`. These mint a short-lived token per request rather than storing a password, which is why they are configured as a command with arguments — the `!` form, or a bare word plus arguments.
+**Cloud providers** ship their own: the AWS CLI answers CodeCommit requests through `aws codecommit credential-helper $@`, `gcloud` has one for Cloud Source Repositories, and GitHub's own CLI installs itself as a helper with `gh auth setup-git`. These mint a short-lived token per request rather than storing a password, which is why they are configured as a command with arguments: the `!` form, or a bare word plus arguments.
 
 All of them are the same thing from Git's side: a program that reads the request and writes an answer. Any of them can be tested, before trusting it with a push, by the single command this lesson has been using.
 
@@ -389,9 +389,9 @@ $ ssh-add -l
 Could not open a connection to your authentication agent.
 ```
 
-A request with `protocol=ssh` goes through exactly the same machinery — configure a helper for it and the helper answers. But nothing in Git ever sends one. An `ssh://` or `git@host:path` remote hands the whole connection to `ssh`, and `ssh` has its own idea of credentials: a key file, a passphrase, an agent. Git never sees any of it.
+A request with `protocol=ssh` goes through exactly the same machinery: configure a helper for it and the helper answers. But nothing in Git ever sends one. An `ssh://` or `git@host:path` remote hands the whole connection to `ssh`, and `ssh` has its own idea of credentials: a key file, a passphrase, an agent. Git never sees any of it.
 
-`ssh-add -l` says there is no agent running here, which is the normal state of a machine nobody has logged into graphically. When an agent is running it holds decrypted keys for the session, and `SSH_AUTH_SOCK` is how `ssh` finds it — the same shape as the credential cache, for a different kind of secret.
+`ssh-add -l` says there is no agent running here, which is the normal state of a machine nobody has logged into graphically. When an agent is running it holds decrypted keys for the session, and `SSH_AUTH_SOCK` is how `ssh` finds it, the same shape as the credential cache, for a different kind of secret.
 
 So the rule is simple: if your remote URL starts with `https://`, credential helpers apply. If it starts with `ssh://` or looks like `git@host:path`, they do not, and the thing to debug is `ssh -v` instead.
 
@@ -431,7 +431,7 @@ The transports that set all this in motion are [[hosting-and-transports]]; the r
 id: select-run-the-vault
 title: Make the vault helper answer
 goal: |
-  In the lab's `book`, configure the fixture's vault program as the credential helper for this repository, giving its full path — an absolute one, because Git does not expand a `~` in this setting.
+  In the lab's `book`, configure the fixture's vault program as the credential helper for this repository, giving its full path, an absolute one, because Git does not expand a `~` in this setting.
 
   Save `day` / `labpass` for `https://yard.example` through it, then write `../answered.txt` with the complete request filled back from the vault, with the terminal forbidden so nothing else can have supplied it.
 
@@ -479,7 +479,7 @@ goal: |
 
   Save `day` / `labpass` for `https://yard.example` through it.
 
-  Then write `../ran.txt` with the lines Git's trace prints for the commands it spawns while filling that request — the part after `run_command: ` and nothing else.
+  Then write `../ran.txt` with the lines Git's trace prints for the commands it spawns while filling that request: the part after `run_command: ` and nothing else.
 hints:
   - 'A bare word becomes the program `git-credential-<word>`, looked for on `PATH` as well as under `git --exec-path`.'
   - 'Exporting a directory onto `PATH` lasts for the shell you type it in.'
@@ -520,7 +520,7 @@ goal: |
 
   Seed the vault with `day` / `labpass` for `https://yard.example`.
 
-  Then write `../good.txt` with everything the filled request for `https://yard.example` produces, and `../bad.txt` with everything the request for `https://other.example` produces — ordinary output and complaints alike, with the terminal forbidden in both cases.
+  Then write `../good.txt` with everything the filled request for `https://yard.example` produces, and `../bad.txt` with everything the request for `https://other.example` produces: ordinary output and complaints alike, with the terminal forbidden in both cases.
 hints:
   - 'The key is `credential.<url>.helper`, and the URL in the middle needs quoting in the shell.'
   - 'The bare words only work once the tools directory is on `PATH`.'

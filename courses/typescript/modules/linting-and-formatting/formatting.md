@@ -1,7 +1,7 @@
 ---
 id: formatting
 title: "Formatting"
-summary: "Formatting is the mechanical rewriting of whitespace, quotes, and semicolons into one canonical shape, and it is a different job from linting: a formatter never asks whether your code is correct, only whether it is laid out the agreed way, and it fixes it without discussion. This lesson formats TypeScript with Biome — a fast, zero-config formatter and linter — watching it rewrite a messy file, report the diff with `check`, and apply it with `--write`, and it draws the line this module keeps insisting on: let the formatter own layout and the linter own correctness, never both the same rule."
+summary: "Formatting is the mechanical rewriting of whitespace, quotes, and semicolons into one canonical shape, and it is a different job from linting: a formatter never asks whether your code is correct, only whether it is laid out the agreed way, and it fixes it without discussion. This lesson formats TypeScript with Biome (a fast, zero-config formatter and linter), watching it rewrite a messy file, report the diff with `check`, and apply it with `--write`, and it draws the line this module keeps insisting on: let the formatter own layout and the linter own correctness, never both the same rule."
 minutes: 23
 objectives:
   - "Separate formatting from linting as two distinct jobs"
@@ -29,7 +29,7 @@ resources:
 
 ## Formatting is not linting
 
-A linter asks whether your code is *right*: is this promise handled, is this variable used, is this comparison meaningful. A formatter asks something far narrower — is the code laid out the canonical way — and if not, it rewrites it. Tabs or spaces, single or double quotes, trailing commas, where a long call wraps: a formatter has one answer for each and imposes it mechanically. There is nothing to be right or wrong about; there is only consistency.
+A linter asks whether your code is *right*: is this promise handled, is this variable used, is this comparison meaningful. A formatter asks something far narrower (is the code laid out the canonical way), and if not, it rewrites it. Tabs or spaces, single or double quotes, trailing commas, where a long call wraps: a formatter has one answer for each and imposes it mechanically. There is nothing to be right or wrong about; there is only consistency.
 
 Keeping the two jobs apart is the whole lesson. If you make the linter enforce indentation, every reformat becomes a lint failure and you fight two tools that disagree. The rule that has held up across the ecosystem: the formatter owns layout, the linter owns correctness, and they never police the same thing. The recommended rule sets earlier in this module are where the correctness rules live; formatting lives here.
 
@@ -49,7 +49,7 @@ explain: "A formatter rewrites layout deterministically; a linter judges correct
 
 ## Formatting a file
 
-Here is a file formatted by hand, badly — inconsistent indentation, a stray double space, single quotes, no semicolons, cramped operators:
+Here is a file formatted by hand, badly (inconsistent indentation, a stray double space, single quotes, no semicolons, cramped operators):
 
 ```console
 $ cd ~/lab/linting-and-formatting/fmt
@@ -63,7 +63,7 @@ export function format(cents:number){
 console.log(format(1999))
 ```
 
-Run `biome format` on it. By default Biome does not change the file — it prints what the formatted version *would* be, as a diff. The `·` marks a space and the `→` marks a tab, so you can see exactly what it would do to the whitespace:
+Run `biome format` on it. By default Biome does not change the file. It prints what the formatted version *would* be, as a diff. The `·` marks a space and the `→` marks a tab, so you can see exactly what it would do to the whitespace:
 
 ```console
 $ cd ~/lab/linting-and-formatting/fmt
@@ -88,7 +88,7 @@ money.ts format ━━━━━━━━━━━━━━━━━━━━━�
   Found 1 error.
 ```
 
-Read what it decided: a space after the `:` in the parameter type, spaces around `/` and `+`, a tab for indentation, double quotes instead of single, and a semicolon on every statement. Those are Biome's defaults. It exits non-zero because the file is not yet formatted — "No fixes applied" because plain `format` only reports.
+Read what it decided: a space after the `:` in the parameter type, spaces around `/` and `+`, a tab for indentation, double quotes instead of single, and a semicolon on every statement. Those are Biome's defaults. It exits non-zero because the file is not yet formatted: "No fixes applied" because plain `format` only reports.
 
 ## Applying the fix
 
@@ -113,7 +113,7 @@ export function format(cents: number) {
 console.log(format(1999));
 ```
 
-Now it is canonical. Run the formatter again and it has nothing to do — a clean format is silent about changes:
+Now it is canonical. Run the formatter again and it has nothing to do. A clean format is silent about changes:
 
 ```console
 $ cd ~/lab/linting-and-formatting/fmt
@@ -126,7 +126,7 @@ The workflow is: run `--write` on save in your editor (next lesson) or before a 
 
 ## check: formatting and lint together
 
-Biome is also a linter, and `biome check` runs both at once — the formatter *and* Biome's own lint rules. On the messy file it reports a lint finding (prefer a template literal over `"$" + ...`) alongside the formatting diff:
+Biome is also a linter, and `biome check` runs both at once: the formatter *and* Biome's own lint rules. On the messy file it reports a lint finding (prefer a template literal over `"$" + ...`) alongside the formatting diff:
 
 ```console
 $ cd ~/lab/linting-and-formatting/fmt
@@ -143,12 +143,12 @@ money.ts:3:17 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━━
   …
 ```
 
-That is a judgement call about correctness/style, not layout — Biome's linter, not its formatter. You can run Biome for formatting and still use `typescript-eslint` for the type-aware rules Biome does not have, or lean on Biome for both; teams do both. What you do not do is have ESLint *and* Biome both reformatting — pick one formatter. `biome check --write` applies the safe fixes from both halves at once.
+That is a judgement call about correctness/style, not layout: Biome's linter, not its formatter. You can run Biome for formatting and still use `typescript-eslint` for the type-aware rules Biome does not have, or lean on Biome for both; teams do both. What you do not do is have ESLint *and* Biome both reformatting. Pick one formatter. `biome check --write` applies the safe fixes from both halves at once.
 
 ```mistakes
 - **Letting two tools format the same files.** If both ESLint (with a formatting plugin) and Biome rewrite layout, they will disagree and thrash. Choose one formatter and let the linter stay out of whitespace.
 - **Running `biome format` and expecting the file to change.** Plain `format` only reports the diff. You need `--write` to actually rewrite the file; without it nothing is saved.
-- **Arguing about Biome's defaults in review.** The point of a formatter is to end the argument. If the team wants spaces not tabs, set it once in `biome.json` and move on — do not relitigate per file.
+- **Arguing about Biome's defaults in review.** The point of a formatter is to end the argument. If the team wants spaces not tabs, set it once in `biome.json` and move on: do not relitigate per file.
 - **Confusing `biome check` with `biome format`.** `check` runs the linter and the formatter; `format` is layout only. If you want Biome's lint findings too, run `check`.
 ```
 

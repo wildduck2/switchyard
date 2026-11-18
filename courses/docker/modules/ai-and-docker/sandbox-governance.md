@@ -516,7 +516,7 @@ $ sbx policy rm network --id default-ai-services
 error: stdin is not a terminal; use --force to skip confirmation
 ```
 
-The first names both selectors. The second never reached the daemon: removing asks for confirmation, and with no terminal to ask on, it wants `-f`/`--force`. It would have failed anyway. `--id` takes "the RULE_ID value shown by \"sbx policy ls --wide\" and \"sbx policy inspect\" — the rule's identifier, not its name" (from the help), and "Passing a rule name fails with an error that names the actual rule ID and, for removable rules, the exact corrected command" (from the help). `--id` works on "local rules only" (from the help). For any rule, `sbx policy inspect` shows "each rule's RULE_ID, whether it is editable, and either the exact removal command or the reason it is read-only" (from the help). A comma-separated `--resource` removes several at once, and `--sandbox` targets a sandbox's rules. In the docs' form:
+The first names both selectors. The second never reached the daemon: removing asks for confirmation, and with no terminal to ask on, it wants `-f`/`--force`. It would have failed anyway. `--id` takes "the RULE_ID value shown by \"sbx policy ls --wide\" and \"sbx policy inspect\": the rule's identifier, not its name" (from the help), and "Passing a rule name fails with an error that names the actual rule ID and, for removable rules, the exact corrected command" (from the help). `--id` works on "local rules only" (from the help). For any rule, `sbx policy inspect` shows "each rule's RULE_ID, whether it is editable, and either the exact removal command or the reason it is read-only" (from the help). A comma-separated `--resource` removes several at once, and `--sandbox` targets a sandbox's rules. In the docs' form:
 
 ```console
 $ sbx policy rm network --resource ads.example.com
@@ -746,7 +746,7 @@ Once a change reaches the machine, when it bites depends on its kind (from the d
 | Policy | Evaluated | A change reaches |
 |---|---|---|
 | Network | "on every outbound request" | The next request after the sync |
-| Filesystem | "only checked when a workspace is mounted — that is, when a sandbox is created" | The next sandbox you create. A running one keeps its mount |
+| Filesystem | "only checked when a workspace is mounted, that is, when a sandbox is created" | The next sandbox you create. A running one keeps its mount |
 | MCP registration | "when a server is registered with `sbx mcp add`" | Future registrations. Existing ones stay |
 | MCP use time | by the MCP gateway on each governed request | The next tool call, resource read or prompt after the sync |
 

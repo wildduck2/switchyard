@@ -2,18 +2,18 @@ id: type-guards-and-assertions-exam
 title: "Exam: [[type-guards-and-assertions]]"
 intro: |
   Six lessons on narrowing a value yourself and on telling the compiler a
-  fact it cannot prove. User-defined type guards — a function whose return
+  fact it cannot prove. User-defined type guards: a function whose return
   type is a predicate `x is T`, which narrows where a plain `boolean` helper
   narrows nothing, and which the compiler trusts without checking the body.
-  Assertion functions — an `asserts` signature that throws on failure and
+  Assertion functions: an `asserts` signature that throws on failure and
   narrows the straight line of code after the call, with the `TS2775` rule
   that it must be reached through an explicitly typed name. The non-null
   assertion `!`, which drops `null` and `undefined` with no runtime check and
   invites a `TypeError` when the value really is absent. Const assertions,
   `as const`, which freeze a literal into readonly, literal-typed form and
-  are the one assertion that cannot lie. The line between an assertion, a
-  compile-time claim that inspects nothing, and validation, a runtime check
-  that does — and the rule that boundary data is validated, never asserted.
+  are the one assertion that cannot lie. The line between an assertion (a
+  compile-time claim that inspects nothing) and validation (a runtime check
+  that does), and the rule that boundary data is validated, never asserted.
   And predicates in arrays, where modern inference narrows a simple `filter`
   for you but a named `boolean` helper or `filter(Boolean)` does not.
 
@@ -37,27 +37,27 @@ questions:
   - id: e-tga-boolean-helper
     question: "A helper `(x: unknown): boolean` with body `return typeof x === \"string\"` is used in `if (helper(v))`. What is `v` inside the branch?"
     options:
-      - text: "Still `unknown` — a `boolean` return narrows nothing"
+      - text: "Still `unknown`: a `boolean` return narrows nothing"
         correct: true
-      - "`string` — the body narrows it"
+      - "`string`: the body narrows it"
       - "`never`"
       - "A compile error"
     explain: "Only a type predicate narrows. A plain `boolean` return value is discarded for narrowing, so `v` keeps its original type. Change the return type to `v is string` to narrow."
   - id: e-tga-trust-guard
     question: "Does the compiler check that a guard's body actually proves its `x is T` predicate?"
     options:
-      - text: "No — it trusts the predicate; a guard that checks the wrong thing still compiles"
+      - text: "No: it trusts the predicate; a guard that checks the wrong thing still compiles"
         correct: true
-      - "Yes — a mismatched body is a compile error"
+      - "Yes: a mismatched body is a compile error"
       - "Only under `strict`"
       - "Only for object types"
     explain: "A predicate is a promise, like an assertion. A guard whose body tests for the wrong type compiles cleanly and misleads every caller, crashing at runtime where the narrowing was trusted."
   - id: e-tga-predicate-dts
     question: "A guard `isNumber(x: unknown): x is number` is exported. What does its `.d.ts` entry show?"
     options:
-      - text: "`x is number` — the predicate is part of the public type"
+      - text: "`x is number`: the predicate is part of the public type"
         correct: true
-      - "`boolean` — predicates are internal only"
+      - "`boolean`: predicates are internal only"
       - "`number`"
       - "Nothing; guards are not emitted"
     explain: "A type predicate is part of a function's signature, so it survives into the declaration file. Consumers of a library get the narrowing, not just a yes/no answer."
@@ -73,7 +73,7 @@ questions:
   - id: e-tga-asserts-throws
     question: "An `asserts x is string` function is called on a number. What happens at runtime?"
     options:
-      - text: "It throws — the body raises an error, and the code after the call never runs"
+      - text: "It throws: the body raises an error, and the code after the call never runs"
         correct: true
       - "It returns `false` and execution continues"
       - "It silently coerces the number to a string"
@@ -100,7 +100,7 @@ questions:
   - id: e-tga-nonnull-erased
     question: "What does the `!` in `s!.length` do at runtime?"
     options:
-      - text: "Nothing — it is erased; it only removes `null` and `undefined` from the compile-time type"
+      - text: "Nothing: it is erased; it only removes `null` and `undefined` from the compile-time type"
         correct: true
       - "Throws if `s` is null"
       - "Replaces null with a default"
@@ -109,21 +109,21 @@ questions:
   - id: e-tga-nonnull-ts18047
     question: "Reading `s.length` where `s` is `string | null` gives which error, that `s!.length` silences?"
     options:
-      - text: "`TS18047` — `s` is possibly null"
+      - text: "`TS18047`: `s` is possibly null"
         correct: true
-      - "`TS2352` — conversion may be a mistake"
-      - "`TS2775` — explicit annotation required"
+      - "`TS2352`: conversion may be a mistake"
+      - "`TS2775`: explicit annotation required"
       - "No error; it is allowed"
-    explain: "Under `strictNullChecks`, reading a member off a possibly-null value is `TS18047`. The `!` removes the null from the type and suppresses the error — along with the protection."
+    explain: "Under `strictNullChecks`, reading a member off a possibly-null value is `TS18047`. The `!` removes the null from the type and suppresses the error, along with the protection."
   - id: e-tga-nonnull-crash
     question: "`const len = (s: string | null) => s!.length`. What does `len(null)` do?"
     options:
-      - text: "Throws a `TypeError` at runtime — the `!` promised non-null and there was no check"
+      - text: "Throws a `TypeError` at runtime: the `!` promised non-null and there was no check"
         correct: true
       - "Returns `0`"
       - "Returns `undefined`"
       - "Fails to compile"
-    explain: "The `!` removed the null from the type but not from the value. Reading `.length` off `null` throws `Cannot read properties of null` — the crash the compiler had been preventing."
+    explain: "The `!` removed the null from the type but not from the value. Reading `.length` off `null` throws `Cannot read properties of null`, the crash the compiler had been preventing."
   - id: e-tga-nonnull-prefer
     question: "A value is `number | undefined` and might genuinely be absent. What is usually safer than `value!`?"
     options:
@@ -136,16 +136,16 @@ questions:
   - id: e-tga-asconst-tuple
     question: "What type does `const r = [\"a\", \"b\"] as const` give `r`?"
     options:
-      - text: "`readonly [\"a\", \"b\"]` — a readonly tuple of literal types"
+      - text: "`readonly [\"a\", \"b\"]`: a readonly tuple of literal types"
         correct: true
       - "`string[]`"
-      - "`[\"a\", \"b\"]` — a mutable tuple"
+      - "`[\"a\", \"b\"]`: a mutable tuple"
       - "`readonly string[]`"
     explain: "`as const` stops widening and makes the array a readonly tuple whose every slot is its exact literal type, not `string`."
   - id: e-tga-asconst-union
     question: "`const r = [\"a\", \"b\"] as const`. What is `typeof r[number]`?"
     options:
-      - text: "`\"a\" | \"b\"` — the union of the tuple's member types"
+      - text: "`\"a\" | \"b\"`: the union of the tuple's member types"
         correct: true
       - "`string`"
       - "`readonly [\"a\", \"b\"]`"
@@ -154,11 +154,11 @@ questions:
   - id: e-tga-asconst-readonly
     question: "`const r = [\"a\", \"b\"] as const; r.push(\"c\")` produces what?"
     options:
-      - text: "`TS2339` — `push` does not exist on a readonly tuple"
+      - text: "`TS2339`: `push` does not exist on a readonly tuple"
         correct: true
       - "A runtime error only"
       - "Nothing; it appends `\"c\"`"
-      - "`TS2345` — wrong argument type"
+      - "`TS2345`: wrong argument type"
     explain: "A readonly tuple has no mutating methods in its type. `push` is simply absent, so the call is a compile error."
   - id: e-tga-asconst-safe
     question: "Why can `as const` not cause a runtime crash the way `value as number` can?"
@@ -168,7 +168,7 @@ questions:
       - "It inserts a runtime check"
       - "It calls `Object.freeze`"
       - "It works only on types, not values"
-    explain: "Other assertions can claim a value is a type it is not. `as const` only makes a literal's type narrower than the widened default — always accurate — so there is nothing to break."
+    explain: "Other assertions can claim a value is a type it is not. `as const` only makes a literal's type narrower than the widened default (always accurate), so there is nothing to break."
   - id: e-tga-assert-vs-validate
     question: "What is the core difference between `value as User` and a guard `isUser(value)`?"
     options:
@@ -199,7 +199,7 @@ questions:
   - id: e-tga-filter-helper
     question: "`arr.filter(isPresent)` where `isPresent(x: number | null): boolean`. What type is the result?"
     options:
-      - text: "`(number | null)[]` — a named `boolean` helper does not narrow the filter"
+      - text: "`(number | null)[]`: a named `boolean` helper does not narrow the filter"
         correct: true
       - "`number[]`"
       - "`boolean[]`"
@@ -217,9 +217,9 @@ questions:
   - id: e-tga-filter-boolean
     question: "Does `const kept = words.filter(Boolean)` narrow `(string | null)[]` to `string[]`?"
     options:
-      - text: "No — `Boolean`'s type is not a predicate over the element, so `kept` stays `(string | null)[]`"
+      - text: "No: `Boolean`'s type is not a predicate over the element, so `kept` stays `(string | null)[]`"
         correct: true
-      - "Yes — `Boolean` is a built-in type guard"
+      - "Yes: `Boolean` is a built-in type guard"
       - "Yes, but only under `strict`"
       - "It makes `kept` `boolean[]`"
     explain: "`filter(Boolean)` removes falsy values at runtime but gives nothing at the type level, because `Boolean` does not carry a predicate over the array element. Use an explicit predicate when you want the narrow type."

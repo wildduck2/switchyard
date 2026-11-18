@@ -1,7 +1,7 @@
 ---
 id: literal-types
 title: Literal types
-summary: "A literal type is a type with exactly one value — the string type `\"left\"` is inhabited only by the string `\"left\"`, the number type `42` only by `42`, the boolean type `true` only by `true`. On their own they are a curiosity; combined with unions they become one of TypeScript's sharpest tools, letting you say a direction is `\"left\" | \"right\"` and nothing else, a die roll is `1 | 2 | 3 | 4 | 5 | 6`, a flag is `true`. This lesson shows the three literal kinds, how a union of them pins a value to an exact set, and the error you get when you step outside that set."
+summary: "A literal type is a type with exactly one value. The string type `\"left\"` is inhabited only by the string `\"left\"`, the number type `42` only by `42`, the boolean type `true` only by `true`. On their own they are a curiosity; combined with unions they become one of TypeScript's sharpest tools, letting you say a direction is `\"left\" | \"right\"` and nothing else, a die roll is `1 | 2 | 3 | 4 | 5 | 6`, a flag is `true`. This lesson shows the three literal kinds, how a union of them pins a value to an exact set, and the error you get when you step outside that set."
 minutes: 20
 objectives:
   - "Write string, number and boolean literal types"
@@ -28,9 +28,9 @@ resources:
 
 ## A type with one value
 
-Every value you write is, in the most precise reading, its own type. The string `"left"` is not merely a `string` — it is specifically `"left"`, a type whose only member is that one string. TypeScript lets you name that type directly. These are **literal types**, and they come in three kinds: string literals, number literals, and the two boolean literals `true` and `false`.
+Every value you write is, in the most precise reading, its own type. The string `"left"` is not merely a `string`: it is specifically `"left"`, a type whose only member is that one string. TypeScript lets you name that type directly. These are **literal types**, and they come in three kinds: string literals, number literals, and the two boolean literals `true` and `false`.
 
-A single literal type is rarely useful alone — a variable typed `"left"` can only ever hold `"left"`, which is the same as a constant. The power comes from putting literals in a **union**, so a value may be any one of a fixed set:
+A single literal type is rarely useful alone: a variable typed `"left"` can only ever hold `"left"`, which is the same as a constant. The power comes from putting literals in a **union**, so a value may be any one of a fixed set:
 
 ```console runnable
 $ mkdir -p ~/lab/unions-and-literals/literal-types
@@ -51,7 +51,7 @@ $ node dice.ts
 true
 ```
 
-`Dice` is a union of six number literals — a value of that type is one of those six numbers and nothing else, not `0`, not `7`, not `3.5`. `On` is the boolean literal `true`, a type that excludes `false` entirely. Each is far more precise than the primitive it comes from: `Dice` is a slice of `number`, `On` a slice of `boolean`. This is how you model a value whose real range is a short, known list.
+`Dice` is a union of six number literals: a value of that type is one of those six numbers and nothing else, not `0`, not `7`, not `3.5`. `On` is the boolean literal `true`, a type that excludes `false` entirely. Each is far more precise than the primitive it comes from: `Dice` is a slice of `number`, `On` a slice of `boolean`. This is how you model a value whose real range is a short, known list.
 
 ## Stepping outside the set is an error
 
@@ -69,7 +69,7 @@ $ tsc --noEmit dir.ts
 dir.ts(4,1): error TS2322: Type '"up"' is not assignable to type '"left" | "right"'.
 ```
 
-`dir` is typed `"left" | "right"`, so `dir = "left"` is fine but `dir = "up"` is rejected: `"up"` is not one of the two allowed literals. The error names the offending value (`"up"`) and the type it violates. Compare this to typing `dir` as plain `string`, which would accept `"up"`, `"banana"`, and every other string — the literal union is what makes a typo a compile error instead of a runtime surprise. You will lean on exactly this later in this module, where a literal field tags each member of a union.
+`dir` is typed `"left" | "right"`, so `dir = "left"` is fine but `dir = "up"` is rejected: `"up"` is not one of the two allowed literals. The error names the offending value (`"up"`) and the type it violates. Compare this to typing `dir` as plain `string`, which would accept `"up"`, `"banana"`, and every other string: the literal union is what makes a typo a compile error instead of a runtime surprise. You will lean on exactly this later in this module, where a literal field tags each member of a union.
 
 ```quiz
 id: lt-what-is-literal
@@ -80,7 +80,7 @@ options:
   - "Any string"
   - "Any truthy string"
   - "The strings `\"ready\"` and `\"Ready\"`"
-explain: "A string literal type has exactly one member: the string it names. The type `\"ready\"` is inhabited only by the string `\"ready\"` — not `\"Ready\"`, not any other string. That single-value precision is the whole point."
+explain: "A string literal type has exactly one member: the string it names. The type `\"ready\"` is inhabited only by the string `\"ready\"`, not `\"Ready\"`, not any other string. That single-value precision is the whole point."
 ```
 
 ```quiz
@@ -97,7 +97,7 @@ explain: "The union `1 | 2 | 3` allows exactly those three number literals. `4` 
 
 ```mistakes
 - **Typing a value as `string` when it is really a short known set.** `status: string` accepts any string; `status: "active" | "archived"` accepts only the two real ones and catches typos.
-- **Forgetting number literals and boolean literals exist.** It is not only strings — `1 | 2 | 3` and `true` are literal types too.
+- **Forgetting number literals and boolean literals exist.** It is not only strings: `1 | 2 | 3` and `true` are literal types too.
 - **Expecting case-insensitivity.** `"ready"` does not include `"Ready"`. Literal types match the exact value, character for character.
 - **Writing a one-member literal type for a variable.** `let x: "left"` can only ever hold `"left"`; you probably meant a union or a wider type.
 ```
@@ -143,7 +143,7 @@ solution: |
 id: lt-reject-outside
 title: Reject a value outside the set
 goal: |
-  Still in `~/lab/unions-and-literals/literal-types`, write `bad.ts` that declares `let level: 1 | 2 | 3` and then assigns `level = 4`. Run `tsc --noEmit bad.ts`, capture the output into `err.txt`, and confirm the compiler reported `TS2322` — the literal union refusing a value outside its set.
+  Still in `~/lab/unions-and-literals/literal-types`, write `bad.ts` that declares `let level: 1 | 2 | 3` and then assigns `level = 4`. Run `tsc --noEmit bad.ts`, capture the output into `err.txt`, and confirm the compiler reported `TS2322`, the literal union refusing a value outside its set.
 setup: |
   mkdir -p /home/learner/lab/unions-and-literals/literal-types
 hints:

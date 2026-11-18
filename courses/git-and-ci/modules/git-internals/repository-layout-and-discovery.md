@@ -1,7 +1,7 @@
 ---
 id: repository-layout-and-discovery
 title: "Repository layout and discovery"
-summary: "Every Git command begins by deciding which repository it is in and where that repository's files live, and `git rev-parse` will tell you every answer it reached. This lesson tours `.git`, asks for the git directory, the common directory, the top level and the prefix, reads `git repo info --all`, then does the same in a bare repository and in a linked worktree — where `.git` is a file, the git directory is somewhere else entirely, and the objects are shared."
+summary: "Every Git command begins by deciding which repository it is in and where that repository's files live, and `git rev-parse` will tell you every answer it reached. This lesson tours `.git`, asks for the git directory, the common directory, the top level and the prefix, reads `git repo info --all`, then does the same in a bare repository and in a linked worktree, where `.git` is a file, the git directory is somewhere else entirely, and the objects are shared."
 minutes: 90
 objectives:
   - "Name the files and directories a fresh `.git` contains"
@@ -24,7 +24,7 @@ resources:
     url: https://git-scm.com/docs/git-repo
     kind: reference
     note: "New in Git 2.53: `info` and `structure` in one place."
-  - title: "git(1) — environment variables"
+  - title: "git(1): environment variables"
     url: https://git-scm.com/docs/git#_environment_variables
     kind: reference
     note: "`GIT_DIR`, `GIT_WORK_TREE`, `GIT_CEILING_DIRECTORIES` and the rest."
@@ -32,7 +32,7 @@ resources:
 
 ## Where am I, and what am I looking at
 
-Before a Git command can do anything it has to answer two questions: which repository is this, and where is its working tree? It answers them by walking up from the current directory looking for a `.git`, and everything after that — where objects go, where the index lives, whether there is a working tree at all — follows from what it finds.
+Before a Git command can do anything it has to answer two questions: which repository is this, and where is its working tree? It answers them by walking up from the current directory looking for a `.git`, and everything after that (where objects go, where the index lives, whether there is a working tree at all) follows from what it finds.
 
 Usually you never think about it. You think about it when a script runs in the wrong directory, when a hook needs a path, when a repository is bare, and when a worktree makes `.git` a file instead of a directory. The tool for all of those is `git rev-parse`, which will tell you every answer it reached.
 
@@ -86,7 +86,7 @@ Ten entries, and almost all of them have appeared in this module already:
 - **`objects`** is the object store, loose and packed;
 - **`refs`** and, once packing has happened, `packed-refs` hold the references;
 - **`HEAD`** says which reference you are on;
-- **`index`** is the staging area — one binary file, not a directory;
+- **`index`** is the staging area: one binary file, not a directory;
 - **`logs`** holds the reflogs;
 - **`config`** is the repository's own configuration, the `--local` scope of [[configuration-and-credentials]];
 - **`hooks`** holds the sample scripts, **`info`** holds `exclude`, and **`description`** is for a web viewer nobody runs any more;
@@ -118,7 +118,7 @@ false
 Five answers, each with a job:
 
 - **`--git-dir`** is the repository directory, printed relative to where you are if it can be;
-- **`--absolute-git-dir`** is the same thing, always absolute — the one to use in a script;
+- **`--absolute-git-dir`** is the same thing, always absolute, the one to use in a script;
 - **`--git-common-dir`** is where the *shared* parts live, which is the same place here and will not be in a worktree;
 - **`--show-toplevel`** is the root of the working tree;
 - **`--is-inside-work-tree`**, **`--is-bare-repository`** and **`--is-inside-git-dir`** are the three yes-or-no questions, answered as `true` or `false`.
@@ -143,7 +143,7 @@ $ git rev-parse --git-dir
 $ cd ..
 ```
 
-From a subdirectory, `--show-prefix` is the path from the top level down to you, with a trailing slash, and `--show-cdup` is the way back up. A script that must run at the root of the repository starts with `cd "$(git rev-parse --show-cdup)"`, which does the right thing — including doing nothing — wherever it was invoked.
+From a subdirectory, `--show-prefix` is the path from the top level down to you, with a trailing slash, and `--show-cdup` is the way back up. A script that must run at the root of the repository starts with `cd "$(git rev-parse --show-cdup)"`, which does the right thing, including doing nothing, wherever it was invoked.
 
 Notice `--git-dir` changed its mind: from the top level it printed `.git`, and from `bakery` it printed an absolute path. It prints a relative path only when the relative path is `.git`, which is a good reason to ask for `--absolute-git-dir` whenever you intend to use the answer.
 
@@ -163,7 +163,7 @@ $ git rev-parse --git-path index
 .git/index
 ```
 
-`--git-path` turns a name inside the repository into a usable path. Here it looks like simple concatenation, and in a worktree it will not be — `HEAD` and `index` move while `objects` does not — so a hook or script that wants a file under `.git` should ask for it rather than build the string itself.
+`--git-path` turns a name inside the repository into a usable path. Here it looks like simple concatenation, and in a worktree it will not be (`HEAD` and `index` move while `objects` does not), so a hook or script that wants a file under `.git` should ask for it rather than build the string itself.
 
 ## The summary commands
 
@@ -221,7 +221,7 @@ $ git --git-dir=book/.git --work-tree=book rev-parse --show-toplevel
 /home/learner/lab/git-internals/layout/book
 ```
 
-`--git-dir` and `--work-tree`, or the environment variables `GIT_DIR` and `GIT_WORK_TREE`, say it outright: here is the repository, here is the tree, do not go looking. This is the form hooks run in — Git sets `GIT_DIR` for them — and the form to reach for in [[embedding-git]], where the current directory is not something you control.
+`--git-dir` and `--work-tree`, or the environment variables `GIT_DIR` and `GIT_WORK_TREE`, say it outright: here is the repository, here is the tree, do not go looking. This is the form hooks run in (Git sets `GIT_DIR` for them) and the form to reach for in [[embedding-git]], where the current directory is not something you control.
 
 The trap is setting only one of them. `GIT_DIR` alone makes Git treat the current directory as the working tree, which is almost never what the author meant.
 
@@ -256,7 +256,7 @@ object.format=sha1
 references.format=files
 ```
 
-A bare repository is the contents of a `.git` with no tree wrapped around it, which is why `ls` here looks like the listing from earlier with the working files removed. `--is-bare-repository` says `true`, the git directory is `.`, and `--show-toplevel` fails outright with `fatal: this operation must be run in a work tree` and exit status 128 — there is no top level to print.
+A bare repository is the contents of a `.git` with no tree wrapped around it, which is why `ls` here looks like the listing from earlier with the working files removed. `--is-bare-repository` says `true`, the git directory is `.`, and `--show-toplevel` fails outright with `fatal: this operation must be run in a work tree` and exit status 128: there is no top level to print.
 
 This is what a server holds, and the reason you cannot push to a non-bare repository's checked-out branch without complaint. `git repo info --all` says `layout.bare=true`, which is the reliable way to ask: `core.bare` in the config can be absent or wrong, and this is derived.
 
@@ -280,7 +280,7 @@ bakery
 hours.md
 ```
 
-`git worktree add` gives one repository a second working tree on another branch — the everyday use is in [[advanced-git]]. What interests us here is the `.git` it creates: not a directory, a **file**, holding one line of text that points at a directory under the original repository.
+`git worktree add` gives one repository a second working tree on another branch: the everyday use is in [[advanced-git]]. What interests us here is the `.git` it creates: not a directory, a **file**, holding one line of text that points at a directory under the original repository.
 
 A `.git` file with a `gitdir:` line is a redirection, and it is the same mechanism a submodule uses for its checkout and `git init --separate-git-dir` uses on purpose.
 
@@ -331,7 +331,7 @@ $ cat ../book/.git/worktrees/rota/commondir
 ../..
 ```
 
-The bookkeeping is two text files pointing at each other: `gitdir` in the repository holds the path of the worktree's `.git` file, and `commondir` holds `../..`, the way back to the shared directory. A worktree moved without `git worktree move` breaks the first of those, and `git worktree repair` exists to write it again — the subject of [[monorepo-operations]].
+The bookkeeping is two text files pointing at each other: `gitdir` in the repository holds the path of the worktree's `.git` file, and `commondir` holds `../..`, the way back to the shared directory. A worktree moved without `git worktree move` breaks the first of those, and `git worktree repair` exists to write it again, the subject of [[monorepo-operations]].
 
 ## What is shared, and what is not
 
@@ -360,7 +360,7 @@ $ git -C ../book status --short
 
 `git branch --list` marks the branch checked out in *another* worktree with `+`, and that is more than decoration: Git refuses to check out a branch twice, because two trees moving one branch would be a mess.
 
-Then the commit, and the point of the whole arrangement. A commit made in the worktree is in the main repository the instant it is written — same objects, same `refs/heads/rota` — while `git status` in the main repository shows nothing, because its index and its working tree are its own. Shared history, separate desks.
+Then the commit, and the point of the whole arrangement. A commit made in the worktree is in the main repository the instant it is written (same objects, same `refs/heads/rota`) while `git status` in the main repository shows nothing, because its index and its working tree are its own. Shared history, separate desks.
 
 ```console runnable
 $ git worktree list
@@ -457,7 +457,7 @@ solution: |
 id: layout-work-from-outside
 title: Drive a repository you are not standing in
 goal: |
-  Work in `~/lab/git-internals/layout-outside`, the folder that *contains* the repository — do not change directory into `book`.
+  Work in `~/lab/git-internals/layout-outside`, the folder that *contains* the repository. Do not change directory into `book`.
 
   Write the subject line of the repository's latest commit into `latest.txt`, and the full path of its working tree's top level into `toplevel.txt`, using Git's options for naming a repository from outside.
 hints:
@@ -544,13 +544,13 @@ explain: |
 id: layout-worktree-dot-git
 question: "In a linked worktree, `.git` is a file containing `gitdir: /path/to/book/.git/worktrees/rota`. What is that path?"
 options:
-  - text: "This worktree's own part of the repository — its HEAD, index and HEAD reflog — while objects and refs stay in the common directory"
+  - text: "This worktree's own part of the repository (its HEAD, index and HEAD reflog) while objects and refs stay in the common directory"
     correct: true
   - text: "A complete copy of the repository, kept in sync by `git worktree`"
   - text: "A temporary directory deleted when the worktree is removed, holding nothing of value"
   - text: "A symbolic link to the main repository's `.git`"
 explain: |
-  A worktree needs its own HEAD, index and ORIG_HEAD, because it is standing on a different branch with different staged content — and it needs nothing else of its own, because objects and refs are the repository, not the desk. `git rev-parse --git-dir` gives the private part, `--git-common-dir` the shared part, and `--git-path <name>` resolves a name to whichever of the two it belongs in.
+  A worktree needs its own HEAD, index and ORIG_HEAD, because it is standing on a different branch with different staged content, and it needs nothing else of its own, because objects and refs are the repository, not the desk. `git rev-parse --git-dir` gives the private part, `--git-common-dir` the shared part, and `--git-path <name>` resolves a name to whichever of the two it belongs in.
 ```
 
 ```quiz
@@ -563,18 +563,18 @@ options:
   - text: "`--show-toplevel` only works when `core.bare` is unset"
   - text: "The repository is corrupt; a bare clone should still have a top level"
 explain: |
-  Bare means exactly this: the repository directory with no tree wrapped around it, which is what a server wants and what `git clone --bare` makes. Commands that need files to read or write — `status`, `add`, `checkout`, `--show-toplevel` — have nothing to work on and say so. `git rev-parse --is-bare-repository` and `git repo info layout.bare` are the questions to ask first.
+  Bare means exactly this: the repository directory with no tree wrapped around it, which is what a server wants and what `git clone --bare` makes. Commands that need files to read or write (`status`, `add`, `checkout`, `--show-toplevel`) have nothing to work on and say so. `git rev-parse --is-bare-repository` and `git repo info layout.bare` are the questions to ask first.
 ```
 
 ```quiz
 id: layout-git-dir-env
 question: "A script sets `GIT_DIR=/srv/book.git` and nothing else, then runs `git status` from `/tmp`. What does Git think the working tree is?"
 options:
-  - text: "`/tmp` — with `GIT_DIR` set and `GIT_WORK_TREE` unset, the current directory becomes the working tree"
+  - text: "`/tmp`: with `GIT_DIR` set and `GIT_WORK_TREE` unset, the current directory becomes the working tree"
     correct: true
-  - text: "`/srv/book` — Git strips the `.git` suffix to find the tree"
+  - text: "`/srv/book`: Git strips the `.git` suffix to find the tree"
   - text: "There is none, and Git treats the repository as bare"
   - text: "Git refuses to run until `GIT_WORK_TREE` is set as well"
 explain: |
-  The two variables are independent, and setting one without the other is the classic way to get a command that appears to work and reports nonsense — `git status` will faithfully compare `/srv/book.git`'s index against whatever happens to be in `/tmp`. Set both, or use `git -C <path>`, which simply moves before discovery and leaves the normal rules in place.
+  The two variables are independent, and setting one without the other is the classic way to get a command that appears to work and reports nonsense: `git status` will faithfully compare `/srv/book.git`'s index against whatever happens to be in `/tmp`. Set both, or use `git -C <path>`, which simply moves before discovery and leaves the normal rules in place.
 ```

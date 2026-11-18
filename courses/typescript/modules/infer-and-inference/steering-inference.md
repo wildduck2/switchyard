@@ -1,7 +1,7 @@
 ---
 id: steering-inference
 title: "Steering inference"
-summary: "Inference reads every site, which is usually what you want — but sometimes one argument should decide a type parameter and another should merely be checked against it. Two tools steer it: `NoInfer<T>` marks a position as 'check here, do not infer here', so another site wins; and explicit type arguments skip inference entirely, pinning the parameter to the type you name. This lesson takes the leak that happens when two sites both contribute, fixes it with `NoInfer`, and then shows explicit type arguments overriding inference to widen a value's type on purpose."
+summary: "Inference reads every site, which is usually what you want, but sometimes one argument should decide a type parameter and another should merely be checked against it. Two tools steer it: `NoInfer<T>` marks a position as 'check here, do not infer here', so another site wins; and explicit type arguments skip inference entirely, pinning the parameter to the type you name. This lesson takes the leak that happens when two sites both contribute, fixes it with `NoInfer`, and then shows explicit type arguments overriding inference to widen a value's type on purpose."
 minutes: 23
 objectives:
   - "Spot a type parameter widening because a second argument is also an inference site"
@@ -27,7 +27,7 @@ resources:
 
 ## The leak: every site contributes
 
-When a type parameter appears in two arguments, both are inference sites, and both contribute to the result. That is sometimes wrong. Consider a function that takes a value and a fallback of the same type — you want the *first* argument to decide the type and the fallback to merely be checked against it. But with both as plain `C`, the fallback leaks in:
+When a type parameter appears in two arguments, both are inference sites, and both contribute to the result. That is sometimes wrong. Consider a function that takes a value and a fallback of the same type: you want the *first* argument to decide the type and the fallback to merely be checked against it. But with both as plain `C`, the fallback leaks in:
 
 ```console runnable
 $ mkdir -p ~/lab/infer-and-inference
@@ -46,7 +46,7 @@ $ tsc --noEmit leak.ts
 leak.ts(5,7): error TS2322: Type '"blue" | "red"' is not assignable to type '"red"'.
 ```
 
-The last line reveals what `C` became: `"blue" | "red"`, a *union* of both arguments. Both sites contributed, so the fallback `"blue"` widened the type beyond the `"red"` you passed as the real value. That is rarely what you mean — the fallback was supposed to follow the value's type, not help define it.
+The last line reveals what `C` became: `"blue" | "red"`, a *union* of both arguments. Both sites contributed, so the fallback `"blue"` widened the type beyond the `"red"` you passed as the real value. That is rarely what you mean. The fallback was supposed to follow the value's type, not help define it.
 
 ## NoInfer removes a site
 
@@ -64,7 +64,7 @@ $ tsc --noEmit steer.ts
 steer.ts(4,24): error TS2345: Argument of type '"blue"' is not assignable to parameter of type '"red"'.
 ```
 
-With `NoInfer<C>`, the first argument fixes `C` to `"red"`, and the fallback is checked against it — `"blue"` is not `"red"`, so it is correctly rejected. The leak is gone: the fallback can no longer widen `C`, only conform to it. (You met `NoInfer` first in [[generic-constraints-and-defaults]]; here the point is that it is a *steering* tool — it chooses which site wins.)
+With `NoInfer<C>`, the first argument fixes `C` to `"red"`, and the fallback is checked against it: `"blue"` is not `"red"`, so it is correctly rejected. The leak is gone: the fallback can no longer widen `C`, only conform to it. (You met `NoInfer` first in [[generic-constraints-and-defaults]]; here the point is that it is a *steering* tool: it chooses which site wins.)
 
 ```quiz
 id: steer-noinfer
@@ -93,9 +93,9 @@ $ tsc --noEmit explicit.ts
 explicit.ts(3,7): error TS2322: Type 'string | number' is not assignable to type 'boolean'.
 ```
 
-Without the explicit `<string | number>`, `pair("x", 1)` would have failed — the first argument would fix `T` to `"x"` and reject `1`. The explicit type argument overrides that: `T` is `string | number`, both arguments fit, and `r` is `string | number` (the third line only reveals it). You are telling the compiler the answer instead of letting it infer one.
+Without the explicit `<string | number>`, `pair("x", 1)` would have failed: the first argument would fix `T` to `"x"` and reject `1`. The explicit type argument overrides that: `T` is `string | number`, both arguments fit, and `r` is `string | number` (the third line only reveals it). You are telling the compiler the answer instead of letting it infer one.
 
-That override is useful at runtime, not just for silencing errors. An explicit type argument can widen a value's type so you can do more with it later — here, build an array that accepts both strings and numbers from a single starting value:
+That override is useful at runtime, not just for silencing errors. An explicit type argument can widen a value's type so you can do more with it later. Here, build an array that accepts both strings and numbers from a single starting value:
 
 ```console runnable
 $ cat > collect.ts <<'EOF'

@@ -1,7 +1,7 @@
 ---
 id: the-non-null-assertion
 title: "The non-null assertion"
-summary: "The non-null assertion is a postfix `!` that removes `null` and `undefined` from a value's type without checking anything at runtime. This lesson shows what `x!` compiles to (nothing — it is erased), the `TS18047` error it silences, the `TypeError` it invites when the value really is null, the one place it reads naturally (a `Map.get` or lookup you know succeeded), and why a narrowing check or a `??` default is almost always the safer choice."
+summary: "The non-null assertion is a postfix `!` that removes `null` and `undefined` from a value's type without checking anything at runtime. This lesson shows what `x!` compiles to (nothing: it is erased), the `TS18047` error it silences, the `TypeError` it invites when the value really is null, the one place it reads naturally (a `Map.get` or lookup you know succeeded), and why a narrowing check or a `??` default is almost always the safer choice."
 minutes: 20
 objectives:
   - "Use a postfix `!` to drop `null` and `undefined` from a type"
@@ -47,7 +47,7 @@ $ node len.ts
 4
 ```
 
-`s` is `string | null`, but `s!` is `string`, so `.length` is allowed. Like every assertion, the `!` is **erased** — it emits no runtime code, performs no check, and converts nothing. It only changes what the compiler believes. Here the belief is correct (`"duck"` is not null), so the program prints `4`.
+`s` is `string | null`, but `s!` is `string`, so `.length` is allowed. Like every assertion, the `!` is **erased**: it emits no runtime code, performs no check, and converts nothing. It only changes what the compiler believes. Here the belief is correct (`"duck"` is not null), so the program prints `4`.
 
 ## What it silences
 
@@ -64,23 +64,23 @@ $ tsc --noEmit --strict unchecked.ts
 unchecked.ts(2,10): error TS18047: 's' is possibly 'null'.
 ```
 
-`TS18047` — `s` could be `null`, and reading `.length` off `null` crashes. The compiler is stopping exactly the bug that `!` promises will not happen. That is the trade: `!` is a claim that the value is present, and the compiler believes you instead of proving it.
+`TS18047`: `s` could be `null`, and reading `.length` off `null` crashes. The compiler is stopping exactly the bug that `!` promises will not happen. That is the trade: `!` is a claim that the value is present, and the compiler believes you instead of proving it.
 
 ```quiz
 id: nn-erased
 question: "What does the `!` in `s!.length` do at runtime?"
 options:
-  - text: "Nothing — it is erased; it only removes `null` and `undefined` from the compile-time type"
+  - text: "Nothing: it is erased; it only removes `null` and `undefined` from the compile-time type"
     correct: true
   - "Throws if `s` is null, like an assertion function"
   - "Replaces `null` with a default value"
   - "Converts `s` to a string"
-explain: "The non-null assertion is a compile-time-only operator. It emits no code and performs no check — it just narrows the type. If the value is actually null, the next operation crashes."
+explain: "The non-null assertion is a compile-time-only operator. It emits no code and performs no check. It just narrows the type. If the value is actually null, the next operation crashes."
 ```
 
 ## The risk you take
 
-When the claim is wrong, the `!` buys you exactly the crash the compiler tried to prevent — only now at runtime, with no warning:
+When the claim is wrong, the `!` buys you exactly the crash the compiler tried to prevent, only now at runtime, with no warning:
 
 ```console runnable
 $ cat > crash.ts <<'EOF'
@@ -100,7 +100,7 @@ The `!` promised `s` was not null; `null` was passed anyway; `.length` threw. No
 
 ## Where it reads naturally
 
-The honest use of `!` is a value you know is present but the type cannot prove — most often a lookup. `Map.get` returns `V | undefined` because the key might be missing, even when you just set it:
+The honest use of `!` is a value you know is present but the type cannot prove, most often a lookup. `Map.get` returns `V | undefined` because the key might be missing, even when you just set it:
 
 ```console runnable
 $ cat > map-err.ts <<'EOF'
@@ -127,7 +127,7 @@ $ node map-ok.ts
 20
 ```
 
-`scores.get("ada")!` is `number`, and the program prints `20`. This is the defensible case: the key is a literal you just inserted, so the `undefined` branch is genuinely unreachable. The DOM throws up the same pattern — `document.getElementById("root")!` — covered in [[the-dom-types]].
+`scores.get("ada")!` is `number`, and the program prints `20`. This is the defensible case: the key is a literal you just inserted, so the `undefined` branch is genuinely unreachable. The DOM throws up the same pattern: `document.getElementById("root")!`, covered in [[the-dom-types]].
 
 ## Prefer a check or a default
 
@@ -144,7 +144,7 @@ $ node safe.ts
 20
 ```
 
-`scores.get("ada") ?? 0` is also `number`, prints `20`, and if the key were missing it would quietly use `0` instead of crashing. The other alternative is a narrowing check — `const v = scores.get("ada"); if (v !== undefined) { ... }` — which the [[narrowing]] module covers. Reach for `!` only when neither a default nor a check makes sense and you are certain the value is there; everywhere else, handling the absence beats promising it away.
+`scores.get("ada") ?? 0` is also `number`, prints `20`, and if the key were missing it would quietly use `0` instead of crashing. The other alternative is a narrowing check: `const v = scores.get("ada"); if (v !== undefined) { ... }`, which the [[narrowing]] module covers. Reach for `!` only when neither a default nor a check makes sense and you are certain the value is there; everywhere else, handling the absence beats promising it away.
 
 ```quiz
 id: nn-prefer
@@ -155,7 +155,7 @@ options:
   - "Casting it with `as number`"
   - "Wrapping it in another `!`"
   - "Disabling `strictNullChecks`"
-explain: "`!` silences the compiler but does nothing at runtime, so a truly-absent value still crashes. `??` supplies a fallback and a narrowing check branches on the absence — both are safe where `!` is a bare promise."
+explain: "`!` silences the compiler but does nothing at runtime, so a truly-absent value still crashes. `??` supplies a fallback and a narrowing check branches on the absence. Both are safe where `!` is a bare promise."
 ```
 
 ```mistakes

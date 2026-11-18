@@ -90,7 +90,7 @@ $ git rev-parse --verify report
 
 `git log report` cannot be answered. The argument could be the branch, in which case you are asking for its history, or it could be the file, in which case you are asking for the commits that touched it. Git refuses rather than guessing, and the message tells you the fix in the abstract: put `--` between revisions and paths.
 
-Which side you put it on is the whole question. `git log report --` means "revisions up to here, no paths" — the branch, two commits. `git log -- report` means "no revisions, paths from here" — the file, two different commits. Same four characters, two different answers, and Git will not pick one for you.
+Which side you put it on is the whole question. `git log report --` means "revisions up to here, no paths" (the branch, two commits). `git log -- report` means "no revisions, paths from here" (the file, two different commits). Same four characters, two different answers, and Git will not pick one for you.
 
 Note that `git rev-parse --verify report` answers without complaint. It takes revisions and not paths, so there is nothing to be ambiguous about; the ambiguity lives in the commands that accept both. That is worth remembering when a script resolves a name with one command and then passes it to another.
 
@@ -115,7 +115,7 @@ status 1
 
 `git add` does something more interesting, because `-v` really is one of its options: it parses the `-v`, then tries to parse `.txt` as another short option in the same cluster, and complains about a switch nobody typed. A script that builds `git add $file` from a directory listing produces exactly this, and the error names a character the user never saw.
 
-`git rev-parse --verify --quiet -v.txt` just exits 1, silently, because `-v.txt` is not a revision. That is the right answer here — but notice that the same silence is what you get for a name that is simply wrong, which the validation section comes back to.
+`git rev-parse --verify --quiet -v.txt` just exits 1, silently, because `-v.txt` is not a revision. That is the right answer here, but notice that the same silence is what you get for a name that is simply wrong, which the validation section comes back to.
 
 ## One name, two refs
 
@@ -141,11 +141,11 @@ $ git rev-parse --verify --quiet dup
 06feddc2010bf20821c4a03f64c6bcc9fab244a2
 ```
 
-`dup` is a branch and a tag. `git rev-parse dup` warns that the name is ambiguous and then answers anyway, and the answer is the tag — `git show-ref` lists both and the one it picked is `refs/tags/dup`.
+`dup` is a branch and a tag. `git rev-parse dup` warns that the name is ambiguous and then answers anyway, and the answer is the tag: `git show-ref` lists both and the one it picked is `refs/tags/dup`.
 
 That is not a coin toss. The lookup order is fixed and documented: the special files in the git directory first, then `refs/<name>`, then `refs/tags/<name>`, then `refs/heads/<name>`, then the two remote forms. Tags beat branches, always. If you want the branch you say `refs/heads/dup`, and if you want the tag you say `refs/tags/dup`; both work and neither warns.
 
-`git rev-parse --symbolic-full-name dup` is the honest one: asked which ref this is, it declines, prints an error, and — this is the part to catch — still exits 0 with no output on standard output. A script that captures that output gets an empty string and a success status.
+`git rev-parse --symbolic-full-name dup` is the honest one: asked which ref this is, it declines, prints an error, and (this is the part to catch) still exits 0 with no output on standard output. A script that captures that output gets an empty string and a success status.
 
 And then the trap. Add `--quiet` and the ambiguity warning disappears along with everything else. The validator becomes quieter and loses the only signal that the name it resolved was not unique. [[refs-and-storage]] has the full lookup order and the refname grammar that keeps most names out of trouble.
 
@@ -184,7 +184,7 @@ status 128
 
 `git rev-parse --verify` is the right tool for turning one argument into one object id. It checks that exactly one parameter was given and that it names something in the object database, prints the id, and errors out otherwise. Unknown name, no `--quiet`: `fatal: Needed a single revision` and exit 128. With `--quiet`: nothing at all and exit 1, which is the form a script wants.
 
-Then the part people skip. `--verify` guarantees an object, not a kind of object. `v1` is an annotated tag, so `--verify` hands back the tag object's id — `git cat-file -t` confirms it is a tag, not a commit. Feed that to something expecting a commit and the failure happens later, somewhere else.
+Then the part people skip. `--verify` guarantees an object, not a kind of object. `v1` is an annotated tag, so `--verify` hands back the tag object's id: `git cat-file -t` confirms it is a tag, not a commit. Feed that to something expecting a commit and the failure happens later, somewhere else.
 
 Worse, `main:README.md` verifies perfectly and returns a blob. The syntax is legitimate; the object exists; it is simply not a commit, and no amount of checking the exit status will tell you so.
 
@@ -221,11 +221,11 @@ status 128
 
 Here is the attack, and it is not theoretical.
 
-`git rev-parse --verify --all` does not reject `--all`; it parses it as the option it looks like, prints every ref in the repository, and then errors because that is more than one revision. The `fatal:` line appears above the ids because errors go to standard error and are not buffered the same way — but the ids are on standard output, which is where a script's `$(...)` is listening. A validator written as `oid=$(git rev-parse --verify "$input")` returns five object ids and a nonzero status; if the script checks the status it is saved, and if it checks whether the output is empty it is not.
+`git rev-parse --verify --all` does not reject `--all`; it parses it as the option it looks like, prints every ref in the repository, and then errors because that is more than one revision. The `fatal:` line appears above the ids because errors go to standard error and are not buffered the same way, but the ids are on standard output, which is where a script's `$(...)` is listening. A validator written as `oid=$(git rev-parse --verify "$input")` returns five object ids and a nonzero status; if the script checks the status it is saved, and if it checks whether the output is empty it is not.
 
 `--end-of-options` is the fix. Everything after it is an argument, never an option, so `--all` is read as a revision name, found not to exist, and rejected with nothing on standard output. The manual says so directly: when you are verifying a name from an untrusted source, it is wise to use `--end-of-options` so the name is not mistaken for another option.
 
-The same thing happens outside `rev-parse`. `git diff --quiet` reports a change in the working tree with exit 1; `git diff --quiet --cached` reports no staged change with exit 0. An input that smuggles in `--cached` has not corrupted anything — it has quietly answered a different question, and the script believes the answer. Here `--end-of-options` makes `git diff` reject `--cached` as a non-option argument instead, which is the failure you want.
+The same thing happens outside `rev-parse`. `git diff --quiet` reports a change in the working tree with exit 1; `git diff --quiet --cached` reports no staged change with exit 0. An input that smuggles in `--cached` has not corrupted anything: it has quietly answered a different question, and the script believes the answer. Here `--end-of-options` makes `git diff` reject `--cached` as a non-option argument instead, which is the failure you want.
 
 The `--` of the previous sections and the `--end-of-options` of this one are not the same tool. `--` separates revisions from paths, which is why it cannot also separate options from revisions in the commands that distinguish the two. `--end-of-options` does that job, and in commands with no path arguments it is simply an alias for `--`.
 
@@ -271,11 +271,11 @@ status 0
 
 `git diff --quiet` has three outcomes and most scripts handle two of them.
 
-Zero means no difference. One means a difference — not an error, the answer to the question. Anything else is the command failing: `git diff --quiet nosuchrev` exits 128 because the revision does not exist, and the only thing distinguishing that from "there were changes" is the number.
+Zero means no difference. One means a difference: not an error, the answer to the question. Anything else is the command failing: `git diff --quiet nosuchrev` exits 128 because the revision does not exist, and the only thing distinguishing that from "there were changes" is the number.
 
-`set -e` turns this into a bug immediately. The naive script runs `git diff --quiet`, the shell sees a nonzero status from a command that is not in a condition, and the script exits — silently, before reaching the line that was supposed to interpret the result. It prints nothing and exits 1, which looks exactly like a tool that was never installed.
+`set -e` turns this into a bug immediately. The naive script runs `git diff --quiet`, the shell sees a nonzero status from a command that is not in a condition, and the script exits, silently, before reaching the line that was supposed to interpret the result. It prints nothing and exits 1, which looks exactly like a tool that was never installed.
 
-The version worth copying captures the status into a variable on the very next line and dispatches on it with a `case`. Zero and one get an answer; everything else is reported as a failure and passed outwards with the same status. The command itself carries both boundaries — `--end-of-options` so nothing becomes an option, `--` so nothing becomes a revision — and the trailing `--` with no paths after it is a perfectly ordinary way to say "no paths at all".
+The version worth copying captures the status into a variable on the very next line and dispatches on it with a `case`. Zero and one get an answer; everything else is reported as a failure and passed outwards with the same status. The command itself carries both boundaries (`--end-of-options` so nothing becomes an option, `--` so nothing becomes a revision) and the trailing `--` with no paths after it is a perfectly ordinary way to say "no paths at all".
 
 Capturing the status on the next line matters more than it looks. Any command between the diff and the `st=$?` overwrites it, including an `echo` you add while debugging.
 
@@ -324,7 +324,7 @@ An empty argument is rejected first, because `git rev-parse --verify ""` would o
 
 The results line up: `main` resolves, `v1` peels through the tag to the commit it points at, `--all` is rejected as a name rather than parsed as an option, `main:README.md` is rejected for being a blob, and an empty argument never reaches Git at all.
 
-The one blemish is `dup`, which resolves silently to the tag. The script is doing what it was asked; the repository is ambiguous and `--quiet` has swallowed the warning. If that matters where you work — and it does in a deployment script, where a tag and a branch with one name can mean two different releases — require the full refname, or run `git show-ref` first and refuse when it returns more than one line. That kind of policy question is the subject of [[hooks-and-policy]]; here the point is only that validation can succeed and still be the wrong answer.
+The one blemish is `dup`, which resolves silently to the tag. The script is doing what it was asked; the repository is ambiguous and `--quiet` has swallowed the warning. If that matters where you work (and it does in a deployment script, where a tag and a branch with one name can mean two different releases), require the full refname, or run `git show-ref` first and refuse when it returns more than one line. That kind of policy question is the subject of [[hooks-and-policy]]; here the point is only that validation can succeed and still be the wrong answer.
 
 ## What the manual says
 
@@ -389,15 +389,15 @@ $ MANWIDTH=78 git help diff 2>/dev/null | col -bx | sed -n "/^       --exit-code
 
 Six passages, and between them they are the whole of this lesson.
 
-`gitcli(7)` on the guess: without a disambiguating `--`, Git makes a reasonable guess, but errors out and asks you to disambiguate when ambiguous. Its example is the one worth remembering, because it is the same shape as `report` — a file called `HEAD` in the working tree makes `git diff HEAD` ambiguous, and you have to say which you meant.
+`gitcli(7)` on the guess: without a disambiguating `--`, Git makes a reasonable guess, but errors out and asks you to disambiguate when ambiguous. Its example is the one worth remembering, because it is the same shape as `report`: a file called `HEAD` in the working tree makes `git diff HEAD` ambiguous, and you have to say which you meant.
 
 `gitcli(7)` on the two separators, stated as plainly as it can be: because `--` disambiguates revisions and paths in some commands, it cannot be used for those commands to separate options and revisions, and `--end-of-options` is what you use instead.
 
-`gitrevisions(7)` on the lookup order, all six rules, with tags at number three and branches at number four. That ordering is why `dup` resolved to the tag, and it is stable enough to rely on — though naming the ref in full is better than relying on it.
+`gitrevisions(7)` on the lookup order, all six rules, with tags at number three and branches at number four. That ordering is why `dup` resolved to the tag, and it is stable enough to rely on, though naming the ref in full is better than relying on it.
 
 `git rev-parse` on untrusted input: if you are verifying a name from an untrusted source, it is wise to use `--end-of-options`. One sentence, and it is the reason the validator in this lesson has that option in it.
 
-`git rev-parse` on `--quiet`: only meaningful in `--verify` mode, do not output an error message if the first argument is not a valid object name, exit with non-zero status silently instead. Note the precision of "the first argument" — this is about one name at a time, which is what `--verify` is for.
+`git rev-parse` on `--quiet`: only meaningful in `--verify` mode, do not output an error message if the first argument is not a valid object name, exit with non-zero status silently instead. Note the precision of "the first argument": this is about one name at a time, which is what `--verify` is for.
 
 And `git diff` on its exit codes: `--exit-code` makes the program exit with codes similar to diff, 1 if there were differences and 0 if there were none, and `--quiet` disables all output and implies `--exit-code`. Neither sentence mentions 128, because 128 is not a diff result; it is the command failing to run, and telling the two apart is the script's job.
 
@@ -498,7 +498,7 @@ goal: |
   - `cached.txt`: the exit status of `git diff --quiet` and then of `git diff --quiet --cached`, the two numbers on one line;
   - `fencederr.txt`: the first line Git prints when `--cached` is placed after the end-of-options marker instead.
 hints:
-  - 'Count the ids on standard output only — send standard error somewhere else first, or the error line joins the count.'
+  - 'Count the ids on standard output only: send standard error somewhere else first, or the error line joins the count.'
   - 'Record each status in a variable on the line after the command that produced it; anything in between overwrites it.'
   - 'The marker is a long option whose name says what it does, and everything after it is an argument.'
   - 'For the last file the message is on standard error, so redirect before taking the first line.'
@@ -576,7 +576,7 @@ options:
   - text: "The first is the file and the second is the branch, since paths come first in Git's argument order"
   - text: "The first is valid and the second is an error, because a path cannot be given without a revision"
 explain: |
-  Everything before the separator is a revision and everything after it is a path, so moving it moves the meaning of the argument. Without it the command cannot be answered at all: Git will guess when only one reading is possible, but when both are, it errors out and tells you to disambiguate. The two answers really are different — in this lesson's repository the branch is two commits behind the tip, so the branch reading and the file reading return different commits — and nothing in the output of either would tell you that you got the one you did not want.
+  Everything before the separator is a revision and everything after it is a path, so moving it moves the meaning of the argument. Without it the command cannot be answered at all: Git will guess when only one reading is possible, but when both are, it errors out and tells you to disambiguate. The two answers really are different (in this lesson's repository the branch is two commits behind the tip, so the branch reading and the file reading return different commits) and nothing in the output of either would tell you that you got the one you did not want.
 ```
 
 ```quiz
@@ -589,20 +589,20 @@ options:
   - text: "Nothing, and a nonzero status, because `--verify` refuses an ambiguous name"
   - text: "Both ids, one per line, leaving the script to choose"
 explain: |
-  The resolution order is fixed and documented in six rules: the special files in the git directory, then `refs/<name>`, then `refs/tags/<name>`, then `refs/heads/<name>`, then the two remote forms. Tags are rule three and branches are rule four, so the tag wins. Run without `--quiet`, `git rev-parse` prints a warning that the refname is ambiguous before printing the id — and that warning is the only sign anything was decided for you. Adding `--quiet` to make the script tidy removes it. The way out is not to rely on the order: say `refs/heads/dup` or `refs/tags/dup`, or run `git show-ref dup` first and refuse when it returns more than one line.
+  The resolution order is fixed and documented in six rules: the special files in the git directory, then `refs/<name>`, then `refs/tags/<name>`, then `refs/heads/<name>`, then the two remote forms. Tags are rule three and branches are rule four, so the tag wins. Run without `--quiet`, `git rev-parse` prints a warning that the refname is ambiguous before printing the id, and that warning is the only sign anything was decided for you. Adding `--quiet` to make the script tidy removes it. The way out is not to rely on the order: say `refs/heads/dup` or `refs/tags/dup`, or run `git show-ref dup` first and refuse when it returns more than one line.
 ```
 
 ```quiz
 id: rvs-verify-is-not-enough
 question: "A deployment script does `oid=$(git rev-parse --verify \"$input\")` and checks the exit status. Which input gets through and still breaks something downstream?"
 options:
-  - text: "`main:README.md`, which verifies as a blob — `--verify` guarantees that one object exists, not that it is a commit"
+  - text: "`main:README.md`, which verifies as a blob: `--verify` guarantees that one object exists, not that it is a commit"
     correct: true
   - text: "An empty string, which verifies as `HEAD`"
   - text: "A branch name containing a slash, which `--verify` accepts but cannot resolve"
   - text: "A short object id, which `--verify` expands to the wrong object when it is ambiguous"
 explain: |
-  `--verify` checks that exactly one parameter was given and that it names something in the object database. A path expression such as `main:README.md` satisfies both: the blob exists, the id is printed, the status is zero. So does an annotated tag, which returns the tag object rather than the commit it points at — something later in the script then asks for a commit and gets a type error far from the cause. The fix is in the same manual paragraph: add the peeling operator and ask for what you need, `"$input^{commit}"`. A tag peels through to its commit, a blob fails immediately, and the check now matches the use.
+  `--verify` checks that exactly one parameter was given and that it names something in the object database. A path expression such as `main:README.md` satisfies both: the blob exists, the id is printed, the status is zero. So does an annotated tag, which returns the tag object rather than the commit it points at, and something later in the script then asks for a commit and gets a type error far from the cause. The fix is in the same manual paragraph: add the peeling operator and ask for what you need, `"$input^{commit}"`. A tag peels through to its commit, a blob fails immediately, and the check now matches the use.
 ```
 
 ```quiz
@@ -615,5 +615,5 @@ options:
   - text: "`git diff` exits 1 only when it fails, so the repository must be corrupt"
   - text: "`set -e` does not apply to Git commands, so something else in the script exited"
 explain: |
-  Exit 1 from `git diff --quiet` is the answer to the question, not a failure: 0 means no differences and 1 means there were some. `set -e` cannot tell the two apart, so it treats the answer as an error and ends the script — which looks exactly like a missing tool, since nothing is printed. Exit 128 is the one that really is a failure, and it is what you get for a revision that does not exist. Capture the status into a variable on the line immediately after the command, before anything else can overwrite it, and dispatch with a `case`: zero and one are answers, and everything else is reported and passed outwards.
+  Exit 1 from `git diff --quiet` is the answer to the question, not a failure: 0 means no differences and 1 means there were some. `set -e` cannot tell the two apart, so it treats the answer as an error and ends the script, which looks exactly like a missing tool, since nothing is printed. Exit 128 is the one that really is a failure, and it is what you get for a revision that does not exist. Capture the status into a variable on the line immediately after the command, before anything else can overwrite it, and dispatch with a `case`: zero and one are answers, and everything else is reported and passed outwards.
 ```

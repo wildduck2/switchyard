@@ -86,7 +86,7 @@ $ psql -c "\df to_timestamp"
 
 ```
 
-`to_date` gives a `date`, `to_number` gives a `numeric`, and `to_timestamp` gives a `timestamptz` — never a plain `timestamp`, whichever template it was given. `to_timestamp` has a second form that takes a number and reads it as a Unix epoch, which has nothing to do with templates and is the easiest way into a timestamp from a log file full of seconds.
+`to_date` gives a `date`, `to_number` gives a `numeric`, and `to_timestamp` gives a `timestamptz`, never a plain `timestamp`, whichever template it was given. `to_timestamp` has a second form that takes a number and reads it as a Unix epoch, which has nothing to do with templates and is the easiest way into a timestamp from a log file full of seconds.
 
 ## A template is read pattern by pattern
 
@@ -113,7 +113,7 @@ Mar|March    |Sat|Saturday
 
 `Mon` and `Dy` are the three-letter abbreviations. `Month` and `Day` are the full names, blank-padded to nine characters, which is the width of `September` and `Wednesday`, so a column of them lines up. The case of the pattern sets the case of the output: `MONTH` shouts, `month` whispers, `Month` is capitalised.
 
-The padding is real, and `FM` — fill mode — is what removes it. It applies to the one pattern that follows it, not to the rest of the template:
+The padding is real, and `FM` (fill mode) is what removes it. It applies to the one pattern that follows it, not to the rest of the template:
 
 ```console runnable
 $ psql -tAc "SELECT length(to_char(date '2026-03-07', 'Day')), length(to_char(date '2026-03-07', 'FMDay')), to_char(date '2026-03-07', 'FMDay, FMDDth FMMonth YYYY')"
@@ -143,7 +143,7 @@ $ psql -tAc "SELECT to_char(date '2027-01-01', 'YYYY-\"W\"IW'), to_char(date '20
 2027-W53|2026-W53|001 5 6
 ```
 
-The first of January 2027 is a Friday, and the ISO week holding it is the last week of 2026, week 53. `YYYY` says 2027 because the date is in 2027, giving the label `2027-W53` for a week that belongs to 2026 — and 2027 has no week 53 of its own, so the label names a week that does not exist. `IYYY` says 2026, and `IYYY-"W"IW` is the only correct way to write an ISO week label. The same pairing rule holds for `IYY`, `IY` and `I`, the one-, two- and three-digit ISO years, and for `IDDD`, the day of the ISO year.
+The first of January 2027 is a Friday, and the ISO week holding it is the last week of 2026, week 53. `YYYY` says 2027 because the date is in 2027, giving the label `2027-W53` for a week that belongs to 2026, and 2027 has no week 53 of its own, so the label names a week that does not exist. `IYYY` says 2026, and `IYYY-"W"IW` is the only correct way to write an ISO week label. The same pairing rule holds for `IYY`, `IY` and `I`, the one-, two- and three-digit ISO years, and for `IDDD`, the day of the ISO year.
 
 The rest of the calendar patterns are less used but worth knowing by sight:
 
@@ -203,7 +203,7 @@ SET
 16:05 EET +02 +02:00
 ```
 
-`TZ` is the abbreviation, `OF` the offset from UTC in the shortest form that is exact, and `TZH` and `TZM` its hours and minutes separately. The instant did not move; only the zone the session prints it in did. A plain `timestamp` has no zone to print, and the patterns do not raise an error about it — `TZ` quietly gives an empty string and `OF` gives the offset of UTC:
+`TZ` is the abbreviation, `OF` the offset from UTC in the shortest form that is exact, and `TZH` and `TZM` its hours and minutes separately. The instant did not move; only the zone the session prints it in did. A plain `timestamp` has no zone to print, and the patterns do not raise an error about it. `TZ` quietly gives an empty string and `OF` gives the offset of UTC:
 
 ```console runnable
 $ psql -tAc "SELECT quote_literal(to_char(timestamp '2026-03-07 14:05:09', 'TZ')), quote_literal(to_char(timestamp '2026-03-07 14:05:09', 'OF'))"
@@ -302,7 +302,7 @@ Rounding is half away from zero, the way `numeric` rounds, so `2.5` becomes 3 an
 
 ## An interval prints its fields, one by one
 
-An interval is three independent counts — months, days and microseconds — and `to_char` prints each field as it stands. Nothing is carried from one into another:
+An interval is three independent counts (months, days and microseconds) and `to_char` prints each field as it stands. Nothing is carried from one into another:
 
 ```console runnable
 $ psql -tAc "SELECT to_char(interval '36:05:09', 'HH24:MI:SS'), to_char(interval '36:05:09', 'SSSS'), to_char(interval '1 year 2 months 3 days', 'YYYY MM DD')"
@@ -372,7 +372,7 @@ $ psql -tAc "SELECT to_date('7 3 2026', 'DD/MM/YYYY'), to_date('2026-03', 'YYYY-
 2026-03-07|2026-03-01|2026-03-07
 ```
 
-That is helpful when a column holds dates written three ways, and dangerous when the loose match hides a column that is not what you think it is. `FX` — fixed format — turns the skipping off, so the input has to line up with the template exactly:
+That is helpful when a column holds dates written three ways, and dangerous when the loose match hides a column that is not what you think it is. `FX` (fixed format) turns the skipping off, so the input has to line up with the template exactly:
 
 ```console runnable
 $ psql -tAc "SELECT to_timestamp('2026    MAR', 'YYYY MON')"
@@ -462,7 +462,7 @@ $ mysql learner -N -B -e "SELECT DATE_FORMAT('2026-03-07 14:05:09', '%Y-%m-%d %H
 2026-03-07 14:05:09	March Mar Saturday Sat 066 09 10	1,234,567.89
 ```
 
-`%i` is the minutes, where PostgreSQL writes `MI` and SQLite `%M`. `%M` and `%W` are the full month and day names, `%b` and `%a` the abbreviations, `%U` the week counted from Sunday and `%u` from Monday — and `%v` is the ISO week, which is the one to pair with `%x`, MySQL's ISO year. `FORMAT` groups and rounds in one call, with a locale as an optional third argument.
+`%i` is the minutes, where PostgreSQL writes `MI` and SQLite `%M`. `%M` and `%W` are the full month and day names, `%b` and `%a` the abbreviations, `%U` the week counted from Sunday and `%u` from Monday, and `%v` is the ISO week, which is the one to pair with `%x`, MySQL's ISO year. `FORMAT` groups and rounds in one call, with a locale as an optional third argument.
 
 Reading back is `STR_TO_DATE`, and it answers a failure with a null and a warning rather than an error:
 
@@ -471,7 +471,7 @@ $ mysql learner -N -B -e "SELECT STR_TO_DATE('07/03/2026', '%d/%m/%Y'), STR_TO_D
 2026-03-07	NULL	NULL
 ```
 
-The impossible date is a null, and so is the input whose separators do not match — MySQL is stricter about separators than PostgreSQL without `FX`, and looser about nothing. A null from a parse is easy to miss in a load that inserts whatever it gets.
+The impossible date is a null, and so is the input whose separators do not match. MySQL is stricter about separators than PostgreSQL without `FX`, and looser about nothing. A null from a parse is easy to miss in a load that inserts whatever it gets.
 
 ```quiz
 id: fn-tochar-hh

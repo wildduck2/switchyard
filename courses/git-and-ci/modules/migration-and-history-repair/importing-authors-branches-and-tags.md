@@ -1,7 +1,7 @@
 ---
 id: importing-authors-branches-and-tags
 title: "Importing authors, branches and tags"
-summary: "An export from the old system, two maps agreed with the team that is leaving, and a converter that turns one into a `git fast-import` stream. This lesson reads the converter line by line, runs it, imports the result into a bare repository, and verifies the three things a conversion gets wrong most often — the identities, the branch names and the tags — with `git for-each-ref` and `git log --format`. Then it runs the same conversion without the author map, to measure what fixing identities later would cost."
+summary: "An export from the old system, two maps agreed with the team that is leaving, and a converter that turns one into a `git fast-import` stream. This lesson reads the converter line by line, runs it, imports the result into a bare repository, and verifies the three things a conversion gets wrong most often (the identities, the branch names and the tags) with `git for-each-ref` and `git log --format`. Then it runs the same conversion without the author map, to measure what fixing identities later would cost."
 minutes: 105
 objectives:
   - "Read a foreign export's record format and the maps that go with it"
@@ -33,7 +33,7 @@ resources:
   - title: "git-mailmap(5)"
     url: https://git-scm.com/docs/gitmailmap
     kind: reference
-    note: "The other way to correct identities — a mapping applied at display time rather than written into the objects."
+    note: "The other way to correct identities (a mapping applied at display time rather than written into the objects)."
 ---
 
 ## What the old system sent
@@ -116,7 +116,7 @@ The keys are the whole interface between the two systems, so read them once care
 - `log` is the message.
 - The last record has no `change` at all: `tag`, `on`, `user`, `date` and `log` describe an annotated tag on change 103.
 
-`authors.map` and `branches.map` are the two agreements made before any tool runs, in the same `key = value` form. The author map is the one from the previous lesson's plan. The branch map exists because of the two commands at the end of the block: `git check-ref-format` takes a candidate ref name and says nothing at all, exiting 0 if Git would accept it and 1 if it would not. `refs/heads/rel 1.0` exits 1 — a ref name may not contain a space — and `refs/heads/release-1.0` exits 0.
+`authors.map` and `branches.map` are the two agreements made before any tool runs, in the same `key = value` form. The author map is the one from the previous lesson's plan. The branch map exists because of the two commands at the end of the block: `git check-ref-format` takes a candidate ref name and says nothing at all, exiting 0 if Git would accept it and 1 if it would not. `refs/heads/rel 1.0` exits 1 (a ref name may not contain a space) and `refs/heads/release-1.0` exits 0.
 
 That check belongs in the plan, not in the import. A conversion that discovers an illegal name half way through either stops with everything half-written, or quietly mangles the name, and the second is worse. Run every foreign branch and tag name through `git check-ref-format` first, decide the new spelling with the people who use it, and write the decisions in a map like this one. [[refs-and-storage]] has the rest of what a ref name has to satisfy.
 
@@ -244,21 +244,21 @@ A hundred and eight lines, and nothing clever in them. Take it in the order the 
 
 The docstring names the three arguments. `CONVERTER` is the identity that will go on the committer line of every commit: the conversion itself is an act performed by somebody at a time, and recording it there keeps the author line free for the real author. The two imports it needs are `sys` and `datetime`.
 
-`load_map` reads a map file into a dictionary, strips blanks and comments, and splits each line on the first equals sign. Both maps use the same syntax, so one function reads both — which is also a hint that any other mapping a conversion needs, such as a tag-name map, should use it too.
+`load_map` reads a map file into a dictionary, strips blanks and comments, and splits each line on the first equals sign. Both maps use the same syntax, so one function reads both, which is also a hint that any other mapping a conversion needs, such as a tag-name map, should use it too.
 
-`records` is a generator that yields one record at a time as a list of key-value pairs. It splits each line on the first space with `partition`, so a value may contain spaces — the file content and the log messages do. Note what it does **not** do: it does not reorder, it does not skip anything it fails to understand, and the lone dot is the only record separator. A parser that silently ignores a key it has not seen before will silently drop data; this one keeps every pair and lets the code below decide.
+`records` is a generator that yields one record at a time as a list of key-value pairs. It splits each line on the first space with `partition`, so a value may contain spaces: the file content and the log messages do. Note what it does **not** do: it does not reorder, it does not skip anything it fails to understand, and the lone dot is the only record separator. A parser that silently ignores a key it has not seen before will silently drop data; this one keeps every pair and lets the code below decide.
 
 `raw_date` converts an ISO timestamp to fast-import's raw date format from the previous lesson: epoch seconds, a space, and the offset from UTC. The timestamps in the export are in UTC, so the offset is `+0000`; an export carrying local times with offsets would need those offsets preserved here rather than normalised away, because the offset is part of what Git stores.
 
-`data` is the one function that has to be exactly right. It appends a newline to the payload — a message and a text file should both end with one — and then writes `data` with the **byte** count of that payload. Counting bytes rather than characters is the reason for the `encode`: one non-ASCII character in a name or a message is several bytes, and a count that is off by one derails the rest of the stream. The newline that ends the `data` command line itself is not part of the count, as the manual says.
+`data` is the one function that has to be exactly right. It appends a newline to the payload (a message and a text file should both end with one) and then writes `data` with the **byte** count of that payload. Counting bytes rather than characters is the reason for the `encode`: one non-ASCII character in a name or a message is several bytes, and a count that is off by one derails the rest of the stream. The newline that ends the `data` command line itself is not part of the count, as the manual says.
 
 `main` sets up the two maps and three pieces of bookkeeping: `marks` maps an old change number to the mark we gave it, `tips` remembers the last mark on each ref so an ordinary commit can find its parent, and `mark` is the counter. `unmapped` counts identities the author map did not cover.
 
-Then, for each record: the userid is looked up, and if the map has no entry the converter builds one that is obviously synthetic — the userid, and the userid again at the domain `invalid` — and counts it. That fallback is a deliberate choice. A conversion that invents a plausible address hides the problem; one that invents an impossible address makes it greppable, and the count on the error stream makes it countable.
+Then, for each record: the userid is looked up, and if the map has no entry the converter builds one that is obviously synthetic (the userid, and the userid again at the domain `invalid`) and counts it. That fallback is a deliberate choice. A conversion that invents a plausible address hides the problem; one that invents an impossible address makes it greppable, and the count on the error stream makes it countable.
 
 A record with a `tag` key emits the four lines the manual's grammar asks for: the tag name, `from` with the mark of the change it is on, a `tagger` line built like a committer line, and the message. That is what makes it an **annotated** tag rather than a ref pointing straight at a commit, which matters for the reasons [[signing-and-releases]] sets out.
 
-Everything else is a commit. The branch name is looked up in the branch map and the converter **exits** if there is no entry — loudly, before writing a stream that would create a ref nobody agreed to. Then the commit command names the mapped ref, the mark is allocated, the author line carries the mapped identity and the original date, and the committer line carries the conversion's own identity with the same date. The parent comes from `base` when the record has one and from the branch's remembered tip otherwise, so a branch continues itself and a new branch starts where the export says. Each `file` becomes `M <mode> inline <path>` followed by its own `data`, each `drop` becomes `D <path>`, and the two bookkeeping lines at the end record the mark for both the change number and the ref.
+Everything else is a commit. The branch name is looked up in the branch map and the converter **exits** if there is no entry, loudly, before writing a stream that would create a ref nobody agreed to. Then the commit command names the mapped ref, the mark is allocated, the author line carries the mapped identity and the original date, and the committer line carries the conversion's own identity with the same date. The parent comes from `base` when the record has one and from the branch's remembered tip otherwise, so a branch continues itself and a new branch starts where the export says. Each `file` becomes `M <mode> inline <path>` followed by its own `data`, each `drop` becomes `D <path>`, and the two bookkeeping lines at the end record the mark for both the change number and the ref.
 
 Finally the stream ends with `done`, and a one-line summary goes to the error stream where it will not get mixed into the stream itself.
 
@@ -331,7 +331,7 @@ $ grep "^commit " yard.fi | wc -l; grep "^data [0-9]" yard.fi | wc -l; grep "^da
 
 The summary says four changes and no unmapped identities, and the stream is 49 lines. Read it against the export it came from.
 
-The first commit has no `from`, because `trunk` had no tip yet — it is the root commit. The second has `from :1`. The third names `refs/heads/release-1.0`, the name the map chose, and its `from :2` comes from the `base 103` line in the export rather than from the branch's tip, which is exactly the branch point the old system recorded. The fourth continues `main` from `:2` as well, so the history forks: that is the same shape as the export, where change 105 followed 103 on trunk while 104 went off to the release line. `M 100755 inline run.sh` carries the executable mode, `D entry1.md` carries the drop, and the tag block at the end points at `:2` because the export said the tag is on change 103.
+The first commit has no `from`, because `trunk` had no tip yet. It is the root commit. The second has `from :1`. The third names `refs/heads/release-1.0`, the name the map chose, and its `from :2` comes from the `base 103` line in the export rather than from the branch's tip, which is exactly the branch point the old system recorded. The fourth continues `main` from `:2` as well, so the history forks: that is the same shape as the export, where change 105 followed 103 on trunk while 104 went off to the release line. `M 100755 inline run.sh` carries the executable mode, `D entry1.md` carries the drop, and the tag block at the end points at `:2` because the export said the tag is on change 103.
 
 The counts show ten `data` commands, every one of them with a byte count and none delimited: this converter follows the manual's advice for production frontends, which the hand-written stream in the previous lesson deliberately did not.
 
@@ -352,7 +352,7 @@ $ git -C yard.git fsck --full; print "status $?"
 status 0
 ```
 
-A bare repository this time, which is the habit the previous lesson ended on: there is no working tree to be confused by and no `HEAD` pointing at a branch that does not exist. `--done` pairs with the `done` the converter emits, so a stream that was cut short — a converter that crashed, a disk that filled — fails instead of importing a partial history.
+A bare repository this time, which is the habit the previous lesson ended on: there is no working tree to be confused by and no `HEAD` pointing at a branch that does not exist. `--done` pairs with the `done` the converter emits, so a stream that was cut short (a converter that crashed, a disk that filled) fails instead of importing a partial history.
 
 Three refs: two branches and a tag object. `git fsck --full` is quiet and exits 0. At this point the import is finished and nothing about it has been checked.
 
@@ -403,13 +403,13 @@ the first release, cut at change 103
 
 This is the verification pass the plan calls for, and it is four commands.
 
-The graph prints each commit with its parents, its author identity and date, and its subject. The two lines of development are there, the branch point is the second commit, and the dates are the ones from the export — 2026-08-03, 05, 06 and 07. The author names are the mapped ones.
+The graph prints each commit with its parents, its author identity and date, and its subject. The two lines of development are there, the branch point is the second commit, and the dates are the ones from the export: 2026-08-03, 05, 06 and 07. The author names are the mapped ones.
 
-The second command prints the committer of every commit, and all four say `Import <import@example.invalid>`. Author and committer are separate fields and a conversion uses both: the author is the person the old system recorded, the committer is the conversion. Checking them separately catches the two opposite mistakes — a converter that puts the operator in the author field throws the old authorship away, and one that puts the old author in the committer field claims the old team performed a conversion they have never heard of.
+The second command prints the committer of every commit, and all four say `Import <import@example.invalid>`. Author and committer are separate fields and a conversion uses both: the author is the person the old system recorded, the committer is the conversion. Checking them separately catches the two opposite mistakes: a converter that puts the operator in the author field throws the old authorship away, and one that puts the old author in the committer field claims the old team performed a conversion they have never heard of.
 
-The third and fourth commands are the identity check proper: the distinct author identities in the repository, and the right-hand side of the author map, both sorted. Two lines each, the same two lines. That is a set comparison you can automate — if the first list contains anything the second does not, there is an identity in the history that nobody agreed to.
+The third and fourth commands are the identity check proper: the distinct author identities in the repository, and the right-hand side of the author map, both sorted. Two lines each, the same two lines. That is a set comparison you can automate: if the first list contains anything the second does not, there is an identity in the history that nobody agreed to.
 
-Then the trees. `main` has `entry2.md` and `run.sh` at mode `100755`, and `entry1.md` is gone because of the `D`; `release-1.0` has `entry1.md`, `entry2.md` and its own `notes.md`, because it branched from change 103 and so never saw the drop. Finally the tag: `git for-each-ref` reports `v1` with object type `tag`, the tagger's name and address, and `%(taggerdate:iso)` showing 2026-08-08 09:00:00 +0000 — the date from the export, not the date of the conversion. `git cat-file -p v1` prints the tag object itself, pointing at the second commit, which is change 103.
+Then the trees. `main` has `entry2.md` and `run.sh` at mode `100755`, and `entry1.md` is gone because of the `D`; `release-1.0` has `entry1.md`, `entry2.md` and its own `notes.md`, because it branched from change 103 and so never saw the drop. Finally the tag: `git for-each-ref` reports `v1` with object type `tag`, the tagger's name and address, and `%(taggerdate:iso)` showing 2026-08-08 09:00:00 +0000, the date from the export, not the date of the conversion. `git cat-file -p v1` prints the tag object itself, pointing at the second commit, which is change 103.
 
 Type, tagger, date, target: four fields, and a conversion can get each of them wrong on its own. A lightweight tag has none of them.
 
@@ -462,9 +462,9 @@ e742952 a script, and the first entry retired
 a9e50a0 the first entry
 ```
 
-The same converter, the same export, and `/dev/null` in place of the author map. An empty map is a legal map, so the run succeeds; it reports five unmapped identities — four commits and the tag — and writes a stream that differs from the first only in its author and tagger lines. That is what `diff` shows: the first twelve lines of its output are three hunks, each one an author line, with nothing else changed. The status comes from `pipestatus` because the pipeline ends in `head`, and `diff` exiting 1 means it found differences, which here is the point rather than a failure.
+The same converter, the same export, and `/dev/null` in place of the author map. An empty map is a legal map, so the run succeeds; it reports five unmapped identities (four commits and the tag) and writes a stream that differs from the first only in its author and tagger lines. That is what `diff` shows: the first twelve lines of its output are three hunks, each one an author line, with nothing else changed. The status comes from `pipestatus` because the pipeline ends in `head`, and `diff` exiting 1 means it found differences, which here is the point rather than a failure.
 
-Then the result. The imported history has `jl <jl@invalid>` and `pm <pm@invalid>` where the mapped one had real names; four author addresses end in `@invalid`, which is the greppable marker the fallback was designed to leave. And the tip commit has a different object id: `e3e0627a…` against `e7429524…`. So does every other commit in it — the subjects are identical and not one id matches.
+Then the result. The imported history has `jl <jl@invalid>` and `pm <pm@invalid>` where the mapped one had real names; four author addresses end in `@invalid`, which is the greppable marker the fallback was designed to leave. And the tip commit has a different object id: `e3e0627a…` against `e7429524…`. So does every other commit in it: the subjects are identical and not one id matches.
 
 That is the whole argument for doing the author map before the import. A commit id is the hash of the commit's bytes, and the author line is part of those bytes, so correcting an identity after the fact is not an edit to a field: it rewrites the commit, and every commit after it, and every tag that pointed at any of them. If the repository has already been cloned by the team, you are then coordinating a rewrite instead of running a conversion, which is the subject of the rest of this module and of [[rewriting-history]]. Decide the map first; it costs an afternoon of asking people what their address is.
 
@@ -547,15 +547,15 @@ $ MANWIDTH=78 git help check-ref-format 2>/dev/null | col -bx | sed -n "/^      
 
 Three passages worth reading before writing a converter of your own.
 
-The `tag` command's grammar confirms what the converter emits and names the alternative: for a lightweight tag, use `reset` instead, which simply points a ref at a commit. The optional `mark` line lets a later command refer to the tag object itself, and `original-oid` lets a frontend record the identity the object had in the old system — useful when a conversion is re-run and has to be compared with its predecessor.
+The `tag` command's grammar confirms what the converter emits and names the alternative: for a lightweight tag, use `reset` instead, which simply points a ref at a commit. The optional `mark` line lets a later command refer to the tag object itself, and `original-oid` lets a frontend record the identity the object had in the old system, useful when a conversion is re-run and has to be compared with its predecessor.
 
-The `filemodify` passage gives the two ways to supply content. The external form, `M <mode> <dataref> <path>`, points at a mark set by an earlier `blob` command or at an existing object id; the inline form, which this converter uses, carries the content in the commit itself. Prefer the external form when the same content appears in many commits — a blob sent once can be referenced by every commit that contains it — and the inline form when the content is read once and thrown away, as here.
+The `filemodify` passage gives the two ways to supply content. The external form, `M <mode> <dataref> <path>`, points at a mark set by an earlier `blob` command or at an existing object id; the inline form, which this converter uses, carries the content in the commit itself. Prefer the external form when the same content appears in many commits (a blob sent once can be referenced by every commit that contains it) and the inline form when the content is read once and thrown away, as here.
 
 Then the modes, and this is the list that bounds every migration: `100644` for a file, `100755` for an executable file, `120000` for a symlink whose content is the link target, `160000` for a gitlink pointing at a commit in another repository, and `040000` for a subdirectory. Git supports those and nothing else. Whatever else the old system attached to a path is not arriving, which is the line in the migration plan the previous lesson insisted on.
 
-The last passage is three of the rules for ref names — no two consecutive dots, no control characters, no space, tilde, caret or colon, no question mark, asterisk or open bracket. Those are the ones foreign branch names break most often, and the reason the branch map exists.
+The last passage is three of the rules for ref names: no two consecutive dots, no control characters, no space, tilde, caret or colon, no question mark, asterisk or open bracket. Those are the ones foreign branch names break most often, and the reason the branch map exists.
 
-A conversion is now three artifacts and one command: the export, the two maps, the converter, and the stream it writes. What the next lesson adds is the ability to change a repository that has **already** been converted — because some of these decisions always turn out to be wrong, and the tool for that is not a converter but a history rewriter.
+A conversion is now three artifacts and one command: the export, the two maps, the converter, and the stream it writes. What the next lesson adds is the ability to change a repository that has **already** been converted, because some of these decisions always turn out to be wrong, and the tool for that is not a converter but a history rewriter.
 
 ```task
 id: iab-convert-and-import
@@ -563,7 +563,7 @@ title: Convert the export and import it
 goal: |
   `~/lab/migration-and-history-repair/ship` holds the handover: `export.txt`, the two maps, and `convert.py`, which reads the export, the author map and the branch map in that order and writes a fast-import stream on standard output.
 
-  Run the converter with both maps, keeping its one-line summary — which it writes to the error stream — in `summary.txt`, and the stream in `yard.fi`. Import the stream into a **bare** repository called `yard.git`, with the option that makes a stream which stops early a failure.
+  Run the converter with both maps, keeping its one-line summary, which it writes to the error stream, in `summary.txt`, and the stream in `yard.fi`. Import the stream into a **bare** repository called `yard.git`, with the option that makes a stream which stops early a failure.
 
   Then write two more files in the lab directory:
 
@@ -751,33 +751,33 @@ options:
   - text: "fast-import would accept the name and create the branch, so the check exists only to produce a warning for the log"
   - text: "The check converts the name into a legal one, and its exit status says whether a conversion was needed"
 explain: |
-  `git check-ref-format` is a validator and nothing else: it prints nothing, and its exit status is the whole answer. Space is one of the characters rule 4 forbids anywhere in a ref name, along with control characters, tilde, caret and colon. Finding that out before the conversion turns it into a question for the team that is leaving — is this branch `release-1.0`, or something else they would rather call it — and the answer goes in `branches.map`. Finding it out during the conversion leaves you with a half-written import and a decision to make in a hurry.
+  `git check-ref-format` is a validator and nothing else: it prints nothing, and its exit status is the whole answer. Space is one of the characters rule 4 forbids anywhere in a ref name, along with control characters, tilde, caret and colon. Finding that out before the conversion turns it into a question for the team that is leaving (is this branch `release-1.0`, or something else they would rather call it), and the answer goes in `branches.map`. Finding it out during the conversion leaves you with a half-written import and a decision to make in a hurry.
 ```
 
 ```quiz
 id: iab-author-vs-committer
 question: "In the converted repository every commit has a different author but the same committer, `Import <import@example.invalid>`. Is that right, and why?"
 options:
-  - text: "Yes: the author is the person the old system recorded, and the committer is the conversion that created these objects — two separate fields for two separate facts"
+  - text: "Yes: the author is the person the old system recorded, and the committer is the conversion that created these objects, two separate fields for two separate facts"
     correct: true
   - text: "No: both fields should carry the mapped identity, and a differing committer means the author map was applied to only one of them"
   - text: "Yes, but only because fast-import cannot set a per-commit committer; a real conversion would make them match"
   - text: "No: the committer should be the person running the import, under their own account, so that the history records who was at the keyboard"
 explain: |
-  A commit records two identities with two dates, and a conversion is the clearest case for them being different. The author is a fact about the old history and has to be preserved exactly; the committer is a fact about these objects, which were made today by a conversion. Checking the two separately catches the two opposite mistakes — putting the operator in the author field throws the old authorship away, and putting the old author in the committer field claims the departing team performed an import they have never heard of. The committer identity can be any identity the conversion agrees on; what matters is that it is the conversion's, and that it is the same on every commit so the import is recognisable later.
+  A commit records two identities with two dates, and a conversion is the clearest case for them being different. The author is a fact about the old history and has to be preserved exactly; the committer is a fact about these objects, which were made today by a conversion. Checking the two separately catches the two opposite mistakes: putting the operator in the author field throws the old authorship away, and putting the old author in the committer field claims the departing team performed an import they have never heard of. The committer identity can be any identity the conversion agrees on; what matters is that it is the conversion's, and that it is the same on every commit so the import is recognisable later.
 ```
 
 ```quiz
 id: iab-unmapped-ids
 question: "The unmapped run produces commits with the same messages, the same trees and the same dates as the mapped one, and yet not a single object id matches. What does that tell a migration plan?"
 options:
-  - text: "The author line is part of the bytes a commit's id is the hash of, so correcting identities after an import is not a field edit — it rewrites every commit from the first changed one onwards, and every tag and branch that pointed at them"
+  - text: "The author line is part of the bytes a commit's id is the hash of, so correcting identities after an import is not a field edit: it rewrites every commit from the first changed one onwards, and every tag and branch that pointed at them"
     correct: true
   - text: "The ids differ because the two imports ran at different times, and re-running the mapped conversion would reproduce the unmapped ids"
   - text: "Object ids are allocated in sequence by each repository, so two repositories never agree on them regardless of content"
   - text: "Only the commit ids differ; the tree and blob ids are the same, which means an identity fix touches nothing that anybody has cloned"
 explain: |
-  A commit object is a short text — the tree, the parents, the author line, the committer line and the message — and its id is the hash of that text. Change one address in it and the commit is a different object, which makes its child a different object, all the way to the tip. Trees and blobs are untouched, which is exactly why the content looks identical, but every ref anybody has fetched now names an object that is about to be replaced. Deciding the author map before the import costs an afternoon of asking people for their address; deciding it afterwards costs a coordinated rewrite of a repository other people have already cloned.
+  A commit object is a short text (the tree, the parents, the author line, the committer line and the message), and its id is the hash of that text. Change one address in it and the commit is a different object, which makes its child a different object, all the way to the tip. Trees and blobs are untouched, which is exactly why the content looks identical, but every ref anybody has fetched now names an object that is about to be replaced. Deciding the author map before the import costs an afternoon of asking people for their address; deciding it afterwards costs a coordinated rewrite of a repository other people have already cloned.
 ```
 
 ```quiz
@@ -790,5 +790,5 @@ options:
   - text: "fast-import re-encodes the payload itself, so the count is advisory and any value within a few bytes is accepted"
   - text: "The count must exclude every newline in the payload, which is why the helper adds one and then leaves it out of the total"
 explain: |
-  The reader takes exactly as many bytes as the count says and then expects the next command. A count that is one too small leaves a stray byte where a command should be and the import fails, or worse, succeeds strangely; a count that is too large swallows the next command. Python's `len` on a string counts characters, so an accented letter in an author's name or a message would be counted once and written as two bytes — hence the `encode`. The trailing newline the helper adds is part of the content, as any text file's last line should be, and the count covers it. The LF that ends `data 16` is punctuation in the stream's grammar, not content, which is why the manual excludes it.
+  The reader takes exactly as many bytes as the count says and then expects the next command. A count that is one too small leaves a stray byte where a command should be and the import fails, or worse, succeeds strangely; a count that is too large swallows the next command. Python's `len` on a string counts characters, so an accented letter in an author's name or a message would be counted once and written as two bytes, hence the `encode`. The trailing newline the helper adds is part of the content, as any text file's last line should be, and the count covers it. The LF that ends `data 16` is punctuation in the stream's grammar, not content, which is why the manual excludes it.
 ```

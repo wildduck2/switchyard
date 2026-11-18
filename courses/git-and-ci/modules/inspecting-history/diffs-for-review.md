@@ -39,7 +39,7 @@ resources:
 
 ## A working tree with every change a reviewer meets
 
-A real review is never one clean hunk. It is a reworded sentence, a number inside a comma-separated line, a function that moved without being touched, an alignment change nobody needs to read, a line with trailing blanks, an insertion among lines that all look alike, and a renamed file — all at once, and `git diff` shows them with the same six-character prefix.
+A real review is never one clean hunk. It is a reworded sentence, a number inside a comma-separated line, a function that moved without being touched, an alignment change nobody needs to read, a line with trailing blanks, an insertion among lines that all look alike, and a renamed file, all at once, and `git diff` shows them with the same six-character prefix.
 
 Build exactly that working tree. The dates and the identity are fixed, so every hash below is the one you will see.
 
@@ -117,7 +117,7 @@ $ git status --short
 R  report.py -> summary.py
 ```
 
-`git status --short` prints two columns: the index on the left, the working tree on the right. Seven paths show ` M` — a space for *nothing staged*, an `M` for *modified in the working tree*. One shows `R ` — the rename is in the index and the working tree agrees with it. That split is the first thing to get right, because `git diff` with no arguments does not show you the rename at all.
+`git status --short` prints two columns: the index on the left, the working tree on the right. Seven paths show ` M`: a space for *nothing staged*, an `M` for *modified in the working tree*. One shows `R `: the rename is in the index and the working tree agrees with it. That split is the first thing to get right, because `git diff` with no arguments does not show you the rename at all.
 
 ## Three diffs, and which one the question means
 
@@ -169,7 +169,7 @@ Three scopes, three answers:
 - `git diff --cached` compares the **index against `HEAD`**: only the rename. `--staged` is a synonym, spelled for people who find *cached* obscure; the last command proves they are the same option.
 - `git diff HEAD` compares the **working tree against `HEAD`**: all eight paths, which is what *what have you changed since the last commit* actually means.
 
-The totals differ accordingly: 18 insertions against the index, one more (19) against `HEAD`, because the staged rename carries one changed line of its own. Notice where the rename appears in `git diff HEAD --stat` — last, not in alphabetical place with the others.
+The totals differ accordingly: 18 insertions against the index, one more (19) against `HEAD`, because the staged rename carries one changed line of its own. Notice where the rename appears in `git diff HEAD --stat`: last, not in alphabetical place with the others.
 
 The three summary forms answer three different needs:
 
@@ -254,7 +254,7 @@ rye,2.80,yard
 
 `--word-diff=porcelain` is the same analysis laid out for a machine: one word-chunk per line, prefixed `-`, `+` or a space, with `~` standing for the end of a line. It is verbose to read and trivial to parse, which is the trade it is making. The other two modes are `color`, which drops the brackets and marks the words by colour alone, and `none`, which turns word diffing off again.
 
-The default idea of a word is *runs of non-whitespace*, and that is why the `prices.csv` row comes out as one enormous word: `sourdough,3.40,yard` contains no spaces. `--word-diff-regex` replaces the definition — `[^,]+` means *a word is any run of characters that are not commas* — and the same diff narrows to the one field that changed. Give the regex the whole token you want compared, not the separator.
+The default idea of a word is *runs of non-whitespace*, and that is why the `prices.csv` row comes out as one enormous word: `sourdough,3.40,yard` contains no spaces. `--word-diff-regex` replaces the definition. `[^,]+` means *a word is any run of characters that are not commas*, and the same diff narrows to the one field that changed. Give the regex the whole token you want compared, not the separator.
 
 Typing that regex on every run is a mistake waiting to happen; a word regex belongs in a `diff` driver, attached to a file pattern in `.gitattributes`, so `git diff` uses it automatically for every CSV in the repository. That is the subject of [[attributes-and-portability]].
 
@@ -302,11 +302,11 @@ index 46144a9..7d5e7db 100644
  retries = 3  
 ```
 
-- `-w` (long form `--ignore-all-space`) ignores whitespace **entirely** when comparing lines. The reindented `host` line becomes a context line, and so does `retries`, trailing blanks and all. The added blank line survives, because it is not a whitespace change inside a line — it is a whole line that was not there before.
+- `-w` (long form `--ignore-all-space`) ignores whitespace **entirely** when comparing lines. The reindented `host` line becomes a context line, and so does `retries`, trailing blanks and all. The added blank line survives, because it is not a whitespace change inside a line. It is a whole line that was not there before.
 - `--ignore-blank-lines` is the option for that last case. Together with `-w` the diff is **empty**, which is the honest answer: nothing in this file changed except its typography.
 - `--ignore-space-at-eol` is the narrow one. It forgives only whitespace at the end of a line, so `retries` is context, while the respaced `host` line is still a change. Between the two sits `-b` (`--ignore-space-change`), which treats any run of whitespace as equivalent to any other but still notices whitespace appearing where there was none.
 
-Two warnings. First, these options change what you are reviewing, not what you are committing: the trailing spaces are still there after `git diff -w` says nothing. Second, `-w` is wrong for files where whitespace *is* the content — Python indentation, Makefile tabs, YAML nesting, a fixture whose expected output is byte-exact. Reach for `--ignore-space-at-eol` first, which is almost always safe, and for `-w` only when you already know the change was a reformat.
+Two warnings. First, these options change what you are reviewing, not what you are committing: the trailing spaces are still there after `git diff -w` says nothing. Second, `-w` is wrong for files where whitespace *is* the content: Python indentation, Makefile tabs, YAML nesting, a fixture whose expected output is byte-exact. Reach for `--ignore-space-at-eol` first, which is almost always safe, and for `-w` only when you already know the change was a reformat.
 
 ## A rename is a score, not a fact
 
@@ -332,7 +332,7 @@ $ git diff --cached --find-renames=60% --stat
 
 Rename detection is on by default and its threshold is 50%, which `report.py` cleared by four points. Both of the other commands take that away:
 
-- `--no-renames` switches detection off, and the single renamed file becomes a 5-line delete and a 5-line create — twice the diff, for a change of one line.
+- `--no-renames` switches detection off, and the single renamed file becomes a 5-line delete and a 5-line create, twice the diff, for a change of one line.
 - `--find-renames=60%` keeps detection on but raises the bar above the score, with the same result. The short spelling is `-M60%`, and `-C` / `--find-copies` runs the same machinery for copies.
 
 That is worth sitting with, because the same score decides things elsewhere: `git log --follow`, earlier in this module, walks through the rename only while detection reports it, and `git blame -M` has its own threshold. A file that was renamed **and** heavily rewritten in one commit is not a rename as far as Git is concerned, and the fix is to make the rename its own commit. On a very large change set, detection gives up entirely once the number of candidate paths passes `diff.renameLimit`, and then Git says so on standard error.
@@ -438,11 +438,11 @@ $ git diff --shortstat -- expected-events.txt
 $ git config unset diff.algorithm
 ```
 
-Read that honestly. On `menu.txt` — an ordinary insertion of two lines into a file of distinct lines — `patience` and `histogram` produce **byte-identical** hunks to the default. The classic argument for `patience`, that it stops a diff from pairing up the wrong closing brace, is mostly an argument against a Myers diff from before the indent heuristic existed.
+Read that honestly. On `menu.txt` (an ordinary insertion of two lines into a file of distinct lines), `patience` and `histogram` produce **byte-identical** hunks to the default. The classic argument for `patience`, that it stops a diff from pairing up the wrong closing brace, is mostly an argument against a Myers diff from before the indent heuristic existed.
 
-Where the three do diverge is a file whose lines repeat, and `expected-events.txt` is one: the same two events, three times over. There the default and `patience` agree on the smallest possible hunk, two added lines, while `histogram` splits the file earlier and reports four insertions and two deletions for the same edit — a bigger diff, not a better one. Different is not improved.
+Where the three do diverge is a file whose lines repeat, and `expected-events.txt` is one: the same two events, three times over. There the default and `patience` agree on the smallest possible hunk, two added lines, while `histogram` splits the file earlier and reports four insertions and two deletions for the same edit, a bigger diff, not a better one. Different is not improved.
 
-So treat the option as a tool for one job: when a specific diff is unreadable, try the other two and keep whichever you can review. `diff.algorithm` makes a choice permanent, which the `--shortstat` above confirms is really in effect, and `git config unset` puts it back. For the opposite complaint — a hunk whose boundaries land one line off — `--indent-heuristic` and `--no-indent-heuristic` are the switches to reach for, not the algorithm.
+So treat the option as a tool for one job: when a specific diff is unreadable, try the other two and keep whichever you can review. `diff.algorithm` makes a choice permanent, which the `--shortstat` above confirms is really in effect, and `git config unset` puts it back. For the opposite complaint (a hunk whose boundaries land one line off), `--indent-heuristic` and `--no-indent-heuristic` are the switches to reach for, not the algorithm.
 
 ## Two questions answered by an exit status
 
@@ -469,9 +469,9 @@ $ git diff --cached --quiet -- notes.md; echo "status $?"
 status 0
 ```
 
-`git diff --check` looks at the **added** lines and reports the whitespace errors in them, two lines per complaint: the location and the offending line. Both complaints here are `trailing whitespace`, one in a file you edited deliberately and one in a configuration file you did not mean to touch. The rules come from `core.whitespace`, which by default catches a line ending in whitespace (`blank-at-eol`), a blank line at the end of a file (`blank-at-eof`) and a space immediately before a tab (`space-before-tab`); the same rules are the ones `git apply` enforces when a patch arrives. The exit status is **2** when it found something, which is what makes it usable in a pre-commit hook — `git diff --cached --check` over the staged change prints nothing and exits 0, and a hook that runs it refuses exactly the commits that would carry whitespace damage. Hooks are the subject of [[hooks-and-policy]].
+`git diff --check` looks at the **added** lines and reports the whitespace errors in them, two lines per complaint: the location and the offending line. Both complaints here are `trailing whitespace`, one in a file you edited deliberately and one in a configuration file you did not mean to touch. The rules come from `core.whitespace`, which by default catches a line ending in whitespace (`blank-at-eol`), a blank line at the end of a file (`blank-at-eof`) and a space immediately before a tab (`space-before-tab`); the same rules are the ones `git apply` enforces when a patch arrives. The exit status is **2** when it found something, which is what makes it usable in a pre-commit hook: `git diff --cached --check` over the staged change prints nothing and exits 0, and a hook that runs it refuses exactly the commits that would carry whitespace damage. Hooks are the subject of [[hooks-and-policy]].
 
-`--quiet` asks the other question: *is there any difference at all?* It prints nothing and reports through the status — 1 for *yes, something differs*, 0 for *nothing differs*. It implies `--exit-code`, which keeps the output and changes only the status. The last two runs show how useful the pathspec is here: `menu.txt handlers.py` differ, so the status is 1, while `notes.md` has nothing **staged**, so `--cached --quiet` on it exits 0 even though the file is edited in the working tree.
+`--quiet` asks the other question: *is there any difference at all?* It prints nothing and reports through the status: 1 for *yes, something differs*, 0 for *nothing differs*. It implies `--exit-code`, which keeps the output and changes only the status. The last two runs show how useful the pathspec is here: `menu.txt handlers.py` differ, so the status is 1, while `notes.md` has nothing **staged**, so `--cached --quiet` on it exits 0 even though the file is edited in the working tree.
 
 Both are written for scripts, so remember that a non-zero status will stop a shell running under `set -e`. Guard them: `git diff --quiet || echo changed`.
 
@@ -583,9 +583,9 @@ $ git diff --color-moved=blocks --color=always -- handlers.py | sed -E "s/\x1b\[
 
 A page cannot show colour, so every coloured run above is piped through a `sed` that turns each escape sequence into the parameters it carried. Read `<31>` as *start red*, `<32>` green, `<36>` cyan, `<1>` bold, `<1;35>` bold magenta, `<1;36>` bold cyan, and `<>` as *reset*. That is also a genuinely useful trick on its own: `--color=always` keeps the colour when the output is not a terminal, and a filter like this one tells you what Git decided rather than what your eyes think they see.
 
-In the plain colour run every removed line is red and every added line green, so a moved function looks exactly like a deleted one plus an invented one. `--color-moved=zebra` compares the removed and added blocks and paints the ones that match as moved: bold magenta where the block came from, bold cyan where it went. The two blank lines stay ordinary red and green, and that is the point of zebra — it only marks **blocks** of at least 20 alphanumeric characters, and two blank lines are not a block. When several blocks move, zebra alternates between two colours so you can see where one ends and the next begins.
+In the plain colour run every removed line is red and every added line green, so a moved function looks exactly like a deleted one plus an invented one. `--color-moved=zebra` compares the removed and added blocks and paints the ones that match as moved: bold magenta where the block came from, bold cyan where it went. The two blank lines stay ordinary red and green, and that is the point of zebra: it only marks **blocks** of at least 20 alphanumeric characters, and two blank lines are not a block. When several blocks move, zebra alternates between two colours so you can see where one ends and the next begins.
 
-The other modes trade that precision away. `--color-moved=plain` marks *any* line that was added in one place and removed in another, which is why the blank lines go bold too: individually they do match something. `--color-moved=blocks` uses the same block detection as zebra but one colour pair, so adjacent blocks cannot be told apart — identical to the zebra output here, because there is only one block. `dimmed-zebra` dims the middle of long moved blocks and keeps their borders bright. `diff.colorMoved` makes a mode the default; `--color-moved-ws=allow-indentation-change` is the companion to reach for when the move also changed the indentation, which is what happens when code moves into or out of a loop.
+The other modes trade that precision away. `--color-moved=plain` marks *any* line that was added in one place and removed in another, which is why the blank lines go bold too: individually they do match something. `--color-moved=blocks` uses the same block detection as zebra but one colour pair, so adjacent blocks cannot be told apart, identical to the zebra output here, because there is only one block. `dimmed-zebra` dims the middle of long moved blocks and keeps their borders bright. `diff.colorMoved` makes a mode the default; `--color-moved-ws=allow-indentation-change` is the companion to reach for when the move also changed the indentation, which is what happens when code moves into or out of a loop.
 
 ## A difftool that prints
 
@@ -651,9 +651,9 @@ diff -u --label a/$MERGED --label b/$MERGED "$LOCAL" "$REMOTE" || true
 
 The first run reproduces `git diff -- notes.md` with stable labels, which is the point: a tool defined this way is reproducible, and a tool that printed `$LOCAL` and `$REMOTE` would show two different temporary paths every time.
 
-The second run uses `--cached`, and shows something easy to misread. The staged change is the rename, and both labels say `report.py` — `$MERGED` holds **one** path, and for a rename the tool is handed the old one, while the content on the right is the new file. If a tool needs both names, read them from `git diff --cached --raw` instead.
+The second run uses `--cached`, and shows something easy to misread. The staged change is the rename, and both labels say `report.py`: `$MERGED` holds **one** path, and for a rename the tool is handed the old one, while the content on the right is the new file. If a tool needs both names, read them from `git diff --cached --raw` instead.
 
-The third run explains the `|| true` that the fourth adds. By default `git difftool` ignores the status its tool returns, which is why `diff` exiting 1 for *the files differ* does nothing. `--trust-exit-code` (or `difftool.trustExitCode`) turns that status into Git's own, and then the ordinary exit 1 becomes `fatal: external diff died, stopping at notes.md` and a status of 128 — the message is about the status, not about the diff, which printed perfectly. Appending `|| true` makes the tool report success, and the same run exits 0.
+The third run explains the `|| true` that the fourth adds. By default `git difftool` ignores the status its tool returns, which is why `diff` exiting 1 for *the files differ* does nothing. `--trust-exit-code` (or `difftool.trustExitCode`) turns that status into Git's own, and then the ordinary exit 1 becomes `fatal: external diff died, stopping at notes.md` and a status of 128. The message is about the status, not about the diff, which printed perfectly. Appending `|| true` makes the tool report success, and the same run exits 0.
 
 Two more options worth knowing: `--no-prompt` is what skips the *launch tool for this file?* question that would otherwise appear once per path, `-d` compares whole trees in one invocation instead of a file at a time, and `--tool-help` lists the tools your Git knows how to configure. The same machinery backs `git mergetool` for conflicts, in [[branches-and-merging]].
 
@@ -748,9 +748,9 @@ goal: |
 
   Write three files, none of them committed:
 
-  - `unstaged.txt` — the paths with unstaged changes, one per line, in the order Git reports them
-  - `staged.txt` — the paths with staged changes, one per line
-  - `counts.txt` — one line, the machine-readable added and removed counts for `notes.md` against the index, exactly as Git prints them
+  - `unstaged.txt`: the paths with unstaged changes, one per line, in the order Git reports them
+  - `staged.txt`: the paths with staged changes, one per line
+  - `counts.txt`: one line, the machine-readable added and removed counts for `notes.md` against the index, exactly as Git prints them
 
   Use the summary options rather than counting the diff by hand.
 setup: |
@@ -805,8 +805,8 @@ goal: |
 
   Answer two questions and write the answers down:
 
-  - `meaningful.txt` — the output of a diff of `settings.conf` that ignores every whitespace difference, including the blank line. If nothing is left, the file is empty.
-  - `offenders.txt` — the two locations Git reports as whitespace errors across the whole unstaged change, one per line, as `path:line` and nothing else.
+  - `meaningful.txt`: the output of a diff of `settings.conf` that ignores every whitespace difference, including the blank line. If nothing is left, the file is empty.
+  - `offenders.txt`: the two locations Git reports as whitespace errors across the whole unstaged change, one per line, as `path:line` and nothing else.
 
   Do not edit `settings.conf`, and do not commit anything.
 setup: |
@@ -850,8 +850,8 @@ goal: |
 
   Write two files:
 
-  - `score.txt` — one line: the similarity percentage Git assigned to the pair, digits only and no percent sign, so a score of 72% is written `72`
-  - `strict.txt` — the paths the same staged diff reports when rename detection is required to score higher than that, one path per line
+  - `score.txt`, one line: the similarity percentage Git assigned to the pair, digits only and no percent sign, so a score of 72% is written `72`
+  - `strict.txt`: the paths the same staged diff reports when rename detection is required to score higher than that, one path per line
 
   Read the score from Git rather than guessing it, and do not commit anything.
 setup: |
@@ -895,9 +895,9 @@ goal: |
 
   Write three files:
 
-  - `moved.txt` — the colour parameters Git used for the moved lines of `handlers.py`, one per line, deduplicated and sorted, when move detection is on in its block-alternating mode. Reveal the escape sequences the way the lesson does and keep only the parameters, so a line reads `1;35`.
-  - `default.txt` — the added and removed counts the default algorithm reports for `expected-events.txt`, separated by a single space
-  - `histogram.txt` — the same two counts from the histogram algorithm
+  - `moved.txt`: the colour parameters Git used for the moved lines of `handlers.py`, one per line, deduplicated and sorted, when move detection is on in its block-alternating mode. Reveal the escape sequences the way the lesson does and keep only the parameters, so a line reads `1;35`.
+  - `default.txt`: the added and removed counts the default algorithm reports for `expected-events.txt`, separated by a single space
+  - `histogram.txt`: the same two counts from the histogram algorithm
 
   Do not commit anything.
 setup: |

@@ -1,12 +1,12 @@
 ---
 id: pest-and-grammars
 title: "pest and grammars"
-summary: "The last way to write a parser is not to write one: put the grammar in a file, and let a macro generate the parser at build time. `pest` reads a PEG grammar, checks it while the crate compiles, and gives back a tree of pairs with spans — along with the error messages the fourth lesson of this module built by hand. This lesson writes the filter language as eleven lines of grammar, walks the result into the same tree the last lesson produced, and is honest about what the grammar costs."
+summary: "The last way to write a parser is not to write one: put the grammar in a file, and let a macro generate the parser at build time. `pest` reads a PEG grammar, checks it while the crate compiles, and gives back a tree of pairs with spans, along with the error messages the fourth lesson of this module built by hand. This lesson writes the filter language as eleven lines of grammar, walks the result into the same tree the last lesson produced, and is honest about what the grammar costs."
 minutes: 50
 objectives:
   - "Write a PEG grammar in a `.pest` file and generate a parser from it with `pest_derive`"
   - "Read a parse as `Pair`s: the rule, the text and the span of every node"
-  - "Use the rule names pest knows — `WHITESPACE`, `COMMENT`, `SOI`, `EOI` — and the modifiers `_`, `@` and `$`"
+  - "Use the rule names pest knows (`WHITESPACE`, `COMMENT`, `SOI`, `EOI`) and the modifiers `_`, `@` and `$`"
   - "Walk the pairs into your own tree, which is where the work moved to"
   - "Say why a PEG's ordered choice means a grammar is never ambiguous, and what it costs"
   - "Recognise what pest refuses at build time, including left recursion"
@@ -42,7 +42,7 @@ resources:
 
 Four parsers into this module, the shape of the work is clear: whatever the tool, somebody writes down the grammar, and then somebody writes code that follows it. A parser generator removes the second step. The grammar goes in a file, a derive macro of the kind [[procedural-macros]] builds reads that file while the crate compiles, and the parser is generated from it.
 
-`pest` is the one most Rust projects reach for. Its grammars are PEGs — parsing expression grammars — which are the same ordered-choice idea as nom's `alt` two lessons ago: each rule is a sequence of things to match, alternatives are tried left to right, and the first that matches wins. There is no separate lexer, no ambiguity to resolve, and no table to understand.
+`pest` is the one most Rust projects reach for. Its grammars are PEGs, parsing expression grammars, which are the same ordered-choice idea as nom's `alt` two lessons ago: each rule is a sequence of things to match, alternatives are tried left to right, and the first that matches wins. There is no separate lexer, no ambiguity to resolve, and no table to understand.
 
 ```console runnable
 $ cargo new peg
@@ -70,7 +70,7 @@ peg v0.1.0 (/home/learner/lab/peg)
 └── pest_derive v2.9.4 (proc-macro)
 ```
 
-Two crates: `pest` is the runtime, `pest_derive` the macro that reads the grammar at build time. The grammar file is an input to compilation, so a mistake in it is a compile error in the crate — which is most of the point.
+Two crates: `pest` is the runtime, `pest_derive` the macro that reads the grammar at build time. The grammar file is an input to compilation, so a mistake in it is a compile error in the crate, which is most of the point.
 
 ## Eleven lines
 
@@ -194,7 +194,7 @@ The two levels of precedence are the two rules `and_expr` and `or_expr`, written
 
 Then read the dump. A parse is a tree of `Pair`s, and each pair carries the rule that matched, the text it matched and the byte range it came from. Those are the spans of the fourth lesson, handed over for nothing: `pair.as_span().start()` is a number you did not have to count.
 
-The derive generates a `Rule` enum with one variant per rule in the file — `Rule::filter`, `Rule::cmp`, `Rule::field` — which is how the code below says what it is looking at.
+The derive generates a `Rule` enum with one variant per rule in the file (`Rule::filter`, `Rule::cmp`, `Rule::field`) which is how the code below says what it is looking at.
 
 ## The errors, for free
 
@@ -229,7 +229,7 @@ $ cargo run -q -- "level = error OOPS"
   = expected EOI
 ```
 
-That is the diagnostic this module built by hand two lessons ago: the line, the column, a caret and what was expected, from a crate that has never seen your language. `expected op`, `expected value`, `expected field`, `expected EOI` — the rule names you chose are the vocabulary the error speaks, which is a good reason to name rules after what a person would call them rather than after how the grammar is built.
+That is the diagnostic this module built by hand two lessons ago: the line, the column, a caret and what was expected, from a crate that has never seen your language. `expected op`, `expected value`, `expected field`, `expected EOI`. The rule names you chose are the vocabulary the error speaks, which is a good reason to name rules after what a person would call them rather than after how the grammar is built.
 
 ## The rules pest knows
 
@@ -280,7 +280,7 @@ Four things worth keeping:
 - `WHITESPACE` and `COMMENT` are skipped between the parts of every non-atomic rule. Writing a comment syntax is one line, and nothing else in the grammar changes.
 - `_` before the braces makes a rule **silent**: it matches, and it produces no pair. That is why no whitespace and no comment appears in the output.
 - `@` makes a rule **atomic**: no whitespace is skipped inside it and no inner pairs are produced. `tight` and `loose` differ in one character and disagree about `service . name`, which is exactly what a field name should refuse.
-- `$` makes a rule **compound-atomic**: no whitespace inside, but the inner pairs are kept — what a quoted string wants, so that the text inside the quotes comes back as its own pair.
+- `$` makes a rule **compound-atomic**: no whitespace inside, but the inner pairs are kept, what a quoted string wants, so that the text inside the quotes comes back as its own pair.
 
 `EOI` appears in the output as a pair of its own, which is a small surprise the first time a walk hits it.
 
@@ -458,7 +458,7 @@ $ cargo run -q -- "level = error and bytes >"
   = expected value
 ```
 
-The grammar replaced the lexer and the parser. What it did not replace is the walk: `build` takes the pairs apart and makes the same `Expr` the last lesson's parser made, and the loops in `or_expr` and `and_expr` do the same left-associative folding by hand. That is the honest trade of a parser generator — the grammar shrinks to eleven lines and the tree-building stays exactly as long as it was.
+The grammar replaced the lexer and the parser. What it did not replace is the walk: `build` takes the pairs apart and makes the same `Expr` the last lesson's parser made, and the loops in `or_expr` and `and_expr` do the same left-associative folding by hand. That is the honest trade of a parser generator: the grammar shrinks to eleven lines and the tree-building stays exactly as long as it was.
 
 The last run is the same unfinished filter as always, and the answer comes from pest rather than from this program.
 
@@ -493,7 +493,7 @@ explain: "A grammar file is the grammar, and precedence is a property of the gra
 id: what-a-modifier-does
 question: "A rule is written `@{ ... }`. What changes?"
 options:
-  - text: "No whitespace is skipped inside it, and it produces no inner pairs — it matches as one piece of text"
+  - text: "No whitespace is skipped inside it, and it produces no inner pairs: it matches as one piece of text"
     correct: true
   - text: "It is skipped entirely, like `WHITESPACE`"
     correct: false
@@ -516,7 +516,7 @@ options:
     correct: false
   - text: "`op` matches `<=`, because alternatives are tried longest first"
     correct: false
-explain: "Ordered choice takes the first alternative that matches, never the longest. The prefix has to come second — the same ordering rule as nom's `alt`, and the same bug when it is forgotten."
+explain: "Ordered choice takes the first alternative that matches, never the longest. The prefix has to come second: the same ordering rule as nom's `alt`, and the same bug when it is forgotten."
 ```
 
 ```quiz
@@ -553,7 +553,7 @@ explain: "The rule that overflowed the stack in the lesson before this one does 
 id: error-vocabulary
 question: "A grammar names a rule `p1` and a user mistypes their filter. What do they read?"
 options:
-  - text: "Expected p1 — the messages come out in the grammar's own vocabulary, which makes the names of the rules part of the user interface"
+  - text: "Expected p1: the messages come out in the grammar's own vocabulary, which makes the names of the rules part of the user interface"
     correct: true
   - text: "A message naming the characters that were expected, since pest does not use rule names"
     correct: false
@@ -783,7 +783,7 @@ goal: |
   - An unquoted value still works exactly as it did.
 hints:
   - "A quoted string is one piece of input with parts worth seeing, which is what `$` is for: no whitespace skipping inside, but the inner pair is kept."
-  - "Give the text between the quotes its own rule, built from the characters it may contain — a space among them."
+  - "Give the text between the quotes its own rule, built from the characters it may contain (a space among them)."
   - "`cmp` takes a string or a plain value, in that order, and `build` asks the pair which rule it is before taking its text."
 folder: /home/learner/lab/peg
 setup: |

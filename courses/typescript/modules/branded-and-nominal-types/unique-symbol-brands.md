@@ -1,7 +1,7 @@
 ---
 id: unique-symbol-brands
 title: "unique symbol brands"
-summary: "A string-literal brand key like `__brand` is reproducible — any code that writes that property, even by accident, produces a value the compiler accepts as branded. Keying the brand on a `unique symbol` instead closes that hole: the symbol is a one-of-a-kind type that only the declaring code can name, so no other module can write the key and no object literal can forge the shape. This lesson shows a string-key brand being forged with no assertion, then the same forge failing against a `unique symbol` brand with `TS2345`, and reads the declaration the compiler emits for a symbol-keyed brand."
+summary: "A string-literal brand key like `__brand` is reproducible. Any code that writes that property, even by accident, produces a value the compiler accepts as branded. Keying the brand on a `unique symbol` instead closes that hole: the symbol is a one-of-a-kind type that only the declaring code can name, so no other module can write the key and no object literal can forge the shape. This lesson shows a string-key brand being forged with no assertion, then the same forge failing against a `unique symbol` brand with `TS2345`, and reads the declaration the compiler emits for a symbol-keyed brand."
 minutes: 24
 objectives:
   - "Explain why a string-literal brand key is forgeable"
@@ -27,7 +27,7 @@ resources:
 
 ## A string key can be forged
 
-The intersection brand from the last lesson used a string-literal key, `__brand: "UserId"`. That works, but it has a weakness: `__brand` is an ordinary property name that any code can write. If some unrelated code produces a value with that exact property — deliberately or by accident — the compiler will accept it as branded, because structurally it matches. Watch a plain string get the brand with no `as UserId` in sight:
+The intersection brand from the last lesson used a string-literal key, `__brand: "UserId"`. That works, but it has a weakness: `__brand` is an ordinary property name that any code can write. If some unrelated code produces a value with that exact property (deliberately or by accident) the compiler will accept it as branded, because structurally it matches. Watch a plain string get the brand with no `as UserId` in sight:
 
 ```console runnable
 $ mkdir -p ~/lab/branded-and-nominal-types/symbol
@@ -51,11 +51,11 @@ $ echo "exit $?"
 exit 0
 ```
 
-No assertion, no error. `Object.assign("u1", { __brand: "UserId" as const })` produces a value typed `string & { __brand: "UserId" }` — structurally a `UserId` — so `lookupUser(forged)` type-checks. The brand was supposed to be a gate only your constructor could open, and here arbitrary code walked through it. The tag is guessable because its key is a public string.
+No assertion, no error. `Object.assign("u1", { __brand: "UserId" as const })` produces a value typed `string & { __brand: "UserId" }`, structurally a `UserId`, so `lookupUser(forged)` type-checks. The brand was supposed to be a gate only your constructor could open, and here arbitrary code walked through it. The tag is guessable because its key is a public string.
 
 ## A unique symbol only you can name
 
-A `unique symbol` fixes this. Declared with `declare const` (or a `const`/`readonly` binding), it is a symbol whose *type* is a one-of-a-kind — not `symbol`, but this exact symbol and no other. Key the brand on it, and the property name becomes something no other code can even write, because naming the key requires naming the symbol, which lives only where you declared it:
+A `unique symbol` fixes this. Declared with `declare const` (or a `const`/`readonly` binding), it is a symbol whose *type* is a one-of-a-kind: not `symbol`, but this exact symbol and no other. Key the brand on it, and the property name becomes something no other code can even write, because naming the key requires naming the symbol, which lives only where you declared it:
 
 ```console runnable
 $ cat > sym.ts <<'EOF'
@@ -76,11 +76,11 @@ $ node sym.ts
 user record for u1
 ```
 
-Minting still works the same way — one deliberate `"u1" as UserId` — and the value is still a plain string at runtime, so `node` prints `user record for u1`. The `declare const brand: unique symbol` has no runtime existence at all; `declare` means "trust that this exists," and the computed key `[brand]` is purely a type-level marker. What changed is who can reproduce it.
+Minting still works the same way (one deliberate `"u1" as UserId`) and the value is still a plain string at runtime, so `node` prints `user record for u1`. The `declare const brand: unique symbol` has no runtime existence at all; `declare` means "trust that this exists," and the computed key `[brand]` is purely a type-level marker. What changed is who can reproduce it.
 
 ## The forge now fails
 
-Point the same `Object.assign` forge at the symbol-keyed brand. The forged object can set a `__brand` string property, but it cannot set the `[brand]` symbol key — that key is unnameable outside this type's declaration — so the shape no longer matches:
+Point the same `Object.assign` forge at the symbol-keyed brand. The forged object can set a `__brand` string property, but it cannot set the `[brand]` symbol key (that key is unnameable outside this type's declaration), so the shape no longer matches:
 
 ```console runnable
 $ cat > symforge.ts <<'EOF'
@@ -101,7 +101,7 @@ symforge.ts(9,24): error TS2345: Argument of type '"u1" & { __brand: "UserId"; }
     Property '[brand]' is missing in type 'String & { __brand: "UserId"; }' but required in type '{ [brand]: "UserId"; }'.
 ```
 
-`TS2345`, and the final line says exactly why: the forged value is missing the `[brand]` key. A string property named `__brand` is not the symbol key, and since the symbol cannot be referenced from outside, there is no way to supply it by accident. The brand is now forgeable only through your own code — which is the guarantee branding was supposed to give.
+`TS2345`, and the final line says exactly why: the forged value is missing the `[brand]` key. A string property named `__brand` is not the symbol key, and since the symbol cannot be referenced from outside, there is no way to supply it by accident. The brand is now forgeable only through your own code, which is the guarantee branding was supposed to give.
 
 ```quiz
 id: usb-why-symbol
@@ -112,7 +112,7 @@ options:
   - "Symbols are checked at runtime, unlike strings"
   - "A `unique symbol` key is automatically `readonly`"
   - "String keys are not allowed in intersection brands"
-explain: "A `unique symbol` has a one-of-a-kind type tied to its declaration. Writing the computed key `[brand]` requires referencing that symbol, which outside code cannot do — so the branded shape cannot be reproduced by accident. A string key like `__brand` is a public name anyone can write."
+explain: "A `unique symbol` has a one-of-a-kind type tied to its declaration. Writing the computed key `[brand]` requires referencing that symbol, which outside code cannot do, so the branded shape cannot be reproduced by accident. A string key like `__brand` is a public name anyone can write."
 ```
 
 ## What the compiler emits for it
@@ -137,13 +137,13 @@ export declare const first: UserId;
 export {};
 ```
 
-The declaration preserves `declare const brand: unique symbol` and the computed `[brand]` key verbatim — the symbol identity is part of the exported type, so consumers of this `.d.ts` see the same unforgeable `UserId`. That is why the symbol is usually declared in the module that owns the brand and not exported as a value: the *type* carries the identity, and nothing else needs the symbol. The module on [[declaration-files]] covers emitting and shipping types like this.
+The declaration preserves `declare const brand: unique symbol` and the computed `[brand]` key verbatim. The symbol identity is part of the exported type, so consumers of this `.d.ts` see the same unforgeable `UserId`. That is why the symbol is usually declared in the module that owns the brand and not exported as a value: the *type* carries the identity, and nothing else needs the symbol. The module on [[declaration-files]] covers emitting and shipping types like this.
 
 ```quiz
 id: usb-declare
 question: "What does `declare const brand: unique symbol` contribute at runtime?"
 options:
-  - text: "Nothing — `declare` is type-only, and the symbol exists purely as a compile-time brand key"
+  - text: "Nothing: `declare` is type-only, and the symbol exists purely as a compile-time brand key"
     correct: true
   - "It creates a real symbol that is attached to each branded value"
   - "It adds a `brand` property to every `UserId`"
@@ -154,7 +154,7 @@ explain: "`declare` introduces a type-level binding with no emitted code. The `u
 ```mistakes
 - **Keying a brand on a plain `string` when forgery matters.** `{ __brand: \"X\" }` is reproducible by any code that writes that property. For a hard guarantee, key on a `unique symbol`.
 - **Exporting the brand symbol as a value.** You rarely need to. Export the *type*; keep the symbol private to the module so the key stays unnameable elsewhere.
-- **Writing `symbol` instead of `unique symbol`.** A plain `symbol`-typed key is not unique — two different symbols both have type `symbol` and the brands collide. `unique symbol` is what ties the key to one declaration.
+- **Writing `symbol` instead of `unique symbol`.** A plain `symbol`-typed key is not unique: two different symbols both have type `symbol` and the brands collide. `unique symbol` is what ties the key to one declaration.
 - **Expecting a runtime symbol on the value.** There is none. The symbol is a type-level key; the branded value is still a bare string or number with no extra property.
 ```
 
@@ -209,7 +209,7 @@ title: Prove the symbol brand resists a forge
 goal: |
   Still in `~/lab/branded-and-nominal-types/symbol`, write `nope.ts` with `declare const brand: unique symbol`, `type Token = string & { [brand]: "Token" }`, a function `use(t: Token): string`, and a forged value `const forged = Object.assign("tok-1", { __brand: "Token" as const })` passed as `use(forged)`. Confirm the compiler rejects the forge with `TS2345`.
 
-  Capture the error by running `tsc --noEmit nope.ts` — it must mention `TS2345`.
+  Capture the error by running `tsc --noEmit nope.ts`. It must mention `TS2345`.
 setup: |
   mkdir -p /home/learner/lab/branded-and-nominal-types/symbol
 hints:

@@ -50,7 +50,7 @@ $ psql -c "INSERT INTO visits VALUES (1, 'Cairo', 'EG', '2026-03-01', 34), (2, '
 INSERT 0 10
 ```
 
-Two new things in that output. **`CREATE TABLE`** is the tag a successful `CREATE TABLE` returns — the server echoes the kind of statement it ran. **`INSERT 0 10`** is the insert's tag, and it has two numbers: the first is an object id, which is always 0 now and exists only for compatibility with a feature removed years ago, and the second is the row count, ten. `UPDATE` and `DELETE` return one number, their row count, and `SELECT` returns `SELECT n` when a client asks for the tag — psql shows you `(n rows)` instead.
+Two new things in that output. **`CREATE TABLE`** is the tag a successful `CREATE TABLE` returns. The server echoes the kind of statement it ran. **`INSERT 0 10`** is the insert's tag, and it has two numbers: the first is an object id, which is always 0 now and exists only for compatibility with a feature removed years ago, and the second is the row count, ten. `UPDATE` and `DELETE` return one number, their row count, and `SELECT` returns `SELECT n` when a client asks for the tag. psql shows you `(n rows)` instead.
 
 The table has five columns: `id`, an integer primary key; `city` and `country`, text that cannot be null; `day`, a `date`, which is a real date type rather than the text SQLite made do with; and `minutes`, an integer that is allowed to be null, because two of these visits have no duration recorded. Those two nulls are deliberate, and they come back twice before the lesson ends.
 
@@ -77,7 +77,7 @@ $ psql -c "SELECT * FROM visits"
 
 **`SELECT *`** asks for all columns, in the order the table declares them. **`FROM visits`** names where the rows come from. **`(10 rows)`** is psql counting what came back, and that line is the client's, not the server's.
 
-Two things to notice. The `day` values print as `2026-03-01`: that is the `date` type's output format, which is a setting and not a fact about the stored value, since a date is stored as a number of days and formatted on the way out. And rows 8 and 10 have **nothing** in the `minutes` column, not a zero — those are the nulls.
+Two things to notice. The `day` values print as `2026-03-01`: that is the `date` type's output format, which is a setting and not a fact about the stored value, since a date is stored as a number of days and formatted on the way out. And rows 8 and 10 have **nothing** in the `minutes` column, not a zero. Those are the nulls.
 
 `SELECT *` is fine at a prompt and a mistake in anything you keep. A view or an application that asks for `*` gets different columns the day someone adds one, in a different order after a rebuild, and more data over the wire than it reads. Name what you want:
 
@@ -108,7 +108,7 @@ $ psql -c "SELECT city AS place, minutes AS mins, minutes / 60.0 AS hours FROM v
 (1 row)
 ```
 
-**`AS place`** renames the column in the result and nowhere else; the table is untouched. **`minutes / 60.0`** is arithmetic on each row, and the column it produces is named `hours` because we said so — without `AS` the server would have called it something unhelpful. Note `60.0` rather than `60`: integer division in SQL truncates, so `51 / 60` is 0, while `51 / 60.0` is the number you meant. That is one of the oldest ways to get a wrong answer in SQL, and [[type-conversion]] is the module that explains exactly when a value becomes a different type.
+**`AS place`** renames the column in the result and nowhere else; the table is untouched. **`minutes / 60.0`** is arithmetic on each row, and the column it produces is named `hours` because we said so. Without `AS` the server would have called it something unhelpful. Note `60.0` rather than `60`: integer division in SQL truncates, so `51 / 60` is 0, while `51 / 60.0` is the number you meant. That is one of the oldest ways to get a wrong answer in SQL, and [[type-conversion]] is the module that explains exactly when a value becomes a different type.
 
 A `SELECT` does not even need a table. The server will happily evaluate things for you, which is how you test an expression you are unsure about:
 
@@ -251,7 +251,7 @@ $ psql -c "SELECT city, day, minutes FROM visits ORDER BY city ASC, day DESC"
 (10 rows)
 ```
 
-Text sorts by the database's collation, which here is `C.UTF-8`, meaning byte order. That is why a capital letter sorts before every lower-case one in this cluster, and why the same query can order differently on a server with a different locale — a real portability trap that [[localization]] takes seriously.
+Text sorts by the database's collation, which here is `C.UTF-8`, meaning byte order. That is why a capital letter sorts before every lower-case one in this cluster, and why the same query can order differently on a server with a different locale, a real portability trap that [[localization]] takes seriously.
 
 Where do the nulls go? PostgreSQL puts them last when ascending and first when descending, and you can say which you want:
 
@@ -308,7 +308,7 @@ $ psql -c "SELECT count(*) AS rows, count(minutes) AS with_minutes, count(DISTIN
 (1 row)
 ```
 
-**`count(*)`** counts rows: ten. **`count(minutes)`** counts rows where `minutes` is not null: eight. Every aggregate ignores nulls, which is usually what you want — an average of eight numbers rather than an average that treats two unknowns as zero — but it means `count(column)` and `count(*)` answer different questions, and choosing the wrong one is a real bug rather than a style preference. **`count(DISTINCT city)`** counts the different values: five cities among ten visits. `DISTINCT` also works on its own, in the select list, to collapse duplicate rows:
+**`count(*)`** counts rows: ten. **`count(minutes)`** counts rows where `minutes` is not null: eight. Every aggregate ignores nulls, which is usually what you want (an average of eight numbers rather than an average that treats two unknowns as zero), but it means `count(column)` and `count(*)` answer different questions, and choosing the wrong one is a real bug rather than a style preference. **`count(DISTINCT city)`** counts the different values: five cities among ten visits. `DISTINCT` also works on its own, in the select list, to collapse duplicate rows:
 
 ```console runnable
 $ psql -c "SELECT DISTINCT country FROM visits ORDER BY country"
@@ -348,7 +348,7 @@ You write a query in one order and the server evaluates it in another, and knowi
 | `ORDER BY minutes DESC` | 5th | puts the surviving rows in order |
 | `LIMIT 4` | 6th | takes the first few of that order |
 
-The third step, missing here, is `GROUP BY` with its `HAVING`, which is why [[grouping-and-aggregates]] follows this module's part. Two consequences you can use today: a column alias made in `SELECT` cannot be used in `WHERE`, because `WHERE` ran first — PostgreSQL will tell you the column does not exist — but it *can* be used in `ORDER BY`, which runs after. And `WHERE` filters rows before any ordering or limiting, so a `WHERE` that keeps fewer rows is almost always cheaper than a `LIMIT` that takes fewer.
+The third step, missing here, is `GROUP BY` with its `HAVING`, which is why [[grouping-and-aggregates]] follows this module's part. Two consequences you can use today: a column alias made in `SELECT` cannot be used in `WHERE`, because `WHERE` ran first (PostgreSQL will tell you the column does not exist) but it *can* be used in `ORDER BY`, which runs after. And `WHERE` filters rows before any ordering or limiting, so a `WHERE` that keeps fewer rows is almost always cheaper than a `LIMIT` that takes fewer.
 
 ```console runnable
 $ psql -c "SELECT minutes / 60.0 AS hours FROM visits WHERE hours > 0.5"

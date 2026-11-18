@@ -1,7 +1,7 @@
 ---
 id: src-and-dist
 title: "src and dist"
-summary: "You write TypeScript in `src`, and you publish compiled JavaScript from `dist` — never the other way around. This split is the backbone of a package: `rootDir` and `outDir` tell the compiler to mirror `src` into `dist` as `.js` plus `.d.ts`, the `files` field (or an `.npmignore`) decides which of those folders reaches the registry, and the entry-point fields point at `dist`, not `src`. This lesson runs a real build, reads the emitted `.js` and `.d.ts`, and uses `npm pack` to prove that only `dist` ships."
+summary: "You write TypeScript in `src`, and you publish compiled JavaScript from `dist`, never the other way around. This split is the backbone of a package: `rootDir` and `outDir` tell the compiler to mirror `src` into `dist` as `.js` plus `.d.ts`, the `files` field (or an `.npmignore`) decides which of those folders reaches the registry, and the entry-point fields point at `dist`, not `src`. This lesson runs a real build, reads the emitted `.js` and `.d.ts`, and uses `npm pack` to prove that only `dist` ships."
 minutes: 25
 objectives:
   - "Separate TypeScript source in `src` from compiled output in `dist`"
@@ -20,7 +20,7 @@ resources:
   - title: "npm docs: npm-pack"
     url: https://docs.npmjs.com/cli/v10/commands/npm-pack
     kind: docs
-    note: "The command this lesson uses to preview the published tarball — `--dry-run` lists exactly what would be included without creating or uploading anything, the surest way to check `files` before you publish."
+    note: "The command this lesson uses to preview the published tarball. `--dry-run` lists exactly what would be included without creating or uploading anything, the surest way to check `files` before you publish."
   - title: "TSConfig reference: declaration"
     url: https://www.typescriptlang.org/tsconfig/#declaration
     kind: reference
@@ -29,7 +29,7 @@ resources:
 
 ## Source in, build out
 
-A TypeScript package has two kinds of file that must never be confused: the `.ts` **source** you edit, and the `.js` plus `.d.ts` **build output** a consumer runs and type-checks against. The convention that keeps them apart is two folders — `src` for everything you write, `dist` for everything the compiler produces. You edit `src`; you publish `dist`; the compiler is the one-way bridge between them.
+A TypeScript package has two kinds of file that must never be confused: the `.ts` **source** you edit, and the `.js` plus `.d.ts` **build output** a consumer runs and type-checks against. The convention that keeps them apart is two folders: `src` for everything you write, `dist` for everything the compiler produces. You edit `src`; you publish `dist`; the compiler is the one-way bridge between them.
 
 The reason it is one-way: consumers should never receive your `.ts` files. Shipping source would force every consumer to compile it with your exact settings, and it would leak your implementation. Instead you compile once, and ship the result.
 
@@ -94,7 +94,7 @@ $ cat dist/index.d.ts
 export declare function slugify(title: string): string;
 ```
 
-`index.js` is the source with the type annotations erased — real JavaScript a runtime executes. `index.d.ts` is the inverse: the signature with the body removed, the types a consumer's compiler reads. One source file became the two payloads a package ships, and because the manifest's `main` points at `dist/index.js` and `types` at `dist/index.d.ts`, a consumer gets each from the right place. Building with `tsc` like this — and when a bundler does it better — is the whole of [[building-and-bundling]].
+`index.js` is the source with the type annotations erased, real JavaScript a runtime executes. `index.d.ts` is the inverse: the signature with the body removed, the types a consumer's compiler reads. One source file became the two payloads a package ships, and because the manifest's `main` points at `dist/index.js` and `types` at `dist/index.d.ts`, a consumer gets each from the right place. Building with `tsc` like this (and when a bundler does it better) is the whole of [[building-and-bundling]].
 
 ```quiz
 id: sad-rootdir-outdir
@@ -123,7 +123,7 @@ npm notice 144B package.json
 npm notice total files: 3
 ```
 
-The tarball holds `dist/index.d.ts`, `dist/index.js`, and `package.json` — and nothing from `src`, no `tsconfig.json`, no scratch files. The `files` allow-list kept the source out, so consumers download only the built code and its types. Without a `files` field (and without an `.npmignore`), the default is to publish almost everything in the folder — including your `src` and config, which is rarely what you want. The alternative, an `.npmignore`, is a deny-list that works the opposite way; `files` is the safer default because a file you forget is excluded rather than leaked.
+The tarball holds `dist/index.d.ts`, `dist/index.js`, and `package.json`, and nothing from `src`, no `tsconfig.json`, no scratch files. The `files` allow-list kept the source out, so consumers download only the built code and its types. Without a `files` field (and without an `.npmignore`), the default is to publish almost everything in the folder, including your `src` and config, which is rarely what you want. The alternative, an `.npmignore`, is a deny-list that works the opposite way; `files` is the safer default because a file you forget is excluded rather than leaked.
 
 ```quiz
 id: sad-files-field
@@ -134,7 +134,7 @@ options:
   - "Delete `src` before every publish"
   - "Move the source into `dist`"
   - "Set `\"private\": true` in package.json"
-explain: "`files` is an allow-list for the published tarball — `\"files\": [\"dist\"]` ships only the build output. Without it (or an `.npmignore`), npm publishes almost the whole folder. `\"private\": true` would block publishing entirely, which is not what you want for a real package."
+explain: "`files` is an allow-list for the published tarball. `\"files\": [\"dist\"]` ships only the build output. Without it (or an `.npmignore`), npm publishes almost the whole folder. `\"private\": true` would block publishing entirely, which is not what you want for a real package."
 ```
 
 ## Point the entry points at dist
@@ -145,7 +145,7 @@ The last rule ties it together: every entry-point field names a file in `dist`, 
 - **Publishing `src` instead of (or alongside) `dist`.** Consumers run JavaScript. Ship the built `dist`; keep `src` out with a `files` allow-list.
 - **Pointing `main` or `types` at a `src/*.ts` file.** That path does not exist in the installed package. Entry points name files in `dist`.
 - **Forgetting `"declaration": true`.** Without it `dist` has `.js` but no `.d.ts`, so a `types` pointer aims at a file the build never emitted.
-- **Relying on the publish default instead of `files`.** No `files` and no `.npmignore` means almost everything ships. Prefer the allow-list — a forgotten file is excluded, not leaked.
+- **Relying on the publish default instead of `files`.** No `files` and no `.npmignore` means almost everything ships. Prefer the allow-list: a forgotten file is excluded, not leaked.
 - **Checking `dist` into git out of habit.** Build output is regenerated; it belongs in `.gitignore` and is produced fresh for a publish, not committed.
 ```
 

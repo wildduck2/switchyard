@@ -33,7 +33,7 @@ resources:
 
 A sparse checkout leaves files off the disk. It does not leave anything out of the index: all eleven paths are still there, each with its mode and its blob, each marked skip-worktree.
 
-On this repository that is eleven entries and nobody notices. On a repository with two million files, where a team has narrowed the checkout to the four thousand they work on, it is two million entries — read, parsed and written back by every command that touches the index. That is the cost the sparse index removes.
+On this repository that is eleven entries and nobody notices. On a repository with two million files, where a team has narrowed the checkout to the four thousand they work on, it is two million entries (read, parsed and written back by every command that touches the index). That is the cost the sparse index removes.
 
 ```console runnable
 $ cd ~/lab/sparse-and-partial/sindex/book
@@ -92,7 +92,7 @@ $ git ls-files --sparse | wc -l
 6
 ```
 
-Six entries instead of eleven, and three of them end in a slash. `bakery/`, `docs/` and `tools/` are **directory entries**: one index entry standing for everything underneath, however deep it goes. `bakery/recipes/bread.md` is not missing from the repository — it is inside the thing `bakery/` points at.
+Six entries instead of eleven, and three of them end in a slash. `bakery/`, `docs/` and `tools/` are **directory entries**: one index entry standing for everything underneath, however deep it goes. `bakery/recipes/bread.md` is not missing from the repository. It is inside the thing `bakery/` points at.
 
 The saving on this toy is five entries. On the two-million-file repository it is the difference between an index of two million entries and one of a few thousand.
 
@@ -116,7 +116,7 @@ tree
 
 Mode `040000`, which is the mode for a tree, and an object id. That id is not a new object Git invented for the index: it is the tree the commit already records for that directory.
 
-This is why the whole idea works. Git does not need to list what is inside `bakery` to know the index is correct — the tree hash says what is inside, exactly, and it is already in the object database. [[index-and-tree-plumbing]] goes through the same structure from the other direction.
+This is why the whole idea works. Git does not need to list what is inside `bakery` to know the index is correct: the tree hash says what is inside, exactly, and it is already in the object database. [[index-and-tree-plumbing]] goes through the same structure from the other direction.
 
 It is also why the sparse index needs cone mode. A directory can be collapsed only if the sparse rules give the same answer for everything inside it, and that is precisely what a cone guarantees and raw patterns do not.
 
@@ -206,7 +206,7 @@ docs
 yard
 ```
 
-`docs` was added to the cone, so its entry had to be expanded into the two files it holds — Git cannot mark the files skip-worktree one way or another while they are hidden inside a tree. `bakery/` and `tools/` are untouched and still collapsed.
+`docs` was added to the cone, so its entry had to be expanded into the two files it holds. Git cannot mark the files skip-worktree one way or another while they are hidden inside a tree. `bakery/` and `tools/` are untouched and still collapsed.
 
 Expansion is per directory, in other words, and only where the rules changed.
 
@@ -237,7 +237,7 @@ docs
 yard
 ```
 
-The index is expanded — eleven entries again — and `index.sparse` is false, so nothing will collapse it again until you say so. The working tree did not change: `docs` and `yard` are still the only directories on disk, because the checkout and the index are two separate questions.
+The index is expanded, eleven entries again, and `index.sparse` is false, so nothing will collapse it again until you say so. The working tree did not change: `docs` and `yard` are still the only directories on disk, because the checkout and the index are two separate questions.
 
 ```console runnable
 $ git sparse-checkout reapply --sparse-index
@@ -260,7 +260,7 @@ aa5499d yard: note the hose
 2aeefac yard: note the compost day
 ```
 
-Two settings, then: `core.sparseCheckout` decides what is written to disk, and `index.sparse` decides how the index stores what it knows. The first one is what saves your editor; the second is what saves Git itself, and on a repository big enough to need it, it is [[packs-and-performance]] territory — a measurement, not a preference.
+Two settings, then: `core.sparseCheckout` decides what is written to disk, and `index.sparse` decides how the index stores what it knows. The first one is what saves your editor; the second is what saves Git itself, and on a repository big enough to need it, it is [[packs-and-performance]] territory: a measurement, not a preference.
 
 ## Practice
 
@@ -308,7 +308,7 @@ solution: |
 id: index-read-the-collapsed-entries
 title: Prove a collapsed entry is a tree
 goal: |
-  In the lab, work in `book`. Narrow the checkout to `yard` and turn the sparse index on, then write the collapsed directory entries — mode, object id and path, in that order, separated by single spaces — into `../dirs.txt`, one per line.
+  In the lab, work in `book`. Narrow the checkout to `yard` and turn the sparse index on, then write the collapsed directory entries (mode, object id and path, in that order, separated by single spaces) into `../dirs.txt`, one per line.
 
   The point of the file is what comes next: those object ids should be the same trees the commit records.
 hints:
@@ -349,7 +349,7 @@ title: Expand the index without widening the checkout
 goal: |
   In the lab, work in `book`. Narrow the checkout to `yard` and turn the sparse index on, recording the collapsed listing in `../collapsed.txt`.
 
-  Then turn the sparse index off — leaving the sparse checkout exactly as it is — and record the expanded listing in `../expanded.txt`.
+  Then turn the sparse index off, leaving the sparse checkout exactly as it is, and record the expanded listing in `../expanded.txt`.
 hints:
   - 'Both listings come from `git ls-files --sparse`; what changes is the index behind it.'
   - '`--no-sparse-index` is the opposite flag, on the same command.'
@@ -393,7 +393,7 @@ solution: |
 id: index-widen-without-expanding
 title: Widen the cone and expand only what changed
 goal: |
-  In the lab, work in `book`. Narrow the checkout to `yard`, turn the sparse index on, then add `bakery/recipes` to the cone — without turning the sparse index off.
+  In the lab, work in `book`. Narrow the checkout to `yard`, turn the sparse index on, then add `bakery/recipes` to the cone, without turning the sparse index off.
 
   Afterwards, exactly one of the previously collapsed directories should have been opened up.
 hints:
@@ -443,7 +443,7 @@ id: index-what-is-a-collapsed-entry
 question: "`git ls-files --sparse` prints a line reading `bakery/`. What is stored in the index for it?"
 options:
   - text: "A placeholder with no object id, to be filled in when the directory is checked out."
-  - text: "One entry with mode `040000` and the object id of the tree for that directory — the same tree the commit records."
+  - text: "One entry with mode `040000` and the object id of the tree for that directory: the same tree the commit records."
     correct: true
   - text: "An entry for each file inside, with a shared prefix stored once."
   - text: "The directory's name only; Git reads the files from disk when it needs them."
@@ -455,7 +455,7 @@ id: index-expansion-hint
 question: "A command prints that the sparse index is expanding to a full index, a slow operation. What does that mean for the command's result?"
 options:
   - text: "The result may be incomplete; the command should be run again."
-  - text: "The result is correct and complete — only the work done to produce it was more than it needed to be."
+  - text: "The result is correct and complete: only the work done to produce it was more than it needed to be."
     correct: true
   - text: "The sparse checkout has been turned off."
   - text: "The index is corrupt and should be rebuilt."

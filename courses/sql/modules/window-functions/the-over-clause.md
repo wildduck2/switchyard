@@ -30,7 +30,7 @@ over a six-row table is a single number, and the six rows are gone. That is the 
 `GROUP BY`, and it is the problem whenever you want the total *and* the rows.
 
 A window function keeps the rows. You write the same aggregate, add the word `OVER` and a pair of
-parentheses, and every row comes back with the aggregate computed over a set of rows around it —
+parentheses, and every row comes back with the aggregate computed over a set of rows around it,
 its *window*. `OVER ()`, with nothing inside the parentheses, says the window is the whole result
 set, so every row gets the same total sitting beside it.
 
@@ -73,7 +73,7 @@ $ psql -c "select sum(amount) from sale"
 (1 row)
 ```
 
-One row, one number: `600.00`, which is `120 + 80 + 200 + 50 + 150` — the null contributes nothing.
+One row, one number: `600.00`, which is `120 + 80 + 200 + 50 + 150`, the null contributes nothing.
 The six rows are not in the result at all.
 
 Add `OVER ()` to exactly the same aggregate:
@@ -96,7 +96,7 @@ Nothing was grouped and nothing was collapsed. The empty parentheses after `OVER
 oversight: they say *the window is every row of this result*, so the sum is the same for all six.
 
 There is no `GROUP BY` in that statement, and there could not be. `sum(amount) over ()` is not an
-aggregate call as far as the rest of the query is concerned — it is a window function call, and it
+aggregate call as far as the rest of the query is concerned: it is a window function call, and it
 puts no restriction at all on the other columns in the select list.
 
 ## What GROUP BY does instead
@@ -113,7 +113,7 @@ $ psql -c "select region, sum(amount) from sale group by region order by region"
 (3 rows)
 ```
 
-Three rows for three regions, and `id`, `rep` and `amount` are no longer available — asking for
+Three rows for three regions, and `id`, `rep` and `amount` are no longer available: asking for
 them is the familiar error about a column having to appear in the `GROUP BY` clause. Grouping trades
 rows for summaries.
 
@@ -158,7 +158,7 @@ $ psql -c "select id, amount, round(100 * amount / sum(amount) over (), 1) as pc
 
 Each `pct` is that row's share of `600.00`, rounded to one decimal: `120/600` is `20.0`, `80/600`
 is `13.3`, and the four percentages of the rows that have an amount add up to a hundred. Row 6 has
-no amount, so `null / 600` is null and `round` of null is null — the column is empty, not zero.
+no amount, so `null / 600` is null and `round` of null is null: the column is empty, not zero.
 
 This is the shape people reach for window functions for in the first place. Without one you need
 the total twice: once in a subquery for the division and once more if you also want to show it. With
@@ -179,7 +179,7 @@ $ psql -c "select count(*) over () as rows, count(amount) over () as with_amount
 
 `count(*) over ()` counts rows and says `6`. `count(amount) over ()` counts non-null amounts and
 says `5`. `avg(amount) over ()` divides the `600.00` by those five rows, not by six, and gives
-`120.0000000000000000` — the long tail of zeros is `numeric` division, not a window artefact.
+`120.0000000000000000`: the long tail of zeros is `numeric` division, not a window artefact.
 `round(avg(amount) over (), 2)` gives the `120.00` you probably want:
 
 ```console runnable
@@ -196,7 +196,7 @@ $ psql -c "select id, amount, round(avg(amount) over (), 2) as mean from sale or
 ```
 
 Note the `limit 1` in the first of those two queries. Every row carries the same three numbers, so
-one row is enough to read them — and `LIMIT` does not change them, which is the subject of the next
+one row is enough to read them, and `LIMIT` does not change them, which is the subject of the next
 section.
 
 ## Where the window runs in the statement
@@ -220,7 +220,7 @@ $ psql -c "select id, amount, sum(amount) over () as total from sale where regio
 
 The total is `200.00`, not `600.00`. The window is *the result set*, and the result set is two rows
 by the time the window function runs. If you wanted the share of the company-wide total for the
-north rows only, the filter has to happen somewhere else — in a subquery under the window, or after
+north rows only, the filter has to happen somewhere else: in a subquery under the window, or after
 it.
 
 Because `WHERE` runs first, it cannot see the window result, and saying so is an error rather than
@@ -291,7 +291,7 @@ $ psql -c "select distinct region, sum(amount) over () as total from sale order 
 ```
 
 Three rows out of six, because the six `(region, total)` pairs contain three distinct values. The
-window still summed all six rows — `600.00`, not a per-region number. `DISTINCT` removed rows the
+window still summed all six rows: `600.00`, not a per-region number. `DISTINCT` removed rows the
 window had already seen.
 
 `LIMIT` is last of all, so it cannot change a window result either:
@@ -325,7 +325,7 @@ $ psql -c "select region, sum(amount) as region_total, sum(sum(amount)) over () 
 ```
 
 `sum(sum(amount)) over ()` is the one piece of syntax in this lesson worth reading twice. The inner
-`sum(amount)` is an ordinary aggregate, evaluated per group — it is the same `150.00`, `200.00`,
+`sum(amount)` is an ordinary aggregate, evaluated per group: it is the same `150.00`, `200.00`,
 `250.00` as the column beside it. The outer `sum(…) over ()` is a window function whose window is
 the three grouped rows, so it adds those three subtotals and gives `600.00` on every one of them.
 It is not a nested window function, and it is not an aggregate of an aggregate: it is a window
@@ -342,7 +342,7 @@ LINE 1: select region, sum(amount) over () from sale group by region
 ```
 
 Read the error carefully: it is not complaining about the window. It is complaining that `amount`,
-inside the window function's argument, is neither grouped nor aggregated — exactly what it would
+inside the window function's argument, is neither grouped nor aggregated, exactly what it would
 say about a bare `amount` in the select list. Wrapping it in an aggregate, as above, is the fix.
 
 ## Two empty cases worth knowing
@@ -357,7 +357,7 @@ $ psql -c "select sum(amount), count(*) from sale where region = 'west'"
 (1 row)
 ```
 
-There is no `west` region, so the sum is null and the count is `0` — but there is a row, because an
+There is no `west` region, so the sum is null and the count is `0`, but there is a row, because an
 aggregate with no `GROUP BY` always produces exactly one.
 
 The window version produces nothing at all:
@@ -406,7 +406,7 @@ $ psql -c "select id, amount, count(*) filter (where amount > 100) over () as bi
 
 `big` is `3` on every row: rows 1, 3 and 5 have an amount over `100`. Note what `FILTER` did and did
 not do. It restricted which rows the *aggregate* counted; it did not remove any row from the
-result, and it did not remove them from the window either — a second window aggregate in the same
+result, and it did not remove them from the window either: a second window aggregate in the same
 query would still see all six. That is the difference between `FILTER` and `WHERE`, and the reason
 `FILTER` is allowed here at all.
 
@@ -424,7 +424,7 @@ aggregate in a `WITH` clause and join the single number back.
 
 ## The four places a window function may not go
 
-`WHERE` and `HAVING` refuse because they run first. Two more clauses refuse for the same reason — a
+`WHERE` and `HAVING` refuse because they run first. Two more clauses refuse for the same reason: a
 row is being written, not read:
 
 ```console runnable
@@ -475,7 +475,7 @@ LINE 1: select sum(amount) over () as total, total / 2 from sale lim...
                                              ^
 ```
 
-That is not a window rule — it is true of any output name in any select list — but it bites here
+That is not a window rule: it is true of any output name in any select list, but it bites here
 more than elsewhere, because a window expression is long enough that you really want to name it
 once. The fix is the same subquery or CTE as before.
 
@@ -521,7 +521,7 @@ WindowAgg
 ```
 
 `WindowAgg` is the node that computes window functions. The `Window:` line names the window it is
-computing — `w1` is a name the planner made up, and `AS ()` is the definition you wrote. The scan
+computing: `w1` is a name the planner made up, and `AS ()` is the definition you wrote. The scan
 below it produces the rows; `WindowAgg` passes each one through, adding the columns.
 
 With `analyze` it reports what it had to keep:
@@ -534,10 +534,10 @@ WindowAgg (actual rows=6.00 loops=1)
   ->  Seq Scan on sale (actual rows=6.00 loops=1)
 ```
 
-Six rows in, six rows out — a window node never changes the row count. The `Storage` line is the
+Six rows in, six rows out: a window node never changes the row count. The `Storage` line is the
 tuplestore `WindowAgg` uses to hold the rows of the current window while it computes over them:
 `Memory` with a `Maximum Storage` of `17kB` here, and `Disk` with a larger figure once a window
-outgrows `work_mem`. For `OVER ()` the window is the whole result, so that store holds everything —
+outgrows `work_mem`. For `OVER ()` the window is the whole result, so that store holds everything,
 which is worth remembering before putting `OVER ()` on a query that returns a million rows.
 
 Two window functions over the *same* window share the node:
@@ -565,7 +565,7 @@ WindowAgg
 
 Two `WindowAgg` nodes, and a `Sort` under the lower one because that window has an `ORDER BY` and
 the rows have to arrive in that order. Counting the `WindowAgg` nodes in a plan is the quickest way
-to see how many distinct windows a statement really has — the next lesson is about what goes in
+to see how many distinct windows a statement really has: the next lesson is about what goes in
 those parentheses, and [[explain-and-the-planner]] about reading the rest of the plan.
 
 Sorting by a window result adds a sort *above* the window, since the values do not exist until it
@@ -599,8 +599,8 @@ $ mysql learner -N -B -e "drop table if exists s; create table s (id int, amount
 3	30	60
 ```
 
-Same three rows, same total on each. The differences start further in — frame syntax, which
-functions exist, and what happens with `RANGE` — and [[other-engines]] collects them. For `OVER ()`
+Same three rows, same total on each. The differences start further in: frame syntax, which
+functions exist, and what happens with `RANGE`, and [[other-engines]] collects them. For `OVER ()`
 there is nothing to port.
 
 ```quiz
@@ -611,7 +611,7 @@ options:
     correct: true
   - text: "The result is grouped by every column in the select list"
   - text: "The sum is computed faster, over the same single output row"
-  - text: "Nothing — OVER () is optional syntax for the same aggregate"
+  - text: "Nothing: OVER () is optional syntax for the same aggregate"
 explain: "The aggregate collapses the rows; the window function keeps them. OVER () says the window is the whole result set, so the same total appears on every row."
 ```
 
@@ -623,7 +623,7 @@ options:
     correct: true
   - text: "Because a window function has no value until ORDER BY has run"
   - text: "Because WHERE may only contain columns, not function calls"
-  - text: "It does not refuse — it silently evaluates the window over the whole table"
+  - text: "It does not refuse: it silently evaluates the window over the whole table"
 explain: "A window function would have to know the result set to be computed, and WHERE is what decides the result set. Compute it in a subquery or a CTE and filter outside."
 ```
 
@@ -648,7 +648,7 @@ options:
   - text: "2, because only two rows are returned"
   - text: "2 on the first row and 6 on the second"
   - text: "It is an error to combine LIMIT with a window function"
-explain: "LIMIT is the last step of the statement. The window had already counted all six rows by the time two of them were printed — which is why a page count needs its own subquery."
+explain: "LIMIT is the last step of the statement. The window had already counted all six rows by the time two of them were printed, which is why a page count needs its own subquery."
 ```
 
 ```quiz
@@ -660,7 +660,7 @@ options:
   - text: "One row, with a null in the window column"
   - text: "One row, with zero in the window column"
   - text: "An error about an empty window"
-explain: "A window function decorates rows. With no rows there is nothing to decorate, so the result is empty — while sum(amount) with no GROUP BY always returns exactly one row."
+explain: "A window function decorates rows. With no rows there is nothing to decorate, so the result is empty, while sum(amount) with no GROUP BY always returns exactly one row."
 ```
 
 ```quiz
@@ -669,7 +669,7 @@ question: "What does sum(sum(amount)) over () compute in a query that groups by 
 options:
   - text: "The sum of the per-region subtotals, repeated on every grouped row"
     correct: true
-  - text: "Nothing — a window function may not be used with GROUP BY"
+  - text: "Nothing: a window function may not be used with GROUP BY"
   - text: "The same per-region subtotal as the inner sum"
   - text: "An error, because window function calls cannot be nested"
 explain: "The window runs after the grouping, so its input is the three grouped rows and its argument is the ordinary aggregate computed for each one. A window inside an aggregate is the illegal direction, not this one."
@@ -719,7 +719,7 @@ goal: |
      six amounts, computed with a window function rather than a subquery.
   2. Write `pct.txt`: `id|pct` for every row in id order, where `pct` is that row's percentage of
      the total rounded to one decimal. The row with no amount has an empty `pct`.
-  3. Write `counts.txt`: one line, `rows|with_amount|mean` — the number of rows the window covers,
+  3. Write `counts.txt`: one line, `rows|with_amount|mean`, the number of rows the window covers,
      the number of them with an amount, and the average amount rounded to two decimals.
   4. Write `collapsed.txt`: `region|sum` for the same table grouped by region, in region order, to
      show what the window version did not do.
@@ -786,7 +786,7 @@ goal: |
   3. Write `refusals.txt`: two lines, the error PostgreSQL prints for a window function in `WHERE`
      and the one it prints for a window function in `HAVING`, each as the single line starting with
      the word `ERROR`.
-  4. Write `empty.txt`: one line, `a|b` — the number of rows a plain `sum(amount)` query returns
+  4. Write `empty.txt`: one line, `a|b`, the number of rows a plain `sum(amount)` query returns
      when its `WHERE` matches nothing, and the number a `sum(amount) over ()` query returns for the
      same filter.
 folder: /home/learner/lab/window/ov
@@ -839,7 +839,7 @@ goal: |
      function over the grouped rows.
   2. Write `filterclause.txt`: one line, the number a `count(*) filter (where amount > 100) over ()`
      reports, read from any one row.
-  3. Write `nodes.txt`: one line, `a|b` — the number of `WindowAgg` nodes in the plan of a query
+  3. Write `nodes.txt`: one line, `a|b`, the number of `WindowAgg` nodes in the plan of a query
      with two identical `OVER ()` windows, and the number in the plan of a query with one `OVER ()`
      and one `OVER (ORDER BY id)`. Use `explain` with costs off.
   4. Write `sortkey.txt`: one line, the `Sort Key` line of the plan of

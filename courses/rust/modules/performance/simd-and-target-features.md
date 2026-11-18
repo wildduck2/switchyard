@@ -1,7 +1,7 @@
 ---
 id: simd-and-target-features
 title: "SIMD and target features"
-summary: "One instruction can add four numbers at once, and the compiler reaches for those instructions by itself — for integers. This lesson reads the vector instructions out of the emitted assembly, finds out why the same loop over floats keeps them away, writes the lanes by hand with the `std::arch` intrinsics under `#[target_feature]`, asks the processor at run time what it can do, and ends on `std::simd`, the portable version that is still nightly."
+summary: "One instruction can add four numbers at once, and the compiler reaches for those instructions by itself, for integers. This lesson reads the vector instructions out of the emitted assembly, finds out why the same loop over floats keeps them away, writes the lanes by hand with the `std::arch` intrinsics under `#[target_feature]`, asks the processor at run time what it can do, and ends on `std::simd`, the portable version that is still nightly."
 minutes: 50
 objectives:
   - "Find the vector instructions a loop compiled to, and say what stopped them when there are none"
@@ -73,7 +73,7 @@ $ awk "/4simd5total:\$/{f=1} /Lfunc_end/{f=0} f" "$S" | grep -c -E "v[0-9]+\.4s"
 10
 ```
 
-Those are the vector instructions. `v0.4s` names a 128-bit register read as four 32-bit lanes — that is what the `4s` says — and `add v0.4s, v4.4s, v0.4s` adds four pairs of integers in one go. The compiler is running four of those chains at once, `v0` to `v3`, because a chain of dependent additions would stall on each other; at the end it folds the four chains together and `addv s0, v0.4s` adds the four lanes of the last register into one scalar. Sixteen integers per pass through the loop.
+Those are the vector instructions. `v0.4s` names a 128-bit register read as four 32-bit lanes (that is what the `4s` says) and `add v0.4s, v4.4s, v0.4s` adds four pairs of integers in one go. The compiler is running four of those chains at once, `v0` to `v3`, because a chain of dependent additions would stall on each other; at the end it folds the four chains together and `addv s0, v0.4s` adds the four lanes of the last register into one scalar. Sixteen integers per pass through the loop.
 
 This module's machine-code lesson read assembly this way for bounds checks; the same `--emit asm` is doing the work here.
 
@@ -142,11 +142,11 @@ $ rustc --print cfg -C target-cpu=native | grep -c target_feature
 6
 ```
 
-With `native`, the compiler asks the processor it is running on and enables what it finds — six features here instead of one. That is free speed for a binary that will only ever run on this machine, and a crash on any machine that is older: an instruction the processor does not have is an illegal instruction, and the program dies on it. For anything you ship, the baseline stays and the extra features are reached some other way.
+With `native`, the compiler asks the processor it is running on and enables what it finds: six features here instead of one. That is free speed for a binary that will only ever run on this machine, and a crash on any machine that is older: an instruction the processor does not have is an illegal instruction, and the program dies on it. For anything you ship, the baseline stays and the extra features are reached some other way.
 
 ## Writing the lanes by hand
 
-`std::arch` is where the processor's own instructions live, as functions. The module's own description is "SIMD and vendor intrinsics module", and it is blunt about what that means: "this is not a portable module!" — each architecture gets a submodule, and code that names `aarch64` compiles for aarch64 alone.
+`std::arch` is where the processor's own instructions live, as functions. The module's own description is "SIMD and vendor intrinsics module", and it is blunt about what that means: "this is not a portable module!" Each architecture gets a submodule, and code that names `aarch64` compiles for aarch64 alone.
 
 ```console runnable
 $ cat src/main.rs
@@ -198,7 +198,7 @@ $ cargo run -q --release --offline
 525825 one at a time, 525825 four at a time
 ```
 
-Both sums are 525825, over 1026 readings — 1024 in the lanes and two in the tail.
+Both sums are 525825, over 1026 readings: 1024 in the lanes and two in the tail.
 
 The pieces:
 
@@ -233,7 +233,7 @@ The same sum one at a time and four at a time, and what the build assumes about 
 
 ## Asking the processor
 
-The baseline is what the compiler may assume. What the processor can actually do is a run-time question, and the standard library answers it with a macro per architecture — the Reference: "Whether a feature is enabled can be checked at runtime using a platform-specific macro from the standard library, for instance is_x86_feature_detected or is_aarch64_feature_detected."
+The baseline is what the compiler may assume. What the processor can actually do is a run-time question, and the standard library answers it with a macro per architecture. The Reference: "Whether a feature is enabled can be checked at runtime using a platform-specific macro from the standard library, for instance is_x86_feature_detected or is_aarch64_feature_detected."
 
 ```console runnable
 $ cat src/main.rs
@@ -288,7 +288,7 @@ For more information about this error, try `rustc --explain E0133`.
 error: could not compile `simd` (bin "simd") due to 1 previous error
 ```
 
-The error names the feature the context is missing, and the help says what would make the call safe. The rule behind it, from the Reference: "It is undefined behavior to call a function that is compiled with a feature that is not supported on the current platform the code is running on" — not a crash you can catch, undefined behavior, because the processor meets an instruction it has never heard of.
+The error names the feature the context is missing, and the help says what would make the call safe. The rule behind it, from the Reference: "It is undefined behavior to call a function that is compiled with a feature that is not supported on the current platform the code is running on", not a crash you can catch, undefined behavior, because the processor meets an instruction it has never heard of.
 
 So the call goes behind the question, and there is a fallback for the processors that answer no:
 
@@ -320,7 +320,7 @@ $ cargo run -q --offline
 96
 ```
 
-The `unsafe` block is where it is because the branch is the proof: inside that `if`, the processor has just said it has the feature. Written any other way — the detection in one function and the call in another, or a flag remembered from earlier — the `unsafe` would be a promise with nothing behind it.
+The `unsafe` block is where it is because the branch is the proof: inside that `if`, the processor has just said it has the feature. Written any other way (the detection in one function and the call in another, or a flag remembered from earlier) the `unsafe` would be a promise with nothing behind it.
 
 Two details worth keeping. A `#[target_feature]` function will not be inlined into a function that does not enable the same feature, so the check belongs outside the hot loop and the feature-specific work inside one call. And closures written inside such a function inherit the attribute: the Reference says "Closures defined within a target_feature-annotated function inherit the attribute from the enclosing function", which is what makes an iterator chain inside one of these functions compile to the wide instructions too.
 
@@ -353,9 +353,9 @@ $ cargo +nightly run -q --offline
 525825
 ```
 
-`f32x4` is four lanes wherever it is compiled: NEON here, SSE or AVX on x86_64, the SIMD instructions of wasm in a browser, and a plain loop on anything with no vector unit at all. `splat` fills every lane with one value, `from_slice` loads four, `+` adds lane by lane, and `reduce_sum` folds them into a scalar — the same four operations as the NEON version, without the architecture in their names.
+`f32x4` is four lanes wherever it is compiled: NEON here, SSE or AVX on x86_64, the SIMD instructions of wasm in a browser, and a plain loop on anything with no vector unit at all. `splat` fills every lane with one value, `from_slice` loads four, `+` adds lane by lane, and `reduce_sum` folds them into a scalar, the same four operations as the NEON version, without the architecture in their names.
 
-`#![feature(portable_simd)]` is the price: the crate only builds on nightly, which rules it out for most libraries. Until it stabilizes, the portable options are the `wide` and `simba` crates, or writing the scalar loop in the shape the optimizer already vectorizes and letting it do the work — which, for integers, is where this lesson started.
+`#![feature(portable_simd)]` is the price: the crate only builds on nightly, which rules it out for most libraries. Until it stabilizes, the portable options are the `wide` and `simba` crates, or writing the scalar loop in the shape the optimizer already vectorizes and letting it do the work, which, for integers, is where this lesson started.
 
 ## Check yourself
 
@@ -363,7 +363,7 @@ $ cargo +nightly run -q --offline
 id: the-sum-that-will-not-vectorize
 question: "The same loop over `i32` compiles to ten vector instructions and over `f32` to none, at `opt-level=3` both times. Why?"
 options:
-  - text: "Summing four lanes separately and folding them at the end regroups the additions, and floating-point addition is not associative — so the result could differ in the last bit, which the compiler will not do to your program"
+  - text: "Summing four lanes separately and folding them at the end regroups the additions, and floating-point addition is not associative, so the result could differ in the last bit, which the compiler will not do to your program"
     correct: true
   - text: "NEON has no instruction that adds four `f32` at once"
     why: "It has `fadd v0.4s`, which the hand-written version in this lesson gets the compiler to emit."
@@ -421,7 +421,7 @@ explain: "That is free speed for a binary that will only ever run on the machine
 
 ```quiz
 id: what-the-attribute-buys
-question: "Inside `#[target_feature(enable = \"neon\")] pub unsafe fn total_neon`, only the `vld1q_f32` call sits in an `unsafe` block — `vaddq_f32` and `vaddvq_f32` do not. Why the difference?"
+question: "Inside `#[target_feature(enable = \"neon\")] pub unsafe fn total_neon`, only the `vld1q_f32` call sits in an `unsafe` block. `vaddq_f32` and `vaddvq_f32` do not. Why the difference?"
 options:
   - text: "The attribute makes the feature's arithmetic intrinsics safe to call in that function; `vld1q_f32` takes a raw pointer and reads sixteen bytes, which nothing in the type system says are yours"
     correct: true
@@ -430,8 +430,8 @@ options:
   - text: "`unsafe fn` already covers the body, and the inner block is a formality"
     why: "The body of an `unsafe fn` is not an unsafe block: that changed in the 2024 edition, and the compiler requires the inner block."
   - text: "The arithmetic intrinsics are safe everywhere, with or without the attribute"
-    why: "Called from a function that does not enable the feature, they are unsafe — and calling one on a processor without the feature is undefined behavior."
-explain: "The comment above the load is the argument that the sixteen bytes are there: `as_chunks::<4>()` yields references to arrays of exactly four `f32`. The remainder it hands back is the tail every hand-written SIMD routine has — 1026 readings is 1024 in the lanes and two added one at a time."
+    why: "Called from a function that does not enable the feature, they are unsafe, and calling one on a processor without the feature is undefined behavior."
+explain: "The comment above the load is the argument that the sixteen bytes are there: `as_chunks::<4>()` yields references to arrays of exactly four `f32`. The remainder it hands back is the tail every hand-written SIMD routine has: 1026 readings is 1024 in the lanes and two added one at a time."
 ```
 
 ```quiz
@@ -468,7 +468,7 @@ explain: "One more detail decides where the check goes: a `#[target_feature]` fu
 id: the-price-of-portable-lanes
 question: "`std::simd`'s `f32x4` writes the same four operations as the NEON version without naming a processor. What does it cost today?"
 options:
-  - text: "`#![feature(portable_simd)]`, so the crate builds on nightly only — which rules it out for most libraries"
+  - text: "`#![feature(portable_simd)]`, so the crate builds on nightly only, which rules it out for most libraries"
     correct: true
   - text: "A plain loop on every architecture, since the portable types are a compatibility shim"
     why: "It compiles to NEON here, SSE or AVX on x86_64, wasm's SIMD in a browser, and only falls back to a loop where there is no vector unit."
@@ -476,7 +476,7 @@ options:
     why: "`f32x4` is four lanes by name; the module has wider types, and the choice of width is yours."
   - text: "It gives up the tail handling, so slices must be a multiple of four"
     why: "The lesson's portable version handles the tail with `chunks_exact` and `remainder`, exactly as the NEON one does with `as_chunks`."
-explain: "Until it stabilizes, the portable options are the `wide` and `simba` crates — or writing the scalar loop in the shape the optimizer already vectorizes and letting it do the work, which for integers is where this lesson started."
+explain: "Until it stabilizes, the portable options are the `wide` and `simba` crates, or writing the scalar loop in the shape the optimizer already vectorizes and letting it do the work, which for integers is where this lesson started."
 ```
 
 ## Practice

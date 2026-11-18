@@ -986,7 +986,7 @@ error: artifact: credentials[0].apiKey.inject[0]: 'scheme' and 'format' are mutu
 
 ### Network
 
-"Network egress is declared under `permissions.network`. Credentials no longer carry their own domain mapping — the proxy injects a credential only into the domains its `apiKey.inject` lists, and every domain the sandbox reaches must be allowed here." (from the docs) That is why `lint-tools` lists `rules.example.com` twice: once to allow it, once to inject into it.
+"Network egress is declared under `permissions.network`. Credentials no longer carry their own domain mapping. The proxy injects a credential only into the domains its `apiKey.inject` lists, and every domain the sandbox reaches must be allowed here." (from the docs) That is why `lint-tools` lists `rules.example.com` twice: once to allow it, once to inject into it.
 
 - **`permissions.network.allow`**: "Domains the sandbox can reach."
 - **`permissions.network.deny`**: "Domains the sandbox is blocked from reaching. Deny takes precedence over allow, including across composed kits." (from the docs)
@@ -1022,7 +1022,7 @@ error: artifact: invalid spec.yaml: yaml: unmarshal errors:   line 4: field netw
 | `protocol` | "`tcp` or `udp`. Empty publishes one family" |
 | `name` | "Optional label surfaced by tools that list published port bindings." |
 
-"Host ports are allocated ephemerally. Leave `protocol` empty unless the service listens on IPv6: an empty value publishes IPv4 only (`127.0.0.1`), which is what a service bound to `0.0.0.0` needs, while `tcp` publishes both `127.0.0.1` and `::1` — and a client arriving over `::1` is accepted and then reset if nothing in the sandbox is listening there. Users can pin host ports with `sbx ports --publish <host>:<container>`." (from the docs) The `github-tools` mixin above set `protocol: tcp` on port 3000. If its service listens only on IPv4, a browser that tries `localhost` over `::1` first gets a connection reset.
+"Host ports are allocated ephemerally. Leave `protocol` empty unless the service listens on IPv6: an empty value publishes IPv4 only (`127.0.0.1`), which is what a service bound to `0.0.0.0` needs, while `tcp` publishes both `127.0.0.1` and `::1`, and a client arriving over `::1` is accepted and then reset if nothing in the sandbox is listening there. Users can pin host ports with `sbx ports --publish <host>:<container>`." (from the docs) The `github-tools` mixin above set `protocol: tcp` on port 3000. If its service listens only on IPv4, a browser that tries `localhost` over `::1` first gets a connection reset.
 
 ### Environment
 
@@ -1069,9 +1069,9 @@ Valid, with no warning. At run time the runtime may overwrite both, and a `PATH`
 
 | Field | Default | Description (from the docs) |
 |---|---|---|
-| `command` | — | "Shell command string." |
+| `command` | n/a | "Shell command string." |
 | `user` | `"0"` | "User to run as. `"0"` = root." |
-| `description` | — | "Human-readable description." |
+| `description` | n/a | "Human-readable description." |
 
 "Kit install commands start in the template image's configured `WORKDIR`. Docker-provided templates use `/home/agent/workspace`, which isn't necessarily the primary workspace in a direct-mounted or clone-mode sandbox. Don't rely on the current directory to locate workspace files. Use absolute paths for bundled assets from `files/home/`." (from the docs)
 
@@ -1079,10 +1079,10 @@ Valid, with no warning. At run time the runtime may overwrite both, and a `PATH`
 
 | Field | Default | Description (from the docs) |
 |---|---|---|
-| `command` | — | "Command and args as a string array." |
+| `command` | n/a | "Command and args as a string array." |
 | `user` | `"1000"` | "User to run as. `"1000"` = agent." |
 | `background` | `false` | "Block later startup commands until this command finishes. Set to `true` to let later commands run without waiting." |
-| `description` | — | "Human-readable description." |
+| `description` | n/a | "Human-readable description." |
 
 Startup commands "run before the agent attaches, with no terminal connected, so they can't prompt the user (for example, an interactive `aws login` will hang or fail). They also don't gate the agent's entrypoint: the agent launches once startup commands have been dispatched, regardless of `background`." (from the docs) `background: false` orders startup commands among themselves; it never delays the agent. "Use `setup.files` for any value that needs to land on disk before the agent runs." (from the docs)
 
@@ -1092,8 +1092,8 @@ Startup commands "run before the agent attaches, with no terminal connected, so 
 
 | Field | Default | Description (from the docs) |
 |---|---|---|
-| `path` | — | "Absolute container path." |
-| `content` | — | "File content. `${WORKDIR}` expands to the workspace path." |
+| `path` | n/a | "Absolute container path." |
+| `content` | n/a | "File content. `${WORKDIR}` expands to the workspace path." |
 | `mode` | `"0644"` | "File permissions in octal." |
 | `onlyIfMissing` | `false` | "Skip if the file already exists." |
 

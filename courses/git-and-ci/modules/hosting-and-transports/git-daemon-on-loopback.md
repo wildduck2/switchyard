@@ -154,7 +154,7 @@ $ git -C mine push
 fatal: remote error: access denied or repository not exported: /yard.git
 ```
 
-The commit is made; only the push is refused. The daemon runs two services, `upload-pack` for readers and `receive-pack` for writers, and `receive-pack` is disabled. `--enable=receive-pack` would turn it on, and it would mean exactly what it sounds like: anybody who can reach the port may push anything, under any name, with no way to tell who did. Nobody runs that on purpose on a network they do not control. A repository that takes pushes takes them over SSH, where there is an account to blame, and the rules live in hooks — see [[hooks-and-policy]].
+The commit is made; only the push is refused. The daemon runs two services, `upload-pack` for readers and `receive-pack` for writers, and `receive-pack` is disabled. `--enable=receive-pack` would turn it on, and it would mean exactly what it sounds like: anybody who can reach the port may push anything, under any name, with no way to tell who did. Nobody runs that on purpose on a network they do not control. A repository that takes pushes takes them over SSH, where there is an account to blame, and the rules live in hooks. See [[hooks-and-policy]].
 
 ## A refusal that tells you nothing
 
@@ -221,9 +221,9 @@ $ kill $(cat daemon.pid)
 
 Four things happened there, and the middle two are the ones that catch people out.
 
-The `kill` ends the daemon, the listening socket disappears, and a client now gets `Connection refused` from the kernel — nothing is on the port to answer. Then the immediate restart fails, and the message is `Could not bind to 127.0.0.1: Address already in use` even though `ss -ltn` just showed nothing listening. The explanation is in the next command: closed connections leave sockets in `TIME-WAIT` for about a minute, and they still hold the address. A daemon that cannot bind exits at once, and a `--detach`ed one does it silently, which is why that start was run in the foreground with its output in a file — a daemon that will not start is the one time you want its messages.
+The `kill` ends the daemon, the listening socket disappears, and a client now gets `Connection refused` from the kernel: nothing is on the port to answer. Then the immediate restart fails, and the message is `Could not bind to 127.0.0.1: Address already in use` even though `ss -ltn` just showed nothing listening. The explanation is in the next command: closed connections leave sockets in `TIME-WAIT` for about a minute, and they still hold the address. A daemon that cannot bind exits at once, and a `--detach`ed one does it silently, which is why that start was run in the foreground with its output in a file: a daemon that will not start is the one time you want its messages.
 
-Three ways out: wait the minute, use another port, or start the daemon with `--reuseaddr` in the first place. `--port=9419` is the second, and the last command proves the third — a daemon started with `--reuseaddr` can be stopped and started again on the same port immediately, with a `TIME-WAIT` socket still sitting on the address. The kernel allows the second bind only when both the old socket and the new one were asking for the reuse, which is why passing the flag to the restart alone does not rescue a daemon that was first started without it. Every long-lived service passes `--reuseaddr`; the first start in this lesson left it out so that the failure had somewhere to happen.
+Three ways out: wait the minute, use another port, or start the daemon with `--reuseaddr` in the first place. `--port=9419` is the second, and the last command proves the third. A daemon started with `--reuseaddr` can be stopped and started again on the same port immediately, with a `TIME-WAIT` socket still sitting on the address. The kernel allows the second bind only when both the old socket and the new one were asking for the reuse, which is why passing the flag to the restart alone does not rescue a daemon that was first started without it. Every long-lived service passes `--reuseaddr`; the first start in this lesson left it out so that the failure had somewhere to happen.
 
 ## Which repositories are exported
 
@@ -288,9 +288,9 @@ $ cat daemon.log
 error: git-daemon died of signal 15
 ```
 
-`> daemon.log 2>&1 &` sends both output streams to the file and puts the daemon in the background of this shell — your shell also prints a job number and the pid when it starts, which this capture has no terminal to show. `--verbose` makes it log every connection.
+`> daemon.log 2>&1 &` sends both output streams to the file and puts the daemon in the background of this shell: your shell also prints a job number and the pid when it starts, which this capture has no terminal to show. `--verbose` makes it log every connection.
 
-The log is readable from top to bottom: `Ready to rumble` is the daemon announcing that it is listening, then each connection gets a line with the client's address and port, the extended attributes the client sent — the `host` it believes it is talking to and the protocol version it wants — and the service it asked for, `upload-pack for '/yard.git'`. A clean finish logs `Disconnected`, a refusal logs the reason and then `Disconnected (with error)`. The last line is the `kill` arriving: signal 15 is `SIGTERM`, the polite stop.
+The log is readable from top to bottom: `Ready to rumble` is the daemon announcing that it is listening, then each connection gets a line with the client's address and port, the extended attributes the client sent (the `host` it believes it is talking to and the protocol version it wants) and the service it asked for, `upload-pack for '/yard.git'`. A clean finish logs `Disconnected`, a refusal logs the reason and then `Disconnected (with error)`. The last line is the `kill` arriving: signal 15 is `SIGTERM`, the polite stop.
 
 That `host` attribute is the daemon's equivalent of a virtual host, and `--interpolated-path` can use it to serve a different directory per hostname. The reason lines are worth remembering: the client was told *no such repository*, while the log says `does not appear to be a git repository` and names the full path it tried.
 
@@ -341,7 +341,7 @@ To add an exception for this directory, call:
 error: git-daemon died of signal 15
 ```
 
-With `--strict-paths` and no base path, the URL carries the repository's real path on the server, and only the paths on the command line answer. `attic.git` is refused with *no such repository*, and the log says why in the daemon's own words: `not in directory list`. The short path fails differently, because without a base path there is nothing to prepend: the daemon takes `/yard.git` literally, finds nothing there, and the client gets the generic *Could not read from remote repository*. The log line underneath it — a complaint about ownership of a directory that does not exist — is Git's own repository check tripping over an absent path, and it is the kind of message that is only ever explained by the log next to it.
+With `--strict-paths` and no base path, the URL carries the repository's real path on the server, and only the paths on the command line answer. `attic.git` is refused with *no such repository*, and the log says why in the daemon's own words: `not in directory list`. The short path fails differently, because without a base path there is nothing to prepend: the daemon takes `/yard.git` literally, finds nothing there, and the client gets the generic *Could not read from remote repository*. The log line underneath it (a complaint about ownership of a directory that does not exist) is Git's own repository check tripping over an absent path, and it is the kind of message that is only ever explained by the log next to it.
 
 Combining `--strict-paths` with `--base-path` is possible and rarely what anybody means; the two answer the same question in opposite ways, so pick one.
 
@@ -365,7 +365,7 @@ $ ls -A
 mine
 ```
 
-`ps -o pid,comm -C git-daemon` prints its heading and exits 1 when no process matches, which is the answer we wanted. The clone is still there with its local commit, and the remote it points at is now a URL that nothing answers — a reminder that the Git protocol's whole access model is whether the daemon is up and what it was told to export.
+`ps -o pid,comm -C git-daemon` prints its heading and exits 1 when no process matches, which is the answer we wanted. The clone is still there with its local commit, and the remote it points at is now a URL that nothing answers, a reminder that the Git protocol's whole access model is whether the daemon is up and what it was told to export.
 
 ```quiz
 id: daemon-who-may-read

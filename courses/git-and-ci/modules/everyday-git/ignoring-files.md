@@ -217,11 +217,11 @@ $ git check-ignore --non-matching -v keep.log recipes.txt delivery.log
 .gitignore:1:*.log	delivery.log
 ```
 
-`git check-ignore delivery.log` prints the path and exits **0**: it is ignored. `keep.log` prints nothing and exits **1**: it is not. That makes the plain form the one to use in a script — `if git check-ignore -q "$path"` is a question with a yes or no answer.
+`git check-ignore delivery.log` prints the path and exits **0**: it is ignored. `keep.log` prints nothing and exits **1**: it is not. That makes the plain form the one to use in a script: `if git check-ignore -q "$path"` is a question with a yes or no answer.
 
 Then read the third command again, because it is a trap worth knowing about. The same `keep.log` that exited 1 above exits **0** under `-v`. With `-v` the status reports whether a **pattern matched**, and a negative pattern is a match. A path that is not ignored can exit 0, so do not test the exit status of a verbose run.
 
-**`--non-matching`** asks for a line per path either way. The unmatched `recipes.txt` gets **`::`** — an empty source, an empty line number and an empty pattern — which is how a tab-separated report says that nothing decided this path.
+**`--non-matching`** asks for a line per path either way. The unmatched `recipes.txt` gets **`::`** (an empty source, an empty line number and an empty pattern), which is how a tab-separated report says that nothing decided this path.
 
 ```quiz
 id: ignore-check-ignore-exit
@@ -442,7 +442,7 @@ $ git check-ignore -v --no-index docs/notes.md
 docs/.gitignore:1:*.md	docs/notes.md
 ```
 
-A `.gitignore` in `docs` applies to `docs` and everything under it, and its patterns are relative to it, so the bare `*.md` covers `docs/2026/draft.md` as well. Both paths were already ignored by the root file's line 6, yet `check-ignore` now credits `docs/.gitignore` — the deeper file wins.
+A `.gitignore` in `docs` applies to `docs` and everything under it, and its patterns are relative to it, so the bare `*.md` covers `docs/2026/draft.md` as well. Both paths were already ignored by the root file's line 6, yet `check-ignore` now credits `docs/.gitignore`: the deeper file wins.
 
 The last command shows something useful about `check-ignore`: `docs/notes.md` does not exist, and it still gets an answer. The command tests paths against patterns, so you can ask about a file before writing it.
 
@@ -540,7 +540,7 @@ title: Write the ignore file
 goal: |
   The button below creates `~/lab/everyday-git/ignoring-files/write`: one commit, and eight untracked paths including a `build` directory, three `.log` files, a `.tmp` file, a top-level `.env` and a `scratch` directory.
 
-  Write a `.gitignore` that ignores the `build` directory and everything in it, every file whose name ends in `.log` **except** `keep.log`, every file whose name ends in `.tmp`, and the top-level `.env` — and nothing else. Commit it, so that the repository has two commits and the ignore file is tracked.
+  Write a `.gitignore` that ignores the `build` directory and everything in it, every file whose name ends in `.log` **except** `keep.log`, every file whose name ends in `.tmp`, and the top-level `.env`, and nothing else. Commit it, so that the repository has two commits and the ignore file is tracked.
 setup: |
   IGNORE_DIR=/home/learner/lab/everyday-git/ignoring-files/write
   IGNORE_SHAPE=junk

@@ -1,7 +1,7 @@
 ---
 id: your-first-type-error
 title: Your first type error
-summary: "A type error is not the compiler being difficult — it is the compiler pointing at a real mismatch before your program ever runs. This lesson teaches you to read one: the file, line and column it happened at, the TSxxxx code that names the category, and the message that says what is wrong. Then you meet the five errors you will hit most as a beginner, and fix each one, so the next time you see a red underline you know exactly what it is telling you."
+summary: "A type error is not the compiler being difficult. It is the compiler pointing at a real mismatch before your program ever runs. This lesson teaches you to read one: the file, line and column it happened at, the TSxxxx code that names the category, and the message that says what is wrong. Then you meet the five errors you will hit most as a beginner, and fix each one, so the next time you see a red underline you know exactly what it is telling you."
 minutes: 25
 objectives:
   - "Read the parts of a compiler error that matter: location, code, and message"
@@ -20,7 +20,7 @@ resources:
   - title: "TypeScript Handbook: Everyday Types"
     url: https://www.typescriptlang.org/docs/handbook/2/everyday-types.html
     kind: docs
-    note: "The types behind the errors in this lesson — number, string, object shapes, optional properties. When a message names a type you do not recognize, this is where it is defined."
+    note: "The types behind the errors in this lesson (number, string, object shapes, optional properties). When a message names a type you do not recognize, this is where it is defined."
   - title: "Searchable TypeScript error reference"
     url: https://typescript.tv/errors/#TS2322
     kind: reference
@@ -47,19 +47,19 @@ age.ts(2,1): error TS2322: Type 'string' is not assignable to type 'number'.
 
 That one line of output has four parts, and reading them in order tells you everything:
 
-- **`age.ts(2,1)`** — the location: file `age.ts`, line 2, column 1. That is exactly where `age = "thirty"` starts. The compiler always points at the spot.
-- **`error`** — the severity. Errors stop a clean type-check; you will later also see `warning` from other tools.
-- **`TS2322`** — the code. Every kind of type error has a stable number. `TS2322` is *this value's type does not fit where you are putting it*, the most common error there is. The code is searchable, which matters when the message alone is cryptic.
-- **`Type 'string' is not assignable to type 'number'.`** — the message. You declared `age` a `number`, then tried to put a `string` in it. `"thirty"` is a string; `age` only holds numbers. The fix is to assign a number (`age = 30`) or, if `age` really should hold text, to declare it `string` in the first place.
+- **`age.ts(2,1)`**: the location (file `age.ts`, line 2, column 1). That is exactly where `age = "thirty"` starts. The compiler always points at the spot.
+- **`error`**: the severity. Errors stop a clean type-check; you will later also see `warning` from other tools.
+- **`TS2322`**: the code. Every kind of type error has a stable number. `TS2322` is *this value's type does not fit where you are putting it*, the most common error there is. The code is searchable, which matters when the message alone is cryptic.
+- **`Type 'string' is not assignable to type 'number'.`**: the message. You declared `age` a `number`, then tried to put a `string` in it. `"thirty"` is a string; `age` only holds numbers. The fix is to assign a number (`age = 30`) or, if `age` really should hold text, to declare it `string` in the first place.
 
-The mistake was caught by `tsc --noEmit` — before the program ran. That is the whole point of a type error: it is a bug found at your desk instead of in production.
+The mistake was caught by `tsc --noEmit`, before the program ran. That is the whole point of a type error: it is a bug found at your desk instead of in production.
 
 ```quiz
 id: error-anatomy
 question: "In `greet.ts(4,8): error TS2345: Argument of type 'string' is not assignable to parameter of type 'number'.`, what is `(4,8)`?"
 options:
   - The error code
-  - text: The location — line 4, column 8 — where the problem is
+  - text: The location (line 4, column 8) where the problem is
     correct: true
   - The number of errors found
   - The TypeScript version
@@ -70,9 +70,9 @@ explain: "`file(line,column)` is where the compiler found the problem. Here it i
 
 Almost every error a beginner hits is one of these five. Learn the codes and the shape of each message, and you will diagnose them on sight.
 
-**TS2322 — a value does not fit where you put it.** You already saw it: assigning a `string` to a `number`. It fires on any assignment where the right-hand type is not allowed in the left-hand slot.
+**TS2322: a value does not fit where you put it.** You already saw it: assigning a `string` to a `number`. It fires on any assignment where the right-hand type is not allowed in the left-hand slot.
 
-**TS2345 — an argument does not fit a parameter.** The same mismatch, but at a function call:
+**TS2345: an argument does not fit a parameter.** The same mismatch, but at a function call:
 
 ```console runnable
 $ cat > double.ts <<'EOF'
@@ -86,9 +86,9 @@ $ tsc --noEmit double.ts
 double.ts(4,8): error TS2345: Argument of type 'string' is not assignable to parameter of type 'number'.
 ```
 
-`double` wants a `number`; you passed the string `"5"`. The fix is to pass a number — `double(5)` — or, if you have a string in hand, to convert it: `double(Number("5"))`.
+`double` wants a `number`; you passed the string `"5"`. The fix is to pass a number (`double(5)`) or, if you have a string in hand, to convert it: `double(Number("5"))`.
 
-**TS2339 — a property does not exist on the type.** You read a property the object's type does not have:
+**TS2339: a property does not exist on the type.** You read a property the object's type does not have:
 
 ```console runnable
 $ cat > user.ts <<'EOF'
@@ -100,9 +100,9 @@ $ tsc --noEmit user.ts
 user.ts(2,18): error TS2339: Property 'email' does not exist on type '{ name: string; }'.
 ```
 
-The compiler inferred `user` to be `{ name: string }` — a `name` and nothing else — so `user.email` cannot exist. The message even prints the type it knows. Either you meant `user.name`, or `email` genuinely belongs on the object and you need to add it.
+The compiler inferred `user` to be `{ name: string }` (a `name` and nothing else), so `user.email` cannot exist. The message even prints the type it knows. Either you meant `user.name`, or `email` genuinely belongs on the object and you need to add it.
 
-**TS2554 — wrong number of arguments.** You called a function with too few or too many:
+**TS2554: wrong number of arguments.** You called a function with too few or too many:
 
 ```console runnable
 $ cat > greet.ts <<'EOF'
@@ -116,9 +116,9 @@ $ tsc --noEmit greet.ts
 greet.ts(4,1): error TS2554: Expected 2 arguments, but got 1.
 ```
 
-`greet` has two required parameters; you passed one. The count is exact in TypeScript — pass the second argument, or make the parameter optional (`last?: string`), which the module [[functions]] covers.
+`greet` has two required parameters; you passed one. The count is exact in TypeScript: pass the second argument, or make the parameter optional (`last?: string`), which the module [[functions]] covers.
 
-**TS18048 — a value might be undefined.** You used a value that could be missing without first checking:
+**TS18048: a value might be undefined.** You used a value that could be missing without first checking:
 
 ```console runnable
 $ cat > initial.ts <<'EOF'
@@ -131,27 +131,27 @@ $ tsc --noEmit initial.ts
 initial.ts(2,10): error TS18048: 'name' is possibly 'undefined'.
 ```
 
-The `?` makes `name` optional, so inside the function it is `string | undefined`, and you cannot call `.charAt` on `undefined`. This is TypeScript catching the exact crash — "cannot read properties of undefined" — that would otherwise happen at runtime. The fix is to handle the missing case: `name?.charAt(0)`, or a guard like `if (name) { ... }`, both covered in [[narrowing]].
+The `?` makes `name` optional, so inside the function it is `string | undefined`, and you cannot call `.charAt` on `undefined`. This is TypeScript catching the exact crash ("cannot read properties of undefined") that would otherwise happen at runtime. The fix is to handle the missing case: `name?.charAt(0)`, or a guard like `if (name) { ... }`, both covered in [[narrowing]].
 
 ```quiz
 id: error-ts2339
 question: "You get `Property 'email' does not exist on type '{ name: string; }'`. What is the compiler telling you?"
 options:
   - The email server is down
-  - text: "The object's type has only a `name` property, so reading `.email` is not allowed — either you have a typo or the type needs that property"
+  - text: "The object's type has only a `name` property, so reading `.email` is not allowed: either you have a typo or the type needs that property"
     correct: true
   - You must import email support
   - "`email` is spelled wrong in the standard library"
-explain: "TS2339 means the property is not part of the value's type. The message prints the type it inferred — `{ name: string }` — which has no `email`. Fix the typo, or add `email` to the object/type if it really belongs there."
+explain: "TS2339 means the property is not part of the value's type. The message prints the type it inferred, `{ name: string }`, which has no `email`. Fix the typo, or add `email` to the object/type if it really belongs there."
 ```
 
 ## When the message is not enough
 
-Most messages are plain once you have seen them a few times. When one is not — a long union type, a deeply nested mismatch — the code is your handle. Searching `TS2345` (or any code) finds the TypeScript error reference and countless explained examples. The code never changes between versions, so it is a reliable thing to look up, far more than pasting a one-off message. Keep a reference like `typescript.tv/errors` open while the numbers are still new.
+Most messages are plain once you have seen them a few times. When one is not (a long union type, a deeply nested mismatch), the code is your handle. Searching `TS2345` (or any code) finds the TypeScript error reference and countless explained examples. The code never changes between versions, so it is a reliable thing to look up, far more than pasting a one-off message. Keep a reference like `typescript.tv/errors` open while the numbers are still new.
 
 ```mistakes
 - **Reading the message and skipping the location.** `file(line,column)` takes you straight to the spot. Jump there first; the fix is usually obvious once you are looking at the right line.
-- **Treating a type error as the compiler being fussy.** Every error here is a real runtime bug the compiler caught early — a crash, a wrong value, a missing argument. It is doing the work you would otherwise do in a debugger.
+- **Treating a type error as the compiler being fussy.** Every error here is a real runtime bug the compiler caught early: a crash, a wrong value, a missing argument. It is doing the work you would otherwise do in a debugger.
 - **Silencing an error with `any` or `// @ts-ignore`.** That hides the message without fixing the mismatch, and the bug ships. Fix the cause; the suppression tools have narrow, deliberate uses you will learn later, in [[typing-an-untyped-library]].
 - **Ignoring the code.** The TSxxxx number is stable and searchable. When the message is dense, the code is the fastest route to an explanation with examples.
 ```
@@ -172,11 +172,11 @@ goal: |
   console.log(bill)
   ```
 
-  Run `tsc --noEmit prices.ts`, read the error (it will be a `TS2345`), and fix the file so it type-checks cleanly — the price should be the number `4.99`. A clean `tsc --noEmit` prints nothing and exits 0.
+  Run `tsc --noEmit prices.ts`, read the error (it will be a `TS2345`), and fix the file so it type-checks cleanly: the price should be the number `4.99`. A clean `tsc --noEmit` prints nothing and exits 0.
 setup: |
   mkdir -p /home/learner/lab/running-typescript/errors
 hints:
-  - 'The error points at the argument `"4.99"` — a string where a `number` is expected.'
+  - 'The error points at the argument `"4.99"`, a string where a `number` is expected.'
   - 'Change the string `"4.99"` to the number `4.99`.'
   - 'Confirm with `tsc --noEmit prices.ts`; silence means it passed.'
 checks:
@@ -203,7 +203,7 @@ solution: |
 id: error-trigger
 title: Trigger an error on purpose
 goal: |
-  Still in `~/lab/running-typescript/errors`, write `missing.ts` that defines an object with a single property and then reads a DIFFERENT property that the object does not have — so the compiler raises `TS2339` (property does not exist).
+  Still in `~/lab/running-typescript/errors`, write `missing.ts` that defines an object with a single property and then reads a DIFFERENT property that the object does not have, so the compiler raises `TS2339` (property does not exist).
 
   Capture the compiler's output into `report.txt`, and confirm it names `TS2339`.
 setup: |

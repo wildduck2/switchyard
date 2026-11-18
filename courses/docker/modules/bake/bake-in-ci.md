@@ -95,7 +95,7 @@ app/Dockerfile:3
 --------------------
 ```
 
-On its own that exits 0 — warnings are printed and the job carries on. `--check` is what turns them into a failure, which is the form a CI step wants:
+On its own that exits 0. Warnings are printed and the job carries on. `--check` is what turns them into a failure, which is the form a CI step wants:
 
 ```console runnable
 $ docker buildx bake --call check --check app
@@ -188,7 +188,7 @@ $ docker buildx bake --print --set '*.cache-to=type=registry,ref=localhost:5000/
 {"api":{"mode":"max","ref":"localhost:5000/ci/cache","type":"registry"},"app":{"mode":"max","ref":"localhost:5000/ci/cache","type":"registry"}}
 ```
 
-Both targets now export to the same tag. The build succeeds, the cache is written twice, and whichever finished last is the one that is there — so the next run gets a hit for one target and a miss for the other, and which one changes from run to run. A cache that makes builds slower at random is harder to notice than one that is missing. On GitHub Actions the `gha` cache backend works too, with a `scope` per target. The `docker` driver exports registry cache only with the containerd image store, as the cache backends lesson showed.
+Both targets now export to the same tag. The build succeeds, the cache is written twice, and whichever finished last is the one that is there, so the next run gets a hit for one target and a miss for the other, and which one changes from run to run. A cache that makes builds slower at random is harder to notice than one that is missing. On GitHub Actions the `gha` cache backend works too, with a `scope` per target. The `docker` driver exports registry cache only with the containerd image store, as the cache backends lesson showed.
 
 ## Tags from Git
 

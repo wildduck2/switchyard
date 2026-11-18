@@ -1,6 +1,7 @@
 import type { Course, CourseIcon, LessonRef, Module } from "../types"
 import { ContentError } from "./errors"
 import type { LessonHead } from "./lesson"
+import { courseProse, noEmDash } from "./prose"
 import { mergeSandbox, type ProfileLimits, parseSandboxSpec } from "./sandbox"
 import { list, type Obj, str, texts, yamlAt } from "./yaml"
 
@@ -95,7 +96,7 @@ export function compileCourse(src: string, file: string, heads: ReadonlyMap<stri
   })
   checkAliases(modules, file)
 
-  return {
+  const course: Course = {
     id: str(o, "id", file, null),
     title: str(o, "title", file, null),
     icon: icon(str(o, "icon", file, null), file),
@@ -108,6 +109,8 @@ export function compileCourse(src: string, file: string, heads: ReadonlyMap<stri
     sandbox,
     modules,
   }
+  noEmDash(courseProse(course), src, file)
+  return course
 }
 
 /** an alias may not shadow a real id, and may lead to one place only */

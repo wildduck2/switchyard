@@ -29,13 +29,13 @@ resources:
     note: "DATE_ADD with its unit keywords, and the NOW and SYSDATE pair that answer the clock question."
 ---
 
-The last lesson turned a timestamp into text. This one does arithmetic on it: cut it down to the hour, count the months between two of them, walk a month a day at a time, and ask what time it is — a question with four different answers in PostgreSQL, each promising something different about when the clock was read. The chapter in the manual is called date/time functions and operators, and it is the one most people reach for daily. The types these functions work on are the ones [[data-types]] laid out.
+The last lesson turned a timestamp into text. This one does arithmetic on it: cut it down to the hour, count the months between two of them, walk a month a day at a time, and ask what time it is, a question with four different answers in PostgreSQL, each promising something different about when the clock was read. The chapter in the manual is called date/time functions and operators, and it is the one most people reach for daily. The types these functions work on are the ones [[data-types]] laid out.
 
 Everything here is measured in a session whose `TimeZone` is `Etc/UTC` and whose `DateStyle` is `ISO, MDY`, which is how this machine is set up. Where the session's zone changes an answer, the lesson changes it and shows both.
 
 ## What time is it
 
-Five values read the current date and time, and they are spelled the way the SQL standard spells them — no parentheses, because they are not function calls in the grammar:
+Five values read the current date and time, and they are spelled the way the SQL standard spells them. No parentheses, because they are not function calls in the grammar:
 
 ```console runnable
 $ psql -tAc "select current_date::text, current_time::text, current_timestamp::text, localtime::text, localtimestamp::text"
@@ -56,7 +56,7 @@ $ psql -tAc "select timeofday()"
 Sun Oct 25 09:57:01.505322 2026 UTC
 ```
 
-Each of the four with a time in it takes an optional precision, and rounds rather than truncates — note the seconds in the first column, which came from a clock reading of `09:57:01.594`:
+Each of the four with a time in it takes an optional precision, and rounds rather than truncates. Note the seconds in the first column, which came from a clock reading of `09:57:01.594`:
 
 ```console runnable
 $ psql -tAc "select current_time(0)::text, current_timestamp(3)::text, localtimestamp(0)::text"
@@ -97,7 +97,7 @@ COMMIT
 
 `a` is identical in both rows, a second apart. That is the promise: inside one transaction, `now()` does not move. Every row you insert in a transaction that stamps itself with `now()` carries the same stamp, and rows from the same transaction are therefore recognisable as such. `clock_timestamp()` moved by the second the sleep took, because it reads the clock.
 
-The catalogue says the same thing in one letter. `provolatile` is `s` for stable — the same answer for the whole statement — and `v` for volatile:
+The catalogue says the same thing in one letter. `provolatile` is `s` for stable (the same answer for the whole statement) and `v` for volatile:
 
 ```console runnable
 $ psql -tAc "select proname, provolatile from pg_proc where proname in ('now','statement_timestamp','clock_timestamp','transaction_timestamp') order by proname"
@@ -149,7 +149,7 @@ $ psql -c "select f, date_trunc(f, timestamp '2026-03-07 14:05:09.123456') from 
 (13 rows)
 ```
 
-Two of those rows are worth staring at. `week` lands on a Monday, because PostgreSQL's weeks are ISO weeks and an ISO week starts on Monday — there is no option to change it:
+Two of those rows are worth staring at. `week` lands on a Monday, because PostgreSQL's weeks are ISO weeks and an ISO week starts on Monday. There is no option to change it:
 
 ```console runnable
 $ psql -tAc "select date_trunc('week', timestamp '2026-03-07 14:05:09')::text, to_char(date_trunc('week', timestamp '2026-03-07'), 'Day')"
@@ -179,7 +179,7 @@ $ psql -c "select date_bin(interval '15 minutes', timestamp '2026-03-07 14:22:09
 (1 row)
 ```
 
-The stride has to be a fixed length, so months and years are refused — a month is not a number of seconds, and the function has no way to count in multiples of something that changes length:
+The stride has to be a fixed length, so months and years are refused. A month is not a number of seconds, and the function has no way to count in multiples of something that changes length:
 
 ```console runnable
 $ psql -tAc "select date_bin(interval '1 month', timestamp '2026-03-07', timestamp '2026-01-01')"
@@ -190,7 +190,7 @@ For months, use `date_trunc('month', …)`.
 
 ## Reading one field out
 
-`extract` is the standard spelling, and its field is part of the grammar — a keyword, not a value:
+`extract` is the standard spelling, and its field is part of the grammar, a keyword, not a value:
 
 ```console runnable
 $ psql -tAc "select extract(isoyear from date '2027-01-01'), extract(year from date '2027-01-01'), extract(week from date '2027-01-01')"
@@ -251,7 +251,7 @@ $ psql -c "select f, date_part(f, timestamptz '2026-03-07 14:05:09.123456+00') f
 (22 rows)
 ```
 
-Three of those need a note. `microseconds` and `milliseconds` include the seconds — 9123456 microseconds is nine and a bit seconds, not the fractional part alone. `second` likewise carries the fraction. And `dow` and `isodow` disagree about Sunday, the one difference that causes real bugs:
+Three of those need a note. `microseconds` and `milliseconds` include the seconds: 9123456 microseconds is nine and a bit seconds, not the fractional part alone. `second` likewise carries the fraction. And `dow` and `isodow` disagree about Sunday, the one difference that causes real bugs:
 
 ```console runnable
 $ psql -tAc "select extract(dow from date '2026-03-08'), extract(isodow from date '2026-03-08')"
@@ -260,7 +260,7 @@ $ psql -tAc "select extract(dow from date '2026-03-08'), extract(isodow from dat
 
 `dow` runs 0 to 6 with Sunday 0; `isodow` runs 1 to 7 with Monday 1 and Sunday 7. Since `date_trunc('week', …)` is ISO, `isodow` is the one that agrees with it.
 
-An interval has fields too, but not the same ones — it has no day of the week, because it is a length rather than a point:
+An interval has fields too, but not the same ones. It has no day of the week, because it is a length rather than a point:
 
 ```console runnable
 $ psql -c "select f, date_part(f, interval '2 years 3 mons 4 days 5 hours 6 mins 7.5 secs') from unnest(array['year','month','day','hour','minute','second','epoch','decade','quarter','millennium']) as f"
@@ -291,7 +291,7 @@ $ psql -tAc "select extract(epoch from timestamptz '2026-03-07 14:05:09+00'), ex
 1772892309.000000|93600.000000
 ```
 
-A `timestamptz` gives seconds since 1970-01-01 UTC. A plain `timestamp` gives the nominal count — it is treated as if it were UTC, whatever the session's zone, which is worth knowing before you use it to compare against a `timestamptz`:
+A `timestamptz` gives seconds since 1970-01-01 UTC. A plain `timestamp` gives the nominal count. It is treated as if it were UTC, whatever the session's zone, which is worth knowing before you use it to compare against a `timestamptz`:
 
 ```console runnable
 $ psql -c "set time zone 'Europe/Athens'; select extract(epoch from timestamp '2026-03-07 14:05:09') as plain, extract(epoch from timestamptz '2026-03-07 14:05:09+00') as absolute"
@@ -320,7 +320,7 @@ $ psql -tAc "select (date '2026-03-07' - date '2024-12-31') as days, (timestamp 
 431|431 days|1 year 2 mons 7 days
 ```
 
-Three answers to one question, and all three are right. 431 days is a count you can do arithmetic on. "1 year 2 mons 7 days" is what a person would say, and it is what `age` is for — it walks the calendar, so the months it reports are real months of different lengths:
+Three answers to one question, and all three are right. 431 days is a count you can do arithmetic on. "1 year 2 mons 7 days" is what a person would say, and it is what `age` is for. It walks the calendar, so the months it reports are real months of different lengths:
 
 ```console runnable
 $ psql -tAc "select age(date '2026-03-01', date '2026-01-31')::text, age(date '2026-03-31', date '2026-02-28')::text"
@@ -504,7 +504,7 @@ Prefer the name. `EET` is a fixed two hours and will be wrong for half the year;
 
 ## Which of these may go in an index
 
-The volatility letters from earlier are not trivia: they decide where a function is allowed to appear. An index entry has to stay correct for as long as the row is there — [[indexes]] has the rest of the story — so an index expression must be immutable — the same input must always give the same output:
+The volatility letters from earlier are not trivia: they decide where a function is allowed to appear. An index entry has to stay correct for as long as the row is there ([[indexes]] has the rest of the story), so an index expression must be immutable. The same input must always give the same output:
 
 ```console runnable
 $ psql -c "create table seen9 (t timestamptz); create index on seen9 ((t - now()))"
@@ -591,7 +591,7 @@ $ sqlite3 ":memory:" "select datetime('2026-03-07 14:05:09','start of day'), dat
 2026-03-07 00:00:00|2026-01-01 00:00:00|2026-03-09
 ```
 
-`start of day` is `date_trunc`, and `weekday 1` moves forward to the next Monday — something PostgreSQL needs arithmetic for. The modifiers also normalise rather than clamp, which is the opposite of what PostgreSQL does to a month end:
+`start of day` is `date_trunc`, and `weekday 1` moves forward to the next Monday, something PostgreSQL needs arithmetic for. The modifiers also normalise rather than clamp, which is the opposite of what PostgreSQL does to a month end:
 
 ```console runnable
 $ sqlite3 ":memory:" "select date('2026-01-31','+1 month'), julianday('2026-03-07 14:05:09'), unixepoch('2026-03-07 14:05:09');"
@@ -605,7 +605,7 @@ $ mysql learner -N -B -e "select date_add('2026-01-31', interval 1 month) as a, 
 2026-02-28	2026-02-28	431	2026-02-28
 ```
 
-`last_day` has no PostgreSQL equivalent — there you write `date_trunc('month', d) + interval '1 month' - interval '1 day'`. MySQL also has the four-clocks distinction, under two names rather than four:
+`last_day` has no PostgreSQL equivalent: there you write `date_trunc('month', d) + interval '1 month' - interval '1 day'`. MySQL also has the four-clocks distinction, under two names rather than four:
 
 ```console runnable
 $ mysql learner -N -B -e "select now(6) = (select now(6) from (select sleep(0.5)) z) as now_same, sysdate(6) = (select sysdate(6) from (select sleep(0.5)) z) as sysdate_same"
@@ -703,7 +703,7 @@ explain: "Which date an instant falls on is a question about a zone, so date(tim
 - **Labelling weeks with `dow` and grouping them with `date_trunc('week', …)`.** The group starts on Monday and the label numbers Sunday as 0, so every label is off by one against its group. Use `isodow` next to `date_trunc`.
 - **Expecting `+ interval '1 month'` to round-trip.** The clamp to the end of a short month is one-way: the 31st of January plus a month minus a month is the 28th. Store the intended day of month separately if billing depends on it.
 - **Adding `interval '24 hours'` for a daily schedule.** In any zone with daylight saving, twice a year the job moves an hour. Add `interval '1 day'` when you mean the same time tomorrow.
-- **Indexing `(t::date)` and wondering why the index is refused, or why a query does not use one that was accepted.** The cast depends on the session's zone. Write the zone out — `(t at time zone 'Europe/Athens')` — in the index and in the query, identically.
+- **Indexing `(t::date)` and wondering why the index is refused, or why a query does not use one that was accepted.** The cast depends on the session's zone. Write the zone out, `(t at time zone 'Europe/Athens')`, in the index and in the query, identically.
 - **Using `date_part('epoch', …)` for money or for equality.** It returns `double precision`, so sums drift in the last digits. `extract(epoch from …)` returns `numeric`.
 - **Reading `extract(microseconds from t)` as the fractional part.** It includes the whole seconds: nine and a bit seconds is 9123456 microseconds, not 123456.
 - **Joining `generate_series(date …, date …, interval '1 day')` against a `date` column.** The series is `timestamptz`, so every row is cast. Add `::date` to the series.
@@ -773,7 +773,7 @@ title: "Counting the same gap three ways"
 goal: |
   In `/home/learner/lab/functions-and-operators/spans`, measure gaps between dates.
 
-  1. Write `three.txt`: one line, `days|subtract|age`, for the pair `2024-12-31` and `2026-03-07` —
+  1. Write `three.txt`: one line, `days|subtract|age`, for the pair `2024-12-31` and `2026-03-07`,
      the integer day count from subtracting the two dates, the interval from subtracting the two as
      timestamps, and the interval `age` reports, in that order.
   2. Write `clamp.txt`: one line, `plus|back`, where `plus` is `2026-01-31` plus one month as a date
@@ -823,7 +823,7 @@ goal: |
   2. Write `dst.txt`: one line, `day|hours`, the results of adding `interval '1 day'` and
      `interval '24 hours'` to `timestamptz '2026-03-29 00:00+02'`, both printed in `Europe/Athens`
      as `YYYY-MM-DD HH24:MI`.
-  3. Write `refused.txt`: the count of index creations the server refuses out of two attempts — one
+  3. Write `refused.txt`: the count of index creations the server refuses out of two attempts, one
      on `(t::date)` and one on `(t - now())`, over a table `probe (t timestamptz)`.
   4. Write `taken.txt`: the one word `CREATE INDEX`, from creating an index on the same table over
      `(t at time zone 'Europe/Athens')`.

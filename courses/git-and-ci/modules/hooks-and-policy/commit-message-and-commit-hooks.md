@@ -175,7 +175,7 @@ post-commit: HEAD is now a6653c0
  1 file changed, 1 insertion(+)
 ```
 
-Two hooks ran and two did not. `--no-verify` skips `pre-commit` and `commit-msg` — the two that can refuse — and leaves `prepare-commit-msg` and `post-commit` alone. That is the documented contract and it is easy to get backwards: the option turns off *verification*, not every hook, so a message-rewriting hook still rewrites and a notification hook still notifies.
+Two hooks ran and two did not. `--no-verify` skips `pre-commit` and `commit-msg` (the two that can refuse) and leaves `prepare-commit-msg` and `post-commit` alone. That is the documented contract and it is easy to get backwards: the option turns off *verification*, not every hook, so a message-rewriting hook still rewrites and a notification hook still notifies.
 
 ## A hook that rewrites the message
 
@@ -222,7 +222,7 @@ bb68c9f gate: a seventh line
 
 `commit-msg` exits non-zero and the commit does not happen: no object, no reference update, and an exit status of 1 from `git commit`. Changing the subject to one the rule accepts is enough, with nothing else altered.
 
-This is the shape of every message policy: one hook, reading the first line of `$1`, deciding. It is also the reason such rules belong on the server as well — the previous lesson's `--no-verify` is still right there.
+This is the shape of every message policy: one hook, reading the first line of `$1`, deciding. It is also the reason such rules belong on the server as well: the previous lesson's `--no-verify` is still right there.
 
 ## A hook that cannot refuse
 
@@ -241,7 +241,7 @@ $ git log --oneline -1
 
 `post-commit` exits 3, says so, and the commit is made anyway. By the time it runs the object exists and the branch has moved; there is nothing left to refuse. Its exit status is ignored entirely, and the same is true of `post-merge`, `post-checkout` and `post-rewrite`.
 
-That makes `post-commit` the right place for things that react — refreshing tags for an editor, sending a notification, kicking off a build — and the wrong place for anything that is meant to stop you.
+That makes `post-commit` the right place for things that react (refreshing tags for an editor, sending a notification, kicking off a build) and the wrong place for anything that is meant to stop you.
 
 ```quiz
 id: cmsg-noverify
@@ -257,7 +257,7 @@ explain: "The option skips the two hooks that can reject a commit. The ones that
 
 ## Trailers, by hand
 
-The lines at the end of a message — `Signed-off-by`, `Reviewed-by`, `Co-authored-by`, `Fixes` — are called trailers, and Git has a command for them so that hooks do not have to parse messages with `sed`.
+The lines at the end of a message (`Signed-off-by`, `Reviewed-by`, `Co-authored-by`, `Fixes`) are called trailers, and Git has a command for them so that hooks do not have to parse messages with `sed`.
 
 ```console runnable
 $ rm -f .git/hooks/pre-commit .git/hooks/prepare-commit-msg .git/hooks/commit-msg .git/hooks/post-commit
@@ -336,7 +336,7 @@ bb68c9f
 2bc9729
 ```
 
-`%(trailers:only,unfold)` in a log format prints a commit's trailers — `only` drops the rest of the message, `unfold` joins a trailer that was wrapped over two lines. There are more: `key=` filters to one kind, `valueonly` drops the keys, `separator=` chooses what goes between them. That is how a release script collects every `Fixes:` since the last tag, and it works on history nobody planned for, because `git log --grep` can find the trailer text as well.
+`%(trailers:only,unfold)` in a log format prints a commit's trailers: `only` drops the rest of the message, `unfold` joins a trailer that was wrapped over two lines. There are more: `key=` filters to one kind, `valueonly` drops the keys, `separator=` chooses what goes between them. That is how a release script collects every `Fixes:` since the last tag, and it works on history nobody planned for, because `git log --grep` can find the trailer text as well.
 
 Trailers are also the currency of a patch sent by mail, where `Signed-off-by` is a statement about provenance rather than a note; that is [[email-and-patches]]. The full set of formatting placeholders is [[inspecting-history]].
 

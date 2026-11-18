@@ -1,7 +1,7 @@
 ---
 id: array-types
 title: Array types
-summary: "An array is an ordered, growable list, and its type names the one type every element shares — written two ways, the shorthand `number[]` and the generic `Array<number>`, which mean exactly the same thing. This lesson builds and indexes an array, shows how the element type is enforced the moment you push the wrong thing, and what the compiler infers when the elements are mixed or the array starts empty."
+summary: "An array is an ordered, growable list, and its type names the one type every element shares, written two ways (the shorthand `number[]` and the generic `Array<number>`), which mean exactly the same thing. This lesson builds and indexes an array, shows how the element type is enforced the moment you push the wrong thing, and what the compiler infers when the elements are mixed or the array starts empty."
 minutes: 20
 objectives:
   - "Write an array type two ways: `T[]` and `Array<T>`"
@@ -10,7 +10,7 @@ objectives:
   - "Read the type the compiler infers for a mixed array"
   - "Know that an out-of-range index is typed as the element type, not `undefined`"
 sources:
-  - title: "TypeScript Handbook: Everyday Types — arrays"
+  - title: "TypeScript Handbook: Everyday Types (arrays)"
     url: https://www.typescriptlang.org/docs/handbook/2/everyday-types.html#arrays
   - title: "MDN: Array"
     url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Array
@@ -24,15 +24,15 @@ resources:
   - title: "MDN: Indexed collections"
     url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Guide/Indexed_collections
     kind: docs
-    note: "The runtime side — how arrays are created, indexed and grown in JavaScript, which is what the types in this lesson describe."
+    note: "The runtime side (how arrays are created, indexed and grown in JavaScript), which is what the types in this lesson describe."
 ---
 
 ## One element type, two ways to write it
 
-An array holds an ordered list of values that all share one type. You write that type in either of two forms, and they are identical — pick one and be consistent:
+An array holds an ordered list of values that all share one type. You write that type in either of two forms, and they are identical. Pick one and be consistent:
 
-- `number[]` — the type of the element, followed by `[]`.
-- `Array<number>` — the generic form, `Array` with the element type in angle brackets.
+- `number[]`: the type of the element, followed by `[]`.
+- `Array<number>`: the generic form, `Array` with the element type in angle brackets.
 
 Build one, read an element by its zero-based index, and ask for its `length`:
 
@@ -55,11 +55,11 @@ $ node build.ts
 swan
 ```
 
-`nums[0]` is the first element, `1`; `nums.length` is the count, `3`; `names[1]` is the second string, `swan`. The shorthand `number[]` and the generic `Array<string>` sit side by side here on purpose — they are the same kind of type, written two ways. Most code uses the `[]` shorthand; the `Array<T>` form reads better when the element type is itself long or generic.
+`nums[0]` is the first element, `1`; `nums.length` is the count, `3`; `names[1]` is the second string, `swan`. The shorthand `number[]` and the generic `Array<string>` sit side by side here on purpose: they are the same kind of type, written two ways. Most code uses the `[]` shorthand; the `Array<T>` form reads better when the element type is itself long or generic.
 
 ## The element type is enforced
 
-The point of typing an array is that every element — and every value you add later — must fit the element type. Try to push a string into a `number[]` and the compiler stops you:
+The point of typing an array is that every element, and every value you add later, must fit the element type. Try to push a string into a `number[]` and the compiler stops you:
 
 ```console runnable
 $ cat > push.ts <<'EOF'
@@ -71,7 +71,7 @@ $ tsc --noEmit push.ts
 push.ts(2,11): error TS2345: Argument of type 'string' is not assignable to parameter of type 'number'.
 ```
 
-`push` on a `number[]` takes a `number`, so `"4"` is a `TS2345` argument error. (Note that `const` does not freeze the array — you can still `push`, `pop` and reassign elements; `const` only stops `nums` from being pointed at a *different* array. Making the contents immutable is a `readonly` array, later in this module.)
+`push` on a `number[]` takes a `number`, so `"4"` is a `TS2345` argument error. (Note that `const` does not freeze the array: you can still `push`, `pop` and reassign elements; `const` only stops `nums` from being pointed at a *different* array. Making the contents immutable is a `readonly` array, later in this module.)
 
 ## What the compiler infers
 
@@ -88,11 +88,11 @@ $ cat mixed.d.ts
 declare const mixed: (string | number)[];
 ```
 
-The compiler typed `mixed` as `(string | number)[]` — an array whose every element is a string or a number. That is usually a sign to reach for a more specific type: a mixed array is awkward to work with because every element could be either type. When you truly want a fixed sequence of *different* types by position, the tool is a tuple, the next lesson.
+The compiler typed `mixed` as `(string | number)[]`: an array whose every element is a string or a number. That is usually a sign to reach for a more specific type: a mixed array is awkward to work with because every element could be either type. When you truly want a fixed sequence of *different* types by position, the tool is a tuple, the next lesson.
 
 ```quiz
 id: arr-two-forms
-question: "Which two type annotations describe the same thing — an array of strings?"
+question: "Which two type annotations describe the same thing (an array of strings)?"
 options:
   - text: "`string[]` and `Array<string>`"
     correct: true
@@ -104,7 +104,7 @@ explain: "`string[]` and `Array<string>` are two spellings of the same array typ
 
 ## An index gives the element type
 
-Reading `nums[0]` gives you a `number` — and so does `nums[99]`, even though nothing is there. By default TypeScript types every index access as the element type, trusting that you stay in range:
+Reading `nums[0]` gives you a `number`, and so does `nums[99]`, even though nothing is there. By default TypeScript types every index access as the element type, trusting that you stay in range:
 
 ```console runnable
 $ cat > range.ts <<'EOF'
@@ -121,13 +121,13 @@ declare const third: number;
 declare const off: number;
 ```
 
-Both `third` and `off` are typed `number`, but `nums[99]` is `undefined` at runtime. That gap — the type says `number`, the value is `undefined` — is a real source of bugs, and the compiler option `noUncheckedIndexedAccess` closes it by typing every index access as `number | undefined` instead. It is off by default; the tsconfig module later in the course turns it on and shows what changes.
+Both `third` and `off` are typed `number`, but `nums[99]` is `undefined` at runtime. That gap (the type says `number`, the value is `undefined`) is a real source of bugs, and the compiler option `noUncheckedIndexedAccess` closes it by typing every index access as `number | undefined` instead. It is off by default; the tsconfig module later in the course turns it on and shows what changes.
 
 ```quiz
 id: arr-index-type
 question: "By default, what type does `nums[99]` have when `nums` is `number[]` and has three elements?"
 options:
-  - text: "`number` — TypeScript types an index access as the element type and trusts you to stay in range"
+  - text: "`number`: TypeScript types an index access as the element type and trusts you to stay in range"
     correct: true
   - "`undefined`, because there is no element at 99"
   - "`number | undefined`"
@@ -185,7 +185,7 @@ solution: |
 id: arr-element-type
 title: Let the compiler reject a bad element
 goal: |
-  Still in `~/lab/arrays-and-tuples/types`, write `ids.ts` with a `const ids` typed `number[]` holding `1`, `2`, `3`, then on the next line call `ids.push("four")` — pushing a string into a number array. Run `tsc --noEmit ids.ts`, capture the output into `err.txt`, and confirm it reported `TS2345`.
+  Still in `~/lab/arrays-and-tuples/types`, write `ids.ts` with a `const ids` typed `number[]` holding `1`, `2`, `3`, then on the next line call `ids.push("four")`, pushing a string into a number array. Run `tsc --noEmit ids.ts`, capture the output into `err.txt`, and confirm it reported `TS2345`.
 setup: |
   mkdir -p /home/learner/lab/arrays-and-tuples/types
 hints:

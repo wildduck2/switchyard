@@ -112,7 +112,7 @@ d2e26af [] Start the yard book
 $ git status --short
 ```
 
-Four lines, four outcomes to come. `oven-list` only adds a file, so merging it into `main` is clean. `night-rota` changed the same two files `main` changed, so merging it conflicts. `recipes` is an orphan: `git log --all --format='%h [%p] %s'` shows an empty parent list for both `d2e26af` and `2ee24b3`, so the repository has two roots and no commit is reachable from both. The graph draws the recipes line in the same column as `oven-list`, which is a limit of the drawing, not a relationship — read the parents, not the picture.
+Four lines, four outcomes to come. `oven-list` only adds a file, so merging it into `main` is clean. `night-rota` changed the same two files `main` changed, so merging it conflicts. `recipes` is an orphan: `git log --all --format='%h [%p] %s'` shows an empty parent list for both `d2e26af` and `2ee24b3`, so the repository has two roots and no commit is reachable from both. The graph draws the recipes line in the same column as `oven-list`, which is a limit of the drawing, not a relationship: read the parents, not the picture.
 
 ## A clean preview
 
@@ -161,7 +161,7 @@ $ git status --short
 
 The whole answer is one line: `d594c94`, the hash of the tree a merge would produce, and an exit status of 0.
 
-It is a real tree in the object database, so every tool that reads trees reads it. `git cat-file -t` confirms the type. `git ls-tree` lists the four files, with `oven.md` from the branch alongside `main`'s versions of the other three. `git cat-file -p ${T}:rota.md` reads one file straight out of it — the `tree-ish:path` syntax, pointed at a tree that is not checked out anywhere and never will be. The braces around `T` matter in zsh, which would otherwise read `:r` as a modifier on the variable.
+It is a real tree in the object database, so every tool that reads trees reads it. `git cat-file -t` confirms the type. `git ls-tree` lists the four files, with `oven.md` from the branch alongside `main`'s versions of the other three. `git cat-file -p ${T}:rota.md` reads one file straight out of it, the `tree-ish:path` syntax, pointed at a tree that is not checked out anywhere and never will be. The braces around `T` matter in zsh, which would otherwise read `:r` as a modifier on the variable.
 
 `git diff --stat` works against it from either side, which is the useful part. Against `main` the merge adds `oven.md` and nothing else; against `oven-list` it brings the rota and sweep changes. That pair of diffs is the whole content of the merge, available before deciding to do it.
 
@@ -237,11 +237,11 @@ The first section is the **conflicted file info**: one line per stage, in the sa
 
 The second section is the **informational messages**, the same `Auto-merging` and `CONFLICT (content)` lines a real merge prints. The exit status is **1**.
 
-Then `git cat-file -p ${C}:rota.md` shows what the written tree actually holds for a conflicted path: the file with conflict markers in it, labelled with the two branch names. That is worth dwelling on. The tree is not a half-tree with the conflicted files missing; it is a complete tree, and the conflicted files contain the markers. It is exactly the tree you would get by starting a real merge, letting it conflict, and committing the mess — which is why nobody commits it, and why a forge that previews your pull request shows you the file list and not the tree.
+Then `git cat-file -p ${C}:rota.md` shows what the written tree actually holds for a conflicted path: the file with conflict markers in it, labelled with the two branch names. That is worth dwelling on. The tree is not a half-tree with the conflicted files missing; it is a complete tree, and the conflicted files contain the markers. It is exactly the tree you would get by starting a real merge, letting it conflict, and committing the mess, which is why nobody commits it, and why a forge that previews your pull request shows you the file list and not the tree.
 
 `git status --short` is still empty. A conflicted preview leaves no more behind than a clean one.
 
-The last three commands are for scripts. `--name-only` replaces the stage lines with bare paths. `--no-messages` drops the message section. Together, with `tail -n +2` to skip the tree hash, they give exactly the list of conflicted paths and nothing else — three lines of shell that answer "would this merge conflict, and where".
+The last three commands are for scripts. `--name-only` replaces the stage lines with bare paths. `--no-messages` drops the message section. Together, with `tail -n +2` to skip the tree hash, they give exactly the list of conflicted paths and nothing else: three lines of shell that answer "would this merge conflict, and where".
 
 ## Four exit statuses
 
@@ -272,7 +272,7 @@ yard.md
 
 Clean is 0 and conflicted is 1, as expected. The other two are the ones to learn.
 
-An argument that is not a commit — a typo, a branch that was deleted, a revision that does not resolve — prints `merge-tree: nosuchbranch - not something we can merge` and exits **1**, the same status as a conflict. A script that treats 1 as "conflicted" will report a typo as a conflict. If you care about the difference, look at whether the first line of standard output is a tree hash, or send standard error somewhere you will read it.
+An argument that is not a commit (a typo, a branch that was deleted, a revision that does not resolve) prints `merge-tree: nosuchbranch - not something we can merge` and exits **1**, the same status as a conflict. A script that treats 1 as "conflicted" will report a typo as a conflict. If you care about the difference, look at whether the first line of standard output is a tree hash, or send standard error somewhere you will read it.
 
 Two histories with no common commit are refused outright: `fatal: refusing to merge unrelated histories`, exit **128**. That is the same refusal `git merge` gives, and `--allow-unrelated-histories` lifts it the same way. The resulting tree holds the union of both roots: `rye.md` from `recipes` beside the three files from `main`.
 
@@ -315,9 +315,9 @@ e0375b53a6beed16c091ab021005401f45943fa9
 
 Everything the last two lessons covered still applies. `-X ours` resolves the conflicting hunks in our favour, so the preview that exited 1 a moment ago exits 0 and its `rota.md` holds `main`'s line. If a strategy option would make the merge clean, the preview says so before you run it for real.
 
-`--merge-base=` overrides the base the merge is computed from. Forcing it to `main` says "pretend `main` is where the branch started", which means `main` contributed nothing and the answer is simply `night-rota`'s own tree — and `git rev-parse night-rota^{tree}` prints the same hash to prove it. The real base, `d2e26af`, is what the command uses when you say nothing.
+`--merge-base=` overrides the base the merge is computed from. Forcing it to `main` says "pretend `main` is where the branch started", which means `main` contributed nothing and the answer is simply `night-rota`'s own tree, and `git rev-parse night-rota^{tree}` prints the same hash to prove it. The real base, `d2e26af`, is what the command uses when you say nothing.
 
-`--stdin` reads pairs of commits, one merge per line, and answers them all in one process. The output is NUL separated, so `tr "\0" "\n"` makes it readable, and each answer starts with a status flag: **1 for a clean merge, 0 for a conflicted one**. That is the opposite way round from the exit status, and it is the single most common mistake when reading this output — exit statuses are 0 for success, this flag is 1 for success.
+`--stdin` reads pairs of commits, one merge per line, and answers them all in one process. The output is NUL separated, so `tr "\0" "\n"` makes it readable, and each answer starts with a status flag: **1 for a clean merge, 0 for a conflicted one**. That is the opposite way round from the exit status, and it is the single most common mistake when reading this output: exit statuses are 0 for success, this flag is 1 for success.
 
 ## The old three-argument form
 
@@ -347,7 +347,7 @@ changed in both
 +>>>>>>> .their
 ```
 
-`git merge-tree` without `--write-tree` is the original command from 2008, and it is a different program wearing the same name. It takes three arguments — base, ours, theirs — writes nothing, and prints a diff-like report of what each path would do: `changed in both`, `added in remote`, `merged`, with hunks that carry `.our` and `.their` markers.
+`git merge-tree` without `--write-tree` is the original command from 2008, and it is a different program wearing the same name. It takes three arguments (base, ours, theirs), writes nothing, and prints a diff-like report of what each path would do: `changed in both`, `added in remote`, `merged`, with hunks that carry `.our` and `.their` markers.
 
 It is deprecated, it does not do rename detection, and it cannot be asked for a tree. You will meet it in old scripts and old answers on the internet; the sign is three arguments instead of two and no `--write-tree`. Everything you want is in the new mode.
 
@@ -399,13 +399,13 @@ $ git rev-list --count --merges HEAD
 
 `git commit-tree $T -p main -p oven-list -m '…'` writes a commit object with the previewed tree and the two parents a merge would have had. It is plumbing, of the kind [[git-internals]] goes into properly: no checkout, no index, no branch moved. `git show -s --format='%h %p %s'` on it shows the two parents in the right order.
 
-At that moment the commit exists and nothing points at it. `main` is still on `ed8159f`. Because `main` is one of its parents, `git merge --ff-only $N` moves the branch forward onto it, fast-forward, updating the working tree as it goes — `oven.md` appears, `git status --short` is clean, and `git rev-list --count --merges HEAD` is 1. The result is indistinguishable from having run `git merge oven-list` in the first place.
+At that moment the commit exists and nothing points at it. `main` is still on `ed8159f`. Because `main` is one of its parents, `git merge --ff-only $N` moves the branch forward onto it, fast-forward, updating the working tree as it goes: `oven.md` appears, `git status --short` is clean, and `git rev-list --count --merges HEAD` is 1. The result is indistinguishable from having run `git merge oven-list` in the first place.
 
 That is the whole shape of the technique: decide in memory, commit only what you decided. It is how a server merges your pull request without a working tree, and it is available to you for the same reasons.
 
 ## What to remember
 
-`git merge-tree --write-tree <ours> <theirs>` prints the tree a merge would produce and changes nothing: not the index, not the working tree, not `HEAD`. The first line is always the tree, clean or not; a conflicted run adds the stage entries and the merge messages, exits 1, and leaves the conflict markers inside the blobs of the tree it wrote. Read the tree with `git ls-tree`, `git cat-file -p <tree>:<path>` and `git diff <ref> <tree>`. Statuses: 0 clean, 1 conflicted **and** 1 for an argument that is not a commit, 128 for unrelated histories unless `--allow-unrelated-histories`. For scripts, `--name-only --no-messages` plus `tail -n +2` is the list of conflicted paths, and `--stdin` batches merges with a status flag that is 1 for clean — the other way round from the exit status. And `git commit-tree` plus `git merge --ff-only` turns an approved preview into real history without ever checking the branch out.
+`git merge-tree --write-tree <ours> <theirs>` prints the tree a merge would produce and changes nothing: not the index, not the working tree, not `HEAD`. The first line is always the tree, clean or not; a conflicted run adds the stage entries and the merge messages, exits 1, and leaves the conflict markers inside the blobs of the tree it wrote. Read the tree with `git ls-tree`, `git cat-file -p <tree>:<path>` and `git diff <ref> <tree>`. Statuses: 0 clean, 1 conflicted **and** 1 for an argument that is not a commit, 128 for unrelated histories unless `--allow-unrelated-histories`. For scripts, `--name-only --no-messages` plus `tail -n +2` is the list of conflicted paths, and `--stdin` batches merges with a status flag that is 1 for clean, the other way round from the exit status. And `git commit-tree` plus `git merge --ff-only` turns an approved preview into real history without ever checking the branch out.
 
 ```quiz
 id: preview-what-changes
@@ -423,7 +423,7 @@ explain: "The tree it writes is a new object, which is why it can print a hash f
 id: preview-exit-one
 question: "A script runs git merge-tree --write-tree with two branch names and gets exit status 1. What has it learned?"
 options:
-  - text: "Either the merge conflicts or one argument was not a commit — standard output tells it which"
+  - text: "Either the merge conflicts or one argument was not a commit: standard output tells it which"
     correct: true
   - "The merge conflicts, since 1 is reserved for conflicts"
   - "One of the arguments was not a commit, since conflicts exit 2"
@@ -449,7 +449,7 @@ question: "A conflicted preview printed a tree hash. What is in that tree at a c
 options:
   - text: "A complete file with conflict markers in it"
     correct: true
-  - "Nothing — conflicted paths are left out of the tree"
+  - "Nothing: conflicted paths are left out of the tree"
   - "The merge base's version of the file"
   - "Three entries, one per stage, in the same tree"
 explain: "The written tree is a normal tree with one entry per path, and the conflicted entries hold the marked-up file. The per-stage versions are in the conflicted file info the command printed, not in the tree."
@@ -461,7 +461,7 @@ title: Preview a merge and prove it changed nothing
 goal: |
   The button below creates `~/lab/merge-engine/clean/`, with `main` checked out and a branch `oven-list` that only adds a file.
 
-  Work out what merging `oven-list` into `main` would produce, and save the resulting tree's hash — just the hash, on its own line — in `tree.txt`.
+  Work out what merging `oven-list` into `main` would produce, and save the resulting tree's hash (just the hash, on its own line) in `tree.txt`.
 
   Do not merge, do not check anything out, and do not stage anything. When you are done, `main` must still be on the commit it is on now and the working tree must be unchanged.
 setup: |
@@ -509,7 +509,7 @@ title: List the paths a merge would conflict in
 goal: |
   In `~/lab/merge-engine/conflicts/`, merging `night-rota` into `main` would conflict.
 
-  Write the names of the conflicting paths into `conflicts.txt`, one per line, and nothing else — no tree hash, no `Auto-merging` lines, no blank line.
+  Write the names of the conflicting paths into `conflicts.txt`, one per line, and nothing else: no tree hash, no `Auto-merging` lines, no blank line.
 
   Again: no merge, no checkout, nothing staged.
 hints:
@@ -558,7 +558,7 @@ goal: |
   unrelated <status>
   ```
 
-  Keep the previews quiet — no output from the merge previews themselves should reach the terminal or the file.
+  Keep the previews quiet: no output from the merge previews themselves should reach the terminal or the file.
 setup: |
   PREVIEW_DIR=/home/learner/lab/merge-engine/statuses
   @include shared/preview-start.sh

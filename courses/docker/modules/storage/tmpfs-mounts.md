@@ -658,7 +658,7 @@ explain: "`/proc/mounts` shows `noexec` on the mount. The mode only sets the per
 
 ## Memory, OOM and swap
 
-The docs (from the docs): "Because tmpfs stores data in memory, that usage counts against the container's memory cgroup limit (`--memory` / Compose `mem_limit`). Setting a large `tmpfs-size` (or host-mounted tmpfs) does not give the container extra RAM outside that limit — filling the mount can still OOM the container."
+The docs (from the docs): "Because tmpfs stores data in memory, that usage counts against the container's memory cgroup limit (`--memory` / Compose `mem_limit`). Setting a large `tmpfs-size` (or host-mounted tmpfs) does not give the container extra RAM outside that limit: filling the mount can still OOM the container."
 
 A memory limit does not change the default size, which is still half of the VM's RAM:
 

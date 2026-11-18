@@ -1,7 +1,7 @@
 ---
 id: process-and-env
 title: "process and env"
-summary: "The `process` global is how a Node program reads the world it was launched into — the command-line arguments in `process.argv` and the environment variables in `process.env` — and the types tell an honest story about both: `argv` is a plain `string[]` whose first two entries are the executable and the script, and every `process.env` value is `string | undefined`, because a variable you ask for may simply not be set. This lesson reads both, shows the compiler forcing you to handle the missing case, and parses a string environment value into the number you actually want."
+summary: "The `process` global is how a Node program reads the world it was launched into (the command-line arguments in `process.argv` and the environment variables in `process.env`) and the types tell an honest story about both: `argv` is a plain `string[]` whose first two entries are the executable and the script, and every `process.env` value is `string | undefined`, because a variable you ask for may simply not be set. This lesson reads both, shows the compiler forcing you to handle the missing case, and parses a string environment value into the number you actually want."
 minutes: 24
 objectives:
   - "Read command-line arguments from `process.argv` and skip the first two entries"
@@ -24,7 +24,7 @@ resources:
   - title: "MDN: Nullish coalescing operator"
     url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Operators/Nullish_coalescing
     kind: reference
-    note: "The `??` operator, which supplies a default only when the left side is `null` or `undefined` — the right tool for a possibly-missing environment variable."
+    note: "The `??` operator, which supplies a default only when the left side is `null` or `undefined`, the right tool for a possibly-missing environment variable."
 ---
 
 ## The command line in process.argv
@@ -47,7 +47,7 @@ count: 3
 args: build, --watch, out.js
 ```
 
-`slice(2)` drops the executable and the script path, leaving `["build", "--watch", "out.js"]` — the three things you actually typed. `process.argv` is a plain array of strings, so everything you know about arrays applies: `length`, `includes`, `find`, destructuring. For more than a handful of flags, Node's built-in `util.parseArgs` turns them into a typed object, but the raw array is where it all starts.
+`slice(2)` drops the executable and the script path, leaving `["build", "--watch", "out.js"]`, the three things you actually typed. `process.argv` is a plain array of strings, so everything you know about arrays applies: `length`, `includes`, `find`, destructuring. For more than a handful of flags, Node's built-in `util.parseArgs` turns them into a typed object, but the raw array is where it all starts.
 
 ```quiz
 id: pe-argv-slice
@@ -63,7 +63,7 @@ explain: "`process.argv[0]` is the path to `node` and `process.argv[1]` is the p
 
 ## Every env value might be missing
 
-Environment variables live in `process.env`. The crucial fact is in the type: each value is `string | undefined`, never just `string`. That is honest — you cannot know at compile time whether `PORT` or `API_TOKEN` was set in the shell that launched you. Install the Node types and let the compiler prove it:
+Environment variables live in `process.env`. The crucial fact is in the type: each value is `string | undefined`, never just `string`. That is honest: you cannot know at compile time whether `PORT` or `API_TOKEN` was set in the shell that launched you. Install the Node types and let the compiler prove it:
 
 ```console runnable
 $ npm install --save-dev @types/node
@@ -112,11 +112,11 @@ With `PORT=8080` in front of the command, the variable is present, `typeof` repo
 id: pe-env-undefined
 question: "What is the type of `process.env.DATABASE_URL`, and why?"
 options:
-  - text: "`string | undefined` — a variable may not be set, so the compiler cannot promise a string is there"
+  - text: "`string | undefined`: a variable may not be set, so the compiler cannot promise a string is there"
     correct: true
-  - "`string` — environment variables are always strings"
-  - "`any` — the environment is untyped"
-  - "`string | null` — an unset variable is `null`"
+  - "`string`: environment variables are always strings"
+  - "`any`: the environment is untyped"
+  - "`string | null`: an unset variable is `null`"
 explain: "Each `process.env` value is typed `string | undefined`. The program cannot know at compile time whether a given variable was set in its environment, so the type includes `undefined` and forces you to handle the missing case."
 ```
 
@@ -139,7 +139,7 @@ port type: number
 port + 1: 8081
 ```
 
-`Number(raw)` turns the string `"8080"` into the number `8080`, so `port + 1` is `8081` and not the string concatenation `"80801"`. Reach for `Number()` (or `parseInt`) at the boundary, once, and work with the number after that. Finally, `process` carries more than arguments and environment — `process.platform`, `process.version`, `process.cwd()`, `process.exit(code)` — all typed by `@types/node`, all read the same way.
+`Number(raw)` turns the string `"8080"` into the number `8080`, so `port + 1` is `8081` and not the string concatenation `"80801"`. Reach for `Number()` (or `parseInt`) at the boundary, once, and work with the number after that. Finally, `process` carries more than arguments and environment (`process.platform`, `process.version`, `process.cwd()`, `process.exit(code)`), all typed by `@types/node`, all read the same way.
 
 ```mistakes
 - **Treating a `process.env` value as a guaranteed `string`.** It is `string | undefined`. Default it with `??` or narrow it with a presence check before use.
@@ -211,7 +211,7 @@ setup: |
   mkdir -p /home/learner/lab/typing-node/proc-practice
 hints:
   - 'Default with `process.env.PORT ?? "3000"`, then wrap in `Number(...)`.'
-  - 'Print the number, not the raw string — convert first.'
+  - 'Print the number, not the raw string: convert first.'
   - 'A template literal makes the line easy.'
 checks:
   - name: It reads a set PORT

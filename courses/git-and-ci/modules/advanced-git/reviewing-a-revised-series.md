@@ -29,7 +29,7 @@ resources:
 
 A series of commits gets reviewed, and the review asks for changes. You rebase, you edit a patch, you reword another, you drop one and add one, and you send the second round.
 
-Every commit in the second round has a different hash from the first, including the ones you never touched — a commit's hash covers its parent, so changing anything anywhere in the series changes every commit after it, and rebasing onto a newer base changes all of them. The reviewer cannot just look at hashes. What they want is a diff of the two rounds, and that is exactly what `git range-diff` is.
+Every commit in the second round has a different hash from the first, including the ones you never touched: a commit's hash covers its parent, so changing anything anywhere in the series changes every commit after it, and rebasing onto a newer base changes all of them. The reviewer cannot just look at hashes. What they want is a diff of the two rounds, and that is exactly what `git range-diff` is.
 
 Build two rounds of the same work to compare.
 
@@ -183,7 +183,7 @@ $ git diff --stat main..rota-v2
  4 files changed, 5 insertions(+), 1 deletion(-)
 ```
 
-The two logs share not one hash, and the subjects almost line up but not quite. The two overall diffs are not comparable either: each is measured against a different base, so `yard.md` shows up in one and not the other for a reason that has nothing to do with the revision — `main` moved.
+The two logs share not one hash, and the subjects almost line up but not quite. The two overall diffs are not comparable either: each is measured against a different base, so `yard.md` shows up in one and not the other for a reason that has nothing to do with the revision (`main` moved).
 
 ## git range-diff
 
@@ -212,16 +212,16 @@ $ git range-diff main~1..rota-v1 main..rota-v2
 
 Each line pairs a commit from the first range with a commit from the second, and the character between them is the verdict:
 
-- `=` — same patch, same message. Nothing to review.
-- `!` — the pair match up, but something differs. The diff of the two patches follows.
-- `<` — in the first round only. Dropped.
-- `>` — in the second round only. New.
+- `=`: same patch, same message. Nothing to review.
+- `!`: the pair match up, but something differs. The diff of the two patches follows.
+- `<`: in the first round only. Dropped.
+- `>`: in the second round only. New.
 
 Pair 2 is the interesting one, and its body takes a moment to read because it is a diff of diffs. There are two columns of markers. The **outer** one, furthest left, is range-diff's own: a space where the two patches agree, `+` where the new patch has a line the old one did not, `-` the other way round. The **inner** one is the patch's own `+`, `-` or space.
 
 So `     -Tuesday: Day Baker` has an outer space and an inner `-`: both rounds remove that line. And `    ++Wednesday: Night Baker` has an outer `+` and an inner `+`: the new round adds a line that the old round did not add at all. One glance, and you know the second round changed the rota fix rather than merely moving it.
 
-Pair 3 shows the other kind of change. Under `## Commit message ##` the old subject is removed and the new one added, and the file section below it is unchanged — reworded, not rewritten.
+Pair 3 shows the other kind of change. Under `## Commit message ##` the old subject is removed and the new one added, and the file section below it is unchanged: reworded, not rewritten.
 
 ## Just the markers
 
@@ -238,7 +238,7 @@ $ git range-diff --no-patch main~1..rota-v1 main..rota-v2
 
 ## Choosing the two ranges
 
-`git range-diff` takes two ranges, and choosing them is the whole skill. Above, they were `main~1..rota-v1` — the first round, measured from the base it was written on — and `main..rota-v2` — the second round, measured from the base it was written on.
+`git range-diff` takes two ranges, and choosing them is the whole skill. Above, they were `main~1..rota-v1` (the first round, measured from the base it was written on) and `main..rota-v2` (the second round, measured from the base it was written on).
 
 There is a shorthand, and it is worth seeing what it does.
 
@@ -272,9 +272,9 @@ $ git log --oneline -1 main~1
 8d66755 Post the rota
 ```
 
-`git range-diff rota-v1...rota-v2` uses the merge base of the two branches for both sides. That base is `8d66755`, the commit both rounds started from — but `rota-v2` was written on top of `main`'s newer commit, so measuring it from the merge base drags `Add the delivery note` into the second range, and it shows up as a new patch that nobody wrote.
+`git range-diff rota-v1...rota-v2` uses the merge base of the two branches for both sides. That base is `8d66755`, the commit both rounds started from, but `rota-v2` was written on top of `main`'s newer commit, so measuring it from the merge base drags `Add the delivery note` into the second range, and it shows up as a new patch that nobody wrote.
 
-The shorthand is fine when both rounds sit on the same base. When the base moved — which is most of the time, because moving to a new base is usually why the series was rewritten — name the two ranges yourself. The third form, `git range-diff <base> <rev1> <rev2>`, has the same problem, since it uses one base for both.
+The shorthand is fine when both rounds sit on the same base. When the base moved (which is most of the time, because moving to a new base is usually why the series was rewritten), name the two ranges yourself. The third form, `git range-diff <base> <rev1> <rev2>`, has the same problem, since it uses one base for both.
 
 ## Patch identity
 
@@ -305,7 +305,7 @@ e1dd35890b98cdbce0e36e9f8f456a79c5f25652 3b8bbbb4ba811f0496fe3b5b5985970adf37079
 
 `git patch-id` reads a patch on standard input and prints two hashes: the identity of the patch, and the commit it came from. It ignores line numbers and the whitespace of the context, so the same change applied at a different place in a different file version comes out with the same identity.
 
-That is the pair of oven commits — `8bc406f` and `3b8bbbb`, different parents, different messages, different hashes, and the same patch identity `e1dd3589`. The pair of rota commits, where the second round really did add a line, have different identities, which is the machine-checkable version of what `range-diff` drew.
+That is the pair of oven commits: `8bc406f` and `3b8bbbb`, different parents, different messages, different hashes, and the same patch identity `e1dd3589`. The pair of rota commits, where the second round really did add a line, have different identities, which is the machine-checkable version of what `range-diff` drew.
 
 Fed a whole series with `git log -p`, it prints one line per commit. `--stable` makes the identity independent of the order the file sections appear in the patch, which is what you want when comparing patches that different tools produced; `--unstable` reproduces the behaviour Git had before that option existed. For a one-file patch like this one they agree.
 
@@ -343,7 +343,7 @@ $ git cherry main rota-v2
 
 `git cherry -v <upstream> <head>` lists the commits in `<head>` that are not in `<upstream>`, and marks each one by patch identity: `+` means upstream has nothing with that patch identity, `-` means it already does.
 
-Before the cherry-pick, all four patches of the second round are `+`. After `Add the signs` is picked onto `main` — as a new commit, `fe2bcbf`, with its own hash — the same command marks the original `-`. Git is not comparing commits here. It is comparing patches, which is the only way to notice that work has already landed in a different shape.
+Before the cherry-pick, all four patches of the second round are `+`. After `Add the signs` is picked onto `main` (as a new commit, `fe2bcbf`, with its own hash), the same command marks the original `-`. Git is not comparing commits here. It is comparing patches, which is the only way to notice that work has already landed in a different shape.
 
 That is the question to ask before resending a series: which of these does the other side already have?
 
@@ -376,7 +376,7 @@ $ git log --oneline --cherry main...rota-v2
 = 603abbf Add the signs
 ```
 
-`git log --left-right main...rota-v2` walks the symmetric difference — commits on one side or the other but not both — and marks which side each is on. Plain, it lists the cherry-picked commit on the left and all four of the series on the right, as though nothing were shared.
+`git log --left-right main...rota-v2` walks the symmetric difference (commits on one side or the other but not both) and marks which side each is on. Plain, it lists the cherry-picked commit on the left and all four of the series on the right, as though nothing were shared.
 
 `--cherry-mark` replaces the mark with `=` for a commit that has an equivalent on the other side, so the duplicated pair is immediately visible. `--cherry-pick` goes further and leaves those out altogether, which is the honest answer to "what is genuinely only on this branch". `--cherry` is the shorthand for the common case: right side only, equivalents marked, merges skipped.
 
@@ -415,7 +415,7 @@ $ git branch -v
 $ git status --short
 ```
 
-Two rounds of the same series, one of their patches now also on `main`, and no commit touched by the comparison itself — every tool in this lesson reads.
+Two rounds of the same series, one of their patches now also on `main`, and no commit touched by the comparison itself, every tool in this lesson reads.
 
 ## What to remember
 
@@ -425,7 +425,7 @@ A rewritten series shares no hashes with the round before it, so compare patches
 
 `git patch-id --stable` turns a patch into an identity that survives rebasing, and `git cherry -v <upstream> <head>` uses that identity to mark what is already applied upstream with `-`. The same idea reaches `git log` through `--cherry-mark`, `--cherry-pick` and `--cherry`.
 
-How the second round gets made in the first place — rebasing, amending, reordering, splitting — is [[rewriting-history]]. Sending rounds of a series by mail, where `git format-patch --range-diff` attaches exactly this comparison to the cover letter, is [[email-and-patches]], and doing the same thing through a forge's review interface is [[hosted-project-workflows]].
+How the second round gets made in the first place (rebasing, amending, reordering, splitting) is [[rewriting-history]]. Sending rounds of a series by mail, where `git format-patch --range-diff` attaches exactly this comparison to the cover letter, is [[email-and-patches]], and doing the same thing through a forge's review interface is [[hosted-project-workflows]].
 
 ```quiz
 id: review-equals-marker
@@ -436,7 +436,7 @@ options:
   - "Both commits have the same hash"
   - "The patches differ but the messages match"
   - "range-diff could not pair that commit with anything"
-explain: "Pairing is by similarity, and = is the verdict that the pair is identical in content and message. The hashes are different — that is the normal state of a rewritten series."
+explain: "Pairing is by similarity, and = is the verdict that the pair is identical in content and message. The hashes are different: that is the normal state of a rewritten series."
 ```
 
 ```quiz
@@ -481,7 +481,7 @@ title: Compare the two rounds
 goal: |
   `~/lab/advanced-git/rounds/` holds a repository with two rounds of the same patch series: `rota-v1`, written on the commit before `main`'s tip, and `rota-v2`, written on `main`'s tip.
 
-  Produce the one-line-per-pair comparison of the two rounds — no patches, just the pairing and the markers — and save it in `rounds.txt` at the top of the repository.
+  Produce the one-line-per-pair comparison of the two rounds (no patches, just the pairing and the markers) and save it in `rounds.txt` at the top of the repository.
 
   Measure each round from the base it was written on, so that `main`'s own commit stays out of the comparison.
 hints:
@@ -516,7 +516,7 @@ solution: |
 id: review-find-the-edited-patch
 title: Find the patch that really changed
 goal: |
-  `~/lab/advanced-git/edited/` holds the same two rounds. Two of the pairs are marked `!`, but only one of them had its diff changed — the other was merely reworded.
+  `~/lab/advanced-git/edited/` holds the same two rounds. Two of the pairs are marked `!`, but only one of them had its diff changed: the other was merely reworded.
 
   Save the full comparison, with the diffs of diffs, in `full.txt` at the top of the repository, and write the full forty-character hash of the second round's version of the patch whose diff changed into `edited.txt`.
 hints:
@@ -551,7 +551,7 @@ title: Spot the patch that already landed
 goal: |
   `~/lab/advanced-git/landed/` holds the same two rounds, with `main` checked out.
 
-  Apply the second round's first patch — `Add the signs` — to `main` as a commit of its own, leaving the branches alone. Then save the marked list of the second round's patches, with their subjects, in `cherry.txt` at the top of the repository.
+  Apply the second round's first patch (`Add the signs`) to `main` as a commit of its own, leaving the branches alone. Then save the marked list of the second round's patches, with their subjects, in `cherry.txt` at the top of the repository.
 
   The list must show that the signs patch is already upstream while the other three are not.
 hints:
@@ -593,7 +593,7 @@ title: Prove it with patch identities
 goal: |
   `~/lab/advanced-git/ids/` holds the same two rounds, and the signs patch has already been applied to `main` as a separate commit.
 
-  Prove that `main`'s tip and `rota-v2~3` carry the same patch although they are different commits. Write the two patch identity lines into `ids.txt` at the top of the repository — `main`'s first, `rota-v2~3`'s second — using the form that does not depend on the order of the file sections in a patch.
+  Prove that `main`'s tip and `rota-v2~3` carry the same patch although they are different commits. Write the two patch identity lines into `ids.txt` at the top of the repository (`main`'s first, `rota-v2~3`'s second) using the form that does not depend on the order of the file sections in a patch.
 hints:
   - 'git patch-id reads a patch on standard input, so pipe git show into it.'
   - 'The form that does not depend on section order is --stable.'

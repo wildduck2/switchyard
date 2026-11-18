@@ -1,7 +1,7 @@
 ---
 id: the-built-in-conditionals
 title: "The built-in conditionals"
-summary: "Several of the utility types you reach for every day are nothing more than a one-line conditional. `Exclude<T, U>` is `T extends U ? never : T`; `Extract<T, U>` is the same with the branches swapped; `ReturnType<T>` is a conditional with an `infer`. Once you can read a conditional you can read their definitions straight out of the standard library and stop treating them as magic. This lesson resolves each of the four — `Exclude`, `Extract`, `NonNullable`, `ReturnType` — against real arguments, shows the exact definition the library uses, and flags the one that is no longer a conditional at all."
+summary: "Several of the utility types you reach for every day are nothing more than a one-line conditional. `Exclude<T, U>` is `T extends U ? never : T`; `Extract<T, U>` is the same with the branches swapped; `ReturnType<T>` is a conditional with an `infer`. Once you can read a conditional you can read their definitions straight out of the standard library and stop treating them as magic. This lesson resolves each of the four (`Exclude`, `Extract`, `NonNullable`, `ReturnType`) against real arguments, shows the exact definition the library uses, and flags the one that is no longer a conditional at all."
 minutes: 25
 objectives:
   - "Read the one-line definitions of `Exclude` and `Extract`"
@@ -33,7 +33,7 @@ resources:
 type Exclude<T, U> = T extends U ? never : T
 ```
 
-Read it with the distribution rule from the second lesson: run the conditional on each member of `T`; a member assignable to `U` becomes `never` and drops out, the rest survive. `Extract<T, U>` is the mirror image — same conditional, branches swapped — so it *keeps* the members assignable to `U`:
+Read it with the distribution rule from the second lesson: run the conditional on each member of `T`; a member assignable to `U` becomes `never` and drops out, the rest survive. `Extract<T, U>` is the mirror image (same conditional, branches swapped), so it *keeps* the members assignable to `U`:
 
 ```text
 type Extract<T, U> = T extends U ? T : never
@@ -58,29 +58,29 @@ builtin.ts(2,7): error TS2322: Type '"b"' is not assignable to type '"a"'.
 builtin.ts(3,7): error TS2322: Type 'null' is not assignable to type 'string'.
 ```
 
-Line 1: `Exclude<"a" | "b" | "c", "b">` is `"a" | "c"` — `"b"` was removed. Line 2: `Extract<"a" | "b" | "c", "a" | "z">` is `"a"` — only `"a"` is in both unions, and `"z"` is not even a member of the first, so it contributes nothing. Line 3 is the next section. These two utilities are pure distribution; you could have written them yourself after the second lesson.
+Line 1: `Exclude<"a" | "b" | "c", "b">` is `"a" | "c"`, `"b"` was removed. Line 2: `Extract<"a" | "b" | "c", "a" | "z">` is `"a"`. Only `"a"` is in both unions, and `"z"` is not even a member of the first, so it contributes nothing. Line 3 is the next section. These two utilities are pure distribution; you could have written them yourself after the second lesson.
 
 ```quiz
 id: bc-exclude
 question: "What is `Exclude<string | number | boolean, boolean>`?"
 options:
-  - text: "`string | number` — the member assignable to `boolean` is removed"
+  - text: "`string | number`: the member assignable to `boolean` is removed"
     correct: true
-  - "`boolean` — the member assignable to `boolean` is kept"
-  - "`string | number | boolean` — nothing changes"
+  - "`boolean`: the member assignable to `boolean` is kept"
+  - "`string | number | boolean`: nothing changes"
   - "`never`"
 explain: "`Exclude<T, U>` is `T extends U ? never : T`, distributed over `T`. The `boolean` member is assignable to `boolean`, so it becomes `never` and drops out, leaving `string | number`. `Extract` keeps that member instead."
 ```
 
 ## NonNullable is no longer a conditional
 
-Line 3 showed `NonNullable<string | null | undefined>` is `string` — it strips `null` and `undefined`. You might guess its definition is `T extends null | undefined ? never : T`, and for years it was. Today the library defines it differently:
+Line 3 showed `NonNullable<string | null | undefined>` is `string`. It strips `null` and `undefined`. You might guess its definition is `T extends null | undefined ? never : T`, and for years it was. Today the library defines it differently:
 
 ```text
 type NonNullable<T> = T & {}
 ```
 
-It is an **intersection**, not a conditional. Intersecting with `{}` — the empty object type, which every value except `null` and `undefined` is assignable to — quietly removes the two nullish types and keeps everything else. The result is the same as the old conditional, but the mechanism changed. This is worth knowing for two reasons: you will see `T & {}` in real type code and should read it as "non-nullable `T`," and it is a reminder that a utility type's *definition* can change between versions even when its *behaviour* does not. The behaviour is the contract; the definition is an implementation detail.
+It is an **intersection**, not a conditional. Intersecting with `{}` (the empty object type, which every value except `null` and `undefined` is assignable to) quietly removes the two nullish types and keeps everything else. The result is the same as the old conditional, but the mechanism changed. This is worth knowing for two reasons: you will see `T & {}` in real type code and should read it as "non-nullable `T`," and it is a reminder that a utility type's *definition* can change between versions even when its *behaviour* does not. The behaviour is the contract; the definition is an implementation detail.
 
 ## ReturnType is a conditional with infer
 
@@ -106,11 +106,11 @@ $ tsc --noEmit apireturn.ts
 apireturn.ts(5,7): error TS2322: Type 'string' is not assignable to type '{ name: string; id: number; }'.
 ```
 
-`ReturnType<typeof makeUser>` resolved to `{ name: string; id: number; }`. The `infer R` is what did the extracting, and it is the subject of the whole next module, [[infer-and-inference]]. For now the point is structural: `ReturnType`, `Parameters`, `InstanceType` and their siblings are all conditionals with an `infer` in them. The utility types are not a separate magic system — they are conditionals you could read, and mostly write, yourself. The module [[utility-types]] catalogues the full set and where each one is used.
+`ReturnType<typeof makeUser>` resolved to `{ name: string; id: number; }`. The `infer R` is what did the extracting, and it is the subject of the whole next module, [[infer-and-inference]]. For now the point is structural: `ReturnType`, `Parameters`, `InstanceType` and their siblings are all conditionals with an `infer` in them. The utility types are not a separate magic system: they are conditionals you could read, and mostly write, yourself. The module [[utility-types]] catalogues the full set and where each one is used.
 
 ```mistakes
 - **Thinking `Exclude` keeps the matching members.** It removes them. `Exclude<T, U>` maps matches to `never`; `Extract` is the one that keeps them.
-- **Assuming `NonNullable` is still a conditional.** It is `T & {}` now. The behaviour is unchanged, but the definition is an intersection — recognise `T & {}` as "strip null and undefined."
+- **Assuming `NonNullable` is still a conditional.** It is `T & {}` now. The behaviour is unchanged, but the definition is an intersection: recognise `T & {}` as "strip null and undefined."
 - **Reading `ReturnType` without noticing `infer`.** The return type is captured by `infer R`. Without it there would be nothing to return; `infer` is the extracting half.
 - **Treating the utility types as built-in magic.** Most are one-line conditionals in `lib.es5.d.ts`. Reading their definitions demystifies them and teaches you to write your own.
 ```

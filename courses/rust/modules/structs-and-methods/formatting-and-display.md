@@ -615,7 +615,7 @@ explain: "A trait's methods can be called only when the trait is in scope. The h
 id: only-a-name-is-captured
 question: "`println!(\"{name} wrote in {}\", year + 1)` works and `println!(\"{rect.width}\")` does not. What is the rule?"
 options:
-  - text: "Only a plain variable name is captured from the surrounding scope — anything that is an expression, a field read included, goes in the argument list"
+  - text: "Only a plain variable name is captured from the surrounding scope: anything that is an expression, a field read included, goes in the argument list"
     correct: true
   - text: "Captures work for numbers and not for strings"
     correct: false

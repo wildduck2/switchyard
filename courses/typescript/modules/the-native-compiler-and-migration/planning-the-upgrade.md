@@ -1,7 +1,7 @@
 ---
 id: planning-the-upgrade
 title: "Planning the upgrade"
-summary: "Moving a real project from TypeScript 5.x to 7 is not one jump but a short, ordered path: bump to 6.0 first and let it list every option 7 will remove, fix each one while still on a compiler that accepts it, then move to 7 and watch the same configs compile clean. This lesson runs that sequence end to end on a project carrying three legacy options — `tsc6` surfaces all three deprecations at once, you rewrite the config, and both `tsc6` and the native `tsc` go green — then lays out the full checklist: pin versions, green on 6, fix deprecations, flip to 7, re-check the tools."
+summary: "Moving a real project from TypeScript 5.x to 7 is not one jump but a short, ordered path: bump to 6.0 first and let it list every option 7 will remove, fix each one while still on a compiler that accepts it, then move to 7 and watch the same configs compile clean. This lesson runs that sequence end to end on a project carrying three legacy options (`tsc6` surfaces all three deprecations at once, you rewrite the config, and both `tsc6` and the native `tsc` go green), then lays out the full checklist: pin versions, green on 6, fix deprecations, flip to 7, re-check the tools."
 minutes: 26
 objectives:
   - "Sequence an upgrade as 5.x then 6.0 then 7, not a single jump"
@@ -30,14 +30,14 @@ resources:
 
 You can install TypeScript 7 over a 5.x project and start deleting errors, but you will be reading removal messages with no context and fixing them in a compiler that gives you no second chances. The planned path is two steps:
 
-1. **5.x → 6.0.** Bump to the last JavaScript-based release. It still accepts everything 5.x did, but it turns every option 7 removes into a *deprecation* — a labelled, line-numbered list of exactly what you must change, often with a link or an inline fix. Nothing breaks yet; you are collecting the work.
+1. **5.x → 6.0.** Bump to the last JavaScript-based release. It still accepts everything 5.x did, but it turns every option 7 removes into a *deprecation*: a labelled, line-numbered list of exactly what you must change, often with a link or an inline fix. Nothing breaks yet; you are collecting the work.
 2. **6.0 → 7.0.** Once 6.0 is green with no deprecations left, install 7. The options are already gone from your config, so 7 has nothing to remove, and you inherit the native compiler's speed on a project that was proven clean on the bridge.
 
-The value of the middle step is that 6.0 and 7.0 agree on *what* is wrong — same option, same line — and differ only in whether you are warned or refused. Fix it under the warning and the refusal never happens. The module [[migrating-js-to-ts]] covers the earlier, separate journey of adding types to JavaScript; this is the narrower task of moving an already-typed project across the 7 boundary.
+The value of the middle step is that 6.0 and 7.0 agree on *what* is wrong (same option, same line) and differ only in whether you are warned or refused. Fix it under the warning and the refusal never happens. The module [[migrating-js-to-ts]] covers the earlier, separate journey of adding types to JavaScript; this is the narrower task of moving an already-typed project across the 7 boundary.
 
 ## Run the sequence
 
-Here is a project as a 5.x codebase might have left it — three options that 7 removes, all in one config:
+Here is a project as a 5.x codebase might have left it, three options that 7 removes, all in one config:
 
 ```console
 $ cat tsconfig.json
@@ -92,7 +92,7 @@ $ echo "7.0 exit: $?"
 7.0 exit: 0
 ```
 
-The same config the 5.x project could not carry into 7 now compiles clean on both compilers. You did the work once, on the bridge, verified it there, and the final flip to 7 was a non-event — which is exactly how you want a compiler upgrade to feel.
+The same config the 5.x project could not carry into 7 now compiles clean on both compilers. You did the work once, on the bridge, verified it there, and the final flip to 7 was a non-event, which is exactly how you want a compiler upgrade to feel.
 
 ```quiz
 id: plan-sequence
@@ -113,30 +113,30 @@ The sequence above is the core; a real upgrade wraps a little process around it.
 1. **Pin the versions.** Set an exact `typescript` version for the migration so your machine and CI move together, not on different days. Upgrade one package, not the world.
 2. **Get green on 6.0.** Install 6.0, run `tsc`, and read every `TS51xx` line. Each is a removed-in-7 option. Fix the code or the config; the message usually names the replacement.
 3. **Clear `ignoreDeprecations` if you used it.** It is fine to set `"ignoreDeprecations": "6.0"` to keep CI green *while* you work the list, but the migration is not done until that flag and everything it hid are gone.
-4. **Run your tests on 6.0.** A green type-check is not a green build. The module [[testing]] is your safety net here — if the suite passes on 6.0 with the new config, the behaviour did not shift.
-5. **Install 7 and build.** With the deprecations cleared, 7 should compile with nothing to remove. If it reports a removal, you missed one on step 2 — go back; the fix is the same.
+4. **Run your tests on 6.0.** A green type-check is not a green build. The module [[testing]] is your safety net here: if the suite passes on 6.0 with the new config, the behaviour did not shift.
+5. **Install 7 and build.** With the deprecations cleared, 7 should compile with nothing to remove. If it reports a removal, you missed one on step 2. Go back; the fix is the same.
 6. **Re-check the API-bound tools.** The native compiler ships no in-process API, so typed linting and similar tools may still need a 6.x `typescript` aliased in, as the previous lesson showed. Confirm each tool runs, and keep the `typescript6` alias only for the ones that still need it.
 7. **In a monorepo, go package by package.** Composite builds let you upgrade and verify one project at a time rather than flipping everything at once; [[project-references-and-monorepos]] covers the build graph that makes that safe.
 
-Work the list top to bottom and the upgrade is boring, which is the goal. The payoff — the native compiler's speed on every build and editor keystroke after — arrives on a codebase you proved clean one careful step at a time.
+Work the list top to bottom and the upgrade is boring, which is the goal. The payoff (the native compiler's speed on every build and editor keystroke after) arrives on a codebase you proved clean one careful step at a time.
 
 ```quiz
 id: plan-checklist
 question: "You finish clearing 6.0's deprecations and set `\"ignoreDeprecations\": \"6.0\"` was never needed. You install 7 and it reports `TS5108` on an option. What does that tell you?"
 options:
-  - text: "A removed option slipped through the 6.0 pass — go back and fix it; 7's removal is the same change 6.0 deprecated"
+  - text: "A removed option slipped through the 6.0 pass: go back and fix it; 7's removal is the same change 6.0 deprecated"
     correct: true
   - "TypeScript 7 is broken and you should roll back to 6.0 permanently"
   - "You must add `\"ignoreDeprecations\": \"7.0\"` to proceed"
   - "The option is new in 7 and must be added, not removed"
-explain: "7 only reports `TS5108` for an option it removed — the same option 6.0 would have deprecated. If one reaches 7, it was not cleared on the bridge. Return to the config, remove it (the message says so), and 7 goes green. There is no flag to carry a removed option into 7."
+explain: "7 only reports `TS5108` for an option it removed, the same option 6.0 would have deprecated. If one reaches 7, it was not cleared on the bridge. Return to the config, remove it (the message says so), and 7 goes green. There is no flag to carry a removed option into 7."
 ```
 
 ```mistakes
 - **Jumping 5.x straight to 7 on a large codebase.** You trade one labelled deprecation list on a working compiler for a pile of removals on a broken one. Use 6.0 as the staging ground even if the final diff is identical.
 - **Calling a green type-check a finished upgrade.** `tsc` passing means the types line up, not that the program behaves. Run the test suite on 6.0 with the new config before you flip to 7.
 - **Forgetting the API-bound tools.** The build can be perfectly on 7 while your typed linter is dark because it needs the 6.x API. Re-check every tool that reads types, and alias in `typescript@6` for the ones that are not native-ready.
-- **Leaving `ignoreDeprecations: \"6.0\"` as the finish line.** It is scaffolding for the migration, not a destination. If it is still in your config, the upgrade is unfinished — remove it and the options it was masking.
+- **Leaving `ignoreDeprecations: \"6.0\"` as the finish line.** It is scaffolding for the migration, not a destination. If it is still in your config, the upgrade is unfinished: remove it and the options it was masking.
 - **Upgrading the whole monorepo in one commit.** One red package can hide behind another. Move package by package along the project-reference graph so each is proven before the next.
 ```
 
@@ -147,7 +147,7 @@ id: plan-run-migration
 title: Migrate a legacy config to compile on 7
 goal: |
   Work in `~/lab/upgrade/project`. The `tsconfig.json` carries three options that
-  TypeScript 7 removes — `target: es5`, `baseUrl`, and `esModuleInterop: false`.
+  TypeScript 7 removes (`target: es5`, `baseUrl`, and `esModuleInterop: false`).
   Rewrite the config so it compiles clean on the native `tsc`: use a modern
   `target` (such as `es2022`), replace `baseUrl` with `"paths": { "*": ["./*"] }`,
   and drop `esModuleInterop: false`. Keep `"module": "esnext"`, `"noEmit": true`,
@@ -182,7 +182,7 @@ setup: |
 hints:
   - 'Change `"target": "es5"` to a modern level like `"es2022"`.'
   - 'Replace `"baseUrl": "."` with `"paths": { "*": ["./*"] }`.'
-  - 'Delete `"esModuleInterop": false` entirely — interop is on by default now.'
+  - 'Delete `"esModuleInterop": false` entirely: interop is on by default now.'
 checks:
   - name: The migrated project compiles on the native compiler
     run: cd /home/learner/lab/upgrade/project && tsc -p tsconfig.json && echo onseven
@@ -213,7 +213,7 @@ goal: |
   Still in `~/lab/upgrade`, a project in `~/lab/upgrade/legacy` has the same kind of
   legacy config. Before fixing anything, write a script `audit.sh` that runs the
   bridge compiler `tsc6` on the project and counts how many distinct removed-in-7
-  options it reports — that is, the number of lines mentioning a `TS51` deprecation
+  options it reports, that is, the number of lines mentioning a `TS51` deprecation
   code. Print `deprecations=N`.
 
   With three such options in the config, running `sh audit.sh` should print:

@@ -1,7 +1,7 @@
 ---
 id: annotations-and-inference
 title: Annotations and inference
-summary: "You can tell the compiler a type with an annotation — `const n: number` — or you can let it work the type out from the value, which it does well. The skill is knowing which to do when. Annotate where there is nothing to infer from or where you want a wider type; let inference run everywhere else, because a redundant annotation is noise the compiler would have gotten right anyway. And either way, an annotation is checked against its value, so a wrong one is caught."
+summary: "You can tell the compiler a type with an annotation (`const n: number`) or you can let it work the type out from the value, which it does well. The skill is knowing which to do when. Annotate where there is nothing to infer from or where you want a wider type; let inference run everywhere else, because a redundant annotation is noise the compiler would have gotten right anyway. And either way, an annotation is checked against its value, so a wrong one is caught."
 minutes: 25
 objectives:
   - Annotate a variable's type explicitly
@@ -12,7 +12,7 @@ objectives:
 sources:
   - title: "TypeScript Handbook: Type Inference"
     url: https://www.typescriptlang.org/docs/handbook/type-inference.html
-  - title: "TypeScript Handbook: Everyday Types — type annotations on variables"
+  - title: "TypeScript Handbook: Everyday Types (type annotations on variables)"
     url: https://www.typescriptlang.org/docs/handbook/2/everyday-types.html#type-annotations-on-variables
   - title: "TypeScript Handbook: Variable Declarations"
     url: https://www.typescriptlang.org/docs/handbook/variable-declarations.html
@@ -20,11 +20,11 @@ resources:
   - title: "TypeScript Handbook: Contextual typing"
     url: https://www.typescriptlang.org/docs/handbook/type-inference.html#contextual-typing
     kind: docs
-    note: "The other direction of inference — how a type flowing in from the surrounding context types a value you did not annotate, like a callback's parameters. The mental model for why inference reaches as far as it does."
+    note: "The other direction of inference: how a type flowing in from the surrounding context types a value you did not annotate, like a callback's parameters. The mental model for why inference reaches as far as it does."
   - title: "TypeScript Handbook: Everyday Types"
     url: https://www.typescriptlang.org/docs/handbook/2/everyday-types.html
     kind: docs
-    note: "Where annotations go — variables, parameters, return types — and the recommendation to lean on inference for locals. The everyday reference for the choices in this lesson."
+    note: "Where annotations go (variables, parameters, return types) and the recommendation to lean on inference for locals. The everyday reference for the choices in this lesson."
 ---
 
 ## Two ways the compiler learns a type
@@ -49,7 +49,7 @@ $ echo "exit $?"
 exit 0
 ```
 
-**Inference** works it out: you write no annotation, and the compiler reads the type off the value. This is the default, and it is good — most of the time you do not need to annotate at all:
+**Inference** works it out: you write no annotation, and the compiler reads the type off the value. This is the default, and it is good. Most of the time you do not need to annotate at all:
 
 ```console runnable
 $ cat > infer.ts <<'EOF'
@@ -64,13 +64,13 @@ declare const count = 42;
 declare const label = "ready";
 ```
 
-With no annotations, the compiler still knows `count` is `42` and `label` is `"ready"`. The two files type-check identically. The annotations in the first one were correct but *redundant* — the compiler would have gotten there alone.
+With no annotations, the compiler still knows `count` is `42` and `label` is `"ready"`. The two files type-check identically. The annotations in the first one were correct but *redundant*: the compiler would have gotten there alone.
 
 ## When to annotate, when to let go
 
 The rule of thumb: **annotate where the compiler has nothing to infer from, and let inference do the rest.**
 
-Annotate when there is no initializer to read a type from. The clearest case is a function's parameters — nothing tells the compiler what `w` and `h` are except you:
+Annotate when there is no initializer to read a type from. The clearest case is a function's parameters. Nothing tells the compiler what `w` and `h` are except you:
 
 ```console runnable
 $ cat > area.ts <<'EOF'
@@ -87,9 +87,9 @@ declare function area(w: number, h: number): number;
 declare const result: number;
 ```
 
-You annotated the two parameters — you had to. But you did *not* annotate the return type, and the compiler inferred it: `area` returns `number`, because `w * h` is a number. Nor did you annotate `result`; the compiler followed `area`'s return type to give it `number`. One necessary annotation, three inferred types.
+You annotated the two parameters. You had to. But you did *not* annotate the return type, and the compiler inferred it: `area` returns `number`, because `w * h` is a number. Nor did you annotate `result`; the compiler followed `area`'s return type to give it `number`. One necessary annotation, three inferred types.
 
-Lean on inference for local variables with initializers — annotating them adds nothing and ages badly, because if the value's type changes you have two places to update. Do reach for an annotation when you want a *wider* type than the value suggests (a variable that starts `null` but will hold a `User`), or on the public surface of a module, where an explicit return type documents the contract and stops an accidental change from silently altering it. That tradeoff is the subject of [[design-and-composition]].
+Lean on inference for local variables with initializers: annotating them adds nothing and ages badly, because if the value's type changes you have two places to update. Do reach for an annotation when you want a *wider* type than the value suggests (a variable that starts `null` but will hold a `User`), or on the public surface of a module, where an explicit return type documents the contract and stops an accidental change from silently altering it. That tradeoff is the subject of [[design-and-composition]].
 
 ```quiz
 id: ann-when
@@ -105,7 +105,7 @@ explain: "A parameter has no initializer for the compiler to read a type from, s
 
 ## A wrong annotation is caught
 
-An annotation is not just documentation — the compiler checks the value against it. Claim a type the value does not match, and you get an error:
+An annotation is not just documentation: the compiler checks the value against it. Claim a type the value does not match, and you get an error:
 
 ```console runnable
 $ cat > wrong.ts <<'EOF'
@@ -116,11 +116,11 @@ $ tsc --noEmit wrong.ts
 wrong.ts(1,7): error TS2322: Type 'string' is not assignable to type 'number'.
 ```
 
-You said `port` is a `number` and then gave it the string `"8080"`. `TS2322` is the compiler holding you to your own annotation. This is why annotations are useful even when they could be inferred: on a value that comes from outside — parsed input, an API response — an annotation pins down what you *expect*, and a mismatch is caught at the boundary instead of deep in the program.
+You said `port` is a `number` and then gave it the string `"8080"`. `TS2322` is the compiler holding you to your own annotation. This is why annotations are useful even when they could be inferred: on a value that comes from outside (parsed input, an API response), an annotation pins down what you *expect*, and a mismatch is caught at the boundary instead of deep in the program.
 
 ## const narrows, let widens
 
-One inference behaviour ties this module together. A `const` can never be reassigned, so the compiler infers the narrowest type — the literal. A `let` can change, so it infers the wider type:
+One inference behaviour ties this module together. A `const` can never be reassigned, so the compiler infers the narrowest type, the literal. A `let` can change, so it infers the wider type:
 
 ```console runnable
 $ cat > widen.ts <<'EOF'
@@ -154,7 +154,7 @@ explain: "Inference reasons about what can happen. A `const` is fixed at `\"go\"
 ```
 
 ```mistakes
-- **Annotating every local variable.** `const n: number = count()` is noise — the compiler infers it. Redundant annotations add work and drift out of date. Annotate parameters and public returns; infer locals.
+- **Annotating every local variable.** `const n: number = count()` is noise: the compiler infers it. Redundant annotations add work and drift out of date. Annotate parameters and public returns; infer locals.
 - **Thinking inference means \"no types.\"** Inferred code is fully typed; the types are just written by the compiler instead of by you. `const n = 42` is as strongly typed as `const n: number = 42`.
 - **Assuming an annotation is only documentation.** It is checked. A wrong annotation (`const port: number = \"8080\"`) is a compile error, which is the point.
 - **Being surprised a `let` lost the literal type.** `let` widens by design, because it can be reassigned. Use `const` when you want the literal type kept.
@@ -166,7 +166,7 @@ explain: "Inference reasons about what can happen. A `const` is fixed at `\"go\"
 id: ann-infer-vs-annotate
 title: Annotate only what needs it
 goal: |
-  Work in `~/lab/values-and-primitive-types/inference`. Write `rate.ts` with a function `perHour(total: number, hours: number)` that returns `total / hours`, and a `const result` assigned `perHour(100, 4)`. Annotate ONLY the two parameters — leave the return type and `result` to inference. Print `result`:
+  Work in `~/lab/values-and-primitive-types/inference`. Write `rate.ts` with a function `perHour(total: number, hours: number)` that returns `total / hours`, and a `const result` assigned `perHour(100, 4)`. Annotate ONLY the two parameters: leave the return type and `result` to inference. Print `result`:
 
   ```
   25
@@ -204,11 +204,11 @@ solution: |
 id: ann-catch-wrong
 title: Make an annotation catch a mismatch
 goal: |
-  Still in `~/lab/values-and-primitive-types/inference`, write `expect.ts` with a single `const limit` annotated as a `number` but mistakenly assigned the string `"50"`. Run `tsc --noEmit expect.ts`, capture the output into `report.txt`, and confirm it reported `TS2322` — the annotation catching the wrong value.
+  Still in `~/lab/values-and-primitive-types/inference`, write `expect.ts` with a single `const limit` annotated as a `number` but mistakenly assigned the string `"50"`. Run `tsc --noEmit expect.ts`, capture the output into `report.txt`, and confirm it reported `TS2322`, the annotation catching the wrong value.
 setup: |
   mkdir -p /home/learner/lab/values-and-primitive-types/inference
 hints:
-  - 'Write `const limit: number = "50"` — the annotation and the value disagree.'
+  - 'Write `const limit: number = "50"`: the annotation and the value disagree.'
   - 'Capture both streams: `tsc --noEmit expect.ts > report.txt 2>&1`.'
   - 'Add `|| true` since tsc exits non-zero on the error.'
 checks:

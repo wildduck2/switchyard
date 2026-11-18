@@ -1,7 +1,7 @@
 ---
 id: typing-props-and-children
 title: "Typing props and children"
-summary: "A component element is checked against the function behind it, and that function's first parameter — the props — is where the types live. This lesson types a component's props so the compiler catches a wrong attribute value (`TS2322`) and a missing required attribute (`TS2741`), then handles the special `children` prop: the content nested between a component's tags. A component only accepts children if its props type says so, typed as `ReactNode` to allow the full range of things JSX can nest — elements, strings, numbers, arrays, nothing — and a component that does not declare `children` rejects nested content outright."
+summary: "A component element is checked against the function behind it, and that function's first parameter, the props, is where the types live. This lesson types a component's props so the compiler catches a wrong attribute value (`TS2322`) and a missing required attribute (`TS2741`), then handles the special `children` prop: the content nested between a component's tags. A component only accepts children if its props type says so, typed as `ReactNode` to allow the full range of things JSX can nest (elements, strings, numbers, arrays, nothing), and a component that does not declare `children` rejects nested content outright."
 minutes: 26
 objectives:
   - "Type a component's props through its first function parameter"
@@ -10,9 +10,9 @@ objectives:
   - "Type the `children` prop with `ReactNode`"
   - "Explain why a component with no `children` in its props rejects nested content"
 sources:
-  - title: "TypeScript Handbook: JSX — Attribute type checking"
+  - title: "TypeScript Handbook: JSX (Attribute type checking)"
     url: https://www.typescriptlang.org/docs/handbook/jsx.html#attribute-type-checking
-  - title: "TypeScript Handbook: JSX — Children"
+  - title: "TypeScript Handbook: JSX (Children)"
     url: https://www.typescriptlang.org/docs/handbook/jsx.html#children-type-checking
   - title: "MDN: HTMLElement"
     url: https://developer.mozilla.org/en-US/docs/Web/API/HTMLElement
@@ -50,7 +50,7 @@ $ tsc --jsx react-jsx --noEmit badge.tsx
 badge.tsx(4,37): error TS2322: Type 'string' is not assignable to type 'number'.
 ```
 
-`count` is typed `number`, the JSX passed the string `"three"`, and the compiler rejects it with `TS2322` — the ordinary "not assignable" error, pointing at the attribute. The props object is where an element's contract is written; passing `count={3}` instead would type-check. An attribute is checked exactly as if you had called `Badge({ label: "msgs", count: "three" })` directly, because that is what the element compiles to.
+`count` is typed `number`, the JSX passed the string `"three"`, and the compiler rejects it with `TS2322`: the ordinary "not assignable" error, pointing at the attribute. The props object is where an element's contract is written; passing `count={3}` instead would type-check. An attribute is checked exactly as if you had called `Badge({ label: "msgs", count: "three" })` directly, because that is what the element compiles to.
 
 Leave out a required prop entirely and the error changes to name the one that is missing:
 
@@ -66,23 +66,23 @@ $ tsc --jsx react-jsx --noEmit missing.tsx
 missing.tsx(4,18): error TS2741: Property 'count' is missing in type '{ label: string; }' but required in type '{ label: string; count: number; }'.
 ```
 
-`TS2741` spells out the gap: the props you supplied were `{ label: string }`, the props required were `{ label: string; count: number }`, and `count` is the difference. To make a prop optional, mark it with `?` in the props type (`count?: number`), and then omitting it is fine — the same optional-property rule as any object type.
+`TS2741` spells out the gap: the props you supplied were `{ label: string }`, the props required were `{ label: string; count: number }`, and `count` is the difference. To make a prop optional, mark it with `?` in the props type (`count?: number`), and then omitting it is fine, the same optional-property rule as any object type.
 
 ```quiz
 id: tpc-prop-errors
 question: "A component's props are `{ title: string }`. You write `<Heading title={42} />`. Which error?"
 options:
-  - text: "`TS2322` — `number` is not assignable to the `string` the `title` prop requires"
+  - text: "`TS2322`: `number` is not assignable to the `string` the `title` prop requires"
     correct: true
-  - "`TS2741` — a property is missing"
-  - "`TS2339` — `title` does not exist"
+  - "`TS2741`: a property is missing"
+  - "`TS2339`: `title` does not exist"
   - "No error; JSX attributes are not type-checked"
 explain: "A prop given the wrong type is `TS2322`, not assignable. `TS2741` is for a *missing* required prop; here the prop is present but has the wrong type."
 ```
 
 ## The children prop
 
-The content nested between a component's opening and closing tags — `<Panel>this part</Panel>` — is delivered as a prop named `children`. A component only accepts children if its props type includes `children`, and the type you reach for is `ReactNode`: the union of everything JSX is allowed to nest, which is elements, strings, numbers, booleans, `null`, `undefined`, and arrays of those.
+The content nested between a component's opening and closing tags (`<Panel>this part</Panel>`) is delivered as a prop named `children`. A component only accepts children if its props type includes `children`, and the type you reach for is `ReactNode`: the union of everything JSX is allowed to nest, which is elements, strings, numbers, booleans, `null`, `undefined`, and arrays of those.
 
 ```console runnable
 $ cat > panel.tsx <<'EOF'
@@ -107,11 +107,11 @@ $ echo "exit $?"
 exit 0
 ```
 
-`Panel` declares `children: ReactNode`, so nesting a `<p>` inside `<Panel>` type-checks — the `<p>` becomes the `children` prop. `ReactNode` is deliberately wide because children can be almost anything: a single element here, but equally a string, a list mapped to elements, or nothing at all. For most container components it is exactly the right type.
+`Panel` declares `children: ReactNode`, so nesting a `<p>` inside `<Panel>` type-checks. The `<p>` becomes the `children` prop. `ReactNode` is deliberately wide because children can be almost anything: a single element here, but equally a string, a list mapped to elements, or nothing at all. For most container components it is exactly the right type.
 
 ## A component with no children rejects content
 
-The flip side is strict. If a component's props do not mention `children`, nesting content inside it is an error — the compiler will not let you pass a prop the component never declared:
+The flip side is strict. If a component's props do not mention `children`, nesting content inside it is an error. The compiler will not let you pass a prop the component never declared:
 
 ```console runnable
 $ cat > pill.tsx <<'EOF'
@@ -126,13 +126,13 @@ pill.tsx(4,18): error TS2322: Type '{ text: string; children: string; }' is not 
   Property 'children' does not exist on type 'IntrinsicAttributes & { text: string; }'.
 ```
 
-The message is precise: you handed the element `{ text: string; children: string }`, but `Pill`'s props are only `{ text: string }`, so `children` "does not exist" on them. A component is closed by default — it takes exactly the props it declares and no more. If you want it to wrap content, you add `children` to its props type on purpose. This explicitness is the point: a component's signature tells you at a glance whether it is a container or a leaf.
+The message is precise: you handed the element `{ text: string; children: string }`, but `Pill`'s props are only `{ text: string }`, so `children` "does not exist" on them. A component is closed by default. It takes exactly the props it declares and no more. If you want it to wrap content, you add `children` to its props type on purpose. This explicitness is the point: a component's signature tells you at a glance whether it is a container or a leaf.
 
 ```quiz
 id: tpc-children
 question: "You write `<Divider>text</Divider>`, but `Divider`'s props are `{ color: string }` with no `children`. What happens?"
 options:
-  - text: "An error — `children` is not a declared prop of `Divider`, so nesting content is rejected"
+  - text: "An error: `children` is not a declared prop of `Divider`, so nesting content is rejected"
     correct: true
   - "It works; `children` is always allowed"
   - "The text is silently ignored"
@@ -181,7 +181,7 @@ solution: |
 id: tpc-container
 title: A container that takes children
 goal: |
-  Still in `~/lab/jsx-and-tsx/props`, write `card.tsx` with a component `Card` whose props are `{ title: string; children: ReactNode }` (import `ReactNode` from `react`). Render a `<Card title="Hi">` with a nested `<p>` inside. It must type-check — proving the `children` prop is declared and accepts an element.
+  Still in `~/lab/jsx-and-tsx/props`, write `card.tsx` with a component `Card` whose props are `{ title: string; children: ReactNode }` (import `ReactNode` from `react`). Render a `<Card title="Hi">` with a nested `<p>` inside. It must type-check, proving the `children` prop is declared and accepts an element.
 setup: |
   mkdir -p /home/learner/lab/jsx-and-tsx/props
   cd /home/learner/lab/jsx-and-tsx/props && npm install --no-save --no-fund --no-audit @types/react @types/react-dom >/dev/null 2>&1
