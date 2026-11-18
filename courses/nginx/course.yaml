@@ -838,8 +838,28 @@ modules:
         objective: "Read what nginxconfig.io generates line by line, find what is out of date for nginx 1.31 (listen http2, OCSP stapling after Let's Encrypt ended OCSP, X-XSS-Protection, interest-cohort, proxy_http_version), what is risky (headers lost in a location, a wildcard redirect on the wrong certificate, hard-coded public resolvers, a dhparam file to make) and what does not fit nginx.org's layout, modernise a generated site until nginx -t is silent, and compare with Apache httpd, HAProxy, Caddy, Traefik, Envoy and the CDNs."
   - id: nginx-in-containers
     part: "Operations"
-    title: "Nginx in containers"
-    lessons: []
+    title: "nginx in containers"
+    outcome: "Run nginx in Docker the way the official image intends: choose among its tags, mainline and stable, Debian trixie and Alpine, alpine-slim, perl and otel, pin a version and a digest and know which tags move, and read what the image holds, nginx.org's packages in the node's layout, logs linked to the container's output and the nginx user 101; follow its entrypoint through /docker-entrypoint.d, the IPv6 listen script and its checksum rule, templates rendered with NGINX_ENVSUBST_* and the local resolvers, worker processes tuned to a CPU quota and NGINX_ENTRYPOINT_QUIET_LOGS, and keep environment variables for njs with the env directive; run it with a published port and bind mounts for content and conf.d, test and reload inside the container, read docker logs, and replace containers to upgrade, since a binary upgrade is not an option with daemon off; keep nginx as PID 1 with daemon off and exec, stop it gracefully with the image's SIGQUIT inside docker stop's timeout, see what a wrapper shell, SIGTERM and the timeout's SIGKILL do to downloads, and know what --init and tini add; run with least privilege, the nginx-unprivileged image on 8080 with its pid and temporary files in /tmp, --user, --read-only with tmpfs, --cap-drop ALL with only CHOWN, SETGID and SETUID for the official image and NET_BIND_SERVICE only below the unprivileged port start, and no-new-privileges; build images FROM nginx:1.31.8 with COPY, RUN nginx -t, a multi-stage static site and a HEALTHCHECK, add a dynamic module built --with-compat, and run nginx in front of an app with Compose on a user network, Docker's DNS at 127.0.0.11, resolve on upstream servers for replicas that come and go, and depends_on with health checks; and compare the containers of Apache httpd, HAProxy, Caddy, Traefik, Envoy, Chainguard and distroless images."
+    sandbox: { addons: [nginx, docker] }
+    lessons:
+      - id: the-official-image
+        title: "The official image"
+        objective: "Choose among the official image's tags and variants, pin a version and a digest and know which tags move, read the image's packages, layout, user, log links, entrypoint, command and stop signal, and weigh the Debian image against Alpine's smaller size and musl C library."
+      - id: the-entrypoint-and-templates
+        title: "The entrypoint and its templates"
+        objective: "Follow the entrypoint through /docker-entrypoint.d and exec, read what the IPv6 listen script changes and when its checksum rule skips it, render templates with NGINX_ENVSUBST_* and the local resolvers, tune worker processes to a CPU quota, quiet the entrypoint's log, add a script of your own, and keep environment variables for njs with the env directive."
+      - id: running-reloading-and-logs
+        title: "Running, reloading and logs"
+        objective: "Run nginx with a published port and bind mounts for the content and conf.d, test and reload inside the running container and poll for the result, avoid the single-file mount that keeps an old inode, read the access and error logs with docker logs and bound their size, and upgrade by replacing the container, since nginx ignores a binary upgrade with daemon off."
+      - id: pid-1-and-signals
+        title: "PID 1 and signals"
+        objective: "Keep nginx in the foreground as PID 1 with daemon off and exec, stop it gracefully with the image's SIGQUIT, see SIGTERM cut downloads and docker stop's timeout end in SIGKILL, fix a wrapper script that keeps signals from nginx, bound shutdown with stop timeouts and worker_shutdown_timeout, and know what --init and tini add."
+      - id: least-privilege-containers
+        title: "Least privilege in containers"
+        objective: "Run the nginx-unprivileged image on 8080 as uid 101 and an arbitrary uid, see why the official image fails under --user and --read-only and fix both with tmpfs mounts, drop every capability and add back only CHOWN, SETGID and SETUID, know when NET_BIND_SERVICE matters, read CapEff and CapBnd, and turn on no-new-privileges."
+      - id: building-images-and-compose
+        title: "Building images and Compose"
+        objective: "Build an image FROM nginx:1.31.8 with COPY and RUN nginx -t, a multi-stage static site with precompressed files and a HEALTHCHECK, add a dynamic module built --with-compat, run nginx in front of an app with Compose on a user network, resolve the app's replicas through Docker's DNS at 127.0.0.11 with resolve and a short valid time, order start-up with depends_on and health checks, and compare the containers of Apache httpd, HAProxy, Caddy, Traefik, Envoy, Chainguard and distroless images."
   - id: nginx-and-kubernetes
     part: "Operations"
     title: "Nginx and kubernetes"
@@ -847,7 +867,27 @@ modules:
   - id: apache-httpd-compared
     part: "nginx and the alternatives"
     title: "Apache httpd compared"
-    lessons: []
+    outcome: "Run Apache httpd 2.4 from Ubuntu's own package beside nginx and know where the two differ and why: Debian's layout with a2enmod, a2ensite and apache2ctl, a graceful restart that you poll after as you poll after an nginx reload, the three MPMs and why Ubuntu runs event unless mod_php forces prefork, MaxRequestWorkers and the memory each worker costs, virtual hosts and sections that merge in a fixed order where nginx picks one location, .htaccess files and their per-request cost, the module system, and the same site, TLS front and load-balanced proxy built on both and compared by status, headers and bodies. Then nginx in front of Apache with mod_remoteip, when to drop Apache, when to pick it, and how HAProxy, Caddy, Traefik and Envoy would do the same jobs."
+    sandbox: { addons: [nginx, nginx-compare] }
+    lessons:
+      - id: httpd-on-ubuntu
+        title: "Apache httpd on Ubuntu"
+        objective: "Name the Apache httpd version Ubuntu 26.04 ships and the upstream one, read Debian's /etc/apache2 layout (apache2.conf, ports.conf, envvars, the -available and -enabled folders), see why apache2 needs envvars and how nlab supplies them, run the packaged configuration on the lab port 8180, switch modules, sites and confs with a2enmod, a2ensite and a2enconf, inspect with apache2ctl -V, -S, -M and configtest, and compare Apache's signals and graceful restart with nginx's."
+      - id: processes-threads-and-mpms
+        title: "Processes, threads and MPMs"
+        objective: "Tell prefork, worker and event apart, see which one Ubuntu loads and why mod_php forces prefork while PHP-FPM leaves event free, read mpm_event.conf and size MaxRequestWorkers from the memory a worker costs, watch idle keep-alive connections in server-status on event and on prefork beside nginx's stub_status, and take light measurements with ab and hey without reading too much into them."
+      - id: virtual-hosts-and-sections
+        title: "Virtual hosts, sections and merging"
+        objective: "Write name-based virtual hosts with ServerName and ServerAlias, know which one answers an unknown name, grant a DocumentRoot outside /var/www, read how Directory, Files, Location and If sections merge in a fixed order where nginx chooses one location, and build the same static site on both servers, with a custom 404, a redirect and a security header compared by curl, minding Header always and add_header always."
+      - id: htaccess-and-converting-it
+        title: ".htaccess files and converting them"
+        objective: "Turn .htaccess files on with AllowOverride and narrow them with AllowOverrideList, see a change and a mistake take effect on the next request, measure what per-directory lookups cost and why nginx has no such file, move the rules into the virtual host, and convert the classic WordPress and front-controller rules to try_files, with FallbackResource as Apache's own one-line form."
+      - id: modules-tls-and-http2
+        title: "Modules, TLS and HTTP/2"
+        objective: "Tell static from shared modules with apache2 -l and apache2ctl -M, read a .load file's LoadModule and its Depends and Conflicts lines, know what apxs builds, map Apache's best-known modules to nginx's, put the same TLS front with HTTP/2 on both servers from a lab-CA certificate, see Apache's h2c upgrade, and compare mod_md with nginx's ACME module and ModSecurity's origin with its nginx connector."
+      - id: the-same-proxy-on-both
+        title: "The same proxy, and when to pick Apache"
+        objective: "Build the same two-member load-balanced proxy on both servers with mod_proxy_balancer and an upstream group, compare the Host and X-Forwarded headers each sends, watch mod_proxy_hcheck take a sick member out where open-source nginx keeps sending, put nginx in front of Apache with mod_remoteip so Apache sees the real client, and decide when to drop Apache, when to pick it, and how HAProxy, Caddy, Traefik and Envoy would do the same site and proxy."
   - id: haproxy-compared
     part: "nginx and the alternatives"
     title: "Haproxy compared"
