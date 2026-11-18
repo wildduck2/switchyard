@@ -1064,11 +1064,31 @@ modules:
         objective: "Measure the same small job, a 1 KB file and a proxied 1 KB answer from labapp, on nginx, Caddy, HAProxy and Traefik with one CPU's worth of threads each, with warm-up, interleaved rounds, the CPU quota and throttling in view and the CPU time each server used, and read the results and published benchmarks for what they can and cannot say."
       - id: what-the-usage-numbers-say
         title: "What the usage numbers say"
-        objective: "Read W3Techs and Netcraft for what they count (sites, active sites, top sites, domains, computers), explain the Cloudflare effect and why HAProxy and Envoy are nearly invisible to surveys, know what the Stack Overflow and CNCF surveys do and do not measure, date every figure and say how fast it goes stale, and see on the node which Server header each product sends."
+        objective: "Read W3Techs and Netcraft for what they count (sites, active sites, top sites, domains, computers), explain the Cloudflare effect and why HAProxy is invisible to surveys while Envoy is not, know what the Stack Overflow and CNCF surveys do and do not measure, date every figure and say how fast it goes stale, and see on the node which Server header each product sends."
       - id: migrating-and-running-two
         title: "Migrating and running two side by side"
         objective: "Plan a migration from Apache httpd to nginx, from ingress-nginx to the Gateway API, and from nginx to Caddy or back, run the old and the new server side by side behind nginx with a split_clients share that keeps each user on one side, raise the share and roll it back with a reload, and finish with a decision table for every job and how the other products and the CDNs and cloud load balancers split traffic."
   - id: capstone
     part: "Capstone"
     title: "Capstone"
-    lessons: []
+    outcome: "Build one production front door for www.example.test on a single node, stage by stage, from the pieces of this course: a written requirements list turned into a smoke test, a layout of conf.d files per concern, snippets and per-route files; a certificate from an ACME CA (Pebble) through nginx's ACME module, the redirect to HTTPS, HSTS, modern TLS settings and HTTP/3 on UDP 443; static files with caching headers and compression, an API proxied to a balanced group with retries, a backup and a health script, and a PHP-FPM route; a proxy cache with a status header and stale answers on errors; per-client request and connection limits answering 429; a JSON access log with upstream timings, stub_status and the Prometheus exporter; a configuration change and a binary upgrade under load with no failed request; and a failure drill that breaks a back end, freezes one, removes the cache directory, pushes a configuration nginx refuses and makes the CA ask for a new certificate, finding each in the logs and metrics and proving the door healthy again. The module ends with how Caddy, HAProxy, Traefik and Envoy would build the same door."
+    sandbox: { addons: [nginx, nginx-apps] }
+    lessons:
+      - id: the-plan-and-the-skeleton
+        title: "The plan and the skeleton"
+        objective: "Write the front door's requirements down and turn them into a smoke test that fails until each one is built, lay out the configuration as numbered conf.d files per concern, snippets and per-route files in front.d, start the site, three back ends and PHP-FPM, and serve a first plain-HTTP skeleton with caching headers, compression and a health page."
+      - id: tls-from-acme-and-http3
+        title: "TLS from ACME, and HTTP/3"
+        objective: "Get the front door's certificate from Pebble with the ACME module, redirect port 80 to HTTPS while the module answers the CA's challenges, set TLS 1.2 and 1.3 with a shared session cache, send HSTS and the other security headers on every response with add_header_inherit merge, say why there is no OCSP stapling, and serve HTTP/3 on UDP 443 with an Alt-Svc header, checked with openssl s_client -quic."
+      - id: routes-and-failover
+        title: "Routes, load balancing and failover"
+        objective: "Proxy /api/ to an upstream group with a zone, max_fails and fail_timeout, a backup server, the forwarded headers, short timeouts and retries bounded by proxy_next_upstream_tries and proxy_next_upstream_timeout, send /account/ to PHP-FPM through one front controller, and prove failover with nlab kill and nlab sick, the second with an open-source health script because active checks are NGINX Plus only."
+      - id: caching-and-rate-limits
+        title: "Caching and rate limits"
+        objective: "Cache the API's cacheable GET answers under a key of scheme, host and URI, show HIT and MISS in an X-Cache header, serve stale copies when every back end fails, limit each client to 10 requests a second with a burst of 20 and to 10 requests at once, both answering 429, and tell the two limits apart in the error log."
+      - id: logs-metrics-and-upgrades
+        title: "Logs, metrics and a zero-downtime upgrade"
+        objective: "Write a JSON access log with upstream timings, cache and limit results and a request ID, read it with jq, publish stub_status on a private port for prometheus-nginx-exporter, then make a configuration change and a binary upgrade to nginx-debug with USR2, WINCH and QUIT while hey sends a steady load, and prove from hey's report that no request failed."
+      - id: the-failure-drill
+        title: "The failure drill"
+        objective: "Break the front door five ways, a dead back end, a frozen one, a deleted cache directory, a configuration nginx -t refuses, and a certificate its CA wants replaced, then for each read the symptom, find it in the JSON log, the error log and the metrics with the method of the troubleshooting module, fix it, and prove the door healthy again with the smoke test; and compare the whole door with Caddy, HAProxy, Traefik and Envoy."
