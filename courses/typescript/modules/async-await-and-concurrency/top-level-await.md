@@ -45,7 +45,20 @@ script.ts(1,16): error TS1375: 'await' expressions are only allowed at the top l
 
 `TS1375` is unusually helpful, because it says exactly what is wrong and how to fix it. The position `(1,16)` points at the `await`. A file with no `import` or `export` is a *script*, and top-level `await` is allowed only in a *module*. The fix it names is to add `export {}`, an export of nothing whose only job is to make the file a module.
 
-Node runs `script.ts` anyway and prints `42`. When there is no `type` field in a `package.json` to go by, Node looks for module syntax such as top-level `await` and runs the file as an ES module if it finds any. The compiler, with its default settings, treats the same file as a script. Setting the `moduleDetection` option to `force` makes the compiler treat every file as a module, and then `script.ts` compiles too.
+Node runs `script.ts` anyway:
+
+```console runnable
+$ node script.ts
+(node:26593) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///home/learner/lab/async-await-and-concurrency/tla/script.ts is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to /home/learner/lab/package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+42
+```
+
+The last line, `42`, is the output of the program. The four lines above it are a warning that Node writes to stderr. The `package.json` in `~/lab` has no `type` field, so Node first tries to run the file as CommonJS. Top-level `await` is not valid CommonJS, so Node looks for module syntax, finds the `await` and runs the file again as an ES module. The warning says that this second parse costs time, and that a `"type": "module"` field in `/home/learner/lab/package.json` would remove it. The last line suggests `--trace-warnings`, which prints the stack trace of the warning. You can leave the warning alone in this lab.
+
+The compiler, with its default settings, treats the same file as a script. Setting the `moduleDetection` option to `force` makes the compiler treat every file as a module, and then `script.ts` compiles too.
 
 ## The fix is to make it a module
 
@@ -69,8 +82,14 @@ exit 0
 
 ```console runnable
 $ node module.ts
+(node:26594) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///home/learner/lab/async-await-and-concurrency/tla/module.ts is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to /home/learner/lab/package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
 42
 ```
+
+Node prints the same warning as for `script.ts`, because `~/lab/package.json` still has no `type` field, and then the value `42`.
 
 `export {}` is the smallest change, but any real `import` or `export` does the same. If the file already imports something or exports a value, it is already a module and top-level await works. You need the empty `export {}` only when a file has nothing else to import or export.
 
@@ -104,10 +123,14 @@ export const region = settings.region
 EOF
 
 $ node init.ts
+(node:26595) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///home/learner/lab/async-await-and-concurrency/tla/init.ts is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to /home/learner/lab/package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
 region: eu-west
 ```
 
-The module awaits `loadSettings()` at the top level and then exports `region`, a plain string that is already resolved. A file that imports `region` from this module gets the finished value, never a pending promise, because the import waits for the top-level await of this module to complete first.
+After the same warning, the program prints `region: eu-west`. The module awaits `loadSettings()` at the top level and then exports `region`, a plain string that is already resolved. A file that imports `region` from this module gets the finished value, never a pending promise, because the import waits for the top-level await of this module to complete first.
 
 That waiting is the one cost to know. A module with top-level await becomes an *async module*, and every module that imports it pauses until its top-level awaits settle. For startup work that the importers depend on, that is right. For something slow that the exports do not need, it delays every importer, so keep top-level await for setup that the exports of the module require.
 

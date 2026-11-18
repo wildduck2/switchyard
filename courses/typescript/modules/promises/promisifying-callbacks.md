@@ -118,8 +118,14 @@ lookupAsync(7).then((row) => console.log("row:", row))
 EOF
 
 $ node auto.ts
+(node:26537) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///home/learner/lab/promises/wrap/auto.ts is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to /home/learner/lab/package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
 row: row-7
 ```
+
+The first four lines are a warning that Node writes to stderr, and the program prints only `row: row-7`. The `package.json` in `~/lab` has no `type` field, and the `import` line is not valid CommonJS, so Node runs the file again as an ES module and warns that the second parse costs time. A `"type": "module"` field in that `package.json` would remove the warning, and [[typing-node]] covers that field.
 
 `promisify(lookup)` returns a new function that takes the arguments of the original except the callback, here only `id`, and returns a `Promise`. It supplies the callback for you and sends `err` to `reject` and `value` to `resolve`, exactly as the hand-written wrapper did. Most of the callback APIs in Node also come in a version that returns promises, such as `fs.promises`, so use those first and keep `util.promisify` for callback code from other libraries.
 

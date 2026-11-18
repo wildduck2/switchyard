@@ -117,8 +117,14 @@ export {}
 EOF
 
 $ node modglobal.ts
+(node:26305) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///home/learner/lab/closures-and-scope/iife/modglobal.ts is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to /home/learner/lab/package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
 undefined
 ```
+
+The first four lines are a warning that Node writes to stderr, and only the last line, `undefined`, comes from the program. The `package.json` in `~/lab` has no `type` field, so Node first tries to run the file as CommonJS. The `export {}` line is not valid CommonJS, so Node runs the file again as an ES module and warns that the second parse costs time. A `"type": "module"` field in that `package.json` would remove the warning, and [[typing-node]] covers that field.
 
 `secret` is a top-level `const` in a module, and `globalThis.secret` is `undefined`, so the binding did not become a property of the global object. This check alone does not prove that the name is private, because a top-level `const` never becomes a property of `globalThis`, even in a script. `node` prints `undefined` for this file without the `export {}` line too. What makes the name private is that the file is a module. The `export {}` line marks it as one for TypeScript, which treats a file with no `import` or `export` as a script. All script files share one global scope, so two script files that both declare `const version` fail to compile with `TS2451: Cannot redeclare block-scoped variable 'version'`. [[modules]] covers the rule that tells a module from a script.
 
