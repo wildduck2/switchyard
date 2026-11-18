@@ -32,6 +32,15 @@ if (!out.success) {
 
 fs.chmodSync(path.join(dist, "runner.js"), 0o755)
 fs.cpSync(path.join(repo, "sandboxes"), profiles, { recursive: true })
+// Each file's mode comes from git, not from the disk: a file-sync tool can hand a checkout back
+// with every file executable, and the package would ship whatever mode it found. Outside a git
+// checkout the disk is all there is.
+const tracked = Bun.spawnSync(["git", "ls-files", "-s", "-z", "--", "sandboxes"], { cwd: repo })
+if (tracked.exitCode === 0)
+  for (const entry of tracked.stdout.toString().split("\0")) {
+    const m = /^(100755|100644) \S+ \d\t(.+)$/.exec(entry)
+    if (m && fs.existsSync(path.join(dist, m[2]))) fs.chmodSync(path.join(dist, m[2]), m[1] === "100755" ? 0o755 : 0o644)
+  }
 // npm only packs from the package folder, and the licence lives at the repo root
 fs.copyFileSync(path.join(repo, "LICENSE"), path.join(here, "LICENSE"))
 

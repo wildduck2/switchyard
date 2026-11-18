@@ -13,7 +13,7 @@
     },
     "apps/runner": {
       "name": "switchyard-runner",
-      "version": "0.3.0",
+      "version": "0.4.1",
       "bin": {
         "switchyard-runner": "dist/runner.js",
       },
