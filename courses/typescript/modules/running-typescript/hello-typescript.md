@@ -9,6 +9,7 @@ objectives:
   - Explain that tsc's job is to check types and emit JavaScript, two separate things
   - Trigger a type error and read its file, line, code and message
   - Know that tsc emits JavaScript even when type-checking fails, and why
+  - Recognize a clash with a browser global such as `name`, and why a file without imports can have one
 sources:
   - title: "TypeScript Handbook: TypeScript for the New Programmer"
     url: https://www.typescriptlang.org/docs/handbook/typescript-from-scratch.html
@@ -168,11 +169,75 @@ three
 
 JavaScript did exactly what the code said: it put the string `"three"` into `count` and printed it. No error, no complaint. In plain JavaScript a variable has no fixed type, so reassigning a number variable to a string is allowed, and a bug like this surfaces only later — when something does arithmetic on `count`, gets `NaN`, and you spend an afternoon tracing where a number turned into text. The `: number` annotation moved that discovery from runtime, far from the cause, to compile time, at the exact line. That trade — a moment of strictness now against a mystery later — is the whole reason the language exists.
 
+## A name that is already taken
+
+One name is worth steering clear of for a first variable, and the way it fails says something about what `tsc` checks a file against. Call the constant `name` and compile:
+
+```console runnable
+$ cat > taken.ts <<'EOF'
+const name: string = "Ada"
+console.log(`Hi, ${name}!`)
+EOF
+
+$ tsc taken.ts
+taken.ts:1:7 - error TS2451: Cannot redeclare block-scoped variable 'name'.
+
+1 const name: string = "Ada"
+        ~~~~
+
+  ../../../../../usr/local/lib/node_modules/typescript/node_modules/@typescript/typescript-linux-x64/lib/lib.dom.d.ts:43468:15 - 'name' was also declared here.
+    43468 declare const name: void;
+                        ~~~~
+
+../../../../../usr/local/lib/node_modules/typescript/node_modules/@typescript/typescript-linux-x64/lib/lib.dom.d.ts:43468:15 - error TS2451: Cannot redeclare block-scoped variable 'name'.
+
+43468 declare const name: void;
+                    ~~~~
+
+  taken.ts:1:7 - 'name' was also declared here.
+    1 const name: string = "Ada"
+            ~~~~
+
+
+Found 2 errors in 2 files.
+
+Errors  Files
+     1  taken.ts:1
+     1  ../../../../../usr/local/lib/node_modules/typescript/node_modules/@typescript/typescript-linux-x64/lib/lib.dom.d.ts:43468
+```
+
+This is the long form `tsc` prints into a terminal. Each error names its place as `file:line:column`, quotes the line, and underlines the culprit with `~~~~`; an indented line under it points at a second place involved in the same error, and the table at the end counts errors per file. The one-line form earlier in this lesson, `count.ts(2,1): error TS2322: ...`, is the same report as `tsc` writes it into a pipe or a file, which is how this course shows most errors. `tsc --pretty false taken.ts` asks for the one-line form in a terminal too:
+
+```console runnable
+$ tsc --pretty false taken.ts
+taken.ts(1,7): error TS2451: Cannot redeclare block-scoped variable 'name'.
+../../../../../usr/local/lib/node_modules/typescript/node_modules/@typescript/typescript-linux-x64/lib/lib.dom.d.ts(43468,15): error TS2451: Cannot redeclare block-scoped variable 'name'.
+```
+
+Both forms say one thing twice. **`TS2451`** is *Cannot redeclare block-scoped variable*: a `const` or `let` declared a second time in the same scope. The first error points at your `name`, line 1, column 7. The second place is line 43468 of **`lib.dom.d.ts`**, a file inside the TypeScript install that describes the globals a browser page has. A browser window has a `name` property that a page can read as a plain global, `name`, and that file declares it, as `void` so that using it by accident is an error. The second error is the same clash reported from the library's side, which is why one mistake counts as 2 errors in 2 files. The path starts with `../../../../../` only because `tsc` writes it relative to the folder you ran it in.
+
+Why does your file share a scope with the browser's globals at all? A `.ts` file with no `import` and no `export` is a **script**, and every name declared at the top of a script is global, in the same namespace as those built-in declarations. `tsc` given just a file name checks it against the browser's globals as well as JavaScript's own, so `name`, `status`, `top`, `length`, `event` and a few dozen other ordinary words are already taken. [[ambient-and-global-types]] comes back to scripts and the global scope, and the ways out of it. For a first program, the way out is another name:
+
+```console runnable
+$ cat > taken.ts <<'EOF'
+const learner: string = "Ada"
+console.log(`Hi, ${learner}!`)
+EOF
+
+$ tsc taken.ts
+
+$ node taken.js
+Hi, Ada!
+```
+
+No output from `tsc` means no errors: it wrote `taken.js` and had nothing to report.
+
 ```mistakes
 - **Thinking a type error stopped the build.** By default `tsc` still writes the `.js`. The non-zero exit status is the real signal; the file being present is not a sign of success. Turn on `noEmitOnError` when you want errors to block output.
 - **Looking for the types in the output.** They are gone on purpose. `: string` and `: number` exist only while the compiler runs; the emitted JavaScript has no trace of them.
 - **Running the `.ts` file with the wrong tool and blaming the file.** `node hello.js` runs the compiled output; the source is `hello.ts`. The next lesson shows how to run the `.ts` directly, which is different again.
 - **Reading only the message and not the code.** `TS2322` is stable and searchable; the English wording changes between releases. When you look an error up, look up the code.
+- **Calling a top-level constant `name`.** In a file with no `import` or `export` it clashes with the browser's global `name`, and `tsc` reports `TS2451` against `lib.dom.d.ts`, a file you never wrote. Pick another name, such as `learner`.
 ```
 
 ## Practice
@@ -185,18 +250,22 @@ title: Compile and run a greeting
 goal: |
   Work in `~/lab/running-typescript/hello-typescript`.
 
-  Write a file `greet.ts` that declares a `const name` annotated as a `string`, set to your own choice of name, and then prints exactly `Hi, <name>, welcome to TypeScript.` using a template literal — with your name in place of `<name>`.
+  Write a file `greet.ts` that declares a `const learner` annotated as a `string`, set to your own choice of name, and then prints exactly `Hi, <name>, welcome to TypeScript.` using a template literal — with your name in place of `<name>`.
 
-  Compile it with `tsc` so that `greet.js` appears beside it, then run `greet.js` with node.
+  Compile it with `tsc` so that `greet.js` appears beside it with no errors, then run `greet.js` with node.
 setup: |
   mkdir -p /home/learner/lab/running-typescript/hello-typescript
 hints:
-  - 'A template literal uses backticks and `${name}` to drop the value in: `` `Hi, ${name}, welcome to TypeScript.` ``.'
+  - 'A template literal uses backticks and `${learner}` to drop the value in: `` `Hi, ${learner}, welcome to TypeScript.` ``.'
+  - 'If `tsc` reports `TS2451` for `name`, the constant is clashing with the browser global of that name; call it `learner`, as the section on a name that is already taken shows.'
   - '`tsc greet.ts` writes `greet.js`; there is no separate step to ask for output.'
   - 'Run the compiled file, not the source: `node greet.js`.'
 checks:
-  - name: greet.ts annotates name as a string
-    run: cd /home/learner/lab/running-typescript/hello-typescript && grep -Eq 'const[[:space:]]+name[[:space:]]*:[[:space:]]*string' greet.ts && echo ok
+  - name: greet.ts annotates learner as a string
+    run: cd /home/learner/lab/running-typescript/hello-typescript && grep -Eq 'const[[:space:]]+learner[[:space:]]*:[[:space:]]*string' greet.ts && echo ok
+    expect: ok
+  - name: greet.ts compiles with no errors
+    run: cd /home/learner/lab/running-typescript/hello-typescript && tsc --noEmit --pretty false greet.ts && echo ok
     expect: ok
   - name: greet.js was produced by the compiler
     run: cd /home/learner/lab/running-typescript/hello-typescript && test -f greet.js && echo ok
@@ -207,8 +276,8 @@ checks:
 solution: |
   cd ~/lab/running-typescript/hello-typescript
   cat > greet.ts <<'EOF'
-  const name: string = "Ada"
-  console.log(`Hi, ${name}, welcome to TypeScript.`)
+  const learner: string = "Ada"
+  console.log(`Hi, ${learner}, welcome to TypeScript.`)
   EOF
   tsc greet.ts
   node greet.js
