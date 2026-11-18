@@ -1,0 +1,407 @@
+id: apache-httpd-compared-exam
+title: "[[apache-httpd-compared]] exam: Apache httpd compared"
+intro: |
+  The theory part draws 15 of a pool of 22 questions on Apache's MPMs, virtual hosts and configuration sections, .htaccess files and converting them, modules, TLS and HTTP/2, and proxying and balancing next to nginx. The practical part asks you to build the same site on both servers, serve a single-page app whose .htaccess Apache keeps reading and nginx replaces, and balance two back ends on Apache with an active health check.
+passPercent: 80
+minutes: 25
+draw: 15
+
+questions:
+  - id: e-default-mpm
+    question: "Which MPM does Ubuntu's Apache load on a fresh install?"
+    options:
+      - "prefork, one process per connection"
+      - text: "event: threads in each process, and a listener thread that holds idle keep-alive connections"
+        correct: true
+      - "worker, with no listener thread"
+      - "All three at once, one per port"
+    explain: "`sudo apache2ctl -V` prints it on the Server MPM line. Exactly one mpm_*.load is enabled at a time."
+
+  - id: e-event-idle
+    question: "On the event MPM, 50 clients keep connections open and send nothing. How many worker threads do they hold?"
+    options:
+      - "50, one each"
+      - text: "None: the listener thread watches them, and server-status counts them as ConnsAsyncKeepAlive"
+        correct: true
+      - "50 processes"
+      - "25, two connections per thread"
+    explain: "On prefork each would hold a whole process in state K. nginx's stub_status counts them as Waiting."
+
+  - id: e-mod-php
+    question: "Why does mod_php from a distribution package need the prefork MPM?"
+    options:
+      - text: "It is built without thread safety, so it must run one request per process"
+        correct: true
+      - "event does not serve .php files"
+      - "mod_php needs HTTP/2, which only prefork offers"
+      - "It does not; event is the recommended MPM for mod_php"
+    explain: "PHP-FPM behind mod_proxy_fcgi takes PHP out of Apache's processes, and Apache can keep event."
+
+  - id: e-sizing
+    question: "Prefork children with mod_php use about 60 MB each and MaxRequestWorkers is 150. The machine can give Apache 4 GB. What happens under full load, and what is the fix?"
+    options:
+      - text: "150 × 60 MB is about 9 GB, so the machine swaps; lower MaxRequestWorkers to about 65, or move PHP to PHP-FPM"
+        correct: true
+      - "Nothing; the children share all their memory"
+      - "Apache refuses to start"
+      - "Raise MaxRequestWorkers so that requests finish sooner"
+    explain: "Apache's tuning guide: never let the server swap; divide the memory you can give Apache by the size of a worker."
+
+  - id: e-graceful
+    question: "Which signal to Apache's parent process is the twin of `nginx -s reload`, and what does HUP do instead?"
+    options:
+      - text: "USR1, a graceful restart that lets the children finish their requests; HUP restarts at once and ends them"
+        correct: true
+      - "HUP; USR1 reopens the log files"
+      - "QUIT; HUP stops the server"
+      - "TERM; USR1 is ignored"
+    explain: "To nginx, USR1 means reopen the log files."
+
+  - id: e-default-vhost
+    question: "`000-default.conf` and `shop.conf` both use `<VirtualHost *:8180>`. A request arrives with `Host: 192.0.2.10:8180`. Which site answers?"
+    options:
+      - text: "000-default, the first virtual host listed for that address and port"
+        correct: true
+      - "shop.conf, the newer file"
+      - "Neither: Apache answers 400"
+      - "The one whose DocumentRoot sorts first"
+    explain: "With no matching ServerName or ServerAlias, the first listed wins, which is why Debian names its default site 000-default. nginx uses the default_server, or the first server for the port."
+
+  - id: e-merge
+    question: "`<Directory /srv/site/admin>` has `Require all granted`, and `<Location /admin>` has `Require all denied`. What does a request for /admin/report.html get?"
+    options:
+      - text: "403: Location sections merge after Directory sections, so the denial wins"
+        correct: true
+      - "200: the Directory section is more specific"
+      - "It depends on which section comes first in the file"
+      - "500: the sections conflict"
+    explain: "Apache merges every matching section in a fixed order; nginx picks a single location and uses only its settings."
+
+  - id: e-header-always
+    question: "Which Apache line puts `X-Frame-Options: DENY` on ordinary pages and also on the 301 that a `Redirect` line produces?"
+    options:
+      - text: 'Header always set X-Frame-Options "DENY"'
+        correct: true
+      - 'Header set X-Frame-Options "DENY"'
+      - 'RequestHeader set X-Frame-Options "DENY"'
+      - 'SetEnv X-Frame-Options "DENY"'
+    explain: "Plain Header uses the onsuccess table, which a redirect Apache makes itself does not get. nginx's add_header covers a 301 without always, and needs always for a 404."
+
+  - id: e-htaccess-walk
+    question: "`AllowOverride All` is set on /home/learner/lab and `None` above it. How many .htaccess files does Apache look for on a request that maps to /home/learner/lab/www/img/logo.png?"
+    options:
+      - text: "Three: in lab, www and img, whether they exist or not"
+        correct: true
+      - "One, the nearest"
+      - "Six, from / down"
+      - "None after the first request, which caches them"
+    explain: "It looks on every request. That is the cost AllowOverride None saves."
+
+  - id: e-htaccess-live
+    question: "A customer edits the .htaccess file in their site's folder. When does Apache apply the change, and who has to reload the server?"
+    options:
+      - text: "On the next request, and nobody: the file is read on every request"
+        correct: true
+      - "After a graceful restart by the administrator"
+      - "After apache2ctl configtest"
+      - "When KeepAliveTimeout expires"
+    explain: "nginx has no per-directory files: every change goes into its configuration and takes a reload."
+
+  - id: e-try-files
+    question: "An .htaccess file has `RewriteCond %{REQUEST_FILENAME} !-f`, `RewriteCond %{REQUEST_FILENAME} !-d` and `RewriteRule . /index.html [L]`. What is the nginx equivalent?"
+    options:
+      - text: "try_files $uri $uri/ /index.html;"
+        correct: true
+      - "rewrite ^ /index.html last;"
+      - "index index.html;"
+      - "error_page 404 /index.html;"
+    explain: "The file, else the folder, else the shell. A plain rewrite would send real files to the shell too, and error_page would answer with status 404."
+
+  - id: e-ht-deny
+    question: "A site moves from Apache to nginx with its .htaccess files still in the folders. What should the nginx server add?"
+    options:
+      - text: "location ~ /\\.ht { deny all; }, because nginx would serve them as ordinary files"
+        correct: true
+      - "Nothing: nginx never serves files whose names start with a dot"
+      - "AllowOverride None;"
+      - "include .htaccess;"
+    explain: "Apache's packaged apache2.conf denies files matching ^\\.ht; nginx has no such rule unless you write it."
+
+  - id: e-dso
+    question: "What is the difference between `apache2 -l` and `apache2ctl -M`?"
+    options:
+      - text: "-l lists the modules compiled into the binary; -M lists every loaded module, the shared ones from LoadModule lines included"
+        correct: true
+      - "They print the same list"
+      - "-l lists the enabled sites; -M lists the modules"
+      - "-M lists only the modules that failed to load"
+    explain: "On Ubuntu only a handful are compiled in, mod_so among them; the rest are shared objects that a2enmod enables."
+
+  - id: e-tls-vhost
+    question: "Which two directives in a `<VirtualHost *:8443>`, besides the certificate lines, turn on TLS and offer HTTP/2 through ALPN?"
+    options:
+      - text: "SSLEngine on and Protocols h2 http/1.1"
+        correct: true
+      - "Listen 8443 ssl and H2Direct on"
+      - "SSLProtocol h2 and SSLEngine optional"
+      - "LoadModule ssl_module and Protocols h2c"
+    explain: "Together they are nginx's `listen 443 ssl;` with `http2 on;`."
+
+  - id: e-md
+    question: "Apache renews a Let's Encrypt certificate through mod_md. When does it start serving the new one?"
+    options:
+      - text: "At the next restart or graceful restart; until then it waits in a staging area"
+        correct: true
+      - "At once, with no restart"
+      - "When the old certificate expires"
+      - "Never; mod_md only warns"
+    explain: "MDMessageCmd can trigger the graceful restart. nginx's ACME module serves a renewed certificate without a reload."
+
+  - id: e-proxy-host
+    question: "Apache proxies with `ProxyPass \"/\" \"balancer://apps/\"` and the default settings. The back end builds links from the Host header, and they point at 127.0.0.1:8082. Why, and what fixes it?"
+    options:
+      - text: "Apache sends the member's address as Host; ProxyPreserveHost On passes the client's"
+        correct: true
+      - "The back end ignores Host; set ServerName"
+      - "X-Forwarded-Host is missing; enable mod_headers"
+      - "The balancer rewrites Host; use lbmethod_bytraffic"
+    explain: "The back end could also read X-Forwarded-Host, which mod_proxy adds. nginx's equivalent is proxy_set_header Host $host."
+
+  - id: e-xfp
+    question: "Which of these headers does mod_proxy_http not add to proxied requests by itself?"
+    options:
+      - "X-Forwarded-For"
+      - "X-Forwarded-Host"
+      - "X-Forwarded-Server"
+      - text: "X-Forwarded-Proto"
+        correct: true
+    explain: "Add it with RequestHeader set X-Forwarded-Proto. nginx adds none of them unless proxy_set_header says so."
+
+  - id: e-hcheck
+    question: "A balancer member answers / with 200 but /health with 503. Which server stops sending it requests with what its open-source edition has?"
+    options:
+      - text: "Apache, with mod_proxy_hcheck's hcuri=/health on the member; open-source nginx only counts failed real requests"
+        correct: true
+      - "nginx, through max_fails"
+      - "Both, through passive checks"
+      - "Neither"
+    explain: "Active health checks are an NGINX Plus feature; mod_proxy_hcheck has been part of Apache since 2.4.21."
+
+  - id: e-remoteip
+    question: "nginx at 127.0.0.1 proxies to Apache and appends the client to X-Forwarded-For. Apache has `RemoteIPHeader X-Forwarded-For` and `RemoteIPInternalProxy 127.0.0.1`. A client at 127.0.0.2 sends `X-Forwarded-For: 192.0.2.66`. Which address does Apache take as the client?"
+    options:
+      - text: "127.0.0.2: it trusts nginx to report it, and stops there because 127.0.0.2 is not a trusted proxy"
+        correct: true
+      - "192.0.2.66, the leftmost address"
+      - "127.0.0.1, the peer"
+      - "None; the request is refused"
+    explain: "mod_remoteip reads the list right to left. Without a proxy line it would trust every host that sends the header."
+
+  - id: e-pick
+    question: "Which is a good reason to keep Apache rather than move a server to nginx?"
+    options:
+      - text: "Customers change their own rules in .htaccess files without access to the server's configuration"
+        correct: true
+      - "It serves only static files"
+      - "It runs PHP through PHP-FPM"
+      - "It terminates TLS for one site"
+    explain: "Per-directory configuration and applications built as Apache modules are reasons; the rest any server in this part does."
+
+  - id: e-cmd-a2enmod
+    kind: command
+    question: "Enable the rewrite and headers modules with Debian's tool, as root through sudo."
+    accept:
+      - sudo a2enmod rewrite headers
+      - sudo a2enmod headers rewrite
+    pattern: '^sudo a2enmod (-q )?(rewrite headers|headers rewrite)$'
+    placeholder: sudo a2enmod …
+
+  - id: e-cmd-proxypass
+    kind: command
+    question: "Write the mod_proxy line that sends every path of the site to the balancer `balancer://apps`."
+    accept:
+      - 'ProxyPass "/" "balancer://apps/"'
+      - ProxyPass / balancer://apps/
+    pattern: '^ProxyPass ("/"|/) ("balancer://apps/"|balancer://apps/)$'
+    placeholder: ProxyPass …
+
+practical:
+  intro: |
+    Starting resets the sandbox and starts Apache on port 8180 with Ubuntu's packaged configuration, as in the lessons, beside nginx on port 80. It also writes the sites under `~/lab` and starts the back ends `app1` and `app2` on 127.0.0.1:8081 and 8082, with `app1` sick. After changing an Apache site, run `sudo apache2ctl configtest` and a graceful restart, `kill -USR1 "$(cat /var/lib/nlab/run/apache/apache2.pid)"`; after enabling a module, a full restart, `nlab start apache /etc/apache2/apache2.conf`. For nginx, `sudo nginx -t && sudo nginx -s reload`.
+  setup: |
+    mkdir -p /home/learner/lab/www /home/learner/lab/app
+    echo 'Exam site' > /home/learner/lab/www/index.html
+    echo 'Not here' > /home/learner/lab/www/404.html
+    echo 'The new page' > /home/learner/lab/www/new.html
+    echo 'App shell' > /home/learner/lab/app/index.html
+    echo '/* app styles */' > /home/learner/lab/app/app.css
+    printf '%s\n' 'RewriteEngine On' 'RewriteRule ^legacy$ /orders [R=301,L]' 'RewriteCond %{REQUEST_FILENAME} !-f' 'RewriteCond %{REQUEST_FILENAME} !-d' 'RewriteRule . /index.html [L]' > /home/learner/lab/app/.htaccess
+    nlab backends 2 > /dev/null
+    nlab sick app1 > /dev/null
+    @include shared/apache-on-8180.sh
+  tasks:
+    - id: p-same-site
+      title: The same site on both servers
+      goal: |
+        Serve `/home/learner/lab/www` for `www.example.test` on **both** servers: nginx on port 80 in `/etc/nginx/conf.d/www.conf`, Apache on 8180 in `/etc/apache2/sites-available/www.conf`. On both:
+
+        - a missing page answers 404 with the page `404.html`;
+        - `/old` answers a permanent redirect to `/new.html`;
+        - every response, the 404 and the 301 included, carries `X-Frame-Options: DENY`.
+      hints:
+        - "Apache: `ErrorDocument 404 /404.html`, `Redirect permanent /old /new.html` and `Header always set X-Frame-Options \"DENY\"`. mod_headers is not enabled: `sudo a2enmod headers`, then a full restart."
+        - "nginx: `error_page 404 /404.html;`, `location = /old { return 301 /new.html; }` and `add_header X-Frame-Options \"DENY\" always;`."
+      checks:
+        - name: Both serve the site
+          run: |
+            for u in http://www.example.test/ http://www.example.test:8180/; do curl -sS -m 10 "$u" 2>&1; done | tr '\n' ' '
+          expect: Exam site Exam site
+          within: 30
+        - name: Both answer a missing page with 404 and 404.html
+          run: |
+            for u in http://www.example.test http://www.example.test:8180; do curl -sS -m 10 -w '%{http_code}' "$u/nope" 2>&1; echo; done | tr '\n' ' '
+          expect: Not here 404 Not here 404
+          within: 30
+        - name: Both redirect /old to /new.html
+          run: |
+            for u in http://www.example.test http://www.example.test:8180; do curl -sS -m 10 -o /dev/null -w '%{http_code} %{redirect_url}|' "$u/old" 2>&1; done; echo
+          match: '301 http://www\.example\.test/new\.html\|301 http://www\.example\.test(:8180)?/new\.html\|'
+          within: 30
+        - name: Both send X-Frame-Options on the 404 and on the 301
+          run: |
+            for p in nope old; do for u in http://www.example.test http://www.example.test:8180; do curl -sS -m 10 -o /dev/null -D - "$u/$p" 2>&1 | tr -d '\r' | grep -ci '^x-frame-options: *deny$'; done; done | tr '\n' ' '
+          expect: 1 1 1 1
+          within: 30
+      solution: |
+        sudo a2enmod headers
+        sudo tee /etc/apache2/sites-available/www.conf > /dev/null <<'EOF'
+        <VirtualHost *:8180>
+            ServerName www.example.test
+            DocumentRoot /home/learner/lab/www
+            <Directory /home/learner/lab/www>
+                Require all granted
+            </Directory>
+            ErrorDocument 404 /404.html
+            Redirect permanent /old /new.html
+            Header always set X-Frame-Options "DENY"
+        </VirtualHost>
+        EOF
+        sudo a2ensite www
+        sudo apache2ctl configtest && nlab start apache /etc/apache2/apache2.conf
+        sudo tee /etc/nginx/conf.d/www.conf > /dev/null <<'EOF'
+        server {
+            listen 80;
+            server_name www.example.test;
+            root /home/learner/lab/www;
+            error_page 404 /404.html;
+            add_header X-Frame-Options "DENY" always;
+
+            location = /old {
+                return 301 /new.html;
+            }
+        }
+        EOF
+        sudo nginx -t && sudo nginx -s reload
+
+    - id: p-app-shell
+      title: An .htaccess app on both servers
+      goal: |
+        `/home/learner/lab/app` holds a single-page app: `index.html`, `app.css`, and an `.htaccess` file that redirects `/legacy` to `/orders` with a 301 and sends every other path that is not a file or a folder to `/index.html`. Serve it for `static.example.test` on both servers:
+
+        - Apache on 8180 must obey that `.htaccess` file as it is (`/etc/apache2/sites-available/static.conf`);
+        - nginx on port 80 must do what the file does without it, and must not serve the `.htaccess` file itself (`/etc/nginx/conf.d/static.conf`).
+      hints:
+        - "Apache: a site with `DocumentRoot /home/learner/lab/app` and a `<Directory>` with `AllowOverride FileInfo` and `Require all granted`. The rewrites need mod_rewrite: `sudo a2enmod rewrite`, then a full restart."
+        - "nginx: `location = /legacy { return 301 /orders; }`, `try_files $uri $uri/ /index.html;` in `location /`, and `location ~ /\\.ht { deny all; }`."
+      checks:
+        - name: Both answer a client-side route with the app shell
+          run: |
+            for u in http://static.example.test http://static.example.test:8180; do curl -sS -m 10 "$u/orders/42" 2>&1; done | tr '\n' ' '
+          expect: App shell App shell
+          within: 30
+        - name: Both serve real files as they are
+          run: |
+            for u in http://static.example.test http://static.example.test:8180; do curl -sS -m 10 "$u/app.css" 2>&1; done | tr '\n' ' '
+          expect: "/* app styles */ /* app styles */"
+          within: 30
+        - name: Both redirect /legacy to /orders
+          run: |
+            for u in http://static.example.test http://static.example.test:8180; do curl -sS -m 10 -o /dev/null -w '%{http_code} %{redirect_url}|' "$u/legacy" 2>&1; done; echo
+          match: '301 http://static\.example\.test/orders\|301 http://static\.example\.test(:8180)?/orders\|'
+          within: 30
+        - name: nginx refuses the .htaccess file and still serves the app's files
+          run: |
+            curl -sS -m 10 -o /dev/null -w '%{http_code} ' http://static.example.test/.htaccess 2>&1; curl -sS -m 10 http://static.example.test/app.css 2>&1
+          match: '40[34] /\* app styles \*/'
+          within: 30
+      solution: |
+        sudo a2enmod rewrite
+        sudo tee /etc/apache2/sites-available/static.conf > /dev/null <<'EOF'
+        <VirtualHost *:8180>
+            ServerName static.example.test
+            DocumentRoot /home/learner/lab/app
+            <Directory /home/learner/lab/app>
+                AllowOverride FileInfo
+                Require all granted
+            </Directory>
+        </VirtualHost>
+        EOF
+        sudo a2ensite static
+        sudo apache2ctl configtest && nlab start apache /etc/apache2/apache2.conf
+        sudo tee /etc/nginx/conf.d/static.conf > /dev/null <<'EOF'
+        server {
+            listen 80;
+            server_name static.example.test;
+            root /home/learner/lab/app;
+
+            location = /legacy {
+                return 301 /orders;
+            }
+            location ~ /\.ht {
+                deny all;
+            }
+            location / {
+                try_files $uri $uri/ /index.html;
+            }
+        }
+        EOF
+        sudo nginx -t && sudo nginx -s reload
+
+    - id: p-balancer
+      title: A balancer that leaves the sick member out
+      goal: |
+        `app1` and `app2` run on 127.0.0.1:8081 and 8082, and `app1` is sick: its `/health` answers 503, though it answers every other path. Write `/etc/apache2/sites-available/api.conf` for `api.example.test` on port 8180 that balances over **both** with an active health check of `/health`, so that no request reaches `app1` while it is sick, and that passes the client's `Host` header to the back ends.
+      hints:
+        - "Modules: `sudo a2enmod proxy proxy_http proxy_balancer lbmethod_byrequests proxy_hcheck`, then a full restart."
+        - "`<Proxy \"balancer://apps\">` with one `BalancerMember \"http://127.0.0.1:8081\" hcmethod=GET hcuri=/health hcinterval=2` line per member, then `ProxyPass \"/\" \"balancer://apps/\"` and `ProxyPreserveHost On`."
+      checks:
+        - name: Both back ends are members of a balancer
+          run: |
+            grep -cE '^[[:space:]]*BalancerMember[[:space:]]+"?http://(127\.0\.0\.1|localhost):808[12]' /etc/apache2/sites-available/api.conf 2>&1
+          expect: "2"
+        - name: Apache sends nothing to the sick app1
+          run: |
+            for i in 1 2 3 4 5 6 7 8; do curl -sS -m 10 -o /dev/null -D - http://api.example.test:8180/ 2>&1 | tr -d '\r' | sed -n 's/^X-App: //p'; done | sort -u | tr '\n' ' '
+          expect: app2
+          within: 30
+        - name: The back end receives the client's Host
+          run: |
+            curl -sS -m 10 http://api.example.test:8180/ 2>&1 | jq -r '.headers | to_entries[] | select(.key | ascii_downcase == "host") | .value' 2>&1
+          expect: api.example.test:8180
+          within: 30
+      solution: |
+        sudo a2enmod proxy proxy_http proxy_balancer lbmethod_byrequests proxy_hcheck
+        sudo tee /etc/apache2/sites-available/api.conf > /dev/null <<'EOF'
+        <VirtualHost *:8180>
+            ServerName api.example.test
+            <Proxy "balancer://apps">
+                BalancerMember "http://127.0.0.1:8081" hcmethod=GET hcuri=/health hcinterval=2
+                BalancerMember "http://127.0.0.1:8082" hcmethod=GET hcuri=/health hcinterval=2
+            </Proxy>
+            ProxyPass "/" "balancer://apps/"
+            ProxyPassReverse "/" "balancer://apps/"
+            ProxyPreserveHost On
+        </VirtualHost>
+        EOF
+        sudo a2ensite api
+        sudo apache2ctl configtest && nlab start apache /etc/apache2/apache2.conf
