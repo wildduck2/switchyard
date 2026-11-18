@@ -31,7 +31,7 @@ resources:
 
 ## A tag is not a download
 
-Tagging a commit `v1.0.0` names it inside the repository. It does not produce anything anyone can download, and most people consuming a release never clone at all — they fetch a tarball, unpack it, and build.
+Tagging a commit `v1.0.0` names it inside the repository. It does not produce anything anyone can download, and most people consuming a release never clone at all: they fetch a tarball, unpack it, and build.
 
 So a release has two halves that have to agree. There is the tag, which is in Git and can be signed, and there is the file, which is not in Git and cannot be. Tying them together is a matter of building the file *from* the tag, writing down which commit that was, and publishing checksums so that the file somebody downloaded is provably the file that was built.
 
@@ -60,7 +60,7 @@ docs/ export-ignore
 VERSION export-subst
 ```
 
-Two tags, two commits. `VERSION` holds two placeholders that look like nothing special, and `.gitattributes` — added in the second commit, so `v0.9.0` does not have it — says what to do with them.
+Two tags, two commits. `VERSION` holds two placeholders that look like nothing special, and `.gitattributes` (added in the second commit, so `v0.9.0` does not have it) says what to do with them.
 
 ## Building the file
 
@@ -91,7 +91,7 @@ drwxrwxr-x root/root         0 2026-09-20 07:00 yard-0.9.0/src/
 
 `--prefix` is the directory everything is unpacked into, and the trailing slash is required. Without it the tar would unpack its files straight into the current directory, which is the kind of thing that gets a project talked about.
 
-Three details in that listing matter. The owner is `root/root` on every entry — `git archive` never records the account that built it, so nothing local leaks into the file. The timestamp on every entry is the commit's own date, not the time the archive was made. And `docs/` is in there, because `v0.9.0` predates the attributes file.
+Three details in that listing matter. The owner is `root/root` on every entry. `git archive` never records the account that built it, so nothing local leaks into the file. The timestamp on every entry is the commit's own date, not the time the archive was made. And `docs/` is in there, because `v0.9.0` predates the attributes file.
 
 ```console runnable
 $ git archive --format=tar --prefix=yard-1.0.0/ -o ../dist/yard-1.0.0.tar v1.0.0
@@ -124,7 +124,7 @@ $ git rev-parse v1.0.0^{commit}
 
 `export-ignore` keeps a path out of archives. It is the attribute for everything a user of the release does not need: internal documentation, the continuous-integration configuration, test fixtures the size of a small country.
 
-`export-subst` does the opposite — it fills something in. A file carrying that attribute is run through the same placeholder expansion `git log --format` uses, so `$Format:%H$` becomes the commit the archive was made from and `$Format:%cI$` becomes its date. In `v0.9.0`, without the attribute, the placeholders come out exactly as written.
+`export-subst` does the opposite: it fills something in. A file carrying that attribute is run through the same placeholder expansion `git log --format` uses, so `$Format:%H$` becomes the commit the archive was made from and `$Format:%cI$` becomes its date. In `v0.9.0`, without the attribute, the placeholders come out exactly as written.
 
 That is what makes an unpacked tarball able to say where it came from. There is no `.git` directory inside it and no way to ask Git anything, so the answer has to be baked in at build time. [[attributes-and-portability]] covers the attribute system in full.
 
@@ -154,7 +154,7 @@ $ sha256sum ../dist/again.tar
 $ rm ../dist/again.tar
 ```
 
-Built twice, identical. Everything that would normally vary — the build time, the user, the file ordering, the compression settings — is either taken from the commit or fixed.
+Built twice, identical. Everything that would normally vary (the build time, the user, the file ordering, the compression settings) is either taken from the commit or fixed.
 
 This is the property the rest of the lesson rests on. If the archive were not reproducible, a checksum would only prove that a particular file had not changed since someone computed it. Because it is, the checksum proves something much stronger: anybody with the repository can rebuild the file and get the same answer, so the published checksum is checkable by a stranger with no trust in whoever published it.
 
@@ -186,7 +186,7 @@ yard-1.0.0.zip
 
 The zip listing shows the commit id as the archive comment, and the same timestamps and sizes. `git archive` writes to standard output when `-o` is left off, which is how it is usually used in a pipeline.
 
-Note that `-o` is resolved relative to the repository when `-C` is used, not to the shell's directory — redirecting the output with `>` avoids having to think about it.
+Note that `-o` is resolved relative to the repository when `-C` is used, not to the shell's directory. Redirecting the output with `>` avoids having to think about it.
 
 ```console runnable
 $ git archive --format=tar --prefix=yard-src/ v1.0.0:src | tar -tf -
@@ -210,7 +210,7 @@ commit: 995f683b50dc1b173d72be1ae656f0f202840377
 tree: 144d31c44799df558aabefeb57638bad10cd9954
 ```
 
-Four lines, and the last two are the ones that matter. The commit is the exact history the archive was built from. The tree is the content that commit points at — two different commits with the same tree produce byte-identical archives, so the tree is the stronger statement about what is actually inside.
+Four lines, and the last two are the ones that matter. The commit is the exact history the archive was built from. The tree is the content that commit points at: two different commits with the same tree produce byte-identical archives, so the tree is the stronger statement about what is actually inside.
 
 `git describe --tags` gives the version. Here it is just `v1.0.0`, because the tag is on the tip; on a later build it would read something like `v1.0.0-7-gabc1234`, which names the release the build came after and how far past it the build is.
 
@@ -260,7 +260,7 @@ status 0
 
 One byte appended to the zip, and the line changes to `FAILED`, a warning goes to the error stream, and the exit status is 1. `--quiet` prints only the failures, which is the form to use in a script: silence means everything matched.
 
-Rebuilding the zip from the tag restores it exactly, and the check passes again with no output at all. That is reproducibility doing its job — the damaged file was not repaired, it was regenerated, and the regeneration matched a checksum computed before the damage.
+Rebuilding the zip from the tag restores it exactly, and the check passes again with no output at all. That is reproducibility doing its job: the damaged file was not repaired, it was regenerated, and the regeneration matched a checksum computed before the damage.
 
 ## The other half
 
@@ -279,7 +279,7 @@ The checksums prove the files have not changed since they were listed. They say 
 
 Put together, the chain runs: a signed tag names a commit; the manifest names the same commit and tree; the archives are reproducible from that commit; and the checksums cover both the archives and the manifest. Breaking any link in that chain is visible.
 
-What is still missing is a signature over the checksum file itself, so that the list cannot be replaced wholesale along with the files. In practice that is done exactly as the tag was — `ssh-keygen -Y sign` over `SHA256SUMS`, published beside it — and the verification is the mirror image of `git verify-tag`.
+What is still missing is a signature over the checksum file itself, so that the list cannot be replaced wholesale along with the files. In practice that is done exactly as the tag was (`ssh-keygen -Y sign` over `SHA256SUMS`, published beside it), and the verification is the mirror image of `git verify-tag`.
 
 ## Where everything ended up
 
@@ -484,7 +484,7 @@ id: release-reproducible
 question: "Why is `git archive` byte-for-byte reproducible from the same tag?"
 options:
   - text: "Because Git caches the archive after the first build."
-  - text: "Because everything that would normally vary — timestamps, owner, file order — is taken from the commit or fixed, rather than from the machine."
+  - text: "Because everything that would normally vary (timestamps, owner, file order) is taken from the commit or fixed, rather than from the machine."
     correct: true
   - text: "Because the tag is signed."
   - text: "It is not; only the uncompressed tar is reproducible."
@@ -512,7 +512,7 @@ options:
     correct: true
   - text: "The checksum of the archive."
   - text: "The tag name."
-explain: "`git archive` writes the commit into the tar's header and into a zip's archive comment, independently of anything in the tree. It gives you the commit, not the tag — a commit can carry several tags or none — and it only works for archives Git produced."
+explain: "`git archive` writes the commit into the tar's header and into a zip's archive comment, independently of anything in the tree. It gives you the commit, not the tag (a commit can carry several tags or none) and it only works for archives Git produced."
 ```
 
 ```quiz
@@ -520,7 +520,7 @@ id: release-what-sums-prove
 question: "A release publishes `SHA256SUMS` beside its archives, and `sha256sum -c` passes. What has that proved?"
 options:
   - text: "That the archives came from the project's maintainers."
-  - text: "That the archives match the list — and nothing about who wrote the list."
+  - text: "That the archives match the list, and nothing about who wrote the list."
     correct: true
   - text: "That the tag they were built from is signed."
   - text: "That the archives are reproducible."

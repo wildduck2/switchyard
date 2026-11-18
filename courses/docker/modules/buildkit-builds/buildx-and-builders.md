@@ -877,7 +877,7 @@ Options:
                           output (default "none")
 ```
 
-It resolves the builder, dials it however that driver requires — a container, a Kubernetes pod, a remote address — and then copies bytes between that connection and its own standard input and output. What comes back is BuildKit's gRPC API, raw:
+It resolves the builder, dials it however that driver requires (a container, a Kubernetes pod, a remote address) and then copies bytes between that connection and its own standard input and output. What comes back is BuildKit's gRPC API, raw:
 
 ```console runnable
 $ docker buildx dial-stdio < /dev/null | od -c | head -4
@@ -887,7 +887,7 @@ $ docker buildx dial-stdio < /dev/null | od -c | head -4
 0000055
 ```
 
-Forty-five bytes, and they are not noise. gRPC is HTTP/2, and an HTTP/2 connection opens with a SETTINGS frame: nine bytes of header, then the payload. `\0 \0 $` is the length, `0x24`, thirty-six; `004` is the frame type, SETTINGS; then four bytes of flags and stream id, all zero. Thirty-six bytes is six settings of six bytes each. Closing stdin ended it, so this is the whole of what a client gets before it says anything — which is also why `dial-stdio` is useless from a terminal and exactly right as the transport under a program.
+Forty-five bytes, and they are not noise. gRPC is HTTP/2, and an HTTP/2 connection opens with a SETTINGS frame: nine bytes of header, then the payload. `\0 \0 $` is the length, `0x24`, thirty-six; `004` is the frame type, SETTINGS; then four bytes of flags and stream id, all zero. Thirty-six bytes is six settings of six bytes each. Closing stdin ended it, so this is the whole of what a client gets before it says anything, which is also why `dial-stdio` is useless from a terminal and exactly right as the transport under a program.
 
 `--progress plain` puts the dialling itself on stderr, where it does not corrupt the stream:
 
@@ -921,7 +921,7 @@ $ echo $?
 1
 ```
 
-Nothing on stdout, the message on stderr, and a non-zero status — the three things a program wrapping this needs. Measure that status without a pipe, incidentally: `dial-stdio … | head` reports `head`'s success and tells you nothing about the dial.
+Nothing on stdout, the message on stderr, and a non-zero status: the three things a program wrapping this needs. Measure that status without a pipe, incidentally: `dial-stdio … | head` reports `head`'s success and tells you nothing about the dial.
 
 You would use this to drive BuildKit from your own code with the Go client, or to put a builder at the far end of a transport Buildx does not know about, such as a tunnel you have already opened. `docker system dial-stdio`, in the plugins module, is the same idea aimed at the Engine API rather than at BuildKit.
 

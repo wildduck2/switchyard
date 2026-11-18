@@ -1,7 +1,7 @@
 ---
 id: testing-async-code
 title: "Testing async code"
-summary: "An async test is just a test whose function is `async` — you `await` the work and assert on the result, and Vitest waits for the returned promise before deciding pass or fail. This lesson tests resolved and rejected promises with the `resolves` and `rejects` matchers, guards against the silent trap of a forgotten `await` with `expect.assertions`, collapses slow timer-based code to an instant with fake timers (`vi.useFakeTimers` and `advanceTimersByTime`), and drains an async iterator with `for await`."
+summary: "An async test is just a test whose function is `async`. You `await` the work and assert on the result, and Vitest waits for the returned promise before deciding pass or fail. This lesson tests resolved and rejected promises with the `resolves` and `rejects` matchers, guards against the silent trap of a forgotten `await` with `expect.assertions`, collapses slow timer-based code to an instant with fake timers (`vi.useFakeTimers` and `advanceTimersByTime`), and drains an async iterator with `for await`."
 minutes: 28
 objectives:
   - "Write an `async` test that awaits the work before asserting"
@@ -10,17 +10,17 @@ objectives:
   - "Replace real time with `vi.useFakeTimers` and drive it with `advanceTimersByTime`"
   - "Restore real timers in `afterEach`, and drain an async iterator with `for await`"
 sources:
-  - title: "Vitest: Test API — async tests"
+  - title: "Vitest: Test API (async tests)"
     url: https://vitest.dev/api/
-  - title: "Vitest: expect — resolves and rejects"
+  - title: "Vitest: expect (resolves and rejects)"
     url: https://vitest.dev/api/expect.html#resolves
-  - title: "Vitest: vi — fake timers"
+  - title: "Vitest: vi (fake timers)"
     url: https://vitest.dev/api/vi.html#vi-usefaketimers
 resources:
   - title: "Vitest: Fake Timers guide"
     url: https://vitest.dev/guide/mocking.html#timers
     kind: docs
-    note: "When and how to fake time — `setTimeout`, `setInterval`, `Date` — and the methods that advance or flush it. The companion to this lesson's timer section."
+    note: "When and how to fake time (`setTimeout`, `setInterval`, `Date`) and the methods that advance or flush it. The companion to this lesson's timer section."
   - title: "Vitest: expect.assertions and expect.hasAssertions"
     url: https://vitest.dev/api/expect.html#expect-assertions
     kind: reference
@@ -29,7 +29,7 @@ resources:
 
 ## An async test awaits its work
 
-A test function may be `async`. When it is, Vitest waits for the promise it returns before scoring the test — so you `await` the asynchronous work, then assert on what came back, and the ordinary matchers apply to the resolved value:
+A test function may be `async`. When it is, Vitest waits for the promise it returns before scoring the test, so you `await` the asynchronous work, then assert on what came back, and the ordinary matchers apply to the resolved value:
 
 ```console runnable
 $ mkdir -p ~/lab/testing/async
@@ -57,7 +57,7 @@ $ vitest run api.test.ts 2>&1 | grep -E "Tests "
       Tests  1 passed (1)
 ```
 
-The test is `async`, it `await`s `fetchUser`, and `toEqual` checks the resolved object. Because the test function returns a promise, Vitest holds the result open until that promise settles — you never need a callback or a `done` function. This is the shape most async tests take: await, then assert.
+The test is `async`, it `await`s `fetchUser`, and `toEqual` checks the resolved object. Because the test function returns a promise, Vitest holds the result open until that promise settles: you never need a callback or a `done` function. This is the shape most async tests take: await, then assert.
 
 ## `resolves` and `rejects`
 
@@ -81,11 +81,11 @@ $ vitest run settle.test.ts 2>&1 | grep -E "Tests "
       Tests  2 passed (2)
 ```
 
-`rejects.toThrow("bad id")` is the clean way to assert a promise fails with a particular error — no `try/catch` with a bare `expect` inside. The `await` in front of `expect(...).resolves` / `.rejects` is not optional: it is what makes Vitest wait for the assertion. Drop it and the test can finish before the promise settles, which is the trap the next section guards against.
+`rejects.toThrow("bad id")` is the clean way to assert a promise fails with a particular error: no `try/catch` with a bare `expect` inside. The `await` in front of `expect(...).resolves` / `.rejects` is not optional: it is what makes Vitest wait for the assertion. Drop it and the test can finish before the promise settles, which is the trap the next section guards against.
 
 ## The forgotten-`await` trap
 
-The most common async-test bug is an assertion that never runs. If you forget the `await` in front of `expect(...).rejects`, the test function returns before the assertion resolves, Vitest sees no failure, and the test passes — green, but proving nothing. `expect.assertions(n)` closes that gap: it tells Vitest exactly how many assertions must run, and fails the test if fewer did.
+The most common async-test bug is an assertion that never runs. If you forget the `await` in front of `expect(...).rejects`, the test function returns before the assertion resolves, Vitest sees no failure, and the test passes, green, but proving nothing. `expect.assertions(n)` closes that gap: it tells Vitest exactly how many assertions must run, and fails the test if fewer did.
 
 ```console runnable
 $ cat > guard.test.ts <<'EOF'
@@ -118,7 +118,7 @@ explain: "`expect(...).rejects.<matcher>` returns a promise. If you do not await
 
 ## Fake timers
 
-Code that waits — a debounce, a retry with a delay, a timeout — should not make a test wait with it. **Fake timers** replace `setTimeout`, `setInterval` and the clock with versions you control, so a 200-millisecond delay becomes instant: you call `advanceTimersByTime(200)` and the timer fires immediately.
+Code that waits (a debounce, a retry with a delay, a timeout) should not make a test wait with it. **Fake timers** replace `setTimeout`, `setInterval` and the clock with versions you control, so a 200-millisecond delay becomes instant: you call `advanceTimersByTime(200)` and the timer fires immediately.
 
 ```console runnable
 $ cat > debounce.ts <<'EOF'
@@ -158,9 +158,9 @@ $ vitest run debounce.test.ts 2>&1 | grep -E "Tests "
       Tests  1 passed (1)
 ```
 
-`vi.useFakeTimers()` swaps in the fake clock. Three rapid `run()` calls each reset the debounce timer, and before any time passes `fn` has not fired — `not.toHaveBeenCalled()` proves it. Then `advanceTimersByTime(200)` jumps the clock forward by 200ms; the pending timer fires, and `fn` has been called exactly once. No real waiting happened — the test runs in microseconds.
+`vi.useFakeTimers()` swaps in the fake clock. Three rapid `run()` calls each reset the debounce timer, and before any time passes `fn` has not fired: `not.toHaveBeenCalled()` proves it. Then `advanceTimersByTime(200)` jumps the clock forward by 200ms; the pending timer fires, and `fn` has been called exactly once. No real waiting happened: the test runs in microseconds.
 
-Two companions are worth knowing: `vi.runAllTimers()` fires every pending timer regardless of its delay, and `vi.advanceTimersByTimeAsync(ms)` is the form to use when the timer callback is itself async. And the discipline that matters: **restore the real clock in `afterEach` with `vi.useRealTimers()`**. Fake timers are global — leave them installed and every test after this one runs under a frozen clock, which breaks anything that genuinely waits.
+Two companions are worth knowing: `vi.runAllTimers()` fires every pending timer regardless of its delay, and `vi.advanceTimersByTimeAsync(ms)` is the form to use when the timer callback is itself async. And the discipline that matters: **restore the real clock in `afterEach` with `vi.useRealTimers()`**. Fake timers are global: leave them installed and every test after this one runs under a frozen clock, which breaks anything that genuinely waits.
 
 ```quiz
 id: tac-fake-timers
@@ -205,7 +205,7 @@ $ vitest run stream.test.ts 2>&1 | grep -E "Tests "
       Tests  1 passed (1)
 ```
 
-`for await (const n of countTo(3))` drives the generator to completion, awaiting each step, and `seen` ends up holding every yielded value in order. The assertion is an ordinary `toEqual` on the collected array. Whenever you test something that produces a stream — an async generator, a readable turned async-iterable — collect into an array under `for await` and assert on the whole sequence at once.
+`for await (const n of countTo(3))` drives the generator to completion, awaiting each step, and `seen` ends up holding every yielded value in order. The assertion is an ordinary `toEqual` on the collected array. Whenever you test something that produces a stream (an async generator, a readable turned async-iterable), collect into an array under `for await` and assert on the whole sequence at once.
 
 ## Mistakes
 

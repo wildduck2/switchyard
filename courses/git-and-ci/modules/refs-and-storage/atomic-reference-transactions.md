@@ -24,7 +24,7 @@ resources:
     url: https://git-scm.com/docs/git-show-ref
     kind: reference
     note: "The read-only half of the same question, from the previous lesson."
-  - title: "Git Internals — Git References"
+  - title: "Git Internals: Git References"
     url: https://git-scm.com/book/en/v2/Git-Internals-Git-References
     kind: article
     note: "What a ref update has to write, and why a lock file is involved."
@@ -32,7 +32,7 @@ resources:
 
 ## Changing a ref safely
 
-Writing a ref by hand — editing a file under `.git/refs` — is wrong for three reasons: the ref may be packed and not have a file at all, the write is not atomic, and nothing records it in the reflog. `git update-ref` is the supported way, and everything else in Git that moves a branch goes through it.
+Writing a ref by hand (editing a file under `.git/refs`) is wrong for three reasons: the ref may be packed and not have a file at all, the write is not atomic, and nothing records it in the reflog. `git update-ref` is the supported way, and everything else in Git that moves a branch goes through it.
 
 ```console runnable
 $ git show-ref --heads
@@ -54,7 +54,7 @@ d382c36e2247d971aa504b7b5f0682a4f3c95608
 56494d86e21d9cbc61c1971192bfd813d732ea61
 ```
 
-Three branches, and three object names to work with: the tip of `main`, the commit before it, and the one before that. `Z` is forty zeros, which `update-ref` reads as "no object" — it will come up shortly.
+Three branches, and three object names to work with: the tip of `main`, the commit before it, and the one before that. `Z` is forty zeros, which `update-ref` reads as "no object". It will come up shortly.
 
 ```console runnable
 $ git update-ref refs/heads/winter $P
@@ -121,7 +121,7 @@ d382c36e2247d971aa504b7b5f0682a4f3c95608 refs/heads/main
 
 `-d` deletes. Without an old value it deletes whatever is there; with one, it deletes only if the ref is at that value.
 
-Look at the two failures side by side. The stale *update* above printed `fatal:` and exited 128. The stale *delete* here prints `error: cannot lock ref ...` — no `fatal:` — and exits **1**. Same cause, different severity, because deletion failures are reported through a path that treats them as ordinary errors. A script that tests for a specific status has to know which of the two it is running.
+Look at the two failures side by side. The stale *update* above printed `fatal:` and exited 128. The stale *delete* here prints `error: cannot lock ref ...`, no `fatal:`, and exits **1**. Same cause, different severity, because deletion failures are reported through a path that treats them as ordinary errors. A script that tests for a specific status has to know which of the two it is running.
 
 Deleting with the correct old value succeeds silently, and the branch list is back to the three it started with.
 
@@ -169,7 +169,7 @@ d382c36e2247d971aa504b7b5f0682a4f3c95608 refs/heads/main
 29a9f8dab29878728dcc96dd9466e1a91d778f84 refs/heads/release/1.0
 ```
 
-The first line of that batch is fine: `refs/heads/a` really is at `$M`. The second names an old value for `refs/heads/b` that is wrong. The whole batch fails with `fatal: cannot lock ref 'refs/heads/b'` and status 128 — and `refs/heads/a` is still at its original value. The update that could have succeeded did not happen.
+The first line of that batch is fine: `refs/heads/a` really is at `$M`. The second names an old value for `refs/heads/b` that is wrong. The whole batch fails with `fatal: cannot lock ref 'refs/heads/b'` and status 128, and `refs/heads/a` is still at its original value. The update that could have succeeded did not happen.
 
 ```console runnable
 $ printf "update refs/heads/a %s %s\ncreate refs/heads/b %s\n" $P $M $M > ../batch3.txt
@@ -226,7 +226,7 @@ $ git update-ref --stdin < ../v3.txt; print "status $?"
 status 0
 ```
 
-`verify <ref> <old>` changes nothing. It asserts that the ref is at the value given, and fails the transaction if it is not. On its own it is a slightly awkward way to ask a question — `git rev-parse` is easier — but inside a batch it is a precondition: "move these two refs, but only if that third one has not moved."
+`verify <ref> <old>` changes nothing. It asserts that the ref is at the value given, and fails the transaction if it is not. On its own it is a slightly awkward way to ask a question (`git rev-parse` is easier) but inside a batch it is a precondition: "move these two refs, but only if that third one has not moved."
 
 The last case is the one to remember: `verify` against forty zeros succeeds when the ref does not exist. The zeros mean absence here exactly as they did for `update`, so `verify refs/heads/nope 0000...` is how a batch says "and this ref must still be missing".
 
@@ -264,7 +264,7 @@ $ git rev-parse refs/heads/a
 
 `start` opens a transaction explicitly. `prepare` takes the locks and checks every old value, but does not yet move anything. `commit` completes it. Each of the three prints its own `ok` line, so you can see which stage you reached.
 
-`abort` is the other ending: the second batch prepares exactly the same way, then throws the transaction away, and `refs/heads/a` has not moved. Between `prepare` and `commit` the refs are locked but unchanged, which is what a program wants when it must do something else — write a file, call a server — that has to succeed before the refs may move. If that something fails, it aborts and nothing was half done.
+`abort` is the other ending: the second batch prepares exactly the same way, then throws the transaction away, and `refs/heads/a` has not moved. Between `prepare` and `commit` the refs are locked but unchanged, which is what a program wants when it must do something else (write a file, call a server) that has to succeed before the refs may move. If that something fails, it aborts and nothing was half done.
 
 Without `start`, a batch is implicitly one transaction that is prepared and committed when standard input ends, which is why every batch above behaved atomically without saying so.
 
@@ -299,7 +299,7 @@ refs/heads/release/1.0
 
 `symref-create <ref> <target>` makes one. `git symbolic-ref` confirms that `refs/heads/alias` now points at `refs/heads/main` rather than at a commit.
 
-`symref-verify <ref> <target>` asserts the target, and it only works under `--no-deref`. Run the same batch without that option and it refuses before doing anything: `fatal: symref-verify: cannot operate with deref mode`, status 128. The reason is that in the default mode every ref name is resolved all the way down to an object before the transaction sees it, so a symbolic ref is indistinguishable from the thing it points at — there is nothing left to verify. `symref-update` and `symref-delete` refuse for the same reason.
+`symref-verify <ref> <target>` asserts the target, and it only works under `--no-deref`. Run the same batch without that option and it refuses before doing anything: `fatal: symref-verify: cannot operate with deref mode`, status 128. The reason is that in the default mode every ref name is resolved all the way down to an object before the transaction sees it, so a symbolic ref is indistinguishable from the thing it points at: there is nothing left to verify. `symref-update` and `symref-delete` refuse for the same reason.
 
 `symref-update <ref> <target>` repoints it, and the next `git symbolic-ref` shows `refs/heads/release/1.0`.
 
@@ -324,7 +324,7 @@ $ git rev-parse refs/heads/alias; git rev-parse refs/heads/release/1.0
 
 `option no-deref` is `--no-deref` written as a line in the batch instead of as a command-line flag; it applies to the command that follows it. Here it makes an ordinary `update` act on `refs/heads/alias` itself rather than on `refs/heads/release/1.0`, which is what `alias` points at.
 
-The result is that `refs/heads/alias` stops being symbolic: `git symbolic-ref -q` finds nothing there and exits 1, `git rev-parse` reports the commit that was written into it, and `refs/heads/release/1.0` is exactly where it was. Without the option, the same `update` line would have moved `release/1.0` and left `alias` pointing at it — which is the behaviour you want when a branch is checked out and `HEAD` is symbolic, and emphatically not what you want when you are rewriting the symbolic ref itself.
+The result is that `refs/heads/alias` stops being symbolic: `git symbolic-ref -q` finds nothing there and exits 1, `git rev-parse` reports the commit that was written into it, and `refs/heads/release/1.0` is exactly where it was. Without the option, the same `update` line would have moved `release/1.0` and left `alias` pointing at it, which is the behaviour you want when a branch is checked out and `HEAD` is symbolic, and emphatically not what you want when you are rewriting the symbolic ref itself.
 
 ## Input that can hold anything
 
@@ -342,7 +342,7 @@ $ git rev-parse --verify --quiet refs/heads/alias; print "status $?"
 status 1
 ```
 
-With `-z`, the fields are separated by NUL bytes instead of spaces and newlines, exactly as `git ls-files -z` and `xargs -0` do it. `od -c` shows the two fields of this `delete` with a `\0` between them and another at the end. Ref names cannot contain spaces, so the plain format is safe for refs — but the values of an `option` line, and the quoting rules the plain format applies to names, are both easier to get wrong than to get right when the input is generated. A generator that emits `-z` never has to quote anything.
+With `-z`, the fields are separated by NUL bytes instead of spaces and newlines, exactly as `git ls-files -z` and `xargs -0` do it. `od -c` shows the two fields of this `delete` with a `\0` between them and another at the end. Ref names cannot contain spaces, so the plain format is safe for refs, but the values of an `option` line, and the quoting rules the plain format applies to names, are both easier to get wrong than to get right when the input is generated. A generator that emits `-z` never has to quote anything.
 
 ## Leaving a note
 
@@ -391,10 +391,10 @@ status 128
 
 Four ways a batch can be rejected before anything moves, all with status 128:
 
-- an unrecognised command — the whole line is quoted back after `fatal: unknown command:`;
+- an unrecognised command: the whole line is quoted back after `fatal: unknown command:`;
 - a ref name that `git check-ref-format` would reject, reported as `invalid ref format`;
 - a command missing an argument it needs, named precisely: `missing <new-oid>`;
-- two commands for the same ref in one batch, which is `multiple updates for ref 'refs/heads/a' not allowed` — a transaction has one outcome per ref, so even two updates that would compose are refused.
+- two commands for the same ref in one batch, which is `multiple updates for ref 'refs/heads/a' not allowed`: a transaction has one outcome per ref, so even two updates that would compose are refused.
 
 All four are parse-time or precondition failures, so the transaction never reaches `prepare` and no lock is taken. That is why a generated batch is safe to hand over whole: a typo in line 900 stops lines 1 to 899 from happening.
 
@@ -465,7 +465,7 @@ goal: |
   - update `refs/heads/release/1.0` to `main`, guarded on the value it has;
   - delete `refs/heads/feature/bakery`, guarded on the value it has.
 
-  Then write a second batch `../bad.txt` with two lines: update `refs/heads/alpha` to `main` guarded on its real value, and update `refs/heads/main` to `main~1` guarded on `main~2` — which is wrong. Apply it, putting its error output in `../bad-error.txt` and its exit status in `../bad-status.txt`.
+  Then write a second batch `../bad.txt` with two lines: update `refs/heads/alpha` to `main` guarded on its real value, and update `refs/heads/main` to `main~1` guarded on `main~2`, which is wrong. Apply it, putting its error output in `../bad-error.txt` and its exit status in `../bad-status.txt`.
 hints:
   - 'Build the files with `printf`, one line per command, values in full.'
   - 'Capture the status straight after the command: `... 2> ../bad-error.txt; echo $? > ../bad-status.txt`.'
@@ -623,7 +623,7 @@ options:
     correct: true
   - text: "Because `update-ref` refuses to run without one"
   - text: "Because it is the only way to get a reflog entry"
-  - text: "Because it makes the update faster — Git can skip reading the ref"
+  - text: "Because it makes the update faster: Git can skip reading the ref"
 explain: |
   Read-decide-write is a race unless the write can fail when the value changed underneath. The old value turns the write into a compare-and-swap: the loser is told `cannot lock ref ... is at X but expected Y` and can re-read and try again. A push that is rejected as non-fast-forward is this same check, several layers up.
 ```
@@ -632,11 +632,11 @@ explain: |
 id: tx-rollback
 question: "A batch of five `update` lines is fed to `git update-ref --stdin` and the fourth has a stale old value. What is the state of the refs afterwards?"
 options:
-  - text: "Unchanged — all five, including the three whose guards were correct"
+  - text: "Unchanged: all five, including the three whose guards were correct"
     correct: true
   - text: "The first three moved, the fourth and fifth did not"
   - text: "All five moved; the stale guard is only a warning"
-  - text: "Undefined — it depends on how fast the ref store is"
+  - text: "Undefined: it depends on how fast the ref store is"
 explain: |
   The whole batch is one transaction. Every old value is checked while the locks are held, in the prepare stage, and a single mismatch aborts the lot before anything is written. That is the reason to generate a batch rather than loop over single `update-ref` calls: a loop that fails halfway leaves a state nobody designed.
 ```
@@ -651,7 +651,7 @@ options:
   - text: "Nothing is locked; `prepare` just validates the syntax"
   - text: "The transaction is read-only until `abort` releases it"
 explain: |
-  That gap is the point of the explicit form. A program that must do something else — write a file, call out to a server — before the refs may move can `prepare`, do it, and then `commit` or `abort` depending on the outcome. Holding locks is not free, so the gap should be short.
+  That gap is the point of the explicit form. A program that must do something else (write a file, call out to a server) before the refs may move can `prepare`, do it, and then `commit` or `abort` depending on the outcome. Holding locks is not free, so the gap should be short.
 ```
 
 ```quiz

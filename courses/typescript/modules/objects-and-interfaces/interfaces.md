@@ -20,7 +20,7 @@ resources:
   - title: "TypeScript Handbook: Object Types"
     url: https://www.typescriptlang.org/docs/handbook/2/objects.html
     kind: docs
-    note: "The full chapter on object types, interfaces among them. Read it once you want the whole picture — extending, readonly, index signatures and generics in one place."
+    note: "The full chapter on object types, interfaces among them. Read it once you want the whole picture: extending, readonly, index signatures and generics in one place."
   - title: "TypeScript Handbook: aliases versus interfaces"
     url: https://www.typescriptlang.org/docs/handbook/2/everyday-types.html#differences-between-type-aliases-and-interfaces
     kind: reference
@@ -46,7 +46,7 @@ $ node iface.ts
 1 2
 ```
 
-`interface Point { ... }` declares a type named `Point`. From then on `Point` means that shape, and `const p: Point` is shorter and clearer than spelling the braces out. Like every type, the interface is erased when the code is compiled — `node` runs the file with the interface gone, which is why it executes at all. An interface adds *no runtime code*; it exists only to describe.
+`interface Point { ... }` declares a type named `Point`. From then on `Point` means that shape, and `const p: Point` is shorter and clearer than spelling the braces out. Like every type, the interface is erased when the code is compiled. `node` runs the file with the interface gone, which is why it executes at all. An interface adds *no runtime code*; it exists only to describe.
 
 ## Extending an interface
 
@@ -64,13 +64,13 @@ $ node extend.ts
 1 2 3
 ```
 
-`Point3D extends Point` means a `Point3D` has `x`, `y` *and* `z`. You did not re-list `x` and `y` — they came from `Point`. An interface can extend several at once (`extends A, B`), gathering every member. Extending keeps related shapes in sync: fix `Point` and every interface built on it follows.
+`Point3D extends Point` means a `Point3D` has `x`, `y` *and* `z`. You did not re-list `x` and `y`: they came from `Point`. An interface can extend several at once (`extends A, B`), gathering every member. Extending keeps related shapes in sync: fix `Point` and every interface built on it follows.
 
 ```quiz
 id: if-extends
-question: "`interface Point3D extends Point { z: number }` — what members does a `Point3D` have?"
+question: "`interface Point3D extends Point { z: number }`, what members does a `Point3D` have?"
 options:
-  - text: "`x`, `y` and `z` — the members from `Point` plus `z`"
+  - text: "`x`, `y` and `z`: the members from `Point` plus `z`"
     correct: true
   - "Only `z`"
   - "Only `x` and `y`"
@@ -95,7 +95,7 @@ $ node impl.ts
 Ada
 ```
 
-`class User implements Named` tells the compiler to verify `User` has a `string` member `name`. It does, so this compiles; drop the `name` field and you would get an error pointing at the class. Note that `implements` is purely a *check* — it adds nothing to the class and, like the interface, is erased at runtime, which is why `node` runs the class with no trace of `Named`. The class module goes deeper into `implements`; see [[classes]].
+`class User implements Named` tells the compiler to verify `User` has a `string` member `name`. It does, so this compiles; drop the `name` field and you would get an error pointing at the class. Note that `implements` is purely a *check*: it adds nothing to the class and, like the interface, is erased at runtime, which is why `node` runs the class with no trace of `Named`. The class module goes deeper into `implements`; see [[classes]].
 
 ```mistakes
 - **Expecting an interface at runtime.** An interface is erased. You cannot `console.log` it, check `instanceof` against it, or read it with reflection. It exists only for the compiler.

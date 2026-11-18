@@ -60,7 +60,7 @@ $ psql -c "select * from book order by id"
 ## A subquery as a value
 
 A subquery in parentheses, returning one row and one column, is a **scalar subquery**. It behaves
-exactly like a constant of that type, and it can go anywhere a constant can — including the select
+exactly like a constant of that type, and it can go anywhere a constant can, including the select
 list, where it is evaluated once and repeated on every output row:
 
 ```console runnable
@@ -83,7 +83,7 @@ north wind|420
 ```
 
 This is the standard way to ask for the row holding an extreme value, and it is worth noticing why
-it needs a subquery at all — `where pages = max(pages)` is rejected, because an aggregate cannot
+it needs a subquery at all: `where pages = max(pages)` is rejected, because an aggregate cannot
 appear in `WHERE`, and the aggregate has to be computed by a separate query over the whole table
 before this one can filter with it.
 
@@ -126,7 +126,7 @@ ERROR:  more than one row returned by a subquery used as an expression
 
 Two books were published in 1998, so the subquery returns two rows and there is no single value to
 compare against. This is the error that appears in production and not in testing, because it depends
-on the data rather than on the query text — the same statement works perfectly until the day a
+on the data rather than on the query text: the same statement works perfectly until the day a
 second matching row is inserted.
 
 The fixes are to make the subquery return one row on purpose, usually with an aggregate:
@@ -159,7 +159,7 @@ A **row constructor** builds a value out of several others. The keyword `ROW` is
 there are at least two fields, so `(a, b)` and `row(a, b)` are the same thing.
 
 Two row values of the same shape compare field by field, left to right, stopping at the first pair
-that differs — the same rule a dictionary uses for words:
+that differs. The same rule a dictionary uses for words:
 
 ```console runnable
 $ psql -tA -F '|' -c "select row(1,2) < row(2,1), row('ida',2004) < row('jon',1998), row(1,2) = row(1,2)"
@@ -188,7 +188,7 @@ t|f|f|t
 ```
 
 Reading across: comparing `(1, null)` with `(1, 2)` is unknown, because the first fields match and
-the second comparison involves a null. Comparing it with `(2, 2)` is **false**, not unknown — the
+the second comparison involves a null. Comparing it with `(2, 2)` is **false**, not unknown, the
 first fields already differ, so the answer is decided before the null is reached. And `IS NULL` on a
 row value is true only when *every* field is null, which is why `(1, null)` is not null while
 `(null, null)` is.
@@ -217,7 +217,7 @@ $ psql -tA -F '|' -c "select id, title from book where (author, year) in (select
 
 Each author's earliest book, in one predicate, with no join and no window function. The grouped
 subquery produces one row per author and the row comparison matches a book against its author's
-pair. This pattern is worth keeping — it is the shortest correct answer to a whole family of
+pair. This pattern is worth keeping: it is the shortest correct answer to a whole family of
 greatest-per-group questions.
 
 ## A subquery as a table
@@ -268,7 +268,7 @@ $ psql -tA -c "select (select b from book b where b.id = 1)"
 ```
 
 It is one value of the composite type `book`, quoted where a field needs it, and a field can be
-pulled back out with a dot — the extra parentheses are required so that the dot applies to the
+pulled back out with a dot: the extra parentheses are required so that the dot applies to the
 composite rather than to a table name:
 
 ```console runnable
@@ -450,7 +450,7 @@ explain: "The distinction is correlation. EXPLAIN ANALYZE makes it concrete with
 
 ```mistakes
 - mistake: "Writing a scalar subquery that happens to return one row today"
-  fix: "Decide what should happen when it returns two, and encode it — an aggregate, a LIMIT with an ORDER BY that breaks ties, or a switch to IN against the set. A subquery that is scalar only by luck fails on an insert, not on a deploy."
+  fix: "Decide what should happen when it returns two, and encode it (an aggregate, a LIMIT with an ORDER BY that breaks ties, or a switch to IN against the set). A subquery that is scalar only by luck fails on an insert, not on a deploy."
 - mistake: "Reading a null result as nothing being wrong"
   fix: "A scalar subquery over no rows is null, and null spreads through arithmetic and comparisons without complaint. Use coalesce, or an explicit IS NULL test, wherever the empty case is meaningful."
 - mistake: "Replacing a row comparison with two comparisons joined by AND"
@@ -477,7 +477,7 @@ goal: |
   1. Write `top.txt`: one line per track, `name|secs|longest`, in id order, where the third field is
      the longest track length in the whole table repeated on every line.
   2. Write `pick.txt`: one line, `album|name|secs`, for the track whose length is that longest one.
-  3. Write `none.txt`: one line, `a|b`, over an album that does not exist — whether a subquery
+  3. Write `none.txt`: one line, `a|b`, over an album that does not exist, whether a subquery
      asking for its track length is null, and that same subquery with minus one substituted.
   4. Write `two.txt`: run a query whose subquery returns both of the dawn album's track lengths
      where one value is expected, send both streams through a counter, and leave the count of lines
@@ -529,10 +529,10 @@ goal: |
 
   1. Write `match.txt`: one line, `id|name`, for the track whose album and length together equal
      those of track 3, found with a single comparison rather than two.
-  2. Write `lex.txt`: one line, `a|b|c`, three comparisons of row values — the pair one and two
+  2. Write `lex.txt`: one line, `a|b|c`, three comparisons of row values, the pair one and two
      against the pair two and one, the pair of the text dawn with 330 against the pair of the text
      dusk with 95, and the pair one and two against itself.
-  3. Write `nulls.txt`: one line, `a|b|c|d` — whether comparing the pair of one and null with the
+  3. Write `nulls.txt`: one line, `a|b|c|d`, whether comparing the pair of one and null with the
      pair one and two is unknown, the result of comparing it with the pair two and two, whether the
      pair one and null is null, and whether the pair of two nulls is null.
   4. Write `pair.txt`: `id|name` for the shortest track of each album, in id order, matched with one

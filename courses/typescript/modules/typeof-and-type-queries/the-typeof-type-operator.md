@@ -1,7 +1,7 @@
 ---
 id: the-typeof-type-operator
 title: "The typeof type operator"
-summary: "In a type position, `typeof value` asks the compiler for the type it already inferred for a value, so `typeof config` is whatever type `config` has — no need to write the shape twice. This is the type-level `typeof`, a different operator from the runtime `typeof` that returns a string. This lesson applies it to a `const`, reads the type it hands back in a declaration file, watches it track a variable's widening the same way the declaration does, and narrows it to a single property with `typeof value.member`."
+summary: "In a type position, `typeof value` asks the compiler for the type it already inferred for a value, so `typeof config` is whatever type `config` has, no need to write the shape twice. This is the type-level `typeof`, a different operator from the runtime `typeof` that returns a string. This lesson applies it to a `const`, reads the type it hands back in a declaration file, watches it track a variable's widening the same way the declaration does, and narrows it to a single property with `typeof value.member`."
 minutes: 24
 objectives:
   - "Turn a value into its type with the type-level `typeof`"
@@ -22,7 +22,7 @@ resources:
   - title: "TypeScript Handbook: Type inference"
     url: https://www.typescriptlang.org/docs/handbook/type-inference.html
     kind: reference
-    note: "`typeof` hands back the type the compiler inferred, so the rules of inference — widening a `let`, keeping a `const` literal — are exactly what it reports. The background for why `typeof` tracks widening."
+    note: "`typeof` hands back the type the compiler inferred, so the rules of inference (widening a `let`, keeping a `const` literal) are exactly what it reports. The background for why `typeof` tracks widening."
 ---
 
 ## From a value to its type
@@ -45,7 +45,7 @@ $ tsc --noEmit reveal.ts
 reveal.ts(2,7): error TS2322: Type 'string' is not assignable to type '{ host: string; port: number; }'.
 ```
 
-The operand of `typeof` here is the **value** `config`, not a type. The compiler looks up the type it gave `config` — `{ host: string; port: number; }` — and that is the type of `bad`. A string does not fit it, so `TS2322` prints the derived type in full. You never wrote `{ host: string; port: number }` yourself; `typeof config` spelled it for you.
+The operand of `typeof` here is the **value** `config`, not a type. The compiler looks up the type it gave `config` (`{ host: string; port: number; }`), and that is the type of `bad`. A string does not fit it, so `TS2322` prints the derived type in full. You never wrote `{ host: string; port: number }` yourself; `typeof config` spelled it for you.
 
 ## Reading it in a declaration file
 
@@ -69,7 +69,7 @@ type Config = typeof config;
 declare const sample: Config;
 ```
 
-Two things to notice. The compiler printed `config`'s inferred type in full — `{ host: string; port: number; }` — which is what `typeof config` resolves to. And it kept the alias as `type Config = typeof config` rather than expanding it, because once the type has a name the compiler prints the name to stay short. The type the name stands for is the one on `config`.
+Two things to notice. The compiler printed `config`'s inferred type in full (`{ host: string; port: number; }`), which is what `typeof config` resolves to. And it kept the alias as `type Config = typeof config` rather than expanding it, because once the type has a name the compiler prints the name to stay short. The type the name stands for is the one on `config`.
 
 ```quiz
 id: tt-what-it-does
@@ -85,7 +85,7 @@ explain: "The type-level `typeof` hands back the type of a value. It is a compil
 
 ## typeof reports the declared type, widening and all
 
-`typeof` does not invent a type — it reports the one the variable already has, including whatever widening the declaration caused. A `let` widens its initializer to the general type; a `const` keeps the literal. `typeof` reflects both:
+`typeof` does not invent a type: it reports the one the variable already has, including whatever widening the declaration caused. A `let` widens its initializer to the general type; a `const` keeps the literal. `typeof` reflects both:
 
 ```console runnable
 $ cat > widen.ts <<'EOF'
@@ -100,7 +100,7 @@ widen.ts(3,7): error TS2322: Type 'string' is not assignable to type 'number'.
 widen.ts(4,7): error TS2322: Type '"guest"' is not assignable to type '"admin"'.
 ```
 
-`mutableCount` is a `let`, so its type widened to `number`, and `typeof mutableCount` is `number`. `fixedKind` is a `const` holding a string, so its type is the literal `"admin"`, and `typeof fixedKind` is `"admin"` — which is why `"guest"` is rejected. If you want literal types out of `typeof`, start from a `const` (or an `as const`, the subject of a later lesson in this module).
+`mutableCount` is a `let`, so its type widened to `number`, and `typeof mutableCount` is `number`. `fixedKind` is a `const` holding a string, so its type is the literal `"admin"`, and `typeof fixedKind` is `"admin"`, which is why `"guest"` is rejected. If you want literal types out of `typeof`, start from a `const` (or an `as const`, the subject of a later lesson in this module).
 
 ## Querying one property
 
@@ -118,13 +118,13 @@ member.ts(2,7): error TS2322: Type 'string' is not assignable to type 'number'.
 member.ts(3,7): error TS2322: Type 'number' is not assignable to type 'string[]'.
 ```
 
-`typeof config.port` is `number` and `typeof config.tags` is `string[]`. This is handy when you want to reuse the type of one field — a function parameter that must match `config.port`, for instance — without naming it again.
+`typeof config.port` is `number` and `typeof config.tags` is `string[]`. This is handy when you want to reuse the type of one field (a function parameter that must match `config.port`, for instance) without naming it again.
 
 ```mistakes
 - **Applying `typeof` to a type.** The operand must be a *value*. `typeof SomeTypeAlias` is an error, because a type alias names no runtime value. The next lesson shows the exact message.
 - **Expecting literals from a `let`.** `typeof` reports the declared type. A `let` has already widened, so `typeof aLet` is the wide type; reach for a `const` or `as const` when you need the literal.
 - **Writing the shape twice.** If you find yourself declaring a type that duplicates a value you already have, derive it with `typeof` instead and keep one source of truth.
-- **Confusing it with the runtime operator.** The type-level `typeof` lives in a type position and is erased. The runtime `typeof` lives in an expression and returns a string. Same word, two operators — the next lesson separates them.
+- **Confusing it with the runtime operator.** The type-level `typeof` lives in a type position and is erased. The runtime `typeof` lives in an expression and returns a string. Same word, two operators: the next lesson separates them.
 ```
 
 ## Practice
@@ -135,11 +135,11 @@ title: Derive a type from a value
 goal: |
   Work in `~/lab/typeof-and-type-queries`. Write `point.ts` with a `const anchor = { x: 0, y: 0 }`, a `type Anchor = typeof anchor`, and a second value `const other: Anchor = { x: 3, y: 4 }`.
 
-  Emit a declaration file and confirm the compiler inferred `anchor`'s type as `{ x: number; y: number }` — the type `typeof anchor` stands for.
+  Emit a declaration file and confirm the compiler inferred `anchor`'s type as `{ x: number; y: number }`, the type `typeof anchor` stands for.
 setup: |
   mkdir -p /home/learner/lab/typeof-and-type-queries
 hints:
-  - 'Let the compiler infer `anchor` — do not annotate it.'
+  - 'Let the compiler infer `anchor`: do not annotate it.'
   - 'Emit with `tsc --declaration --emitDeclarationOnly point.ts` and read `point.d.ts`.'
   - 'The declaration shows `declare const anchor: { x: number; y: number; }`.'
 checks:

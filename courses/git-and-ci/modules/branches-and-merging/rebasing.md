@@ -32,7 +32,7 @@ resources:
 
 ## Replay, not join
 
-A merge takes two tips and makes one commit with two parents. The commits on both sides are left exactly as they were. A rebase does the opposite: it takes the commits that are only on one branch, and makes each of them again on top of a different base. The change each commit carries is reused, the parent is new, and so the commit is new — a different hash, a different object, with the old one left behind in the graph until it is garbage collected.
+A merge takes two tips and makes one commit with two parents. The commits on both sides are left exactly as they were. A rebase does the opposite: it takes the commits that are only on one branch, and makes each of them again on top of a different base. The change each commit carries is reused, the parent is new, and so the commit is new: a different hash, a different object, with the old one left behind in the graph until it is garbage collected.
 
 The point of the exercise is shape. A merge records that two lines of work met; a rebase pretends they never diverged, so the history reads as one straight line. Build a repository with both kinds of branch to replay: one whose commits touch files main has not touched, and one that fights with main over a line.
 
@@ -179,15 +179,15 @@ $ git reflog -5
 
 Read that from the top.
 
-`git merge-base main oven-timer` prints the commit the two share, which is where the branch starts. The first range lists the two commits that have to be replayed, newest first. The second range lists the one commit on main that the branch has not got — the reason for rebasing at all.
+`git merge-base main oven-timer` prints the commit the two share, which is where the branch starts. The first range lists the two commits that have to be replayed, newest first. The second range lists the one commit on main that the branch has not got: the reason for rebasing at all.
 
 `git rebase main` says only that it succeeded. While it runs it prints a progress line per commit, each one overwriting the last, so a terminal shows nothing of it afterwards. The branch now sits on top of main and the graph is a straight line.
 
 The hashes are the point. `Describe the timer` and `Time the deck oven` are still there by subject, but both have new hashes, because both have a new parent. `git rev-parse --short ORIG_HEAD` prints where the branch was before the rebase started: `ORIG_HEAD` is written by any command that moves the branch wholesale, and `git log --oneline ORIG_HEAD` walks the commits as they were, with their old hashes and their old base.
 
-The dates say what was kept and what was not. The author date of each replayed commit is the date it was first written; the committer date is the moment of the replay. The transcript shows the day this one ran — a replay done today prints today. Author identity and author date travel with the change; committer identity and committer date belong to whoever last made the object, and a rebase makes a new object.
+The dates say what was kept and what was not. The author date of each replayed commit is the date it was first written; the committer date is the moment of the replay. The transcript shows the day this one ran: a replay done today prints today. Author identity and author date travel with the change; committer identity and committer date belong to whoever last made the object, and a rebase makes a new object.
 
-The last proof is the diff. `git diff --stat ORIG_HEAD HEAD` compares the branch before the rebase with the branch after it, and the only difference is `rota.md` — exactly the one file main's extra commit changed. Nothing the branch carried was altered; it was only moved.
+The last proof is the diff. `git diff --stat ORIG_HEAD HEAD` compares the branch before the rebase with the branch after it, and the only difference is `rota.md`, exactly the one file main's extra commit changed. Nothing the branch carried was altered; it was only moved.
 
 The reflog is the record of how it happened: a `rebase (start): checkout main` entry that moved `HEAD` to the new base, one `rebase (pick)` entry per commit replayed, and a `rebase (finish)` entry that pointed the branch at the result.
 
@@ -279,7 +279,7 @@ Below that is an ordinary conflicted index: one unmerged path, `both modified`.
 The stages are the same three stages as any conflict, but which side is which is inverted from what a merge trains you to expect. During a rebase the commit being replayed is the one arriving, so:
 
 - stage 1, the base, is the commit the branch started from
-- stage 2, `ours`, is the **new base** — main's version
+- stage 2, `ours`, is the **new base**: main's version
 - stage 3, `theirs`, is **your own commit**, the one being replayed
 
 The markers follow the stages, so `HEAD` labels main's line and the bottom marker is labelled with the hash and subject of your own commit. On a long rebase this is the easiest way to lose an hour: the side labelled `ours` belongs to the branch you are rebasing onto.
@@ -361,7 +361,7 @@ $ git branch -v
 
 `git rebase --continue` makes the commit and then goes on to the next step, if there is one. It wants to edit the commit message first, because the message of a replayed commit can be adjusted; `GIT_EDITOR=true` answers that prompt by accepting the message unchanged, which is what a transcript needs and what a script wants. In a terminal, the editor opens, and saving and quitting carries on.
 
-The commit it reports is made on a detached `HEAD` — during a replay the branch ref is not moved, the new commits are built on a detached head, and only the final `rebase (finish)` step points the branch at the result. That is why the output reads `[detached HEAD 39cab2d]` and not `[late-rota 39cab2d]`.
+The commit it reports is made on a detached `HEAD`: during a replay the branch ref is not moved, the new commits are built on a detached head, and only the final `rebase (finish)` step points the branch at the result. That is why the output reads `[detached HEAD 39cab2d]` and not `[late-rota 39cab2d]`.
 
 The result is a straight line, the resolved file is the committed file, and `git branch -v` shows both replayed branches sitting on main's commit with their new hashes.
 
@@ -456,7 +456,7 @@ The status here shows both halves of the sequencer: the command that stopped, an
 
 Those lists are plain files. `.git/rebase-merge/` is the sequencer's state directory: `done` holds the instructions already carried out, `git-rebase-todo` the ones remaining, `onto` the new base, `orig-head` where the branch was, and `stopped-sha` the commit that failed. The status output is a reading of these files.
 
-`git rebase --skip` throws away the commit that stopped and carries on with the rest. The replay finishes, the branch has one commit on top of main instead of two, `notes.md` is there, and `rota.md` is main's version — the night-shift change is gone from this branch, because the commit that made it was dropped. A skip is not a resolution; it is a deletion of one commit from the branch being replayed.
+`git rebase --skip` throws away the commit that stopped and carries on with the rest. The replay finishes, the branch has one commit on top of main instead of two, `notes.md` is there, and `rota.md` is main's version: the night-shift change is gone from this branch, because the commit that made it was dropped. A skip is not a resolution; it is a deletion of one commit from the branch being replayed.
 
 ## A dirty tree, and --autostash
 
@@ -506,18 +506,18 @@ $ git branch -v
 
 The refusal is the two-line `error:` pair, and nothing happened: no sequencer state, no moved branch. The two honest answers are to commit the edit or to stash it.
 
-`--autostash` is the third: it stashes the edit, does the replay, and applies the stash again afterwards. The output names the stash it made, says it applied it, and then reports the rebase. Afterwards `yard.md` is modified again, and `git stash list` is empty — the autostash is not left on the stash list once it has been applied. If applying it conflicts, the stash stays and `git stash pop` is yours to run.
+`--autostash` is the third: it stashes the edit, does the replay, and applies the stash again afterwards. The output names the stash it made, says it applied it, and then reports the rebase. Afterwards `yard.md` is modified again, and `git stash list` is empty: the autostash is not left on the stash list once it has been applied. If applying it conflicts, the stash stays and `git stash pop` is yours to run.
 
 `rebase.autoStash` sets this as the default for every rebase in a repository, or globally.
 
 ## What to replay, and what not to
 
-Rebasing replaces commits. Anyone who already has the old ones — because they fetched the branch — now has a branch whose commits differ from yours, and the next thing they do is reconcile two copies of the same work. The rule that follows from the mechanics: **replay commits nobody else has**. A private feature branch is the ideal case. A branch other people have pulled is not, and the fix for having done it anyway lives in [[remotes-and-collaboration]].
+Rebasing replaces commits. Anyone who already has the old ones, because they fetched the branch, now has a branch whose commits differ from yours, and the next thing they do is reconcile two copies of the same work. The rule that follows from the mechanics: **replay commits nobody else has**. A private feature branch is the ideal case. A branch other people have pulled is not, and the fix for having done it anyway lives in [[remotes-and-collaboration]].
 
 Three more things worth knowing before the deeper lessons:
 
 - `git rebase main oven-timer` checks out `oven-timer` first and then replays, so the branch argument saves a `git switch`
-- `git rebase -i` opens the todo list in an editor so instructions can be reordered, squashed, dropped or edited — the subject of [[rewriting-history]]
+- `git rebase -i` opens the todo list in an editor so instructions can be reordered, squashed, dropped or edited, the subject of [[rewriting-history]]
 - a rebase does not touch the commits it replaced; they are still in the repository, reachable through the reflog, which is how a bad rebase is undone in [[undo-and-recovery]]
 
 ```quiz

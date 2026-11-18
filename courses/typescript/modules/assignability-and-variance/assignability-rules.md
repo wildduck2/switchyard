@@ -27,7 +27,7 @@ resources:
 
 ## Objects: have at least what the target needs
 
-The object rule is the structural rule stated precisely: a source object type is assignable to a target object type when the source has **every member the target requires**, each with an assignable type. Extra members on the source are fine; missing ones are not. You saw this in the previous lesson — `TS2741` is the compiler enforcing exactly this when a member is absent.
+The object rule is the structural rule stated precisely: a source object type is assignable to a target object type when the source has **every member the target requires**, each with an assignable type. Extra members on the source are fine; missing ones are not. You saw this in the previous lesson: `TS2741` is the compiler enforcing exactly this when a member is absent.
 
 The one wrinkle is a **fresh object literal**, which is held to a stricter standard (no extra properties allowed). That exception has its own lesson later; every other object assignment follows the plain "at least what the target needs" rule.
 
@@ -56,9 +56,9 @@ $ node fewer.ts
 3
 ```
 
-`log` ignores the `index` parameter entirely, yet it is a valid `Handler`. This is safe because a caller that passes two arguments does no harm to a function that reads one — the extra argument is simply not used. It is the rule that lets you write `array.forEach(x => ...)` without declaring the `index` and `array` parameters `forEach` passes. A function may always take *fewer* arguments than its type allows; taking *more* than are supplied is what would break.
+`log` ignores the `index` parameter entirely, yet it is a valid `Handler`. This is safe because a caller that passes two arguments does no harm to a function that reads one: the extra argument is simply not used. It is the rule that lets you write `array.forEach(x => ...)` without declaring the `index` and `array` parameters `forEach` passes. A function may always take *fewer* arguments than its type allows; taking *more* than are supplied is what would break.
 
-The second rule is the return type: a function's return type must be assignable to the target's return type. A function that returns a `Dog` can stand in where one returning an `Animal` is expected, because every `Dog` is an `Animal`. That direction — return types vary the same way as the whole function — is covered in depth in the next lesson on variance.
+The second rule is the return type: a function's return type must be assignable to the target's return type. A function that returns a `Dog` can stand in where one returning an `Animal` is expected, because every `Dog` is an `Animal`. That direction (return types vary the same way as the whole function) is covered in depth in the next lesson on variance.
 
 ## Unions: fit one member to join, fit every member to leave
 
@@ -97,7 +97,7 @@ $ tsc --noEmit fromunion.ts
 fromunion.ts(5,12): error TS2345: Argument of type 'number' is not assignable to parameter of type 'string'.
 ```
 
-`TS2345` is the assignability error specific to a function *argument*. The rule reads the opposite way from joining a union: to pass a `string | number` where a `string` is required, **every** member of the union would have to be a `string`, and `number` is not. The compiler names the member that fails. To make this call, you would first narrow `value` to a string — the subject of the earlier narrowing module.
+`TS2345` is the assignability error specific to a function *argument*. The rule reads the opposite way from joining a union: to pass a `string | number` where a `string` is required, **every** member of the union would have to be a `string`, and `number` is not. The compiler names the member that fails. To make this call, you would first narrow `value` to a string, the subject of the earlier narrowing module.
 
 ```quiz
 id: rules-union-direction
@@ -108,12 +108,12 @@ options:
   - "Assigning it to a variable typed `string`"
   - "Assigning it to a variable typed `number`"
   - "Passing it to a function that requires a `string` parameter"
-explain: "A union is assignable to a *wider* union that includes all its members, so `string | number` fits `string | number | boolean`. It is not assignable to any single member (`string` or `number`) because it could be the other one — that would need narrowing first."
+explain: "A union is assignable to a *wider* union that includes all its members, so `string | number` fits `string | number | boolean`. It is not assignable to any single member (`string` or `number`) because it could be the other one. That would need narrowing first."
 ```
 
 ## Literals: assignable up, not down
 
-A literal type like `"hello"` is assignable to its widened type `string` — `"hello"` is, after all, a string. The reverse is not true: a `string` is not assignable to `"hello"`, because it could be any other string.
+A literal type like `"hello"` is assignable to its widened type `string`: `"hello"` is, after all, a string. The reverse is not true: a `string` is not assignable to `"hello"`, because it could be any other string.
 
 ```console runnable
 $ cat > literal.ts <<'EOF'
@@ -127,10 +127,10 @@ $ tsc --noEmit literal.ts
 literal.ts(4,7): error TS2322: Type 'string' is not assignable to type '"hello"'.
 ```
 
-`wide = narrow` is fine: the exact value `"hello"` certainly fits the slot "any string." But `const bad: "hello" = wide` is `TS2322`, because `wide` is typed `string` and the compiler cannot promise it holds `"hello"` — it was free to be reassigned to anything. Assignability runs from the **specific** to the **general**, never back down. `TS2322` is the general-purpose assignability error for a plain assignment, the counterpart to `TS2345` for an argument.
+`wide = narrow` is fine: the exact value `"hello"` certainly fits the slot "any string." But `const bad: "hello" = wide` is `TS2322`, because `wide` is typed `string` and the compiler cannot promise it holds `"hello"`; it was free to be reassigned to anything. Assignability runs from the **specific** to the **general**, never back down. `TS2322` is the general-purpose assignability error for a plain assignment, the counterpart to `TS2345` for an argument.
 
 ```mistakes
-- **Expecting a function to need every parameter.** Fewer parameters are always allowed. A `() => void` is a valid `(x: number) => void`. This is a feature, not a loophole — callbacks rely on it.
+- **Expecting a function to need every parameter.** Fewer parameters are always allowed. A `() => void` is a valid `(x: number) => void`. This is a feature, not a loophole; callbacks rely on it.
 - **Trying to pass a `string | number` where a `string` is wanted.** The union is only assignable to a single member after you narrow it. Unwidened, it is `TS2345`.
 - **Assuming a `string` fits a `"hello"` slot.** Assignability goes specific-to-general. A literal fits its wide type; the wide type does not fit the literal.
 - **Confusing `TS2322` and `TS2345`.** They are the same rule in two places: `TS2322` for an assignment (`x = y`, `const x: T = y`), `TS2345` for a function argument. The message wording differs; the check is identical.

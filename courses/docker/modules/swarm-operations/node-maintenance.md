@@ -732,7 +732,7 @@ $ docker service update -d --mount-add type=volume,source=v,target=/v files >/de
 Rejected 2 seconds ago | "create v: volume name is too short, names should be at least two alphanumeric characters"
 ```
 
-`v` is a perfectly legal mount source as far as the API is concerned. It is the `local` driver that refuses it, on the node, when it tries to create the volume — which is why the state is **`Rejected`** and not `Pending`: the scheduler did find a node, and the node turned the task down. Volume names need at least two alphanumeric characters.
+`v` is a perfectly legal mount source as far as the API is concerned. It is the `local` driver that refuses it, on the node, when it tries to create the volume, which is why the state is **`Rejected`** and not `Pending`: the scheduler did find a node, and the node turned the task down. Volume names need at least two alphanumeric characters.
 
 ```mistakes
 - **Expecting a rebalance** after a node comes back. The swarm places only new tasks there, and global tasks. Use `docker service update --force` when the spread matters.

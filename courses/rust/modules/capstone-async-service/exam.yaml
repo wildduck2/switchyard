@@ -1,7 +1,7 @@
 id: capstone-async-service-exam
 title: "[[capstone-async-service]] exam: an async service"
 intro: |
-  The questions are about `kvd`: its protocol and its frames, the store and the accept loop, the write-ahead log and the replay, the cap and the timeouts, the orderly stop and the tracing, and the client with the tests that start the real binaries. The practical part asks you to add a request to the server you built — in the protocol, in the store and in the `kv` program — and then to prove something about the log that only a test with a restart in it can prove.
+  The questions are about `kvd`: its protocol and its frames, the store and the accept loop, the write-ahead log and the replay, the cap and the timeouts, the orderly stop and the tracing, and the client with the tests that start the real binaries. The practical part asks you to add a request to the server you built (in the protocol, in the store and in the `kv` program) and then to prove something about the log that only a test with a restart in it can prove.
 passPercent: 80
 minutes: 25
 draw: 15
@@ -10,7 +10,7 @@ questions:
   - id: pf-item-type
     question: "The codec's `Item` is `Result<Request, BadRequest>`, so a line that framed but didn't parse comes out as an item rather than as the decoder's error. What would be lost the other way?"
     options:
-      - text: "The connection: a line the server can make nothing of is answered `ERR` and read past, and a decoder error ends the session — so a typo would hang up on the client"
+      - text: "The connection: a line the server can make nothing of is answered `ERR` and read past, and a decoder error ends the session, so a typo would hang up on the client"
         correct: true
       - "Nothing, as long as the server catches the decoder's error and answers `ERR` before closing"
       - "The error message, because a `BadRequest` cannot be sent through the encoder"
@@ -30,7 +30,7 @@ questions:
   - id: pf-ascii-uppercase
     question: "`Request::parse` reads the command word with `to_ascii_uppercase` and not `to_uppercase`. What does the ASCII version avoid?"
     options:
-      - text: "Unicode case folding, which has opinions about letters that aren't ASCII — a protocol whose meaning changed with the locale would be a bug with a long tail"
+      - text: "Unicode case folding, which has opinions about letters that aren't ASCII: a protocol whose meaning changed with the locale would be a bug with a long tail"
         correct: true
       - "An allocation: `to_ascii_uppercase` works in place and `to_uppercase` does not"
       - "A panic on a word that isn't valid UTF-8, which `to_uppercase` would hit"
@@ -50,7 +50,7 @@ questions:
   - id: sc-std-mutex
     question: "`Store` uses `std::sync::Mutex` in a program built on tokio. When would that become the wrong choice?"
     options:
-      - text: "The moment something wants to `await` with the guard still alive — then the task would park a worker thread, and the async mutex is the one that yields"
+      - text: "The moment something wants to `await` with the guard still alive, then the task would park a worker thread, and the async mutex is the one that yields"
         correct: true
       - "As soon as more than one task can reach the store, which is already the case"
       - "On a multi-threaded runtime, which is what `#[tokio::main]` starts"
@@ -60,7 +60,7 @@ questions:
   - id: sc-poisoning
     question: "`Store::keys` recovers from a poisoned lock with `unwrap_or_else(|poisoned| poisoned.into_inner())`. What makes that the right decision for this map rather than a shortcut?"
     options:
-      - text: "No invariant spans two keys, so a panic in the middle of a command cannot leave the map half-updated in a way that matters — while refusing every later request would be a denial of service with extra steps"
+      - text: "No invariant spans two keys, so a panic in the middle of a command cannot leave the map half-updated in a way that matters, while refusing every later request would be a denial of service with extra steps"
         correct: true
       - "A `HashMap` cannot be left inconsistent by a panic, whatever it holds"
       - "The lock can only be poisoned by a bug in the standard library"
@@ -70,7 +70,7 @@ questions:
   - id: sc-quit-order
     question: "The connection loop computes `let quit = request == Request::Quit;` before it sends the answer, and breaks after. Why not break as soon as it sees a `QUIT`?"
     options:
-      - text: "Because the spec says `QUIT` is answered `BYE` and then the connection closes — breaking first would drop the socket on a client that is waiting for its last line"
+      - text: "Because the spec says `QUIT` is answered `BYE` and then the connection closes: breaking first would drop the socket on a client that is waiting for its last line"
         correct: true
       - "Because the request is moved into `apply` and cannot be compared after it"
       - "Because `break` inside a `match` on the request would not compile"
@@ -90,7 +90,7 @@ questions:
   - id: ps-order
     question: "`Service::apply` appends to the log before it touches the store. What does the other order cost?"
     options:
-      - text: "A client told `OK` for a change that is in memory only, which a restart would lose — and the client that was told `OK` is the one who finds out"
+      - text: "A client told `OK` for a change that is in memory only, which a restart would lose, and the client that was told `OK` is the one who finds out"
         correct: true
       - "Nothing in practice, because `sync_data` is what makes the change durable either way"
       - "The connection, because a store that changed cannot be rolled back"
@@ -100,12 +100,12 @@ questions:
   - id: ps-sync-data
     question: "`Log::append` is `write_all` and then `sync_data`, with no `flush` between them. What has happened when `write_all` returns?"
     options:
-      - text: "The bytes have been copied and a write is going on the blocking pool — nothing has reached the device yet, which is what `sync_data` waits for"
+      - text: "The bytes have been copied and a write is going on the blocking pool: nothing has reached the device yet, which is what `sync_data` waits for"
         correct: true
       - "The bytes are in the kernel's cache, and `sync_data` only updates the modification time"
       - "The bytes are on the device, and `sync_data` is there for the file's length"
       - "Nothing: `write_all` on a tokio file is lazy until something flushes it"
-    explain: "`sync_data` completes the write in flight before it syncs, which is why a `flush` first would be a call that does nothing — against a socket it is the call that matters."
+    explain: "`sync_data` completes the write in flight before it syncs, which is why a `flush` first would be a call that does nothing. Against a socket it is the call that matters."
 
   - id: ps-replay-takes-a-store
     question: "`Log::replay` takes a `&Store` rather than a `&Service`. What does that shape prevent?"
@@ -115,12 +115,12 @@ questions:
       - "A replay that holds the file lock while it applies each line"
       - "A replay that runs before the log has been opened for appending"
       - "A replay that applies a request the parser refused"
-    explain: "The `Store` has no log to write to, so the bug cannot be written — the type is the guard rather than a comment."
+    explain: "The `Store` has no log to write to, so the bug cannot be written. The type is the guard rather than a comment."
 
   - id: ps-newline-at-open
     question: "`Log::open` reads the last byte of the file and appends a newline if there isn't one. What does that one byte buy?"
     options:
-      - text: "The next change lands on a line of its own instead of being glued onto the half line a crash left, where the replay would skip it — a change answered `OK` and then lost"
+      - text: "The next change lands on a line of its own instead of being glued onto the half line a crash left, where the replay would skip it: a change answered `OK` and then lost"
         correct: true
       - "A log that can be read by `wc -l` without being off by one"
       - "Room for the replay to count the skipped lines, which it reports on standard error"
@@ -130,7 +130,7 @@ questions:
   - id: cl-try-acquire
     question: "The accept loop uses `try_acquire_owned` and not `acquire_owned`. What does the waiting version do to a server at its cap?"
     options:
-      - text: "It stops the accept loop, so the client over the cap gets a connection that goes quiet rather than a refusal — and so does every client after it"
+      - text: "It stops the accept loop, so the client over the cap gets a connection that goes quiet rather than a refusal, and so does every client after it"
         correct: true
       - "It queues the connections fairly, which is what the spec asks for"
       - "It panics, because a semaphore with no permits cannot be awaited"
@@ -140,7 +140,7 @@ questions:
   - id: cl-permit-in-task
     question: "The permit is moved into the connection's task and dropped as its last line. What does tying the slot to the task buy over a counter?"
     options:
-      - text: "There is no way out of that task — a clean end, an error, a panic — that leaks a slot, because the compiler writes the decrement"
+      - text: "There is no way out of that task (a clean end, an error, a panic) that leaks a slot, because the compiler writes the decrement"
         correct: true
       - "The semaphore can be dropped while permits are still out"
       - "The cap can be changed while the server is running"
@@ -150,7 +150,7 @@ questions:
   - id: cl-timeout-keeps-the-buffer
     question: "The read is `timeout(idle, frames.next()).await`, and a timeout drops that future. Why doesn't a half-received line get lost?"
     options:
-      - text: "The bytes are in the `Framed`'s own buffer, which lives outside the future — the dropped future held only a borrow of it"
+      - text: "The bytes are in the `Framed`'s own buffer, which lives outside the future: the dropped future held only a borrow of it"
         correct: true
       - "Because `timeout` finishes the read before it gives up"
       - "Because the decoder re-reads the line from the socket on the next call"
@@ -168,7 +168,7 @@ questions:
     explain: "A task costs a few dozen bytes, and the loop goes back to accepting."
 
   - id: cl-feature-unification
-    question: "Lesson 3 used `tokio::sync::Mutex` while its own `cargo add` output listed `sync` as off, and it compiled. Why — and why name the feature anyway?"
+    question: "Lesson 3 used `tokio::sync::Mutex` while its own `cargo add` output listed `sync` as off, and it compiled. Why, and why name the feature anyway?"
     options:
       - text: "`tokio-util` depends on tokio with `sync` on and cargo unifies features, so the code worked because of a choice another crate made; naming it costs nothing and keeps the project building the day that changes"
         correct: true
@@ -185,12 +185,12 @@ questions:
       - "Because `acquire_many` closes the semaphore, which cancels the tasks still holding permits"
       - "Because the accept loop returns its own permit when it breaks out of the select"
       - "It doesn't: the drain is a sleep for the grace period under another name"
-    explain: "It needs no list of tasks, no join set and no counter — the permit a connection already had is the handle on it."
+    explain: "It needs no list of tasks, no join set and no counter. The permit a connection already had is the handle on it."
 
   - id: so-apply-outside-the-select
     question: "The connection's `select!` covers the read and the token, and deliberately not `service.apply`. What does that placement decide?"
     options:
-      - text: "That a stop can interrupt a connection between requests but never in the middle of one — a request already read runs to completion, log sync and all"
+      - text: "That a stop can interrupt a connection between requests but never in the middle of one: a request already read runs to completion, log sync and all"
         correct: true
       - "That the store's lock is never held while the token is checked"
       - "That the answer is written before the token can be cancelled, so no client sees the shutdown line"
@@ -210,7 +210,7 @@ questions:
   - id: so-instrument
     question: "`#[instrument(skip_all, fields(%peer))]` sits on `connection`. What do the two parts do?"
     options:
-      - text: "`skip_all` keeps the socket, the `Arc` and the token out of the span, and `fields(%peer)` adds back the one argument worth recording — with `%` for its `Display`"
+      - text: "`skip_all` keeps the socket, the `Arc` and the token out of the span, and `fields(%peer)` adds back the one argument worth recording: with `%` for its `Display`"
         correct: true
       - "`skip_all` turns off the events inside the function, and `fields` names the only one kept"
       - "`skip_all` skips the span when the level is off, and `fields` records the peer at every level"
@@ -230,7 +230,7 @@ questions:
   - id: ci-bin-exe
     question: "The integration tests start the server with `env!(\"CARGO_BIN_EXE_kvd\")`. Where does that path come from, and what does it save?"
     options:
-      - text: "Cargo sets one variable per binary in the package while it builds the test, so the path of the binary from this build is compiled in — no `cargo build` inside the test and no guessing at a target directory"
+      - text: "Cargo sets one variable per binary in the package while it builds the test, so the path of the binary from this build is compiled in, with no `cargo build` inside the test and no guessing at a target directory"
         correct: true
       - "The test reads it from the environment at run time, so a shell has to set it first"
       - "It expands to `target/debug/kvd`, which is correct for every profile"
@@ -258,7 +258,7 @@ questions:
     explain: "It is the same argument the server's own codec makes about its 4096-byte cap, from the other end of the connection."
 
 practical:
-  intro: Starting resets the sandbox, which empties `~/lab`. Each folder holds `kvd` as the last lesson left it — the protocol and the frames, the store, the log and the service, the limits, the orderly stop, the client, the two programs and the tests.
+  intro: Starting resets the sandbox, which empties `~/lab`. Each folder holds `kvd` as the last lesson left it (the protocol and the frames, the store, the log and the service, the limits, the orderly stop, the client, the two programs and the tests).
   tasks:
     - id: p-exists
       title: One more request
@@ -420,7 +420,7 @@ practical:
         - The test has to be the kind that fails if a delete were never logged, which is the one thing a test without a restart in it cannot tell you.
       hints:
         - "`what_was_set_outlives_the_server` is the test to read first: it starts, stops and starts again on one `log_for` path, and the new test is its opposite number."
-        - "`Server::stop` takes `self`, so the first server is finished with by the time the second starts — which is what makes the log safe to open again."
+        - "`Server::stop` takes `self`, so the first server is finished with by the time the second starts, which is what makes the log safe to open again."
         - "One client before the stop and another after it: a `Client` is a connection, and the connection the first server had is gone with it."
         - "Deleting a key that was never set answers `NIL` and proves nothing, because an empty log replays the same way whether deletes are logged or not."
       folder: /home/learner/lab/exam_kvd_delete

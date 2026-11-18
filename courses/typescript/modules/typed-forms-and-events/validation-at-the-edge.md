@@ -1,7 +1,7 @@
 ---
 id: validation-at-the-edge
 title: Validation at the edge
-summary: "Form data is the classic untrusted input: it enters your program as text a person typed, and the type system knows nothing about whether it is what you need. Narrowing tells you a value is a `string`; validation tells you it is a valid email. This lesson draws that line, writes a type-predicate function that turns `unknown` into a known shape at the boundary, runs it on good and bad input, and then shows the same job done by a schema validator — the real-world tool that [[runtime-validation]] covers in full."
+summary: "Form data is the classic untrusted input: it enters your program as text a person typed, and the type system knows nothing about whether it is what you need. Narrowing tells you a value is a `string`; validation tells you it is a valid email. This lesson draws that line, writes a type-predicate function that turns `unknown` into a known shape at the boundary, runs it on good and bad input, and then shows the same job done by a schema validator, the real-world tool that [[runtime-validation]] covers in full."
 minutes: 26
 objectives:
   - "Separate narrowing a type from validating a value"
@@ -20,7 +20,7 @@ resources:
   - title: "TypeScript Handbook: Everyday Types (unknown)"
     url: https://www.typescriptlang.org/docs/handbook/2/everyday-types.html
     kind: docs
-    note: "The `unknown` top type you give untrusted input — anything is assignable to it, but you can do nothing with it until you narrow, which is exactly the discipline a boundary needs."
+    note: "The `unknown` top type you give untrusted input. Anything is assignable to it, but you can do nothing with it until you narrow, which is exactly the discipline a boundary needs."
   - title: "Zod on GitHub"
     url: https://github.com/colinhacks/zod
     kind: reference
@@ -29,9 +29,9 @@ resources:
 
 ## Narrowing is not validation
 
-The last lesson narrowed `FormData.get` from `string | File | null` to `string`. That answers *is this a string?* — a question about the type. It does not answer *is this a usable email?* — a question about the value. A field can be a perfectly good `string` and still be empty, or `"not-an-email"`, or `"-5"` where you needed a positive number. The type system checks types; it cannot check meaning. At the edge of your program, where text arrives from a form, a network response, or a file, you need both.
+The last lesson narrowed `FormData.get` from `string | File | null` to `string`. That answers *is this a string?*, a question about the type. It does not answer *is this a usable email?*, a question about the value. A field can be a perfectly good `string` and still be empty, or `"not-an-email"`, or `"-5"` where you needed a positive number. The type system checks types; it cannot check meaning. At the edge of your program, where text arrives from a form, a network response, or a file, you need both.
 
-The honest way to model input you have not checked is `unknown` — the top type from [[unions-and-literals]] and [[the-top-and-bottom]]. Everything is assignable *to* `unknown`, but `unknown` lets you do nothing until you narrow it, so it forces the check. Starting from `unknown` is how you keep unvalidated data from leaking into code that assumes it is already good.
+The honest way to model input you have not checked is `unknown`, the top type from [[unions-and-literals]] and [[the-top-and-bottom]]. Everything is assignable *to* `unknown`, but `unknown` lets you do nothing until you narrow it, so it forces the check. Starting from `unknown` is how you keep unvalidated data from leaking into code that assumes it is already good.
 
 ```quiz
 id: vae-narrow-vs-validate
@@ -42,7 +42,7 @@ options:
   - "They are two words for the same operation"
   - "Validation happens at compile time; narrowing happens at runtime"
   - "Narrowing works on numbers, validation works on strings"
-explain: "Narrowing answers a type question — what kind of value is this? Validation answers a value question — is this value usable? A string can pass narrowing and still fail validation (empty, malformed). At a boundary you need both."
+explain: "Narrowing answers a type question (what kind of value is this?) Validation answers a value question (is this value usable?) A string can pass narrowing and still fail validation (empty, malformed). At a boundary you need both."
 ```
 
 ## A type-predicate validator
@@ -80,13 +80,13 @@ ok: ada@example.com 37
 broken is signup? false
 ```
 
-Walk the function. It takes `unknown`, so nothing about the value is assumed. It rules out non-objects and `null` first — `typeof null` is `"object"`, so that explicit `=== null` check matters, exactly as [[values-and-primitive-types]] warned. Then it treats the value as a bag of unknown properties (`Record<string, unknown>`) and checks each field's type. Because the return type is `value is Signup`, the `if (isSignup(fromForm))` branch narrows `fromForm` to `Signup`: `fromForm.email` is a `string` and `fromForm.age + 1` is real arithmetic, both fully typed, with no cast. The second value has `age` as the string `"36"`, so `isSignup` returns `false` — the predicate caught what a plain `typeof === "object"` check would have waved through.
+Walk the function. It takes `unknown`, so nothing about the value is assumed. It rules out non-objects and `null` first: `typeof null` is `"object"`, so that explicit `=== null` check matters, exactly as [[values-and-primitive-types]] warned. Then it treats the value as a bag of unknown properties (`Record<string, unknown>`) and checks each field's type. Because the return type is `value is Signup`, the `if (isSignup(fromForm))` branch narrows `fromForm` to `Signup`: `fromForm.email` is a `string` and `fromForm.age + 1` is real arithmetic, both fully typed, with no cast. The second value has `age` as the string `"36"`, so `isSignup` returns `false`. The predicate caught what a plain `typeof === "object"` check would have waved through.
 
-The one unchecked step is `value as Record<string, unknown>`, and it is safe: we have already proven `value` is a non-null object, and `Record<string, unknown>` claims nothing more than "an object with unknown-typed properties," which every object satisfies. That is the rare honest cast — narrowing `unknown` to "some object" so you can probe its fields.
+The one unchecked step is `value as Record<string, unknown>`, and it is safe: we have already proven `value` is a non-null object, and `Record<string, unknown>` claims nothing more than "an object with unknown-typed properties," which every object satisfies. That is the rare honest cast: narrowing `unknown` to "some object" so you can probe its fields.
 
 ## Converting form text
 
-Form values arrive as text, so validation at a form boundary usually includes a conversion: `"36"` must become `36` before it is a number you can compare. Do the conversion, then check the result — `Number("abc")` is `NaN`, and `NaN` is the value that slips past a careless check:
+Form values arrive as text, so validation at a form boundary usually includes a conversion: `"36"` must become `36` before it is a number you can compare. Do the conversion, then check the result. `Number("abc")` is `NaN`, and `NaN` is the value that slips past a careless check:
 
 ```console runnable
 $ cat > parse.ts <<'EOF'
@@ -111,7 +111,7 @@ null
 
 ## The real tool: a schema validator
 
-Hand-written predicates are fine for one or two shapes. Once a form has ten fields, each with rules, the checks sprawl — and worse, the `type Signup` and the `isSignup` function can drift apart, because nothing ties them together. The production answer is a **schema validator** like Zod: you declare the shape once, and it gives you both the runtime check and the static type from that single source.
+Hand-written predicates are fine for one or two shapes. Once a form has ten fields, each with rules, the checks sprawl, and worse, the `type Signup` and the `isSignup` function can drift apart, because nothing ties them together. The production answer is a **schema validator** like Zod: you declare the shape once, and it gives you both the runtime check and the static type from that single source.
 
 ```console
 $ npm install zod
@@ -143,7 +143,7 @@ valid: ada@example.com 36
 invalid: Too small: expected number to be >=0
 ```
 
-One `z.object({...})` call produces the schema. `safeParse` returns a tagged result — `{ success: true, data }` or `{ success: false, error }` — that you narrow by checking `.success`, so the valid data is only reachable once it has been proven valid. And `z.infer<typeof Signup>` derives the static `Signup` type *from the same schema*, so the type and the runtime check cannot disagree. When the input is bad, the error carries a readable message (`Too small: expected number to be >=0`). This is the whole subject of [[runtime-validation]]; here it is enough to see the shape of the better tool — declare once, get the check and the type together — and to know your hand-written predicate is the same idea with the wiring exposed.
+One `z.object({...})` call produces the schema. `safeParse` returns a tagged result (`{ success: true, data }` or `{ success: false, error }`) that you narrow by checking `.success`, so the valid data is only reachable once it has been proven valid. And `z.infer<typeof Signup>` derives the static `Signup` type *from the same schema*, so the type and the runtime check cannot disagree. When the input is bad, the error carries a readable message (`Too small: expected number to be >=0`). This is the whole subject of [[runtime-validation]]; here it is enough to see the shape of the better tool (declare once, get the check and the type together) and to know your hand-written predicate is the same idea with the wiring exposed.
 
 ```quiz
 id: vae-type-predicate
@@ -154,12 +154,12 @@ options:
   - "Nothing at compile time; it is only a runtime boolean"
   - "It converts `x` into a `User` at runtime"
   - "It throws if `x` is not a `User`"
-explain: "The `v is User` return type is a type predicate. When it returns true, the compiler narrows the argument in the calling branch, so you can read `User` properties safely. It does not convert anything — the value is unchanged; only its static type is refined."
+explain: "The `v is User` return type is a type predicate. When it returns true, the compiler narrows the argument in the calling branch, so you can read `User` properties safely. It does not convert anything. The value is unchanged; only its static type is refined."
 ```
 
 ```mistakes
 - **Trusting a `typeof === \"object\"` check.** `typeof null` is `\"object\"`, and arrays are objects too. A real shape check rules out `null` explicitly and checks each field.
-- **Validating the type but not the value.** `typeof age === \"number\"` passes for `NaN` and for `-5`. Add the value rules — `Number.isNaN`, range checks — that the use actually requires.
+- **Validating the type but not the value.** `typeof age === \"number\"` passes for `NaN` and for `-5`. Add the value rules (`Number.isNaN`, range checks) that the use actually requires.
 - **Letting unvalidated input keep a specific type.** If data from a form is typed `Signup` before any check, the check is skipped by definition. Start from `unknown` so the compiler forces the validation.
 - **Hand-writing predicates for large shapes.** Past a couple of fields, a schema validator like Zod keeps the type and the check in one place. Drifting a hand-written type and its validator apart is a silent bug.
 ```

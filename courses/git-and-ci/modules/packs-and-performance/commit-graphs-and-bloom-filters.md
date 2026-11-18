@@ -34,7 +34,7 @@ resources:
 
 ## Forty-seven commits and no cache
 
-Every ancestry question Git answers — is this commit an ancestor of that one, which commits touched this file, what should `git log --since` stop at — is a walk over commit objects. Each step means finding a commit in a pack, inflating it, and parsing its parents and dates out of the text. That is cheap once and expensive a million times.
+Every ancestry question Git answers (is this commit an ancestor of that one, which commits touched this file, what should `git log --since` stop at) is a walk over commit objects. Each step means finding a commit in a pack, inflating it, and parsing its parents and dates out of the text. That is cheap once and expensive a million times.
 
 The commit-graph is the cache for exactly that: a single file holding, for every commit it knows, the commit's name, its root tree, its parents, its date, and a generation number that says how far it is from a root commit. The fixture here has forty-seven commits across three files and a merged branch.
 
@@ -79,7 +79,7 @@ $ git commit-graph verify; print "status $?"
 status 0
 ```
 
-`--reachable` means start from every ref and write every commit you find. Forty-seven commits take 3932 bytes — call it eighty-four bytes a commit, which is what a fixed-width record of names, parents, dates and generation numbers costs. The file is written read-only, because nothing ever edits it: a new graph is written to a temporary file and moved into place, and a stale one is simply replaced.
+`--reachable` means start from every ref and write every commit you find. Forty-seven commits take 3932 bytes: call it eighty-four bytes a commit, which is what a fixed-width record of names, parents, dates and generation numbers costs. The file is written read-only, because nothing ever edits it: a new graph is written to a temporary file and moved into place, and a stale one is simply replaced.
 
 `git commit-graph verify` says nothing and exits zero. Silence is the good outcome.
 
@@ -97,7 +97,7 @@ $ git -c core.commitGraph=false log --oneline -- notes/book.md | wc -l
 14
 ```
 
-This is the property worth checking before trusting any cache: the answers do not change. `core.commitGraph=false` tells Git to ignore the file and do the walks the slow way, and every count matches. If a graph ever disagreed with the objects it summarises, that would be a bug — and `verify` is the command that goes looking for it.
+This is the property worth checking before trusting any cache: the answers do not change. `core.commitGraph=false` tells Git to ignore the file and do the walks the slow way, and every count matches. If a graph ever disagreed with the objects it summarises, that would be a bug, and `verify` is the command that goes looking for it.
 
 ## Bloom filters for paths
 
@@ -116,7 +116,7 @@ $ git log --oneline -- notes/book.md | wc -l
 14
 ```
 
-Three hundred and thirty-four more bytes — about seven a commit — buys a Bloom filter per commit, holding the paths that commit changed. A Bloom filter is a small bit array with a one-way answer: it can say *definitely not in this set*, or *maybe in this set*, and it is never wrong about the first. For `git log -- <path>` that is exactly the useful shape, because *definitely not* means skip this commit without touching a tree.
+Three hundred and thirty-four more bytes (about seven a commit) buys a Bloom filter per commit, holding the paths that commit changed. A Bloom filter is a small bit array with a one-way answer: it can say *definitely not in this set*, or *maybe in this set*, and it is never wrong about the first. For `git log -- <path>` that is exactly the useful shape, because *definitely not* means skip this commit without touching a tree.
 
 Git keeps a count of how that goes, and `GIT_TRACE2_PERF` will print it.
 
@@ -131,7 +131,7 @@ $ git log --oneline -- nosuch.md | wc -l
 0
 ```
 
-For `notes/book.md`, of the forty-one commits the query consulted, twenty-seven were rejected by their filter with no tree comparison at all, and fourteen came back *maybe* and had to be checked. All fourteen turned out to be real changes, which is what `false_positive: 0` records — a filter that said *maybe* and was wrong would be counted there, and would cost one wasted tree diff.
+For `notes/book.md`, of the forty-one commits the query consulted, twenty-seven were rejected by their filter with no tree comparison at all, and fourteen came back *maybe* and had to be checked. All fourteen turned out to be real changes, which is what `false_positive: 0` records: a filter that said *maybe* and was wrong would be counted there, and would cost one wasted tree diff.
 
 The second query is the better advertisement. A path that never existed in this repository returns *definitely not* for every single commit: forty-one rejections, zero maybes, no tree comparisons, and an empty answer. Without filters that same query reads every tree in the repository to prove a negative.
 
@@ -180,7 +180,7 @@ $ git commit-graph verify --shallow; print "status $?"
 status 0
 ```
 
-A new commit, another `--split` write, and the base layer is untouched: the chain file now lists two hashes, and the second layer is 1246 bytes for a single commit. Most of that is the layer's own headers and chunk table — a layer has a fixed overhead, which is the reason Git merges small layers together as they accumulate rather than keeping a thousand of them.
+A new commit, another `--split` write, and the base layer is untouched: the chain file now lists two hashes, and the second layer is 1246 bytes for a single commit. Most of that is the layer's own headers and chunk table: a layer has a fixed overhead, which is the reason Git merges small layers together as they accumulate rather than keeping a thousand of them.
 
 `git commit-graph verify` checks every layer in the chain. `--shallow` checks only the tip, which is the cheap check to run after an incremental write, since the layers below were verified when they were written.
 
@@ -226,7 +226,7 @@ $ git log --oneline 2>/dev/null | wc -l
 48
 ```
 
-One byte changed in the middle of the fanout table — the lookup table that makes finding a commit in the file a binary search — and `verify` reports two errors and exits 1. That is what a periodic `git commit-graph verify` is for, and it is cheap enough to run from maintenance.
+One byte changed in the middle of the fanout table (the lookup table that makes finding a commit in the file a binary search) and `verify` reports two errors and exits 1. That is what a periodic `git commit-graph verify` is for, and it is cheap enough to run from maintenance.
 
 The second thing to notice is that `git log` still answers correctly. It prints the same errors on standard error and falls back to reading commit objects, because the graph holds nothing that is not already in the object database. A corrupt commit-graph costs speed and a warning, never history, and the repair is to delete the file and write it again.
 
@@ -244,7 +244,7 @@ $ git log --oneline -- notes/book.md | wc -l
 
 Deleted, rewritten, verified, and the path-limited query is back to its fourteen commits. The commit-graph is a cache in the strongest sense: throwing it away is always safe, and rebuilding it from the objects always works.
 
-In ordinary use you will not write one by hand either. `git gc` writes a commit-graph when `gc.writeCommitGraph` is left at its default, and `git maintenance` has a `commit-graph` task that does the incremental `--split` write — the arrangement [[maintenance-and-integrity]] sets up.
+In ordinary use you will not write one by hand either. `git gc` writes a commit-graph when `gc.writeCommitGraph` is left at its default, and `git maintenance` has a `commit-graph` task that does the incremental `--split` write, the arrangement [[maintenance-and-integrity]] sets up.
 
 ## Practice
 
@@ -259,7 +259,7 @@ goal: |
   - `../before.txt`: the contents of `.git/objects/info` before you start, one name per line, sorted;
   - `../after.txt`: the same listing afterwards;
   - `../verify.txt`: the exit status of `git commit-graph verify`;
-  - `../same.txt`: two lines — the number of commits reachable from `HEAD` with the graph, and the same number with `core.commitGraph` set to `false`.
+  - `../same.txt`: two lines, the number of commits reachable from `HEAD` with the graph, and the same number with `core.commitGraph` set to `false`.
 hints:
   - '`git commit-graph write --reachable` writes it.'
   - '`git -c core.commitGraph=false` turns the cache off for one command.'
@@ -354,7 +354,7 @@ goal: |
 
   Write four files in the directory above the yard:
 
-  - `../one.txt`: two lines — the number of lines in `commit-graph-chain` and the number of `.graph` files, after the first write;
+  - `../one.txt`: two lines, the number of lines in `commit-graph-chain` and the number of `.graph` files, after the first write;
   - `../two.txt`: the same two numbers after the second write;
   - `../sizes.txt`: the exit status of a test that the layer added second is smaller than the layer written first;
   - `../collapsed.txt`: the same two numbers again after collapsing the chain, plus the exit status of `git commit-graph verify` as a third line.
@@ -463,7 +463,7 @@ solution: |
 id: graph-what-it-stores
 question: "What does a commit-graph file hold?"
 options:
-  - text: "Commit metadata — names, root trees, parents, dates and generation numbers — copied out of the commit objects"
+  - text: "Commit metadata (names, root trees, parents, dates and generation numbers) copied out of the commit objects"
     correct: true
   - text: "The commits themselves, so the pack they came from can be deleted"
   - text: "A list of which files each commit changed, in full"
@@ -482,7 +482,7 @@ options:
   - text: "`maybe` is trustworthy; `definitely not` needs confirmation against the trees"
   - text: "The filter gives a probability, and Git compares trees when it is below a threshold"
 explain: |
-  A Bloom filter can produce a false positive but never a false negative, so a *no* is final and a *yes* is a hint. That asymmetry is what makes it useful for path-limited history: the expensive work — diffing two trees — is only done for the commits the filter could not rule out, and the `false_positive` counter tells you how often it was consulted for nothing.
+  A Bloom filter can produce a false positive but never a false negative, so a *no* is final and a *yes* is a hint. That asymmetry is what makes it useful for path-limited history: the expensive work (diffing two trees) is only done for the commits the filter could not rule out, and the `false_positive` counter tells you how often it was consulted for nothing.
 ```
 
 ```quiz
@@ -502,7 +502,7 @@ explain: |
 id: graph-corrupt-consequences
 question: "`git commit-graph verify` exits 1 with chunk errors. What has been lost?"
 options:
-  - text: "Nothing — the graph is a cache; Git warns, falls back to the objects, and a rewrite repairs it"
+  - text: "Nothing: the graph is a cache; Git warns, falls back to the objects, and a rewrite repairs it"
     correct: true
   - text: "The commits in the damaged region, which must be restored from a backup"
   - text: "Nothing yet, but the next `git gc` will delete the commits the graph cannot describe"

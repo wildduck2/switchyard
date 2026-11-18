@@ -1,7 +1,7 @@
 ---
 id: shipping-the-cli
 title: "Shipping the CLI"
-summary: "The last step is confidence: tests that prove the tool behaves, and a publish you can read before it happens. Because the core is pure and the entry is guarded with `import.meta.main`, the tests import `parse`, `run` and the store directly and assert on plain return values — no spawning a process, no capturing stdout; this lesson writes a Vitest suite for the three layers, runs it green, adds a `test` script, and finishes with `npm publish --dry-run` to read exactly what a real publish would upload — without ever uploading anything."
+summary: "The last step is confidence: tests that prove the tool behaves, and a publish you can read before it happens. Because the core is pure and the entry is guarded with `import.meta.main`, the tests import `parse`, `run` and the store directly and assert on plain return values (no spawning a process, no capturing stdout); this lesson writes a Vitest suite for the three layers, runs it green, adds a `test` script, and finishes with `npm publish --dry-run` to read exactly what a real publish would upload, without ever uploading anything."
 minutes: 25
 objectives:
   - "Test the pure core by importing `run`, `parse` and the store and asserting on return values"
@@ -20,7 +20,7 @@ resources:
   - title: "Vitest: the expect API"
     url: https://vitest.dev/api/expect.html
     kind: reference
-    note: "The matchers the suite uses — `toEqual`, `toBe`, `toHaveLength` — for asserting on the values `run`, `parse` and the store return."
+    note: "The matchers the suite uses (`toEqual`, `toBe`, `toHaveLength`) for asserting on the values `run`, `parse` and the store return."
   - title: "npm Docs: npm pack"
     url: https://docs.npmjs.com/cli/v10/commands/npm-pack
     kind: docs
@@ -29,7 +29,7 @@ resources:
 
 ## The pure core is the easy part to test
 
-You built the tool so that the logic — `run` — is a pure function, and the I/O lives in a tiny store. That shape pays off now: to test `run`, you call it with a command and a task list and check what it returns. No process to spawn, no stdout to capture, no temporary files. The same goes for `parse`: give it an argv array, inspect the `Parsed` value. This is exactly the testing discipline [[testing]] set out, and the tool was designed to make it cheap.
+You built the tool so that the logic (`run`) is a pure function, and the I/O lives in a tiny store. That shape pays off now: to test `run`, you call it with a command and a task list and check what it returns. No process to spawn, no stdout to capture, no temporary files. The same goes for `parse`: give it an argv array, inspect the `Parsed` value. This is exactly the testing discipline [[testing]] set out, and the tool was designed to make it cheap.
 
 Rebuild the finished tool so this lesson stands on its own:
 
@@ -186,11 +186,11 @@ EOF
 
 ## Why the guard matters for tests
 
-Look again at the last lines of `cli.ts`: `parse` and `main` are `export`ed, and the program only runs inside `if (import.meta.main)`. That guard is what makes the file importable. A test does `import { parse } from "./cli.ts"` — and because `import.meta.main` is false when the module is imported rather than executed, the `main(...)` call does not fire. The test gets the functions without the program running against the test runner's own arguments. Without the guard, importing `cli.ts` would execute the whole tool as a side effect of the import. The seam you added in the output lesson is what makes the suite below possible.
+Look again at the last lines of `cli.ts`: `parse` and `main` are `export`ed, and the program only runs inside `if (import.meta.main)`. That guard is what makes the file importable. A test does `import { parse } from "./cli.ts"`, and because `import.meta.main` is false when the module is imported rather than executed, the `main(...)` call does not fire. The test gets the functions without the program running against the test runner's own arguments. Without the guard, importing `cli.ts` would execute the whole tool as a side effect of the import. The seam you added in the output lesson is what makes the suite below possible.
 
 ## A test per layer
 
-Write three small test files — one per layer. First the core, `commands.test.ts`, which checks `run` for each command:
+Write three small test files, one per layer. First the core, `commands.test.ts`, which checks `run` for each command:
 
 ```console runnable
 $ cd ~/lab/a-cli-tool
@@ -243,9 +243,9 @@ describe("run", () => {
 EOF
 ```
 
-Each test is a plain call and a comparison: build an input `Task[]`, call `run`, assert on the returned `tasks` and `output`. Because `run` never mutates its input or touches the disk, there is nothing to set up or tear down. The `done` test even confirms immutability indirectly — it checks that marking `#1` done leaves `#2` untouched.
+Each test is a plain call and a comparison: build an input `Task[]`, call `run`, assert on the returned `tasks` and `output`. Because `run` never mutates its input or touches the disk, there is nothing to set up or tear down. The `done` test even confirms immutability indirectly: it checks that marking `#1` done leaves `#2` untouched.
 
-Next the parser, `cli.test.ts`, which feeds argv arrays to `parse` and inspects the `Parsed` result — including the failure cases:
+Next the parser, `cli.test.ts`, which feeds argv arrays to `parse` and inspects the `Parsed` result, including the failure cases:
 
 ```console runnable
 $ cd ~/lab/a-cli-tool
@@ -283,7 +283,7 @@ describe("parse", () => {
 EOF
 ```
 
-The last test is the one that would be painful without a testable seam: it confirms that a flag `parseArgs` throws on becomes a `usage` result, not an exception — and it does so by calling `parse` directly and checking `parsed.ok` is `false`, no process and no stderr capture involved. Finally the store, `store.test.ts`, which does touch the disk, so it cleans up after itself:
+The last test is the one that would be painful without a testable seam: it confirms that a flag `parseArgs` throws on becomes a `usage` result, not an exception, and it does so by calling `parse` directly and checking `parsed.ok` is `false`, no process and no stderr capture involved. Finally the store, `store.test.ts`, which does touch the disk, so it cleans up after itself:
 
 ```console runnable
 $ cd ~/lab/a-cli-tool
@@ -314,7 +314,7 @@ describe("store", () => {
 EOF
 ```
 
-The store is the one layer that cannot be pure — it reads and writes files — so its test writes to a scratch file and deletes it in `afterEach`. It checks the two behaviours that matter: a missing file yields `[]` rather than throwing, and whatever you `save` you can `load` back unchanged.
+The store is the one layer that cannot be pure (it reads and writes files), so its test writes to a scratch file and deletes it in `afterEach`. It checks the two behaviours that matter: a missing file yields `[]` rather than throwing, and whatever you `save` you can `load` back unchanged.
 
 ```quiz
 id: sc-seam
@@ -325,12 +325,12 @@ options:
   - "Vitest deletes the `main` call before importing"
   - "`export` functions never run their module's top-level code"
   - "The test runs `cli.ts` in a sandbox that blocks `process`"
-explain: "`import.meta.main` is true only for the entry module Node was started with. Under import — which is what a test does — it is false, so the guarded `main(...)` call is skipped and the test gets `parse` and `main` as plain functions."
+explain: "`import.meta.main` is true only for the entry module Node was started with. Under import (which is what a test does) it is false, so the guarded `main(...)` call is skipped and the test gets `parse` and `main` as plain functions."
 ```
 
 ## Run the suite
 
-With the three files in place, run Vitest once — `run` means run and exit, not watch:
+With the three files in place, run Vitest once. `run` means run and exit, not watch:
 
 ```console runnable
 $ cd ~/lab/a-cli-tool
@@ -345,7 +345,7 @@ $ vitest run
    Duration  267ms (transform 132ms, setup 0ms, import 180ms, tests 16ms, environment 0ms)
 ```
 
-Twelve tests across three files, all green, in a fraction of a second — because almost none of them touch the filesystem. Wire it into `package.json` as the `test` script (alongside the `build` and `prepack` from the last lesson) so `npm test` runs the suite:
+Twelve tests across three files, all green, in a fraction of a second, because almost none of them touch the filesystem. Wire it into `package.json` as the `test` script (alongside the `build` and `prepack` from the last lesson) so `npm test` runs the suite:
 
 ```console runnable
 $ cd ~/lab/a-cli-tool
@@ -374,23 +374,23 @@ $ cat > package.json <<'EOF'
 EOF
 ```
 
-Note the `files` allowlist is still `["dist"]`, so the three `*.test.ts` files — like the rest of the source — never ship to the registry. Tests belong in the repository, not the tarball.
+Note the `files` allowlist is still `["dist"]`, so the three `*.test.ts` files (like the rest of the source) never ship to the registry. Tests belong in the repository, not the tarball.
 
 ```quiz
 id: sc-run-exit
 question: "Why run the suite with `vitest run` rather than plain `vitest`?"
 options:
-  - text: "`vitest run` runs the tests once and exits; plain `vitest` starts the interactive watch mode, which never returns — wrong for CI and scripts"
+  - text: "`vitest run` runs the tests once and exits; plain `vitest` starts the interactive watch mode, which never returns: wrong for CI and scripts"
     correct: true
   - "`vitest run` is the only command that reports failures"
   - "Plain `vitest` skips the store tests"
   - "They are identical"
-explain: "`vitest` defaults to watch mode, which stays running and re-runs on file changes — useful while developing, but it never exits, so a CI step or `npm test` would hang. `vitest run` executes the suite once and returns an exit code."
+explain: "`vitest` defaults to watch mode, which stays running and re-runs on file changes: useful while developing, but it never exits, so a CI step or `npm test` would hang. `vitest run` executes the suite once and returns an exit code."
 ```
 
 ## Read the publish plan, then stop
 
-The tool is tested and packaged. The final step is to publish it — but a published version is permanent: once `switchyard-todo@1.0.0` is on the registry, that version is that tarball forever, and a mistake means publishing `1.0.1`, never fixing `1.0.0` in place. So the habit is to **dry-run first** and read the plan. `npm publish --dry-run` does everything a real publish does — runs `prepack`, assembles the tarball, prints the plan — except the upload (the sizes and hash vary per build, so this is shown as plain output):
+The tool is tested and packaged. The final step is to publish it, but a published version is permanent: once `switchyard-todo@1.0.0` is on the registry, that version is that tarball forever, and a mistake means publishing `1.0.1`, never fixing `1.0.0` in place. So the habit is to **dry-run first** and read the plan. `npm publish --dry-run` does everything a real publish does (runs `prepack`, assembles the tarball, prints the plan) except the upload (the sizes and hash vary per build, so this is shown as plain output):
 
 ```console
 $ npm publish --dry-run
@@ -410,9 +410,9 @@ npm notice Publishing to https://registry.npmjs.org/ with tag latest and default
 + switchyard-todo@1.0.0
 ```
 
-Read the last two lines before ever running the real thing. `Publishing to https://registry.npmjs.org/ with tag latest and default access` names the **registry**, the **dist-tag** (`latest`), and the **access** — three things you want to confirm before a publish you cannot undo. The `prepack` script built `dist` first, so the tarball holds the freshly-compiled JavaScript and nothing else. The `+ switchyard-todo@1.0.0` line is what a real publish prints on success; under `--dry-run`, nothing left the machine. This is the discipline [[publishing-a-package]] covers in full; here it is the last gate before your tool is real.
+Read the last two lines before ever running the real thing. `Publishing to https://registry.npmjs.org/ with tag latest and default access` names the **registry**, the **dist-tag** (`latest`), and the **access**: three things you want to confirm before a publish you cannot undo. The `prepack` script built `dist` first, so the tarball holds the freshly-compiled JavaScript and nothing else. The `+ switchyard-todo@1.0.0` line is what a real publish prints on success; under `--dry-run`, nothing left the machine. This is the discipline [[publishing-a-package]] covers in full; here it is the last gate before your tool is real.
 
-When you are ready for the actual publish, the command is `npm publish` (with `npm login` done first, or a token in CI) — but that is a real, irreversible upload, so this course stops at the dry run.
+When you are ready for the actual publish, the command is `npm publish` (with `npm login` done first, or a token in CI), but that is a real, irreversible upload, so this course stops at the dry run.
 
 ```quiz
 id: sc-dry-run
@@ -423,14 +423,14 @@ options:
   - "The dry run is required before every real publish by npm"
   - "It uploads to a staging registry you can delete later"
   - "It is faster than a real publish because it compresses less"
-explain: "You cannot overwrite a published version — a bad tarball is permanent. `npm publish --dry-run` runs the whole process except the upload, so you can read the plan (registry, dist-tag, access, contents) and catch a mistake while it is still fixable."
+explain: "You cannot overwrite a published version. A bad tarball is permanent. `npm publish --dry-run` runs the whole process except the upload, so you can read the plan (registry, dist-tag, access, contents) and catch a mistake while it is still fixable."
 ```
 
 ```mistakes
 - **Testing a CLI only by spawning it.** Shelling out to the built binary and diffing stdout is slow and brittle. Because the core is pure and the entry is exported behind `import.meta.main`, import `run` and `parse` and assert on return values instead.
 - **Forgetting the `import.meta.main` guard.** Without it, importing `cli.ts` in a test runs the program against the test runner's argv. The guard is what makes the entry safe to import.
 - **Running `vitest` instead of `vitest run` in CI.** Plain `vitest` watches and never exits, hanging the pipeline. Use `vitest run` for one-shot runs.
-- **Publishing without a dry run.** The version is immutable; read the `npm publish --dry-run` plan — registry, tag, access, contents — before the irreversible upload.
+- **Publishing without a dry run.** The version is immutable; read the `npm publish --dry-run` plan (registry, tag, access, contents) before the irreversible upload.
 - **Shipping the tests.** Keep the `files` allowlist tight (`["dist"]`) so `*.test.ts` and source stay in the repo and out of the tarball.
 ```
 
@@ -481,15 +481,15 @@ solution: |
 id: sc-main-guard
 title: Make a module both runnable and importable
 goal: |
-  Work in `~/lab/a-cli-tool/ship`. Write `double.ts` that exports `double(n: number): number` returning `n * 2`, and runs a demo — printing `double(21)` — only when the file is executed directly, using `if (import.meta.main)`. Then write `use.ts` that imports `double` and prints `double(10)`.
+  Work in `~/lab/a-cli-tool/ship`. Write `double.ts` that exports `double(n: number): number` returning `n * 2`, and runs a demo (printing `double(21)`) only when the file is executed directly, using `if (import.meta.main)`. Then write `use.ts` that imports `double` and prints `double(10)`.
 
-  Running `node double.ts` must print `42`. Running `node use.ts` must print `20` and must **not** print `42` — proving the import did not trigger the demo.
+  Running `node double.ts` must print `42`. Running `node use.ts` must print `20` and must **not** print `42`, proving the import did not trigger the demo.
 setup: |
   mkdir -p /home/learner/lab/a-cli-tool/ship
   cd /home/learner/lab/a-cli-tool/ship
   npm install --save-dev --no-fund --no-audit @types/node >/dev/null 2>&1
 hints:
-  - "Guard the demo: `if (import.meta.main) { console.log(double(21)) }` — true only when `double.ts` is the entry."
+  - "Guard the demo: `if (import.meta.main) { console.log(double(21)) }` (true only when `double.ts` is the entry)."
   - "`use.ts` is `import { double } from \"./double.ts\"` then `console.log(double(10))`."
   - "If `node use.ts` prints `42` as well as `20`, the demo is not guarded."
 checks:

@@ -36,7 +36,7 @@ resources:
 
 ## One commit, one file, shaped like mail
 
-A patch series is how a change travels when the two sides share no server. `git format-patch` writes one file per commit, and each file is a complete mail message: headers at the top, the commit message as the body, the diff below. Send them, and the person at the other end can rebuild your commits exactly — author, date, message and all — with `git am`.
+A patch series is how a change travels when the two sides share no server. `git format-patch` writes one file per commit, and each file is a complete mail message: headers at the top, the commit message as the body, the diff below. Send them, and the person at the other end can rebuild your commits exactly (author, date, message and all) with `git am`.
 
 That is the difference between `git diff` and `git format-patch`. A diff carries the change; a formatted patch carries the commit.
 
@@ -94,7 +94,7 @@ $ ls ../out/v1
 0003-Open-the-yard-earlier.patch
 ```
 
-The argument is a range, and `main..series` is the usual one: every commit on the branch that is not on `main`. One file per commit, numbered in the order they will be applied — oldest first, which is the opposite of how `git log` lists them.
+The argument is a range, and `main..series` is the usual one: every commit on the branch that is not on `main`. One file per commit, numbered in the order they will be applied: oldest first, which is the opposite of how `git log` lists them.
 
 The file names come from the subject lines, lowercased and hyphenated, which makes a directory of patches readable at a glance. Without `-o`, they land in the current directory, which is rarely what you want; `-o` writes them somewhere of their own and creates the directory if it is not there.
 
@@ -126,8 +126,8 @@ index 0000000..246281c
 
 Every part of this file does a job:
 
-- `From 8e422d1… Mon Sep 17 00:00:00 2001` — the mbox separator line, carrying the commit's full hash. The date is a fixed, meaningless one that Git has always used here; it marks the file as a formatted patch rather than a real mailbox.
-- `From:`, `Date:`, `Subject:` — the author's name and address, the author date, and the commit's subject with `[PATCH 1/3]` in front of it.
+- `From 8e422d1… Mon Sep 17 00:00:00 2001`: the mbox separator line, carrying the commit's full hash. The date is a fixed, meaningless one that Git has always used here; it marks the file as a formatted patch rather than a real mailbox.
+- `From:`, `Date:`, `Subject:`: the author's name and address, the author date, and the commit's subject with `[PATCH 1/3]` in front of it.
 - The blank line, then the rest of the commit message, if there is any.
 - `---` on a line of its own: three dashes, the boundary mail readers and `git am` use to find where the message stops and the machinery starts. Anything between the three dashes and the diff is commentary that will not be committed.
 - The diffstat, then the diff itself.
@@ -163,7 +163,7 @@ index 246281c..680dcea 100644
 
 The second commit was written by somebody else, and the patch says so: the `From:` header is theirs, not the sender's, and the sign-off they wrote is in the body where they put it.
 
-`--from` is for the case where you send somebody else's work from your own address. It puts your address in the header and moves the original author into an in-body `From:` line directly under the subject, which `git am` reads back out — so the commit is still attributed to them when it is applied.
+`--from` is for the case where you send somebody else's work from your own address. It puts your address in the header and moves the original author into an in-body `From:` line directly under the subject, which `git am` reads back out, so the commit is still attributed to them when it is applied.
 
 ## The cover letter
 
@@ -202,7 +202,7 @@ base-commit: 016d3728984a4d05ffd62bc1ae91a816035e7d1e
 2.53.0
 ```
 
-`--cover-letter` adds `0000-cover-letter.patch`: a message with no diff whose job is to explain the series as a whole. Git fills in what it can — a shortlog grouped by author, and the diffstat of the whole range — and leaves two placeholders, `*** SUBJECT HERE ***` and `*** BLURB HERE ***`, which are yours to replace before sending. Leaving them in is the classic first-series mistake.
+`--cover-letter` adds `0000-cover-letter.patch`: a message with no diff whose job is to explain the series as a whole. Git fills in what it can (a shortlog grouped by author, and the diffstat of the whole range) and leaves two placeholders, `*** SUBJECT HERE ***` and `*** BLURB HERE ***`, which are yours to replace before sending. Leaving them in is the classic first-series mistake.
 
 `--base=main` adds a `base-commit:` trailer at the end: the commit the series applies on top of. It costs nothing and saves the maintainer a guess.
 
@@ -234,7 +234,7 @@ $ rm -rf ../out/desc
 
 Every branch can carry a description. `git branch --edit-description` opens an editor for it; the configuration key behind that editor is `branch.<name>.description`, which can be set directly.
 
-`--cover-from-description=auto` then fills the cover letter from it: the first line becomes the subject when the description has a subject-shaped first line, and the rest becomes the blurb. The default is `message`, which puts the whole description in the body and leaves the subject placeholder alone — which is why the cover letters later in this lesson still say `*** SUBJECT HERE ***` while carrying the description underneath.
+`--cover-from-description=auto` then fills the cover letter from it: the first line becomes the subject when the description has a subject-shaped first line, and the rest becomes the blurb. The default is `message`, which puts the whole description in the body and leaves the subject placeholder alone, which is why the cover letters later in this lesson still say `*** SUBJECT HERE ***` while carrying the description underneath.
 
 ## Where the series applies
 
@@ -290,7 +290,7 @@ $ rm -rf ../out/pre
 
 `--base=auto` works out the base from the branch's upstream, so it needs one; the branch here tracks nothing, and the error says exactly what to do about it. Once `series` tracks `origin/main`, `auto` records the tip of `main`, which is what `--base=main` recorded by hand.
 
-The second half is the interesting one. `--base=main~1` claims the series applies on top of an older commit — one that does not include `Note the steam time`. Git notices the gap and writes a `prerequisite-patch-id:` line for every commit between the stated base and the series: the content hash of that change, as `git patch-id --stable` computes it, and the capture shows the two matching. A maintainer with `git apply` and the patch-ids of what they already have can tell whether they are missing a dependency, without needing to have seen your branch.
+The second half is the interesting one. `--base=main~1` claims the series applies on top of an older commit, one that does not include `Note the steam time`. Git notices the gap and writes a `prerequisite-patch-id:` line for every commit between the stated base and the series: the content hash of that change, as `git patch-id --stable` computes it, and the capture shows the two matching. A maintainer with `git apply` and the patch-ids of what they already have can tell whether they are missing a dependency, without needing to have seen your branch.
 
 ## Numbering and prefixes
 
@@ -369,7 +369,7 @@ Five ways to change the labels, none of which change the patches:
 - `--rfc` is a shorthand that puts `RFC` in front of it: this is for discussion, not for applying.
 - `--start-number` begins the count somewhere else, and the total moves with it.
 - `--numbered-files` drops the subject from the file name and leaves the number, which is what a script wants.
-- `-1` (or any count) formats that many commits from the tip instead of a range, and a lone patch gets no `1/1` — just `[PATCH]`.
+- `-1` (or any count) formats that many commits from the tip instead of a range, and a lone patch gets no `1/1`, just `[PATCH]`.
 
 `-v2` belongs in this list too, and it has a section of its own below.
 
@@ -393,7 +393,7 @@ References: <cover.1792483719.git.day@yard.example>
 $ rm -rf ../out/th
 ```
 
-`--thread` adds the headers a mail reader uses to draw a thread: every patch gets a `Message-ID`, and the ones after the cover letter point back at it with `In-Reply-To` and `References`. The default shape is `shallow` — everything replies to the cover letter; `--thread=deep` makes each patch reply to the one before it.
+`--thread` adds the headers a mail reader uses to draw a thread: every patch gets a `Message-ID`, and the ones after the cover letter point back at it with `In-Reply-To` and `References`. The default shape is `shallow`: everything replies to the cover letter; `--thread=deep` makes each patch reply to the one before it.
 
 The number in the middle of each id is the moment the series was generated, so a reroll of the same commits gets different ids, as it should.
 
@@ -447,7 +447,7 @@ $ git range-diff main..v1 main..series
 
 A series rarely lands on the first try. The second round is a new set of patches made from rewritten commits, and the question every reviewer asks is: what changed since last time?
 
-So tag the old tip before rewriting it. With `v1` pointing at what was sent, `git range-diff main..v1 main..series` answers the question directly: it pairs the commits of the two rounds and shows, for each pair, whether it is unchanged (`=`), changed (`!`), or present in only one round. Here the first two are identical and the third has a new subject — and the diff inside the pair is a diff of diffs, so the message change shows up as a changed line in the commit message section.
+So tag the old tip before rewriting it. With `v1` pointing at what was sent, `git range-diff main..v1 main..series` answers the question directly: it pairs the commits of the two rounds and shows, for each pair, whether it is unchanged (`=`), changed (`!`), or present in only one round. Here the first two are identical and the third has a new subject, and the diff inside the pair is a diff of diffs, so the message change shows up as a changed line in the commit message section.
 
 ## Version two
 
@@ -507,7 +507,7 @@ base-commit: 016d3728984a4d05ffd62bc1ae91a816035e7d1e
 
 `-v2` does three things at once: it writes `[PATCH v2 n/3]` in the subjects, it puts `v2-` in front of the file names so the two rounds can live in one directory, and it marks the series as a reroll for the tools at the other end.
 
-`--range-diff=main..v1` appends the range-diff to the cover letter, under its own heading, exactly where a reviewer will look for it. Passing the old range explicitly — rather than the single tag — keeps the pairing honest when the rewrite touched the first commit of the series.
+`--range-diff=main..v1` appends the range-diff to the cover letter, under its own heading, exactly where a reviewer will look for it. Passing the old range explicitly (rather than the single tag) keeps the pairing honest when the rewrite touched the first commit of the series.
 
 Note the subject: the branch description set earlier is in the body, but the subject is still the placeholder, because `--cover-from-description` was not passed and the default only fills the body.
 
@@ -529,7 +529,7 @@ Interdiff against v1:
 $ rm -rf ../out/id
 ```
 
-`--interdiff` answers a different question: not how the commits changed, but how the end result changed. This reroll only reworded a commit message, so the tree at the tip is identical to the tree at the tip of `v1`, and the interdiff is empty. Empty is the answer — "nothing about the result changed, only the presentation".
+`--interdiff` answers a different question: not how the commits changed, but how the end result changed. This reroll only reworded a commit message, so the tree at the tip is identical to the tree at the tip of `v1`, and the interdiff is empty. Empty is the answer: "nothing about the result changed, only the presentation".
 
 Unlike `--range-diff`, `--interdiff` takes a single commit, not a range: it is the old tip you are comparing against.
 
@@ -583,7 +583,7 @@ base-commit: 016d3728984a4d05ffd62bc1ae91a816035e7d1e
 2.53.0
 ```
 
-The third round changes a line as well as a message, and now the two tools say different things. The interdiff shows one changed line: that is all a reader who only cares about the result needs. The range-diff shows the same change twice over — once as a different subject, once as a different line inside the third patch's own diff, with the `-+` and `++` prefixes that mark a line removed from and added to a diff rather than to a file.
+The third round changes a line as well as a message, and now the two tools say different things. The interdiff shows one changed line: that is all a reader who only cares about the result needs. The range-diff shows the same change twice over: once as a different subject, once as a different line inside the third patch's own diff, with the `-+` and `++` prefixes that mark a line removed from and added to a diff rather than to a file.
 
 Both go in the cover letter; a project that wants only one will say which.
 
@@ -673,7 +673,7 @@ explain: "They are `git patch-id` values, so the receiver can recognise the chan
 id: series-interdiff-empty
 question: "A v2 cover letter says `Interdiff against v1:` with nothing after it, but the range-diff shows a changed commit. What happened?"
 options:
-  - text: "Only the commits changed — the message or the split — while the final tree is the same"
+  - text: "Only the commits changed (the message or the split) while the final tree is the same"
     correct: true
   - "The interdiff failed and should be regenerated"
   - "v1 and v2 have no commits in common"

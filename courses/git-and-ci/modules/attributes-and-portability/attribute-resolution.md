@@ -1,7 +1,7 @@
 ---
 id: attribute-resolution
 title: "Attribute resolution and inspection"
-summary: "An attribute is a label Git attaches to a path, and almost every per-file behaviour it has — how a file is diffed, merged, stored, exported or converted — is one of these labels being read. The rules come from several files at once and resolve by a short set of precedence rules worth knowing exactly. This lesson reads them with git check-attr, separates the four states an attribute can be in, and tracks a value back to the file and the line that set it."
+summary: "An attribute is a label Git attaches to a path, and almost every per-file behaviour it has (how a file is diffed, merged, stored, exported or converted) is one of these labels being read. The rules come from several files at once and resolve by a short set of precedence rules worth knowing exactly. This lesson reads them with git check-attr, separates the four states an attribute can be in, and tracks a value back to the file and the line that set it."
 minutes: 70
 objectives:
   - "Ask what a path's attributes are with git check-attr, for one attribute or with --all"
@@ -31,12 +31,12 @@ resources:
   - title: "git-check-ignore(1)"
     url: https://git-scm.com/docs/git-check-ignore
     kind: reference
-    note: "The same idea for ignore rules, with a -v that names the file and line — something check-attr does not have."
+    note: "The same idea for ignore rules, with a -v that names the file and line, something check-attr does not have."
 ---
 
 ## Labels on paths
 
-A great deal of what Git does to a particular file is decided by **attributes**: labels attached to paths by pattern. Whether a file is treated as text, which program renders its differences, which driver merges it, whether it is dropped from an archive, whether it goes through a conversion filter on the way in and out — all of them are attributes being looked up at the moment Git needs them.
+A great deal of what Git does to a particular file is decided by **attributes**: labels attached to paths by pattern. Whether a file is treated as text, which program renders its differences, which driver merges it, whether it is dropped from an archive, whether it goes through a conversion filter on the way in and out: all of them are attributes being looked up at the moment Git needs them.
 
 The rules live in files called `.gitattributes`, and the rest of this module is about what the individual attributes do. This lesson is about the lookup itself: where the rules come from, how they combine, and how to ask Git what it concluded rather than working it out by reading.
 
@@ -99,13 +99,13 @@ notes/oven.md: recipe: set
 
 `git check-attr <attribute> <path>...` prints one line per path, and the value is one of four things.
 
-**Set to a value** — `diff: markdown`. The line said `diff=markdown`.
+**Set to a value**, `diff: markdown`. The line said `diff=markdown`.
 
-**Unspecified** — `diff: unspecified`. No rule mentioned it, or a rule explicitly reset it. `notes/.gitattributes` has `oven.md !diff`, and that `!` is the reset: it does not unset the attribute, it makes it as though nothing had ever been said.
+**Unspecified**, `diff: unspecified`. No rule mentioned it, or a rule explicitly reset it. `notes/.gitattributes` has `oven.md !diff`, and that `!` is the reset: it does not unset the attribute, it makes it as though nothing had ever been said.
 
-**Unset** — `diff: unset`. Something said `-diff`. That is a decision, not an absence, and it reads differently to the code asking: an unset `diff` means *do not diff this*, while an unspecified one means *no opinion, use the default*.
+**Unset**, `diff: unset`. Something said `-diff`. That is a decision, not an absence, and it reads differently to the code asking: an unset `diff` means *do not diff this*, while an unspecified one means *no opinion, use the default*.
 
-**Set** — `recipe: set` in the second listing. A bare attribute name with no value.
+**Set**, `recipe: set` in the second listing. A bare attribute name with no value.
 
 `--all` lists every attribute a path has rather than the ones you named, and it is the command to reach for when you do not yet know what you are looking for. Note what it leaves out: unspecified attributes never appear, which is why `notes/oven.md` shows no `diff` line at all.
 
@@ -145,7 +145,7 @@ data/prices.csv: merge: union
 data/prices.csv: text: auto
 ```
 
-Three files, three different sets. `yard.md` has `diff` from the root file and `text` from the `*` line. `notes/rack.md` has four, two of which came from a macro. `data/prices.csv` has `diff: table`, which is not what the root `.gitattributes` says — the next section explains that.
+Three files, three different sets. `yard.md` has `diff` from the root file and `text` from the `*` line. `notes/rack.md` has four, two of which came from a macro. `data/prices.csv` has `diff: table`, which is not what the root `.gitattributes` says. The next section explains that.
 
 Naming attributes explicitly gives the same answers in the order you asked for them, and `--` separates the attribute names from the paths. Without it, a path that happens to look like an attribute name would be taken as one, so get into the habit on anything scripted.
 
@@ -167,9 +167,9 @@ data/prices.csv: recipe: unspecified
 
 `[attr]recipe diff=markdown merge=union` defines one, and `notes/*.md recipe` applies it. Asking for `recipe` shows it `set`, and the attributes it expands to come with it: `merge: union` arrived that way.
 
-But `diff` on `notes/rack.md` is `notes`, not the `markdown` the macro would have given. The macro was applied by a line in the root file; `notes/.gitattributes` is closer to the file and runs later, and its `*.md diff=notes` wins. A macro is not special in the precedence order — it is shorthand that expands where it is used.
+But `diff` on `notes/rack.md` is `notes`, not the `markdown` the macro would have given. The macro was applied by a line in the root file; `notes/.gitattributes` is closer to the file and runs later, and its `*.md diff=notes` wins. A macro is not special in the precedence order: it is shorthand that expands where it is used.
 
-Two restrictions are worth remembering. A macro may only be **defined** in the top-level `.gitattributes`, in `.git/info/attributes`, or in the global or system file — never in a subdirectory, and never in a file that came from somebody else's commit beneath yours. And `binary` is one Git defines itself: it expands to `-diff -merge -text`, which is exactly what `images/logo.png` showed.
+Two restrictions are worth remembering. A macro may only be **defined** in the top-level `.gitattributes`, in `.git/info/attributes`, or in the global or system file, never in a subdirectory, and never in a file that came from somebody else's commit beneath yours. And `binary` is one Git defines itself: it expands to `-diff -merge -text`, which is exactly what `images/logo.png` showed.
 
 ## Where the rules come from
 
@@ -196,7 +196,7 @@ The full order, highest first:
 
 The `.gitattributes` in the directory holding the path, then its parent, and so on up to the top of the working tree. Deeper beats shallower.
 
-The file named by `core.attributesFile`, which defaults to `$XDG_CONFIG_HOME/git/attributes` — your account's rules.
+The file named by `core.attributesFile`, which defaults to `$XDG_CONFIG_HOME/git/attributes`: your account's rules.
 
 The system file, `$(prefix)/etc/gitattributes`.
 
@@ -230,9 +230,9 @@ $ git config get --default unset core.attributesFile
 unset
 ```
 
-`core.attributesFile` is unset here, so turning it on for one command shows precisely what it adds. `spellcheck: set` appears for both markdown files and nothing else changes — the repository's own rules sit above it, so a `*.md diff=...` in the account file would have been shadowed rather than merged.
+`core.attributesFile` is unset here, so turning it on for one command shows precisely what it adds. `spellcheck: set` appears for both markdown files and nothing else changes. The repository's own rules sit above it, so a `*.md diff=...` in the account file would have been shadowed rather than merged.
 
-That is the right way round. A personal attributes file is for preferences that should follow you — a diff driver for a format your editor understands, a filter you use everywhere — and the project keeps the last word on anything it has an opinion about.
+That is the right way round. A personal attributes file is for preferences that should follow you (a diff driver for a format your editor understands, a filter you use everywhere) and the project keeps the last word on anything it has an opinion about.
 
 ```quiz
 id: attr-precedence
@@ -270,7 +270,7 @@ receipts/2026.md: diff: markdown
 
 `--stdin` reads paths one per line, which is what you want when the list comes from `git ls-files` or `find`. It combines with `--all`.
 
-`-z` changes the output to NUL-separated fields — path, attribute, value, each followed by a NUL and no newlines at all — which is the form to parse. The `cat -v` is only there to make the separators visible; `^@` is how it prints a NUL.
+`-z` changes the output to NUL-separated fields (path, attribute, value, each followed by a NUL and no newlines at all), which is the form to parse. The `cat -v` is only there to make the separators visible; `^@` is how it prints a NUL.
 
 The last line is the one that surprises people. `receipts/2026.md` does not exist, and `git check-attr` answered anyway. It is pure pattern matching against a path string: it never looks at the file system, which is what makes it safe to run over a list of paths from a commit, a diff or a plan.
 
@@ -355,7 +355,7 @@ Three pattern facts in one block.
 
 `**/rack.md` matches at any depth, as it does in `.gitignore`.
 
-A pattern containing a slash is anchored to the directory of the file it is written in. `data/*.csv` in `notes/.gitattributes` means `notes/data/*.csv`, which matches nothing here; the identical line in the top-level file matches. A pattern with no slash — `*.csv`, `rack.md` — matches at any depth below its own file.
+A pattern containing a slash is anchored to the directory of the file it is written in. `data/*.csv` in `notes/.gitattributes` means `notes/data/*.csv`, which matches nothing here; the identical line in the top-level file matches. A pattern with no slash (`*.csv`, `rack.md`) matches at any depth below its own file.
 
 ```quiz
 id: attr-trailing-slash
@@ -484,7 +484,7 @@ solution: |
 id: attr-override-just-here
 title: Override a rule in this clone only
 goal: |
-  In the lab's `book`, make `yard.md` use a `diff` driver called `review` — for this clone only, without changing any tracked file and without leaving anything for `git status` to report.
+  In the lab's `book`, make `yard.md` use a `diff` driver called `review`, for this clone only, without changing any tracked file and without leaving anything for `git status` to report.
 
   Write `../mine.txt` with what Git now says about the `diff` attribute of `yard.md`, followed by the number of lines `git status --short` produces.
 
@@ -526,7 +526,7 @@ solution: |
 id: attr-last-line-wins
 title: Make the later line win
 goal: |
-  In the lab's `book`, append two lines to the top-level `.gitattributes` so that every markdown file in the repository carries the attribute `audit` as set, except `notes/oven.md`, which must carry it as unset — not unspecified. Do not commit the change.
+  In the lab's `book`, append two lines to the top-level `.gitattributes` so that every markdown file in the repository carries the attribute `audit` as set, except `notes/oven.md`, which must carry it as unset, not unspecified. Do not commit the change.
 
   Then write `../audit.txt` with what Git says about `audit` for `yard.md`, `notes/rack.md` and `notes/oven.md`, in that order, asked in one command.
 

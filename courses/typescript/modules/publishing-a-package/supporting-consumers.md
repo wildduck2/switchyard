@@ -1,7 +1,7 @@
 ---
 id: supporting-consumers
 title: "Supporting consumers"
-summary: "Your own tests type-check your source, but consumers type-check the emitted `.d.ts` reached through your `exports` map — a different surface that your repo's green tests never touch. This lesson closes that gap with a consumer smoke test: pack the real tarball, install it into a throwaway project, and type-check and run it exactly as a user would, then show a regression that the package's own tests pass straight through but the installed consumer catches — and turns that into a CI matrix."
+summary: "Your own tests type-check your source, but consumers type-check the emitted `.d.ts` reached through your `exports` map, a different surface that your repo's green tests never touch. This lesson closes that gap with a consumer smoke test: pack the real tarball, install it into a throwaway project, and type-check and run it exactly as a user would, then show a regression that the package's own tests pass straight through but the installed consumer catches, and turns that into a CI matrix."
 minutes: 26
 objectives:
   - "Explain why a package's own tests do not prove its installed types work"
@@ -24,18 +24,18 @@ resources:
   - title: "publint"
     url: https://publint.dev/
     kind: docs
-    note: "Lints a package's publish configuration — `exports`, `types`, file paths — and reports common mistakes before consumers hit them."
+    note: "Lints a package's publish configuration (`exports`, `types`, file paths) and reports common mistakes before consumers hit them."
 ---
 
 ## Your green tests do not cover the install
 
-When your test suite runs, it imports your package from `src` with your `tsconfig`. A consumer does something different: they install your tarball and import the **emitted `.d.ts`**, resolved through your `exports` map, under *their* `tsconfig`. That is a surface your own tests never exercise. A broken `exports` path, a missing `types` condition, a declaration that does not match the runtime — all of these pass your green suite and fail on install.
+When your test suite runs, it imports your package from `src` with your `tsconfig`. A consumer does something different: they install your tarball and import the **emitted `.d.ts`**, resolved through your `exports` map, under *their* `tsconfig`. That is a surface your own tests never exercise. A broken `exports` path, a missing `types` condition, a declaration that does not match the runtime: all of these pass your green suite and fail on install.
 
 The fix is a **consumer smoke test**: build the exact tarball you would publish, install it into a throwaway project, and type-check and run it the way a user would. It is cheap, and it is the only test that sees what consumers see. ([[testing]] built your package's unit tests; this is the test that sits one layer out, on the published artifact.)
 
 ## Install the exact bytes
 
-Pack the package to a `.tgz` — the identical tarball a publish would upload — then install that file into a fresh consumer:
+Pack the package to a `.tgz` (the identical tarball a publish would upload), then install that file into a fresh consumer:
 
 ```console runnable
 $ mkdir -p ~/lab/publishing-a-package/sc/kit/src
@@ -114,17 +114,17 @@ The installed package's types resolve (`tsc` is clean) and its runtime works (`t
 id: sup-why-smoke
 question: "Why can a package's own passing test suite still ship broken types to consumers?"
 options:
-  - text: "The suite imports from `src` under the package's own config; consumers import the emitted `.d.ts` through `exports` under their config — a different surface the suite never touches"
+  - text: "The suite imports from `src` under the package's own config; consumers import the emitted `.d.ts` through `exports` under their config: a different surface the suite never touches"
     correct: true
   - "Test runners cannot type-check TypeScript"
   - "Consumers always use a newer compiler than the package author"
   - "The `.d.ts` files are generated after the tests run, so tests never see them"
-explain: "Your tests type-check source with your settings. The install path is different: the emitted declarations, resolved via your `exports` map, under the consumer's `moduleResolution`. A broken `exports` path or missing `types` condition passes your suite and fails on install. A consumer smoke test — pack, install, type-check — is what covers that path."
+explain: "Your tests type-check source with your settings. The install path is different: the emitted declarations, resolved via your `exports` map, under the consumer's `moduleResolution`. A broken `exports` path or missing `types` condition passes your suite and fails on install. A consumer smoke test (pack, install, type-check) is what covers that path."
 ```
 
 ## A regression your own tests miss
 
-Here is the gap made concrete. Suppose a change makes `joinPath` return `string | null`, and the package author bumps to `1.3.1`. The package's own tests — which call `joinPath` and check the string it returns — still pass; the runtime behaviour for a normal call is unchanged. But the consumer, whose code assigns the result to a `string`, now fails to type-check against the installed tarball:
+Here is the gap made concrete. Suppose a change makes `joinPath` return `string | null`, and the package author bumps to `1.3.1`. The package's own tests (which call `joinPath` and check the string it returns) still pass; the runtime behaviour for a normal call is unchanged. But the consumer, whose code assigns the result to a `string`, now fails to type-check against the installed tarball:
 
 ```console
 $ cd ~/lab/publishing-a-package/sc/consumer
@@ -137,7 +137,7 @@ src/use.ts(2,7): error TS2322: Type 'string | null' is not assignable to type 's
   Type 'null' is not assignable to type 'string'.
 ```
 
-The package author's suite was green. The consumer smoke test is red. That red is the whole point: it caught, before publish, a change that would have broken every consumer who assigns `joinPath`'s result to a `string` — the kind of breaking type change that must be a major bump, surfaced here as a failing build instead of a bug report.
+The package author's suite was green. The consumer smoke test is red. That red is the whole point: it caught, before publish, a change that would have broken every consumer who assigns `joinPath`'s result to a `string`, the kind of breaking type change that must be a major bump, surfaced here as a failing build instead of a bug report.
 
 ## Make it a CI matrix
 
@@ -152,11 +152,11 @@ $ npx attw --pack            # audit the tarball's type resolution
 $ npx publint                # lint the publish config
 ```
 
-`attw --pack` is the automated form of the resolution matrix this module ran against a local package earlier — it packs and checks how your types resolve across `node16`, `bundler` and the rest in one command. `publint` catches publish-config mistakes (`exports` paths that do not exist, a missing `types` condition) before a consumer does. Together they turn "it worked when I tried it" into a check that runs on every release.
+`attw --pack` is the automated form of the resolution matrix this module ran against a local package earlier. It packs and checks how your types resolve across `node16`, `bundler` and the rest in one command. `publint` catches publish-config mistakes (`exports` paths that do not exist, a missing `types` condition) before a consumer does. Together they turn "it worked when I tried it" into a check that runs on every release.
 
 ## Keep a real consumer in the repo
 
-The most durable version of this is a real example that imports the package by name — an `examples/` app or an `e2e/` workspace that resolves `@acme/kit` the way a user does, not by relative path into `src`. It type-checks and runs in CI against the built package, so a broken `exports` or a mismatched declaration fails the build on the PR that introduced it. It doubles as documentation: a consumer who wants to see the package used correctly has a working project to read.
+The most durable version of this is a real example that imports the package by name: an `examples/` app or an `e2e/` workspace that resolves `@acme/kit` the way a user does, not by relative path into `src`. It type-checks and runs in CI against the built package, so a broken `exports` or a mismatched declaration fails the build on the PR that introduced it. It doubles as documentation: a consumer who wants to see the package used correctly has a working project to read.
 
 ```mistakes
 - **Trusting a green unit suite to mean the package installs cleanly.** The suite tests `src`; consumers test the emitted `.d.ts` via `exports`. Add a pack-and-install smoke test.

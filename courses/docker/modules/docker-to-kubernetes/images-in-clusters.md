@@ -102,9 +102,9 @@ LAST SEEN   TYPE      REASON      OBJECT                         MESSAGE
 
 That message is three errors nested in one, and it is worth reading **from the inside out**, because the innermost one is the cause:
 
-1. `pull access denied, repository does not exist or may require authorization: authorization failed: no basic auth credentials` — containerd's own words. The node had nothing to log in with. Note what it does **not** know: a registry answers `401` the same way whether the repository is private or absent, which is why one message offers both.
-2. `failed to resolve reference` — the step that failed was resolving the reference to a manifest, before any layer was fetched. A failure further in would say `unpack` or name a layer's digest.
-3. `failed to pull and unpack image` — the whole operation the kubelet asked for.
+1. `pull access denied, repository does not exist or may require authorization: authorization failed: no basic auth credentials`, containerd's own words. The node had nothing to log in with. Note what it does **not** know: a registry answers `401` the same way whether the repository is private or absent, which is why one message offers both.
+2. `failed to resolve reference`: the step that failed was resolving the reference to a manifest, before any layer was fetched. A failure further in would say `unpack` or name a layer's digest.
+3. `failed to pull and unpack image`: the whole operation the kubelet asked for.
 
 The `TYPE` column separates them too: the pull failure is a `Warning`, while `BackOff` is `Normal`, because waiting before a retry is the kubelet working as designed rather than a second fault.
 

@@ -109,7 +109,7 @@ $ psql -tA -F '|' -c "select coalesce(sum(temp),0), count(*) from reading where 
 0|0
 ```
 
-Note that this only rescues an *empty* group. A group that does not exist at all — the `GROUP BY` case from the last lesson — produces no row for `coalesce` to act on, and needs an outer join instead.
+Note that this only rescues an *empty* group. A group that does not exist at all (the `GROUP BY` case from the last lesson) produces no row for `coalesce` to act on, and needs an outer join instead.
 
 ## Types, and the division that goes wrong
 
@@ -121,7 +121,7 @@ $ psql -c "select pg_typeof(count(*)) as c, pg_typeof(sum(flags)) as sum_int, pg
 (1 row)
 ```
 
-Three rules worth memorising. `count` always returns `bigint`, whatever it counts. `sum` of an integer type widens — `integer` to `bigint`, `bigint` to `numeric` — so that a large total cannot overflow. `avg` of any integer type returns `numeric`, because the true average of integers usually is not one. `min` and `max` return the type they were given.
+Three rules worth memorising. `count` always returns `bigint`, whatever it counts. `sum` of an integer type widens (`integer` to `bigint`, `bigint` to `numeric`) so that a large total cannot overflow. `avg` of any integer type returns `numeric`, because the true average of integers usually is not one. `min` and `max` return the type they were given.
 
 The `bigint` from `count` is what breaks an average written by hand:
 
@@ -215,7 +215,7 @@ $ psql -c "select percentile_cont(0.5) within group (order by temp) as med_cont,
 (1 row)
 ```
 
-`percentile_cont` interpolates between the two values either side of the position and may return something that is not in the data; `percentile_disc` returns an actual value from the column. Here the five temperatures put a real value at the midpoint, so the two agree apart from the type — `percentile_cont` returns `double precision` for a numeric input, which is why one prints 12.5 and the other 12.50.
+`percentile_cont` interpolates between the two values either side of the position and may return something that is not in the data; `percentile_disc` returns an actual value from the column. Here the five temperatures put a real value at the midpoint, so the two agree apart from the type: `percentile_cont` returns `double precision` for a numeric input, which is why one prints 12.5 and the other 12.50.
 
 `mode()` returns the most frequent value, and the `ORDER BY` inside it names the column rather than deciding anything; ties are broken arbitrarily.
 
@@ -243,7 +243,7 @@ Result  (cost=2.55..2.56 rows=1 width=32)
                 Index Cond: (temp IS NOT NULL)
 ```
 
-The `Limit` over a backward index scan is the whole computation: read the last entry and stop. On a large table that is the difference between milliseconds and minutes. It applies to `min` and `max` of a plain column only — not to an expression, not to two aggregates at once in some versions, and never to `sum`, `avg` or `count`, which have to see everything. The `Index Cond` excluding nulls is there because the aggregate skips them, and a null sorts to one end.
+The `Limit` over a backward index scan is the whole computation: read the last entry and stop. On a large table that is the difference between milliseconds and minutes. It applies to `min` and `max` of a plain column only, not to an expression, not to two aggregates at once in some versions, and never to `sum`, `avg` or `count`, which have to see everything. The `Index Cond` excluding nulls is there because the aggregate skips them, and a null sorts to one end.
 
 ## When an aggregate does not exist
 
@@ -257,7 +257,7 @@ LINE 1: select avg(taken) from reading
 HINT:  No function matches the given name and argument types. You might need to add explicit type casts.
 ```
 
-There is no average of dates, though there is an average of the intervals between them once you subtract. `sum(text)` fails the same way. Read it as "no such function for that type" rather than "that aggregate is broken", and the fix is usually a cast or a different aggregate — [[functions-and-operators]] covers the resolution rules behind the message.
+There is no average of dates, though there is an average of the intervals between them once you subtract. `sum(text)` fails the same way. Read it as "no such function for that type" rather than "that aggregate is broken", and the fix is usually a cast or a different aggregate. [[functions-and-operators]] covers the resolution rules behind the message.
 
 ```quiz
 id: ag-skip-nulls
@@ -365,14 +365,14 @@ goal: |
   `reading (id, site, taken, temp, ok, flags)` with six rows, of which one has no temperature and
   one has no `ok` value.
 
-  1. Write `five.txt`: one line, `rows|temps|sum|avg|min|max`, over the whole table — the row
+  1. Write `five.txt`: one line, `rows|temps|sum|avg|min|max`, over the whole table, the row
      count, the number of rows with a temperature, the total, the average rounded to four decimal
      places, and the lowest and highest.
   2. Write `empty.txt`: one line, `a|b|c|d`, over the rows whose site is `delta`, of which there
-     are none — the row count, and then whether the sum, the average and the minimum are each null.
+     are none: the row count, and then whether the sum, the average and the minimum are each null.
   3. Write `types.txt`: one line, `a|b|c|d`, the type returned by `count(*)`, by the sum of the
      integer column, by the average of that same integer column, and by the sum of the numeric one.
-  4. Write `alpha.txt`: one line, `sum|temps|rows|avg|over_rows`, for site `alpha` only — the total,
+  4. Write `alpha.txt`: one line, `sum|temps|rows|avg|over_rows`, for site `alpha` only, the total,
      the number of temperatures, the number of rows, the average rounded to four places, and the
      total divided by the row count rounded to four places. The last two disagree.
 folder: /home/learner/lab/grouping/aggregates
@@ -472,7 +472,7 @@ goal: |
 
   1. Write `spread.txt`: one line, `s_samp|s_pop|v_samp|v_pop`, the sample and population standard
      deviations and variances of the temperature, each rounded to four places.
-  2. Write `one.txt`: one line, `a|b|c`, for the site with a single reading — whether the sample
+  2. Write `one.txt`: one line, `a|b|c`, for the site with a single reading, whether the sample
      standard deviation is null, what the population form returns, and whether the sample variance
      is null.
   3. Write `pos.txt`: one line, `cont|disc|mode`, the median by interpolation, the median taken

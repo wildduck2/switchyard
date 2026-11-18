@@ -1,7 +1,7 @@
 ---
 id: packaging-a-bin
 title: "Packaging a bin"
-summary: "A tool people install is run by name — `todo`, not `node cli.ts` — which takes three things: a shebang so the kernel knows to run it with Node, a `bin` field in `package.json` so `npm install` drops a `todo` command on the PATH, and — the step that surprises everyone — a real JavaScript build, because Node refuses to strip types from files under `node_modules`, so a published `.ts` entry throws `ERR_UNSUPPORTED_NODE_MODULES_TYPE_STRIPPING`; this lesson hits that wall on purpose, then fixes it by compiling to `dist/` with `tsc`, using `rewriteRelativeImportExtensions` so the emitted imports point at the `.js` files."
+summary: "A tool people install is run by name (`todo`, not `node cli.ts`), which takes three things: a shebang so the kernel knows to run it with Node, a `bin` field in `package.json` so `npm install` drops a `todo` command on the PATH, and (the step that surprises everyone) a real JavaScript build, because Node refuses to strip types from files under `node_modules`, so a published `.ts` entry throws `ERR_UNSUPPORTED_NODE_MODULES_TYPE_STRIPPING`; this lesson hits that wall on purpose, then fixes it by compiling to `dist/` with `tsc`, using `rewriteRelativeImportExtensions` so the emitted imports point at the `.js` files."
 minutes: 27
 objectives:
   - "Add a `#!/usr/bin/env node` shebang and the executable bit so the file runs on its own"
@@ -10,14 +10,14 @@ objectives:
   - "Compile to `dist/` with `tsc`, rewriting `.ts` import specifiers to `.js`"
   - "Point `bin` at the built `.js` and control what ships with the `files` field"
 sources:
-  - title: "npm Docs: package.json — bin"
+  - title: "npm Docs: package.json (bin)"
     url: https://docs.npmjs.com/cli/v10/configuring-npm/package-json#bin
   - title: "Node.js: Modules: TypeScript"
     url: https://nodejs.org/api/typescript.html
   - title: "TypeScript: rewriteRelativeImportExtensions"
     url: https://www.typescriptlang.org/tsconfig/#rewriteRelativeImportExtensions
 resources:
-  - title: "npm Docs: package.json — files"
+  - title: "npm Docs: package.json (files)"
     url: https://docs.npmjs.com/cli/v10/configuring-npm/package-json#files
     kind: reference
     note: "The allowlist that decides which files go into the published tarball; this lesson ships only `dist`."
@@ -29,7 +29,7 @@ resources:
 
 ## From "node cli.ts" to "todo"
 
-You have run the tool as `node cli.ts` throughout. Nobody installs a tool to type that. An installed CLI is run by name — `todo add "buy milk"` — and getting there takes three things: the file must announce how to run itself (a shebang), `package.json` must register the command (the `bin` field), and the package must contain real JavaScript, not TypeScript source. The first two are easy. The third is where almost everyone trips, so this lesson walks into the trap deliberately and then climbs out.
+You have run the tool as `node cli.ts` throughout. Nobody installs a tool to type that. An installed CLI is run by name (`todo add "buy milk"`) and getting there takes three things: the file must announce how to run itself (a shebang), `package.json` must register the command (the `bin` field), and the package must contain real JavaScript, not TypeScript source. The first two are easy. The third is where almost everyone trips, so this lesson walks into the trap deliberately and then climbs out.
 
 Rebuild the finished tool from the last four lessons in the lab, so this lesson stands on its own:
 
@@ -186,9 +186,9 @@ EOF
 
 ## The shebang and the executable bit
 
-Look at the first line of `cli.ts`: `#!/usr/bin/env node`. That is a **shebang** — a Unix convention where the kernel reads the first line of an executable file and, if it starts with `#!`, runs the named program with the file as its argument. `#!/usr/bin/env node` means "find `node` on the PATH and run it on this file." Node, for its part, ignores a shebang line when it loads a `.ts` or `.js` file, so the same line is both a kernel instruction and a comment to the runtime.
+Look at the first line of `cli.ts`: `#!/usr/bin/env node`. That is a **shebang**: a Unix convention where the kernel reads the first line of an executable file and, if it starts with `#!`, runs the named program with the file as its argument. `#!/usr/bin/env node` means "find `node` on the PATH and run it on this file." Node, for its part, ignores a shebang line when it loads a `.ts` or `.js` file, so the same line is both a kernel instruction and a comment to the runtime.
 
-For the kernel to honour it, the file needs the executable bit. Set it with `chmod +x`, and then the file runs on its own — no `node` prefix:
+For the kernel to honour it, the file needs the executable bit. Set it with `chmod +x`, and then the file runs on its own, no `node` prefix:
 
 ```console runnable
 $ cd ~/lab/a-cli-tool
@@ -210,12 +210,12 @@ options:
   - "It imports the `node` module"
   - "It is a TypeScript directive that enables type stripping"
   - "It sets the file's permissions to executable"
-explain: "A shebang is a kernel convention: the first line, starting `#!`, names the interpreter to run the file with. `#!/usr/bin/env node` resolves `node` via the PATH. The executable bit (`chmod +x`) is separate — it is what lets the kernel try to execute the file at all."
+explain: "A shebang is a kernel convention: the first line, starting `#!`, names the interpreter to run the file with. `#!/usr/bin/env node` resolves `node` via the PATH. The executable bit (`chmod +x`) is separate: it is what lets the kernel try to execute the file at all."
 ```
 
 ## The trap: you cannot ship the .ts
 
-`package.json`'s `bin` field maps a command name to a file. The obvious move is to point it straight at `cli.ts` and ship the source — Node runs `.ts` directly now, after all. Try it, and watch it fail once the package is installed. Point `bin` at the `.ts`:
+`package.json`'s `bin` field maps a command name to a file. The obvious move is to point it straight at `cli.ts` and ship the source: Node runs `.ts` directly now, after all. Try it, and watch it fail once the package is installed. Point `bin` at the `.ts`:
 
 ```console runnable
 $ cd ~/lab/a-cli-tool
@@ -231,7 +231,7 @@ $ cat > package.json <<'EOF'
 EOF
 ```
 
-Pack it into a tarball, install that tarball into a throwaway prefix, and run the installed command — exactly what a user's machine does. The install succeeds, but running the command throws (this is the failure, so it is shown as plain output, not a verified run):
+Pack it into a tarball, install that tarball into a throwaway prefix, and run the installed command, exactly what a user's machine does. The install succeeds, but running the command throws (this is the failure, so it is shown as plain output, not a verified run):
 
 ```console
 $ npm pack
@@ -251,7 +251,7 @@ Error [ERR_UNSUPPORTED_NODE_MODULES_TYPE_STRIPPING]: Stripping types is currentl
 }
 ```
 
-`ERR_UNSUPPORTED_NODE_MODULES_TYPE_STRIPPING` is a deliberate Node policy, not a bug. Node strips types from *your* `.ts` files when you run them, but it **refuses to do so for files under `node_modules`** — an installed package is expected to ship runnable JavaScript, and type-stripping dependencies at load time would be a performance and correctness trap. Your tool lands under `node_modules` the moment it is installed, so the `.ts` entry that worked in your project folder is unreachable on a user's machine. The fix is not a flag; it is to ship real JavaScript.
+`ERR_UNSUPPORTED_NODE_MODULES_TYPE_STRIPPING` is a deliberate Node policy, not a bug. Node strips types from *your* `.ts` files when you run them, but it **refuses to do so for files under `node_modules`**: an installed package is expected to ship runnable JavaScript, and type-stripping dependencies at load time would be a performance and correctness trap. Your tool lands under `node_modules` the moment it is installed, so the `.ts` entry that worked in your project folder is unreachable on a user's machine. The fix is not a flag; it is to ship real JavaScript.
 
 ```quiz
 id: pb-strip-nm
@@ -262,7 +262,7 @@ options:
   - "The shebang is wrong for installed packages"
   - "`npm install` deleted the type annotations"
   - "`import.meta.main` is false after installation"
-explain: "Type stripping is a convenience for running your source; Node disables it under `node_modules` on purpose, because dependencies are expected to be compiled already. Once installed, the tool is a dependency — so it must ship built `.js`, not `.ts`."
+explain: "Type stripping is a convenience for running your source; Node disables it under `node_modules` on purpose, because dependencies are expected to be compiled already. Once installed, the tool is a dependency, so it must ship built `.js`, not `.ts`."
 ```
 
 ## The fix: compile to dist
@@ -297,7 +297,7 @@ errors.js
 store.js
 ```
 
-Four `.ts` files became four `.js` files. Look at the top of the emitted entry — the shebang survived the compile, and the import specifiers were rewritten from `.ts` to `.js`:
+Four `.ts` files became four `.js` files. Look at the top of the emitted entry. The shebang survived the compile, and the import specifiers were rewritten from `.ts` to `.js`:
 
 ```console runnable
 $ cd ~/lab/a-cli-tool
@@ -315,7 +315,7 @@ export function parse(argv) {
 
 ## Point bin at the build, and ship only dist
 
-Now rewrite `package.json` so `bin` points at `dist/cli.js`, `files` ships only `dist`, and a `prepack` script rebuilds `dist` automatically whenever you pack or publish — so the tarball can never contain a stale build:
+Now rewrite `package.json` so `bin` points at `dist/cli.js`, `files` ships only `dist`, and a `prepack` script rebuilds `dist` automatically whenever you pack or publish, so the tarball can never contain a stale build:
 
 ```console runnable
 $ cd ~/lab/a-cli-tool
@@ -343,7 +343,7 @@ $ cat > package.json <<'EOF'
 EOF
 ```
 
-Two details matter. The `bin` value is `dist/cli.js` with no leading `./` — npm normalises a bin path and warns about a `./` prefix, so the plain form is the clean one. And `engines` says `>=24.0.0` because the entry uses `import.meta.main`, which Node added in v24; it is honest to state the floor your tool actually needs. `npm pack --dry-run` shows what the tarball would contain without building one (the sizes and hash vary per build, so this is shown as plain output):
+Two details matter. The `bin` value is `dist/cli.js` with no leading `./`: npm normalises a bin path and warns about a `./` prefix, so the plain form is the clean one. And `engines` says `>=24.0.0` because the entry uses `import.meta.main`, which Node added in v24; it is honest to state the floor your tool actually needs. `npm pack --dry-run` shows what the tarball would contain without building one (the sizes and hash vary per build, so this is shown as plain output):
 
 ```console
 $ npm pack --dry-run
@@ -359,7 +359,7 @@ npm notice name: switchyard-todo
 npm notice total files: 5
 ```
 
-Only `dist` and `package.json` ship — no `.ts` source, no `tsconfig.json`, no `node_modules`. The `files` allowlist is why: it names `dist`, so everything else is excluded (a handful of files like `package.json` and the readme are always included). Install the real tarball into a throwaway prefix and run the command, and this time it works from any directory (the install line's timing varies, so this is plain output):
+Only `dist` and `package.json` ship: no `.ts` source, no `tsconfig.json`, no `node_modules`. The `files` allowlist is why: it names `dist`, so everything else is excluded (a handful of files like `package.json` and the readme are always included). Install the real tarball into a throwaway prefix and run the command, and this time it works from any directory (the install line's timing varies, so this is plain output):
 
 ```console
 $ npm pack
@@ -389,7 +389,7 @@ explain: "With explicit-extension imports like `./store.ts`, the emitted `./stor
 ```mistakes
 - **Pointing `bin` at a `.ts` file.** It runs in your project but throws `ERR_UNSUPPORTED_NODE_MODULES_TYPE_STRIPPING` once installed under `node_modules`. Compile and point `bin` at the built `.js`.
 - **Forgetting the executable bit or the shebang.** Without `#!/usr/bin/env node`, the kernel does not know how to run the file; without `chmod +x`, it will not try. npm sets the bit on install, but the shebang must be in the source.
-- **Shipping the whole folder.** Without a `files` allowlist (or with a loose one), the tarball drags in source, configs, even `node_modules`. List exactly what the package needs — here, `dist`.
+- **Shipping the whole folder.** Without a `files` allowlist (or with a loose one), the tarball drags in source, configs, even `node_modules`. List exactly what the package needs: here, `dist`.
 - **Writing `bin` as `./dist/cli.js`.** npm warns about the leading `./` and normalises it away. Use the plain `dist/cli.js`.
 - **Letting `dist` go stale.** If you forget to rebuild before packing, you ship an old build. A `prepack` script that runs `tsc` makes the build part of packing, so it cannot be skipped.
 ```
@@ -400,7 +400,7 @@ explain: "With explicit-extension imports like `./store.ts`, the emitted `./stor
 id: pb-build-bin
 title: Compile a bin and run the built file
 goal: |
-  Work in a fresh directory `~/lab/a-cli-tool/pkg`. Write `hi.ts` — a program with a `#!/usr/bin/env node` shebang that prints `hi, <name>` for its first argument (or `hi, world` with no argument) — plus a `tsconfig.json` that emits to `dist/`, and a `package.json` whose `bin` maps `hi` to `dist/hi.js`. Build with `tsc -p tsconfig.json`, then confirm the compiled entry runs: `node dist/hi.js ada` prints `hi, ada`.
+  Work in a fresh directory `~/lab/a-cli-tool/pkg`. Write `hi.ts`: a program with a `#!/usr/bin/env node` shebang that prints `hi, <name>` for its first argument (or `hi, world` with no argument), plus a `tsconfig.json` that emits to `dist/`, and a `package.json` whose `bin` maps `hi` to `dist/hi.js`. Build with `tsc -p tsconfig.json`, then confirm the compiled entry runs: `node dist/hi.js ada` prints `hi, ada`.
 
   The built `dist/hi.js` must keep the shebang as its first line.
 setup: |

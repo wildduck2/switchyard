@@ -5,8 +5,8 @@ intro: |
   a piece of a matched type inside a conditional's `extends` clause: an
   array's element, a tuple's head, tail or last slot, a function's parameters
   or return type. Reuse one `infer` name in two spots and the captures
-  combine — a union in covariant positions, an intersection in contravariant
-  ones — and let the true branch call its own alias and the conditional
+  combine (a union in covariant positions, an intersection in contravariant
+  ones) and let the true branch call its own alias and the conditional
   recurses, walking a nested type until a base case stops it. The second half
   turns to inference proper: every place a type parameter appears is a *site*,
   the first argument's site can fix a literal the later ones must match, a
@@ -43,7 +43,7 @@ questions:
   - id: e-ii-infer-scope
     question: "A captured `infer E` name is in scope in which branch of the conditional?"
     options:
-      - text: "Only the true branch — the one reached when the match succeeds"
+      - text: "Only the true branch: the one reached when the match succeeds"
         correct: true
       - "Both branches"
       - "Only the false branch"
@@ -52,27 +52,27 @@ questions:
   - id: e-ii-promise-unwrap
     question: "What is `Unwrap<Promise<string>>` for `type Unwrap<T> = T extends Promise<infer V> ? V : T`?"
     options:
-      - text: "`string` — `V` captures the resolved value type"
+      - text: "`string`: `V` captures the resolved value type"
         correct: true
-      - "`Promise<string>` — unchanged"
+      - "`Promise<string>`: unchanged"
       - "`never`"
       - "`unknown`"
     explain: "The pattern `Promise<infer V>` matches `Promise<string>` and binds `V` to `string`, which the true branch returns."
   - id: e-ii-tail
     question: "For `type Tail<T extends readonly unknown[]> = T extends [infer _H, ...infer R] ? R : []`, what is `Tail<[string, number, boolean]>`?"
     options:
-      - text: "`[number, boolean]` — a tuple of everything after the head"
+      - text: "`[number, boolean]`: a tuple of everything after the head"
         correct: true
-      - "`number | boolean` — a union of the remaining slots"
-      - "`boolean` — the last element"
-      - "`[string, number, boolean]` — unchanged"
+      - "`number | boolean`: a union of the remaining slots"
+      - "`boolean`: the last element"
+      - "`[string, number, boolean]`: unchanged"
     explain: "`...infer R` captures the remaining positions as a tuple, preserving order and length. Dropping the head leaves `[number, boolean]`."
   - id: e-ii-array-pattern-tuple
     question: "What is `ElementOf<[string, number]>` for `type ElementOf<T> = T extends readonly (infer E)[] ? E : never`?"
     options:
-      - text: "`string | number` — an array pattern folds all slots into one union"
+      - text: "`string | number`: an array pattern folds all slots into one union"
         correct: true
-      - "`string` — the first slot"
+      - "`string`: the first slot"
       - "`[string, number]`"
       - "`never`"
     explain: "An array pattern has a single element slot, so it captures the union of every tuple position. A positional tuple pattern is what keeps the slots distinct."
@@ -88,19 +88,19 @@ questions:
   - id: e-ii-return
     question: "What is `Return<(a: string) => boolean>` for `type Return<F> = F extends (...args: any[]) => infer R ? R : never`?"
     options:
-      - text: "`boolean` — `infer R` captures the return type"
+      - text: "`boolean`: `infer R` captures the return type"
         correct: true
-      - "`string` — the parameter type"
+      - "`string`: the parameter type"
       - "`[string]`"
       - "`never`"
     explain: "`infer R` sits in the return position, so it binds to what the function returns, regardless of the parameters."
   - id: e-ii-params-tuple
     question: "What is `Parameters<typeof f>` for `function f(a: string, b: number): void`?"
     options:
-      - text: "`[a: string, b: number]` — the parameters as a labeled tuple"
+      - text: "`[a: string, b: number]`: the parameters as a labeled tuple"
         correct: true
-      - "`string | number` — a union of the parameter types"
-      - "`string` — the first parameter"
+      - "`string | number`: a union of the parameter types"
+      - "`string`: the first parameter"
       - "`{ a: string; b: number }`"
     explain: "`Parameters` captures the parameter list with `...args: infer P`, which returns a tuple. The parameter names survive as cosmetic labels."
   - id: e-ii-typeof-needed
@@ -124,10 +124,10 @@ questions:
   - id: e-ii-covariant-union
     question: "In `T extends { a: infer U; b: infer U } ? U : never` applied to `{ a: string; b: number }`, what is `U`?"
     options:
-      - text: "`string | number` — covariant positions combine as a union"
+      - text: "`string | number`: covariant positions combine as a union"
         correct: true
       - "`string & number`, which is `never`"
-      - "`string` — the first capture wins"
+      - "`string`: the first capture wins"
       - "`unknown`"
     explain: "Object property values are covariant positions, so a repeated `infer` name unions its captures."
   - id: e-ii-contravariant-intersection
@@ -151,10 +151,10 @@ questions:
   - id: e-ii-deep-await
     question: "What is `Deep<Promise<Promise<number>>>` for `type Deep<T> = T extends Promise<infer V> ? Deep<V> : T`?"
     options:
-      - text: "`number` — the recursion drills through both layers"
+      - text: "`number`: the recursion drills through both layers"
         correct: true
-      - "`Promise<number>` — it unwraps one layer"
-      - "`Promise<Promise<number>>` — unchanged"
+      - "`Promise<number>`: it unwraps one layer"
+      - "`Promise<Promise<number>>`: unchanged"
       - "`never`"
     explain: "The true branch calls `Deep<V>` on the captured inner type, so it peels every `Promise` layer until the base case returns the innermost `number`."
   - id: e-ii-first-site-wins
@@ -169,7 +169,7 @@ questions:
   - id: e-ii-no-site
     question: "For `declare function create<T>(): T`, what is the type of `const s = create()` with no annotation?"
     options:
-      - text: "`unknown` — with no inference site, an unconstrained `T` falls back to `unknown`"
+      - text: "`unknown`: with no inference site, an unconstrained `T` falls back to `unknown`"
         correct: true
       - "`never`"
       - "`any`"
@@ -192,7 +192,7 @@ questions:
       - "Forces that argument to be inferred first"
       - "Constrains `C` to a narrower type"
       - "Makes the parameter optional"
-    explain: "`NoInfer<C>` removes a position as an inference source. The argument is still checked against `C`, but `C` is decided by the other sites — how you make one argument lead and another follow."
+    explain: "`NoInfer<C>` removes a position as an inference source. The argument is still checked against `C`, but `C` is decided by the other sites: how you make one argument lead and another follow."
   - id: e-ii-explicit-override
     question: "What do explicit type arguments, like `pair<string | number>(\"x\", 1)`, do to inference?"
     options:
@@ -215,8 +215,8 @@ practical:
   intro: |
     Starting resets the sandbox and empties `~/lab`, so the task builds its
     file from nothing. You will build a small type-level toolkit with `infer`
-    — recovering a function's return type, an array's element type, and a
-    tuple's first slot — and prove the derived types describe real runtime
+    (recovering a function's return type, an array's element type, and a
+    tuple's first slot) and prove the derived types describe real runtime
     values. The grader checks that it type-checks under strict and prints the
     expected lines.
   tasks:
@@ -243,7 +243,7 @@ practical:
         console.log(rows.length)
         ```
 
-        Do not name a type `Element` — it collides with the built-in DOM type.
+        Do not name a type `Element`: it collides with the built-in DOM type.
         The file must type-check under `strict`, and the output must be exactly:
 
         ```

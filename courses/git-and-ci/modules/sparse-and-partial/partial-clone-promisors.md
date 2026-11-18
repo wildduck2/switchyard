@@ -67,7 +67,7 @@ Six files, seven commits. Five of the files are a line or two long. The sixth, `
 
 ## The whole thing, for comparison
 
-Filtering only works over a real transport. A clone from a plain path — `git clone ../yard.git` — uses the local transport, which hardlinks the object store and never negotiates anything, so there is nothing to filter. A `file://` URL takes the same two processes a network clone would, talking the same protocol over a pipe, so everything in this lesson behaves exactly as it does against a server a thousand miles away, minus the waiting.
+Filtering only works over a real transport. A clone from a plain path (`git clone ../yard.git`) uses the local transport, which hardlinks the object store and never negotiates anything, so there is nothing to filter. A `file://` URL takes the same two processes a network clone would, talking the same protocol over a pipe, so everything in this lesson behaves exactly as it does against a server a thousand miles away, minus the waiting.
 
 The URL is long, so put it in a shell variable and let the rest of the lesson stay readable.
 
@@ -104,7 +104,7 @@ $ git clone --filter=blob:none --no-checkout "$YARD" partial
 Cloning into 'partial'...
 ```
 
-`--filter=blob:none` is the request: send me the commits and the trees, send me no file contents at all. `--no-checkout` says not to write a working tree, which for the moment keeps the clone to exactly what the filter sent — the alternative is to check out, and a checkout needs file contents, so Git would immediately go back for the six blobs of the current commit.
+`--filter=blob:none` is the request: send me the commits and the trees, send me no file contents at all. `--no-checkout` says not to write a working tree, which for the moment keeps the clone to exactly what the filter sent. The alternative is to check out, and a checkout needs file contents, so Git would immediately go back for the six blobs of the current commit.
 
 The clone looks like any other. The difference is in the configuration it wrote.
 
@@ -156,7 +156,7 @@ size-garbage: 0
 
 Next to the usual `.idx`, `.pack` and `.rev` files there is a fourth, ending in `.promisor`. Its presence is what marks the objects in that pack as having come from a promisor remote, and its contents are the refs the fetch was for. Objects in a promisor pack are allowed to refer to objects that are not here; objects in an ordinary pack are not, and `git fsck` would complain about every one of them.
 
-Twenty objects instead of thirty, in three kilobytes instead of four. The ten that did not come are the ten blobs, and on a repository this size the saving is a rounding error. On a repository where the history is small and the files are enormous — design assets, test fixtures, anything binary — it is most of the download.
+Twenty objects instead of thirty, in three kilobytes instead of four. The ten that did not come are the ten blobs, and on a repository this size the saving is a rounding error. On a repository where the history is small and the files are enormous (design assets, test fixtures, anything binary), it is most of the download.
 
 ## What is not here
 
@@ -186,7 +186,7 @@ $ git rev-list --objects --all --missing=allow-promisor | wc -l
 20
 ```
 
-Thirty lines with `--missing=print`: twenty objects that are here, each printed as an id and a path, plus ten that are not. Twenty lines with `--missing=allow-promisor`, which says that an object missing because a promisor remote holds it is not an error and not worth mentioning — so what you get is a list of what you actually hold. The difference between the two numbers is the size of the promise.
+Thirty lines with `--missing=print`: twenty objects that are here, each printed as an id and a path, plus ten that are not. Twenty lines with `--missing=allow-promisor`, which says that an object missing because a promisor remote holds it is not an error and not worth mentioning, so what you get is a list of what you actually hold. The difference between the two numbers is the size of the promise.
 
 A third value, `--missing=error`, is the default everywhere outside a partial clone, and it is what makes a corrupt ordinary repository report itself instead of limping on.
 
@@ -218,7 +218,7 @@ $ git rev-list --objects --all --missing=print | grep -c "^?"
 
 The log is complete, with every commit message and every date. `git ls-tree -r HEAD --name-only` lists the six paths of the current commit, because the names live in the trees and the trees are all here. The count at the end is unchanged: ten still missing. Nothing in that block went anywhere near the server.
 
-That is the shape of a useful partial clone. History, authorship, file names, what changed in which commit at the level of which paths — all of it is in the twenty objects you took.
+That is the shape of a useful partial clone. History, authorship, file names, what changed in which commit at the level of which paths: all of it is in the twenty objects you took.
 
 ## No checkout means no index
 
@@ -237,7 +237,7 @@ $ git ls-files | wc -l
 
 `--no-checkout` left HEAD pointing at the last commit and the index empty, so `git status` compares a commit with nothing and reports six deletions staged. The working tree is a bare directory with a `.git` in it.
 
-This is a halfway state, not a resting place. Running `git checkout main` here would fill the index and the working tree — and fetch the six blobs of the current commit while it did. For the rest of this lesson the clone stays as it is, so the arithmetic stays easy to read.
+This is a halfway state, not a resting place. Running `git checkout main` here would fill the index and the working tree, and fetch the six blobs of the current commit while it did. For the rest of this lesson the clone stays as it is, so the arithmetic stays easy to read.
 
 ## Anything that needs the content fetches it
 
@@ -261,9 +261,9 @@ $ git rev-list --objects --all --missing=print | grep -c "^?"
 8
 ```
 
-Ten before, eight after. `git log --stat -1` went to the server for two blobs — the file as the commit left it and the file as its parent had it — and said nothing about it. The statistics printed are correct and the command was slower than it looked, by one round trip.
+Ten before, eight after. `git log --stat -1` went to the server for two blobs (the file as the commit left it and the file as its parent had it) and said nothing about it. The statistics printed are correct and the command was slower than it looked, by one round trip.
 
-This is the thing to hold on to about partial clones: the missing objects are not an error you will see, they are a cost you will pay at an unpredictable moment. `git blame`, `git log -p`, `git grep` over history, a rebase that touches old commits — each of them turns into a conversation with the server. Over a fast link it is invisible; over a bad one it is the reason a command that should take a second takes four minutes. The next lesson is about doing those fetches deliberately and in bulk instead.
+This is the thing to hold on to about partial clones: the missing objects are not an error you will see, they are a cost you will pay at an unpredictable moment. `git blame`, `git log -p`, `git grep` over history, a rebase that touches old commits. Each of them turns into a conversation with the server. Over a fast link it is invisible; over a bad one it is the reason a command that should take a second takes four minutes. The next lesson is about doing those fetches deliberately and in bulk instead.
 
 ## The walk that empties the server
 
@@ -281,7 +281,7 @@ in-pack: 30
 packs: 10
 ```
 
-`git rev-list --objects --all` without `--missing` is the full walk, and a full walk needs the objects. Git fetched every blob it was missing, one request at a time, and each arrived in a pack of its own — ten packs now where there was one. Nothing printed, nothing warned. The partial clone is a full clone again, assembled the slowest way available.
+`git rev-list --objects --all` without `--missing` is the full walk, and a full walk needs the objects. Git fetched every blob it was missing, one request at a time, and each arrived in a pack of its own. Ten packs now where there was one. Nothing printed, nothing warned. The partial clone is a full clone again, assembled the slowest way available.
 
 On ten blobs over a pipe it took no time at all. On a repository with four hundred thousand missing blobs and a server across an ocean it is an outage. If you want to know what a partial clone is holding, the `--missing` flag is not an optional extra on that command; it is the whole point.
 
@@ -309,7 +309,7 @@ $ git -C limited config --get remote.origin.partialclonefilter
 blob:limit=1024
 ```
 
-Two objects left behind out of thirty, and the first of them is the `bakery/stock.csv` that the current commit points at — `git ls-tree` names it, which costs nothing, because the name is in the tree and only the content is away. The other is the earlier version of the same file. Twenty-eight objects here: the eight small blobs came with the clone and only the two large ones were held back.
+Two objects left behind out of thirty, and the first of them is the `bakery/stock.csv` that the current commit points at: `git ls-tree` names it, which costs nothing, because the name is in the tree and only the content is away. The other is the earlier version of the same file. Twenty-eight objects here: the eight small blobs came with the clone and only the two large ones were held back.
 
 Git recorded the filter as `blob:limit=1024`, not as the `1k` that was typed: the suffix is a convenience of the command line and the number stored is always in bytes. A later `git fetch` from this remote asks for the same limit without being told.
 
@@ -335,7 +335,7 @@ $ git -C treeless rev-list --objects --all --missing=print | grep -c "^?"
 7
 ```
 
-Seven objects — the seven commits — and a perfectly good log. What is missing is seven root trees, and under each of them everything Git cannot even enumerate yet, because you need a tree to know what is inside it. That is why the count says seven and not twenty-three.
+Seven objects, the seven commits, and a perfectly good log. What is missing is seven root trees, and under each of them everything Git cannot even enumerate yet, because you need a tree to know what is inside it. That is why the count says seven and not twenty-three.
 
 A treeless clone is for reading history as history: `git log`, `git log --graph`, finding when a commit landed, working out what to cherry-pick. The moment you ask what a commit contains, the trees come down one level at a time, and a `git log -p` across a treeless clone is the worst-behaved command in Git. Use it for automation that only reads commit metadata, and for the first clone of something enormous that you are about to narrow anyway.
 
@@ -358,11 +358,11 @@ $ git -C unfiltered config --get remote.origin.promisor
 true
 ```
 
-The warning says what happened: the filter was not recognised, so it was ignored and the server sent everything. Thirty objects, nothing missing — an ordinary full clone that took the time a full clone takes.
+The warning says what happened: the filter was not recognised, so it was ignored and the server sent everything. Thirty objects, nothing missing: an ordinary full clone that took the time a full clone takes.
 
 The sting is in the last line. The clone still recorded `remote.origin.promisor=true`, because the client asked for a partial clone and set itself up for one regardless of what came back. The repository is now a partial clone that happens to have every object, which is harmless but misleading: `git fsck` will treat its packs as promisor packs, and the configuration will tell you a story about this clone that is not true. If you cloned expecting a filter and the transfer took longer than it should have, that warning scrolling past is the whole explanation, and it is one line among the progress output on a real clone.
 
-Turning the setting on is one command on the server — `git config set uploadpack.allowFilter true` in the bare repository — and hosting providers have it on already. The reason it is a setting at all is that filtering moves work from the network to the server's CPU, and a server that is willing to send you a pack it built once is not always willing to compute a custom one for every client.
+Turning the setting on is one command on the server: `git config set uploadpack.allowFilter true` in the bare repository, and hosting providers have it on already. The reason it is a setting at all is that filtering moves work from the network to the server's CPU, and a server that is willing to send you a pack it built once is not always willing to compute a custom one for every client.
 
 ## Where that leaves the lab
 
@@ -438,7 +438,7 @@ goal: |
   blobs promised: 10
   ```
 
-  Both numbers must come from the clone rather than from this page, and the clone must still be missing its ten blobs when you are done — so the walk that counts them must not be the walk that fetches them.
+  Both numbers must come from the clone rather than from this page, and the clone must still be missing its ten blobs when you are done, so the walk that counts them must not be the walk that fetches them.
 hints:
   - '`--missing=allow-promisor` walks past a missing object without complaining, so what it prints is what you hold.'
   - '`--missing=print` prints both, with a question mark in front of the ones that are absent.'
@@ -477,7 +477,7 @@ title: Leave only the big files behind
 goal: |
   Work in `~/lab/sparse-and-partial/sized`. Clone `yard.git` over a `file://` URL into `small`, with no checkout, asking the server to hold back only the blobs of a kilobyte or more.
 
-  The repository has two such blobs — the two versions of the stock list — and eight that are smaller.
+  The repository has two such blobs (the two versions of the stock list) and eight that are smaller.
 hints:
   - 'The filter is `--filter=blob:limit=<n>`, and the number may be written as `1k`.'
   - 'The limit is the size of the object, not its compressed size in the pack.'
@@ -513,7 +513,7 @@ title: Clone from a server that will not filter
 goal: |
   Work in `~/lab/sparse-and-partial/refused`. `plain.git` is a server that has never had `uploadpack.allowFilter` turned on.
 
-  Clone it over a `file://` URL into `anyway`, with no checkout, asking for `blob:none` — and keep what the clone says about it in `warning.txt` in the lab folder, so you have the evidence afterwards.
+  Clone it over a `file://` URL into `anyway`, with no checkout, asking for `blob:none`, and keep what the clone says about it in `warning.txt` in the lab folder, so you have the evidence afterwards.
 
   Then look at what you ended up with. It is not what you asked for, and the configuration will not tell you so.
 hints:
@@ -557,7 +557,7 @@ options:
   - text: "That the remote is a bare repository"
   - text: "That the next fetch will be filtered"
 explain: |
-  The flag is about where to go when something is absent, and nothing more. It is set because the clone asked for a filter, whether or not the server honoured it — the clone from `plain.git` has every object and the flag as well. `remote.origin.partialclonefilter` is the separate setting that governs what later fetches ask for.
+  The flag is about where to go when something is absent, and nothing more. It is set because the clone asked for a filter, whether or not the server honoured it: the clone from `plain.git` has every object and the flag as well. `remote.origin.partialclonefilter` is the separate setting that governs what later fetches ask for.
 ```
 
 ```quiz
@@ -570,7 +570,7 @@ options:
     correct: true
   - text: "`git ls-tree -r HEAD --name-only`"
 explain: |
-  A full object walk needs the objects, and in a partial clone the ones it does not have are fetched one at a time without a word. The two `--missing` spellings tell the walk what to do when it meets an absent object — print it, or accept it — and neither fetches anything. Listing a tree costs nothing either: the names are in the trees, and only the contents are away.
+  A full object walk needs the objects, and in a partial clone the ones it does not have are fetched one at a time without a word. The two `--missing` spellings tell the walk what to do when it meets an absent object: print it, or accept it, and neither fetches anything. Listing a tree costs nothing either: the names are in the trees, and only the contents are away.
 ```
 
 ```quiz
@@ -583,7 +583,7 @@ options:
   - text: "`--filter=blob:none`, so no file content is downloaded at all"
   - text: "`--depth=1`, so only the newest commit is downloaded"
 explain: |
-  A size limit sends everything the day-to-day work needs and holds back exactly the objects that are the problem, so almost nothing is ever fetched afterwards. `blob:none` would work but makes the first checkout fetch every file. `tree:0` is for reading history, not for working in. A shallow clone is a different trade entirely — it cuts the history, not the file contents — and it is the next lesson but one.
+  A size limit sends everything the day-to-day work needs and holds back exactly the objects that are the problem, so almost nothing is ever fetched afterwards. `blob:none` would work but makes the first checkout fetch every file. `tree:0` is for reading history, not for working in. A shallow clone is a different trade entirely (it cuts the history, not the file contents), and it is the next lesson but one.
 ```
 
 ```quiz
@@ -596,5 +596,5 @@ options:
     correct: true
   - text: "Because `--missing=print` reports only the first missing object on each path"
 explain: |
-  The walk reaches each commit, finds that the root tree it points at is absent, prints it and stops: what that tree contained — subtrees, blobs, all of it — is written inside the object that is not here. The seven are the seven root trees. Fetch one and the walk gets one level deeper, and finds the next layer missing.
+  The walk reaches each commit, finds that the root tree it points at is absent, prints it and stops: what that tree contained (subtrees, blobs, all of it) is written inside the object that is not here. The seven are the seven root trees. Fetch one and the walk gets one level deeper, and finds the next layer missing.
 ```

@@ -1,7 +1,7 @@
 ---
 id: strings-and-regexp
 title: Strings and RegExp
-summary: "You met how to *write* a string early on; this lesson is how to *work* with one. The `String` methods search and transform text — `trim`, `slice`, `split`, `replace`, `padStart` and the rest — and every one returns a new string, because a string is immutable. `RegExp` is the pattern language for matching: `test` for a yes/no, `match` for the captured pieces, `matchAll` for every occurrence. The TypeScript angle is small but real — a match returns a `RegExpMatchArray | null`, so you handle the no-match case, and named groups give you readable access to the parts."
+summary: "You met how to *write* a string early on; this lesson is how to *work* with one. The `String` methods search and transform text (`trim`, `slice`, `split`, `replace`, `padStart` and the rest) and every one returns a new string, because a string is immutable. `RegExp` is the pattern language for matching: `test` for a yes/no, `match` for the captured pieces, `matchAll` for every occurrence. The TypeScript angle is small but real: a match returns a `RegExpMatchArray | null`, so you handle the no-match case, and named groups give you readable access to the parts."
 minutes: 25
 objectives:
   - "Transform text with `trim`, `slice`, `split`, `replace` and related methods"
@@ -18,7 +18,7 @@ resources:
   - title: "MDN: Regular expressions guide"
     url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Guide/Regular_expressions
     kind: docs
-    note: "The pattern language itself — character classes, quantifiers, groups, flags. This lesson shows how TypeScript types the matching; this guide is the syntax behind the patterns."
+    note: "The pattern language itself: character classes, quantifiers, groups, flags. This lesson shows how TypeScript types the matching; this guide is the syntax behind the patterns."
   - title: "MDN: String.prototype.replace"
     url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/String/replace
     kind: reference
@@ -27,7 +27,7 @@ resources:
 
 ## String methods transform; they never mutate
 
-A string is a primitive, and primitives are immutable — so every `String` method that "changes" a string actually returns a *new* one and leaves the original untouched. Here is a tour of the ones you reach for daily:
+A string is a primitive, and primitives are immutable, so every `String` method that "changes" a string actually returns a *new* one and leaves the original untouched. Here is a tour of the ones you reach for daily:
 
 ```console runnable
 $ mkdir -p ~/lab/the-standard-library/strings
@@ -61,23 +61,23 @@ k
 ababab
 ```
 
-`trim` drops surrounding whitespace; `toUpperCase` changes case; `slice(0, 3)` takes characters from index 0 up to (not including) 3; `split(" ")` breaks a string into an array on a separator; `includes` tests for a substring; `replace` swaps the *first* match and `replaceAll` swaps every one; `padStart(3, "0")` left-pads to a width; `at(-1)` reads from the end (the last character); `repeat` concatenates copies. Because they return new strings, you chain them left to right, as in `raw.trim().toUpperCase()` — each call takes the result of the last.
+`trim` drops surrounding whitespace; `toUpperCase` changes case; `slice(0, 3)` takes characters from index 0 up to (not including) 3; `split(" ")` breaks a string into an array on a separator; `includes` tests for a substring; `replace` swaps the *first* match and `replaceAll` swaps every one; `padStart(3, "0")` left-pads to a width; `at(-1)` reads from the end (the last character); `repeat` concatenates copies. Because they return new strings, you chain them left to right, as in `raw.trim().toUpperCase()`: each call takes the result of the last.
 
 ```quiz
 id: sr-immutable
 question: "After `const s = \"hi\"; s.toUpperCase()`, what is `s`?"
 options:
-  - text: "`\"hi\"` — strings are immutable, so `toUpperCase` returns a new string and leaves `s` unchanged"
+  - text: "`\"hi\"`: strings are immutable, so `toUpperCase` returns a new string and leaves `s` unchanged"
     correct: true
-  - "`\"HI\"` — `toUpperCase` changes `s` in place"
-  - "`undefined` — the method consumed the string"
+  - "`\"HI\"`: `toUpperCase` changes `s` in place"
+  - "`undefined`: the method consumed the string"
   - "A compile error"
 explain: "String methods never mutate; they return a new string. `s.toUpperCase()` produces `\"HI\"` as a *new* value, but `s` is still `\"hi\"`. To keep the result, assign it: `const upper = s.toUpperCase()`."
 ```
 
 ## RegExp: patterns for text
 
-A regular expression describes a *shape* of text. Write one between slashes — `/\d+/` matches one or more digits — optionally with flags after the closing slash, like `g` (global, find all) or `i` (case-insensitive). The simplest question is yes-or-no, which `test` answers:
+A regular expression describes a *shape* of text. Write one between slashes (`/\d+/` matches one or more digits), optionally with flags after the closing slash, like `g` (global, find all) or `i` (case-insensitive). The simplest question is yes-or-no, which `test` answers:
 
 ```console runnable
 $ cat > test.ts <<'EOF'
@@ -90,11 +90,11 @@ true
 false
 ```
 
-The pattern `/^\d+$/` means "start, one or more digits, end" — so an all-digits string passes and `"12a"` fails. `test` returns a plain boolean; it is the right tool when you only need to know *whether* a string matches.
+The pattern `/^\d+$/` means "start, one or more digits, end", so an all-digits string passes and `"12a"` fails. `test` returns a plain boolean; it is the right tool when you only need to know *whether* a string matches.
 
 ## match: the captured pieces, or null
 
-To pull *out* the matching text, use `match`. It returns an array-like `RegExpMatchArray` on a hit — or `null` on a miss — and TypeScript bakes that `null` into the type:
+To pull *out* the matching text, use `match`. It returns an array-like `RegExpMatchArray` on a hit, or `null` on a miss, and TypeScript bakes that `null` into the type:
 
 ```console runnable
 $ cat > matchtype.ts <<'EOF'
@@ -123,11 +123,11 @@ $ node match.ts
 0
 ```
 
-`m?.[1]` is the first capture group, `2026`. `m?.groups?.year` reads the same text by its name — far clearer than counting parentheses. `m?.index` is where the match began in the string, `0`. The `?.` on each handles the `null` case; without the global flag, `match` returns the first match with these details.
+`m?.[1]` is the first capture group, `2026`. `m?.groups?.year` reads the same text by its name, far clearer than counting parentheses. `m?.index` is where the match began in the string, `0`. The `?.` on each handles the `null` case; without the global flag, `match` returns the first match with these details.
 
 ## matchAll: every occurrence
 
-With a global pattern, `matchAll` gives you an iterator over *every* match, each one a full match array with its own groups — the clean way to walk all occurrences:
+With a global pattern, `matchAll` gives you an iterator over *every* match, each one a full match array with its own groups, the clean way to walk all occurrences:
 
 ```console runnable
 $ cat > all.ts <<'EOF'
@@ -168,7 +168,7 @@ explain: "`match` returns a `RegExpMatchArray` on success and `null` when nothin
 ```
 
 ```mistakes
-- **Expecting a string method to mutate.** `s.trim()` returns a trimmed string; `s` is unchanged. Capture the result — `s = s.trim()` or a new `const`.
+- **Expecting a string method to mutate.** `s.trim()` returns a trimmed string; `s` is unchanged. Capture the result: `s = s.trim()` or a new `const`.
 - **Reading `match` results without the null check.** The return is `RegExpMatchArray | null`. Reaching for `[1]` on a miss throws "Cannot read properties of null." Use `?.` or guard with an `if`.
 - **Using `replace` to replace all occurrences.** `replace(str, ...)` swaps only the first. Use `replaceAll`, or a regex with the `g` flag.
 - **Forgetting the `g` flag with `matchAll`.** `matchAll` requires a global regex and throws without it. If you want all matches, the pattern needs `/.../g`.
@@ -215,7 +215,7 @@ solution: |
 id: sr-parse-date
 title: Pull fields out with a named-group regex
 goal: |
-  Still in `~/lab/the-standard-library/strings`, write `extract.ts` that matches `"2026-07-04"` against a regex with named groups `year`, `month`, and `day`, then prints the year and day from `.groups` — handling the `null` case by printing `no match` if it does not match.
+  Still in `~/lab/the-standard-library/strings`, write `extract.ts` that matches `"2026-07-04"` against a regex with named groups `year`, `month`, and `day`, then prints the year and day from `.groups`, handling the `null` case by printing `no match` if it does not match.
 
   The output must be exactly:
 

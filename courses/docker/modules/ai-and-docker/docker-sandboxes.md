@@ -58,7 +58,7 @@ resources:
 
 The last lesson ran an agent in your shell, with your files, your network and your Docker socket. When the agent runs tools on its own, anything it does, you did. Docker Sandboxes move the agent somewhere it can do anything and still reach little:
 
-> Docker Sandboxes run AI coding agents in isolated microVM sandboxes. Each sandbox gets its own Docker daemon, filesystem, and network — the agent can build containers, install packages, and modify files without accessing host resources beyond those you share. (from the docs)
+> Docker Sandboxes run AI coding agents in isolated microVM sandboxes. Each sandbox gets its own Docker daemon, filesystem, and network. The agent can build containers, install packages, and modify files without accessing host resources beyond those you share. (from the docs)
 
 A **microVM** is a small virtual machine that starts in seconds. It has its **own Linux kernel**, which is the difference from a container: a container is a group of processes on your kernel, and a kernel bug or a mounted Docker socket reaches your machine. Inside the VM the agent is a normal user with `sudo`, and it has its own Docker Engine, so `docker build` and `docker compose up` work without touching yours.
 
@@ -917,7 +917,7 @@ What is blocked for every sandbox and cannot be allowed by any policy: the host 
 
 A direct mount has no boundary. The agent can change any file in it, and some files run code on your host later (from the docs):
 
-- Git hooks in `.git/hooks/`, which run on commit and push and "don't appear in `git diff` output — check them separately with `ls -la .git/hooks/`".
+- Git hooks in `.git/hooks/`, which run on commit and push and "don't appear in `git diff` output: check them separately with `ls -la .git/hooks/`".
 - CI configuration, `.github/workflows/` and `.gitlab-ci.yml`, which runs on push.
 - Build files: `Makefile`, `package.json` scripts, `Cargo.toml`.
 - IDE configuration, `.vscode/tasks.json` and `.idea/`, which can run tasks when the project opens.

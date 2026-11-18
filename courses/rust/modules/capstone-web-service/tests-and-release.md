@@ -1,7 +1,7 @@
 ---
 id: tests-and-release
 title: "Tests and the release build"
-summary: "The service gets the two kinds of test it has been waiting for: integration tests in tests/ that start the whole thing on a port the operating system picks and drive it over a socket, and clippy over everything with warnings turned into errors. Then the build it would ship with — what --release costs in time and gives back in size, and what three lines in a profile change on top of that."
+summary: "The service gets the two kinds of test it has been waiting for: integration tests in tests/ that start the whole thing on a port the operating system picks and drive it over a socket, and clippy over everything with warnings turned into errors. Then the build it would ship with: what --release costs in time and gives back in size, and what three lines in a profile change on top of that."
 minutes: 60
 objectives:
   - "Start the real router inside a test, on a port of the operating system's choosing"
@@ -36,7 +36,7 @@ resources:
 
 A test of this service can go in two places, and the difference is what it can see.
 
-A unit test lives next to the code, inside the module it is about, and can use anything that module has — including the things nobody outside the crate can reach. An integration test lives in `tests/`, is compiled as a crate of its own, and can only use what `eventd` makes public. It is the outside view, which makes it the right place for a test about what the service answers.
+A unit test lives next to the code, inside the module it is about, and can use anything that module has, including the things nobody outside the crate can reach. An integration test lives in `tests/`, is compiled as a crate of its own, and can only use what `eventd` makes public. It is the outside view, which makes it the right place for a test about what the service answers.
 
 The split the first lesson made is what allows the second kind at all. Everything is in the library; `main.rs` is a match over the command line. A test can call `http::router` and start the whole service in-process, which no test of a binary can do.
 
@@ -48,7 +48,7 @@ tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }
 reqwest = { version = "0.12.28", default-features = false, features = ["json"] }
 ```
 
-One dependency, and it is a development one — compiled for tests and benchmarks, never part of the program that ships. `default-features = false` with `json` turns off the TLS stack and everything else a client usually brings, because this one talks to a service on the loopback address and reads a body back.
+One dependency, and it is a development one: compiled for tests and benchmarks, never part of the program that ships. `default-features = false` with `json` turns off the TLS stack and everything else a client usually brings, because this one talks to a service on the loopback address and reads a body back.
 
 ## The test file
 
@@ -170,7 +170,7 @@ $ cargo build 2>&1 | tail -2
 
 `start` is the whole trick, and it is nine lines.
 
-The pool is `sqlite::memory:`, a database that exists only inside the connection that opened it — which is exactly why `max_connections(1)` is there. A second connection to the same URL is a second, empty database, and the migration that ran on the first would be nowhere to be seen from the second. One connection, one database, one test.
+The pool is `sqlite::memory:`, a database that exists only inside the connection that opened it, which is exactly why `max_connections(1)` is there. A second connection to the same URL is a second, empty database, and the migration that ran on the first would be nowhere to be seen from the second. One connection, one database, one test.
 
 The migration runs the same way it runs in the service, from the same embedded folder, so the schema under the test is the schema in production rather than a copy that drifts.
 
@@ -209,7 +209,7 @@ running 0 tests
 test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
 ```
 
-Three sets of tests ran, and two of them are empty. The first is the binary's own unit tests — there are none, because `main.rs` has nothing in it worth a test. The last is doc-tests, which this crate has none of either. The middle one is `tests/api.rs`, where all four live.
+Three sets of tests ran, and two of them are empty. The first is the binary's own unit tests: there are none, because `main.rs` has nothing in it worth a test. The last is doc-tests, which this crate has none of either. The middle one is `tests/api.rs`, where all four live.
 
 They finish in hundredths of a second, four services and four databases and all. That is the shape to aim for: a test that starts the real thing is only slow when it has to reach outside the process.
 
@@ -220,7 +220,7 @@ $ cargo clippy --all-targets -- -D warnings 2>&1 | tail -3
     Finished `dev` profile [unoptimized + debuginfo] target(s) in 3m 08s
 ```
 
-`--all-targets` is the part people forget — without it, clippy checks the library and the binary and skips the tests, which is where sloppy code tends to accumulate. `-D warnings` turns every one of them into an error, so this command is also the one a pipeline runs: it either says `Finished` or it fails the build.
+`--all-targets` is the part people forget. Without it, clippy checks the library and the binary and skips the tests, which is where sloppy code tends to accumulate. `-D warnings` turns every one of them into an error, so this command is also the one a pipeline runs: it either says `Finished` or it fails the build.
 
 ## The build it would ship
 
@@ -234,7 +234,7 @@ $ ls -l target/debug/eventd target/release/eventd | awk '{print $5, $9}'
 
 Two numbers, and they are the whole argument for having two profiles.
 
-The debug build is eighty megabytes and takes seconds. Nearly all of that size is debug information — the tables that let a debugger name a line of your source for a machine address — plus code the compiler did not bother to optimize.
+The debug build is eighty megabytes and takes seconds. Nearly all of that size is debug information (the tables that let a debugger name a line of your source for a machine address) plus code the compiler did not bother to optimize.
 
 The release build is a tenth of the size and took twelve minutes on this machine, with one compile job at a time. That is the trade: optimization passes cost time at build and give it back at run, every run, for the life of the thing. It is the build to measure, the build to ship, and the wrong build to wait for while you are writing code.
 
@@ -253,9 +253,9 @@ $ ls -l target/release/eventd | awk '{print $5, $9}'
 
 Three lines on top of that, each doing one thing.
 
-`lto = "thin"` lets the optimizer work across crate boundaries — the thin kind does it in parallel and costs much less than the full kind for most of the benefit. `codegen-units = 1` tells the compiler to stop cutting the crate into pieces it can compile in parallel; fewer pieces means better optimization and a slower build. `strip = true` throws away the symbol table, which is what most of the remaining size is.
+`lto = "thin"` lets the optimizer work across crate boundaries: the thin kind does it in parallel and costs much less than the full kind for most of the benefit. `codegen-units = 1` tells the compiler to stop cutting the crate into pieces it can compile in parallel; fewer pieces means better optimization and a slower build. `strip = true` throws away the symbol table, which is what most of the remaining size is.
 
-Nothing in that list changes what the service answers. A stripped binary gives a poorer backtrace when it panics, and that is the only behaviour any of them touch — which is why these belong in a profile, decided once per project, and not in the code.
+Nothing in that list changes what the service answers. A stripped binary gives a poorer backtrace when it panics, and that is the only behaviour any of them touch, which is why these belong in a profile, decided once per project, and not in the code.
 
 ```quiz
 id: one-connection-for-the-test
@@ -283,7 +283,7 @@ options:
   - text: "It makes the service start faster"
     why: "Startup is the same either way."
   - text: "It is required by `axum::serve`, which does not bind the listener itself"
-    why: "`axum::serve` does take a listener you bound — but any port would satisfy it."
+    why: "`axum::serve` does take a listener you bound, but any port would satisfy it."
 explain: "Bind to 0, ask the listener what you got, build the URLs from that."
 ```
 
@@ -304,12 +304,12 @@ explain: "The test is supposed to be the outside view. Borrowing the inside's ty
 
 ```quiz
 id: the-two-halves-of-the-lint-run
-question: "`cargo clippy --all-targets -- -D warnings` — what does each half add?"
+question: "`cargo clippy --all-targets -- -D warnings`. What does each half add?"
 options:
   - text: "`--all-targets` includes the tests and benches, and `-D warnings` makes every lint an error so the command fails rather than prints"
     correct: true
   - text: "`--all-targets` builds for every platform, and `-D warnings` hides warnings from dependencies"
-    why: "Targets here means the crate's own build targets — lib, bin, tests, examples, benches."
+    why: "Targets here means the crate's own build targets (lib, bin, tests, examples, benches)."
   - text: "`--all-targets` runs the tests as well as linting them"
     why: "Clippy checks; it does not run tests."
   - text: "They are the same thing written twice, for older versions of cargo"
@@ -336,7 +336,7 @@ explain: "The answers are the same; what is lost is the ability to read a crash.
 id: integration-tests-see-the-library
 question: "The integration tests live in `tests/` and start the whole service. What makes that possible, and what can they not reach?"
 options:
-  - text: "Everything is in the library, so a separate test crate can call `http::router` — and nothing in `main.rs` is reachable, which is why it is a match over the command line and nine lines of serving"
+  - text: "Everything is in the library, so a separate test crate can call `http::router`, and nothing in `main.rs` is reachable, which is why it is a match over the command line and nine lines of serving"
     correct: true
   - text: "A test crate can reach any item in the package, including the binary's, as long as it is in the same workspace"
     correct: false
@@ -358,7 +358,7 @@ goal: |
 hints:
   - "`start()` is already there; the test is four lines after it."
   - "`reqwest::get` is enough for a request with no body, and `answer.json::<serde_json::Value>()` reads the answer."
-  - "Name it for what it is about — the check looks for a test that passes, not for a particular name."
+  - "Name it for what it is about: the check looks for a test that passes, not for a particular name."
 folder: /home/learner/lab/eventd
 setup: |
   @include shared/lib.sh
@@ -416,12 +416,12 @@ title: Two tests beside the code
 goal: |
   The filter module has no tests of its own, and it is the part of the service with the most rules in it. Add a `#[cfg(test)] mod tests` at the bottom of `src/filter.rs` with exactly these two:
 
-  - `a_clause_binds_its_values`: parsing `level = error and bytes > 700` and turning it into SQL gives the clause `(level = ? AND bytes > ?)` and two values — the text `error` and the number 700, in that order.
+  - `a_clause_binds_its_values`: parsing `level = error and bytes > 700` and turning it into SQL gives the clause `(level = ? AND bytes > ?)` and two values (the text `error` and the number 700, in that order).
   - `a_mistake_points_at_the_field`: parsing `levle = error` fails with the message `no such field: levle` over the span 0 to 5.
 
   Both must pass with `cargo test --lib`, and the rest of the crate keeps building.
 hints:
-  - "`use super::*;` at the top of the module is how a test gets at the file it is in — including the parts that are not public."
+  - "`use super::*;` at the top of the module is how a test gets at the file it is in, including the parts that are not public."
   - "`to_sql` gives back a tuple; destructure it and assert on each half."
   - "A `Vec<Value>` compares equal to an array of values, so the second assertion can be written in one line."
   - "`parse(…).unwrap_err()` is the short way to the `Mistake`, and `Span` derives `PartialEq` for the comparison."

@@ -1,7 +1,7 @@
 ---
 id: template-literal-type-syntax
 title: "The syntax"
-summary: "A template literal type looks exactly like a template literal string, but it lives in type position: `` `Hello, ${string}` `` is the type of every string that starts with `Hello, `. Drop a union into one of the `${}` slots and the type becomes the full cross product of every combination — two unions of two members each give a four-member union of literal strings. This lesson writes template literal types with plain, `string`, `number` and union placeholders, reads the cross product the compiler builds, and shows the error you get when a value does not fit the pattern."
+summary: "A template literal type looks exactly like a template literal string, but it lives in type position: `` `Hello, ${string}` `` is the type of every string that starts with `Hello, `. Drop a union into one of the `${}` slots and the type becomes the full cross product of every combination: two unions of two members each give a four-member union of literal strings. This lesson writes template literal types with plain, `string`, `number` and union placeholders, reads the cross product the compiler builds, and shows the error you get when a value does not fit the pattern."
 minutes: 24
 objectives:
   - "Write a template literal type with a literal, `string` and `number` placeholder"
@@ -22,12 +22,12 @@ resources:
   - title: "TypeScript Handbook: Everyday Types"
     url: https://www.typescriptlang.org/docs/handbook/2/everyday-types.html
     kind: docs
-    note: "The chapter on literal types and unions — the building blocks a template literal type is assembled from. Read it first if `\"a\" | \"b\"` as a type is still new."
+    note: "The chapter on literal types and unions, the building blocks a template literal type is assembled from. Read it first if `\"a\" | \"b\"` as a type is still new."
 ---
 
 ## A string shape as a type
 
-You already know a literal type: `"hello"` is a type only the string `"hello"` satisfies. A **template literal type** generalizes that. It is written with backticks and `${}` placeholders, exactly like a runtime template string, but it appears where a type goes — and it describes a *shape* that a string must match.
+You already know a literal type: `"hello"` is a type only the string `"hello"` satisfies. A **template literal type** generalizes that. It is written with backticks and `${}` placeholders, exactly like a runtime template string, but it appears where a type goes, and it describes a *shape* that a string must match.
 
 Start with the simplest useful one: a placeholder of `string`, which stands for "any string at all in this slot."
 
@@ -46,7 +46,7 @@ $ tsc --noEmit greeting.ts
 greeting.ts(3,7): error TS2322: Type '"Goodbye"' is not assignable to type '`Hello, ${string}`'.
 ```
 
-`Greeting` is the type of every string beginning with `Hello, `. `"Hello, Ada"` matches, so line 2 is silent. `"Goodbye"` does not, so line 3 is `TS2322`, and the error message prints the type back verbatim: `` `Hello, ${string}` ``. The placeholder `${string}` is a *pattern*, not a list — there are infinitely many strings that start with `Hello, `, and the compiler checks the shape rather than enumerating them.
+`Greeting` is the type of every string beginning with `Hello, `. `"Hello, Ada"` matches, so line 2 is silent. `"Goodbye"` does not, so line 3 is `TS2322`, and the error message prints the type back verbatim: `` `Hello, ${string}` ``. The placeholder `${string}` is a *pattern*, not a list: there are infinitely many strings that start with `Hello, `, and the compiler checks the shape rather than enumerating them.
 
 A `${number}` placeholder works the same way, but only accepts the part of the string that looks like a number:
 
@@ -77,7 +77,7 @@ explain: "A `${string}` placeholder is a pattern: it matches any string in that 
 
 ## A union placeholder builds a cross product
 
-The placeholders above are open-ended. The real power appears when a placeholder is a **union of literals**. Then the template literal type is the union of every string you can build by choosing one member from each placeholder — the full cross product.
+The placeholders above are open-ended. The real power appears when a placeholder is a **union of literals**. Then the template literal type is the union of every string you can build by choosing one member from each placeholder, the full cross product.
 
 Two placeholders, each a two-member union, give four results. Read them back by assigning a value that fits none of them, so the error lists the whole union:
 
@@ -93,9 +93,9 @@ $ tsc --noEmit swatch.ts
 swatch.ts(4,7): error TS2322: Type '"x"' is not assignable to type '"dark-blue" | "dark-red" | "light-blue" | "light-red"'.
 ```
 
-`Swatch` expanded to `"dark-blue" | "dark-red" | "light-blue" | "light-red"` — every pairing of a `Shade` with a `Color`, joined by the literal `-`. Two choices times two choices is four strings, and the compiler built all of them. You never wrote those four strings; you wrote the two small unions and the shape, and the cross product fell out.
+`Swatch` expanded to `"dark-blue" | "dark-red" | "light-blue" | "light-red"`, every pairing of a `Shade` with a `Color`, joined by the literal `-`. Two choices times two choices is four strings, and the compiler built all of them. You never wrote those four strings; you wrote the two small unions and the shape, and the cross product fell out.
 
-This is the technique you will use all through this part: a computed type cannot be printed at runtime, so you **reveal** it by assigning a value the type rejects (`"x"` here) and reading the type out of the `TS2322` message. Keep it in your pocket — every lesson that follows leans on it.
+This is the technique you will use all through this part: a computed type cannot be printed at runtime, so you **reveal** it by assigning a value the type rejects (`"x"` here) and reading the type out of the `TS2322` message. Keep it in your pocket: every lesson that follows leans on it.
 
 ## Why the reveal, and not a declaration file
 
@@ -116,17 +116,17 @@ type Color = "red" | "blue";
 type Swatch = `${Shade}-${Color}`;
 ```
 
-The declaration shows `` `${Shade}-${Color}` ``, not the four-member union — the alias is printed as written. The compiler only expands the cross product when it has to compare a value against it, which is exactly what the assignability reveal forces. So for template literal types, prefer the reveal.
+The declaration shows `` `${Shade}-${Color}` ``, not the four-member union: the alias is printed as written. The compiler only expands the cross product when it has to compare a value against it, which is exactly what the assignability reveal forces. So for template literal types, prefer the reveal.
 
 ```quiz
 id: tlt-cross
 question: "How many members does `` `${A}-${B}` `` have when `A` is `\"x\" | \"y\" | \"z\"` and `B` is `\"1\" | \"2\"`?"
 options:
-  - text: "Six — every combination of one `A` with one `B`"
+  - text: "Six: every combination of one `A` with one `B`"
     correct: true
-  - "Five — the members of `A` plus the members of `B`"
-  - "Two — only the `B` choices matter"
-  - "Infinite — a template literal type is always open-ended"
+  - "Five: the members of `A` plus the members of `B`"
+  - "Two: only the `B` choices matter"
+  - "Infinite: a template literal type is always open-ended"
 explain: "A union placeholder produces the cross product: three choices for `A` times two for `B` is six literal strings. Only a `${string}` or `${number}` placeholder is open-ended; a union placeholder is finite and fully enumerated."
 ```
 
@@ -143,7 +143,7 @@ explain: "A union placeholder produces the cross product: three choices for `A` 
 id: tlt-build-event
 title: Build an event-name type
 goal: |
-  Work in `~/lab/template-literal-types`. Write `event.ts` with two unions — `type Entity = "user" | "order"` and `type Action = "created" | "shipped"` — and a template literal type `type DomainEvent = ` `` `${Entity}.${Action}` `` ``, joined with a dot. (Name it `DomainEvent`, not `Event`: `Event` is a built-in DOM type and would collide.)
+  Work in `~/lab/template-literal-types`. Write `event.ts` with two unions (`type Entity = "user" | "order"` and `type Action = "created" | "shipped"`) and a template literal type `type DomainEvent = ` `` `${Entity}.${Action}` `` ``, joined with a dot. (Name it `DomainEvent`, not `Event`: `Event` is a built-in DOM type and would collide.)
 
   Add a line `const probe: DomainEvent = "nope"` that assigns a non-matching string, so the compiler reveals the full cross product. Run `tsc --noEmit event.ts` and confirm the error lists all four event names.
 setup: |
@@ -151,7 +151,7 @@ setup: |
 hints:
   - 'The placeholder slots hold the two union types, joined by a literal `.`.'
   - 'Assign a wrong value like `"nope"` to force the union to print in the error.'
-  - 'The four names are the cross product: entity, a dot, then action. Avoid the name `Event` — it is a DOM global.'
+  - 'The four names are the cross product: entity, a dot, then action. Avoid the name `Event`. It is a DOM global.'
 checks:
   - name: The cross product contains every entity-action pair
     run: cd /home/learner/lab/template-literal-types && tsc --noEmit event.ts 2>&1 | grep -q 'user.created' && tsc --noEmit event.ts 2>&1 | grep -q 'order.shipped' && echo ok

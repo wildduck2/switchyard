@@ -10,9 +10,9 @@ objectives:
   - "Recognize `typesVersions` and what problem it solves"
   - "Diagnose a `TS7016` caused by a missing types pointer"
 sources:
-  - title: "TypeScript Handbook: Publishing — including declarations"
+  - title: "TypeScript Handbook: Publishing (including declarations)"
     url: https://www.typescriptlang.org/docs/handbook/declaration-files/publishing.html
-  - title: "TypeScript Handbook: Modules reference — package.json exports and types"
+  - title: "TypeScript Handbook: Modules reference (package.json exports and types)"
     url: https://www.typescriptlang.org/docs/handbook/modules/reference.html#packagejson-exports
   - title: "npm docs: package.json"
     url: https://docs.npmjs.com/cli/v10/configuring-npm/package-json
@@ -20,7 +20,7 @@ resources:
   - title: "TSConfig reference: typesVersions"
     url: https://www.typescriptlang.org/docs/handbook/declaration-files/publishing.html#version-selection-with-typesversions
     kind: docs
-    note: "How one package ships different declarations per compiler version — the `typesVersions` map of a version range to a path-rewrite, for a library whose types use features only newer TypeScript understands."
+    note: "How one package ships different declarations per compiler version, the `typesVersions` map of a version range to a path-rewrite, for a library whose types use features only newer TypeScript understands."
   - title: "TypeScript: customizing module resolution"
     url: https://www.typescriptlang.org/docs/handbook/modules/reference.html#packagejson-types-and-typings
     kind: reference
@@ -29,9 +29,9 @@ resources:
 
 ## Two payloads, one manifest
 
-A published package carries two things a consumer needs: the JavaScript that runs, and the declarations that type-check. The runtime finds the JavaScript through `main` or `exports`. The compiler needs its own pointer to the `.d.ts`, because a declaration file emits no code and is never loaded at runtime — it exists only for `tsc`. The manifest is where that pointer lives.
+A published package carries two things a consumer needs: the JavaScript that runs, and the declarations that type-check. The runtime finds the JavaScript through `main` or `exports`. The compiler needs its own pointer to the `.d.ts`, because a declaration file emits no code and is never loaded at runtime. It exists only for `tsc`. The manifest is where that pointer lives.
 
-The compiler looks in a fixed order: a `types` condition inside `exports`, then the top-level `types` (or its older spelling `typings`) field, then a conventional `index.d.ts` sitting beside the entry. The first one it finds wins. Miss all three and the import is untyped — the `TS7016` from [[typing-an-untyped-library]].
+The compiler looks in a fixed order: a `types` condition inside `exports`, then the top-level `types` (or its older spelling `typings`) field, then a conventional `index.d.ts` sitting beside the entry. The first one it finds wins. Miss all three and the import is untyped: the `TS7016` from [[typing-an-untyped-library]].
 
 ## The types field
 
@@ -78,7 +78,7 @@ $ echo "exit $?"
 exit 0
 ```
 
-`tsc` is silent and exits `0`: it read `palette`'s `package.json`, saw `"types": "index.d.ts"`, loaded the declaration, and checked `pick("duck")` against the signature `pick(name: string): string`. The call returns `string`, so `const color: string` is satisfied. No configuration, no separate types package — the `types` field did the whole job.
+`tsc` is silent and exits `0`: it read `palette`'s `package.json`, saw `"types": "index.d.ts"`, loaded the declaration, and checked `pick("duck")` against the signature `pick(name: string): string`. The call returns `string`, so `const color: string` is satisfied. No configuration, no separate types package. The `types` field did the whole job.
 
 ```quiz
 id: tpj-resolution-order
@@ -87,14 +87,14 @@ options:
   - text: "A `types` condition in `exports`, then the top-level `types`/`typings` field, then a conventional `index.d.ts`"
     correct: true
   - "Always a top-level `index.d.ts` first, ignoring the manifest"
-  - "Only the `main` field — types live beside the runtime entry"
+  - "Only the `main` field: types live beside the runtime entry"
   - "An installed `@types/<name>` package always takes precedence"
 explain: "The compiler checks `exports` for a `types` condition first, then the top-level `types`/`typings` field, then a conventional `index.d.ts`. The first match wins. A missing pointer across all three is what produces `TS7016`."
 ```
 
 ## The exports types condition
 
-When a package uses an `exports` map, the types pointer moves inside it, as a `types` condition per entry. This is more precise than the top-level field: a dual-format package can hand different declarations to its ESM and CommonJS builds. The ordering rule from the previous lesson applies with full force here — `types` must be listed **first**, because `exports` is first-match-wins and a runtime condition would otherwise match before the compiler reached the types:
+When a package uses an `exports` map, the types pointer moves inside it, as a `types` condition per entry. This is more precise than the top-level field: a dual-format package can hand different declarations to its ESM and CommonJS builds. The ordering rule from the previous lesson applies with full force here. `types` must be listed **first**, because `exports` is first-match-wins and a runtime condition would otherwise match before the compiler reached the types:
 
 ```console
 {
@@ -110,7 +110,7 @@ When a package uses an `exports` map, the types pointer moves inside it, as a `t
 }
 ```
 
-The compiler, resolving `import "palette"`, walks the conditions and stops at `types` → `./index.d.ts`. A bundler or Node, resolving the same import at runtime, skips `types` (it is not a runtime condition) and stops at `import` → `./index.mjs`. One entry, the right file for each tool. How the compiler itself walks these conditions — and the `moduleResolution` setting it needs to honour `exports` at all — is [[module-resolution]]'s subject.
+The compiler, resolving `import "palette"`, walks the conditions and stops at `types` → `./index.d.ts`. A bundler or Node, resolving the same import at runtime, skips `types` (it is not a runtime condition) and stops at `import` → `./index.mjs`. One entry, the right file for each tool. How the compiler itself walks these conditions (and the `moduleResolution` setting it needs to honour `exports` at all) is [[module-resolution]]'s subject.
 
 ## typesVersions for older compilers
 
@@ -127,7 +127,7 @@ Occasionally a package's declarations use type-system features that only newer T
 }
 ```
 
-A consumer on TypeScript 5 or newer gets the declarations under `ts5/`; an older compiler falls back to the top-level `types`. It is a niche field — most packages never need it — but when you see it, this is what it does. For a package you are writing fresh against TypeScript 7, you will almost never reach for it.
+A consumer on TypeScript 5 or newer gets the declarations under `ts5/`; an older compiler falls back to the top-level `types`. It is a niche field (most packages never need it), but when you see it, this is what it does. For a package you are writing fresh against TypeScript 7, you will almost never reach for it.
 
 ## When the pointer is missing
 
@@ -161,13 +161,13 @@ untyped.ts(1,21): error TS7016: Could not find a declaration file for module 'sw
   Try `npm i --save-dev @types/swatch` if it exists or add a new declaration (.d.ts) file containing `declare module 'swatch';`
 ```
 
-`swatch` has a `main` but no `types` and no `index.d.ts`, so the compiler found the code and no declaration: `TS7016`. The fix is the one this lesson is about — add a `types` field (or a `types` condition in `exports`) pointing at a real `.d.ts`, or, for a dependency you do not own, install its `@types` package or write a declaration, as [[typing-an-untyped-library]] covered. Generating that `.d.ts` from your own source is covered later in this module and in [[building-and-bundling]].
+`swatch` has a `main` but no `types` and no `index.d.ts`, so the compiler found the code and no declaration: `TS7016`. The fix is the one this lesson is about: add a `types` field (or a `types` condition in `exports`) pointing at a real `.d.ts`, or, for a dependency you do not own, install its `@types` package or write a declaration, as [[typing-an-untyped-library]] covered. Generating that `.d.ts` from your own source is covered later in this module and in [[building-and-bundling]].
 
 ```quiz
 id: tpj-missing-pointer
 question: "Your package ships a correct `index.d.ts`, but consumers get `TS7016`. The manifest has `main` but no `types` field and no `exports`. What is wrong?"
 options:
-  - text: "Nothing points the compiler at the `.d.ts` — add a `types` field (or name it `index.d.ts` beside the entry so the convention finds it)"
+  - text: "Nothing points the compiler at the `.d.ts`: add a `types` field (or name it `index.d.ts` beside the entry so the convention finds it)"
     correct: true
   - "The `.d.ts` must be listed in `main`"
   - "Consumers must install `@types/your-package` as well"
@@ -179,7 +179,7 @@ explain: "A shipped declaration the manifest never points at is invisible. Add a
 - **Shipping a `.d.ts` with no `types` pointer.** The compiler never finds it; consumers get `TS7016`. Point `types` at it, or use the `index.d.ts` convention.
 - **Putting `types` after `import`/`require` in an `exports` entry.** First match wins, so a runtime condition resolves before the compiler reaches `types`. List `types` first.
 - **Pointing `types` at a `.ts` source file.** Ship a built `.d.ts`; a consumer should not compile your source. Generate it with `--declaration`.
-- **Reaching for `typesVersions` by default.** It is for serving older compilers different declarations — a rare need. A single modern `.d.ts` is enough for almost every package.
+- **Reaching for `typesVersions` by default.** It is for serving older compilers different declarations, a rare need. A single modern `.d.ts` is enough for almost every package.
 ```
 
 ## Practice

@@ -1,7 +1,7 @@
 ---
 id: protocol-and-framing
 title: "Protocol and framing"
-summary: "The spec of this capstone is `kvd`: a key-value server that speaks a line protocol over TCP, appends every change to a log, and shuts down without losing one. This lesson is its protocol. The request and response types, whose `Display` is the wire format; a `parse` that turns a line into a request or says why it isn't one; and a `tokio_util` codec whose decoder cuts a stream of bytes into lines, with the 4 KiB cap, the frame split across two reads and the line that isn't UTF-8 each pinned by a test — before a socket exists anywhere in the project."
+summary: "The spec of this capstone is `kvd`: a key-value server that speaks a line protocol over TCP, appends every change to a log, and shuts down without losing one. This lesson is its protocol. The request and response types, whose `Display` is the wire format; a `parse` that turns a line into a request or says why it isn't one; and a `tokio_util` codec whose decoder cuts a stream of bytes into lines, with the 4 KiB cap, the frame split across two reads and the line that isn't UTF-8 each pinned by a test, before a socket exists anywhere in the project."
 minutes: 55
 objectives:
   - "Read a service's spec and settle its protocol before any I/O is written"
@@ -27,7 +27,7 @@ sources:
 ---
 ## The spec
 
-[[capstone-cli]] built the one kind of program: it starts, reads files, prints and exits. This capstone builds the other: a program that starts and is still there tomorrow, holding state for clients that come and go. The spec below is the whole module — six lessons, a piece of it each, with the tests that prove the piece.
+[[capstone-cli]] built the one kind of program: it starts, reads files, prints and exits. This capstone builds the other: a program that starts and is still there tomorrow, holding state for clients that come and go. The spec below is the whole module: six lessons, a piece of it each, with the tests that prove the piece.
 
 `kvd` is a key-value server. It holds strings in memory, keyed by strings, and answers a line protocol over TCP. One client or a hundred, each on a connection of its own, all reading and writing the same store.
 
@@ -49,7 +49,7 @@ The protocol is text: one request a line, one response a line, UTF-8, ending in 
 
 The store is in memory, shared by every connection. The log is how it survives: every `SET` and `DEL` is appended to a log file, as the request line that made it, and the log is replayed on start. A change the server answered `OK` is on disk before the answer goes out, so a restart loses nothing it promised.
 
-The limits are a cap on how many connections are served at once, 128 by default, and a timeout on a connection that says nothing, 300 seconds by default. The shutdown is on ctrl-c or `SIGTERM`: stop accepting, let the requests in flight finish, flush the log, exit 0 — and if a connection won't end, give up on it after a grace period rather than hang forever. The output is `tracing`: a span for each connection, an event for each command, and `RUST_LOG` to choose how much of it to print.
+The limits are a cap on how many connections are served at once, 128 by default, and a timeout on a connection that says nothing, 300 seconds by default. The shutdown is on ctrl-c or `SIGTERM`: stop accepting, let the requests in flight finish, flush the log, exit 0, and if a connection won't end, give up on it after a grace period rather than hang forever. The output is `tracing`: a span for each connection, an event for each command, and `RUST_LOG` to choose how much of it to print.
 
 `kvd --addr 127.0.0.1:8080` is the default, and loopback is the default on purpose: a store with no authentication in front of it has no business on an address the rest of the network can reach. `kv` is the second binary, the client, so that `kv set greeting hello world` and `kv get greeting` are a session without a telnet in sight.
 
@@ -122,10 +122,10 @@ tokio-util = { version = "0.7.20", features = ["codec"] }
 
 - `cargo new kvd` makes a binary package, and the service will be a library with a thin binary on top, for the reason [[capstone-cli]] gave: everything that can be tested without starting a process should be.
 - `bytes` is the buffer crate: `BytesMut` is a growable byte buffer that can give away its front without copying, which is what a decoder does to a stream all day. 1.12.1 with the `std` feature on and `serde` off.
-- `tokio-util` is tokio's workshop of pieces that aren't in tokio itself, and `-F codec` is the one this lesson wants. The feature list is what `codec` turned on — itself and `libc` — against the fourteen it left off, and `io`, `net`, `rt` and `time` are the ones later lessons will have reason to look at.
+- `tokio-util` is tokio's workshop of pieces that aren't in tokio itself, and `-F codec` is the one this lesson wants. The feature list is what `codec` turned on (itself and `libc`) against the fourteen it left off, and `io`, `net`, `rt` and `time` are the ones later lessons will have reason to look at.
 - Six packages locked for one dependency: `tokio` and the `futures-core`, `futures-sink`, `pin-project-lite` and `libc` that tokio and the codec want. `cargo add` prints the whole list, because a dependency is never only itself.
 - The highest Rust 1.99.0 compatible version: cargo reads each candidate's `rust-version` and won't lock one the installed toolchain couldn't build. The `rust-version` written into a manifest in [[capstone-cli]] is the other end of that conversation.
-- `tokio` is in the tree and nothing uses it yet. `Decoder` and `Encoder` are plain synchronous traits — given these bytes, where does a frame end — so the protocol can be written, tested and finished before the runtime appears. This whole lesson is `cargo test` and no `async` anywhere.
+- `tokio` is in the tree and nothing uses it yet. `Decoder` and `Encoder` are plain synchronous traits (given these bytes, where does a frame end), so the protocol can be written, tested and finished before the runtime appears. This whole lesson is `cargo test` and no `async` anywhere.
 
 ## The library and the thin binary
 
@@ -407,19 +407,19 @@ mod tests {
 }
 ```
 
-- Three enums, and between them they are the protocol. `Request` is everything a client may ask for, `Response` everything the server may answer, `BadRequest` every way a line can fail to be a request. Each is a closed set, which is what makes the server's `match` in the next lesson exhaustive — [[enums-and-patterns]] on why that is worth more than a hash map of handlers.
+- Three enums, and between them they are the protocol. `Request` is everything a client may ask for, `Response` everything the server may answer, `BadRequest` every way a line can fail to be a request. Each is a closed set, which is what makes the server's `match` in the next lesson exhaustive. [[enums-and-patterns]] on why that is worth more than a hash map of handlers.
 - The `Display` impls are the wire format, and they are the only place it is written down. The log in lesson 3 appends `request.to_string()`, the client in lesson 6 writes the same line into a socket, and a test asserts that `parse` reads back what `Display` wrote. Change the format and one match arm changes with it.
 - `Response::Value` and `Response::Count` carry what they print. `Response::Err(String)` carries the message, which is a `BadRequest`'s `Display` most of the time and the server's own words the rest.
 - `BadRequest::Arity` holds the shape the command takes, not a sentence: one `&'static str` per command, and the sentence is in one `write!`. The error for `SET a` is the shape of a `SET`, which is more use to a client than being told the count was wrong.
 - `impl Error for BadRequest {}` is empty on purpose. The trait needs `Debug` and `Display`, which are there, and `source` defaults to `None` because nothing is wrapped: this error is the bottom of its own stack. [[error-handling]] has the shapes that aren't.
-- `key` is the spec's key rules in one function: not empty, no space in it, at most `MAX_KEY` bytes. `rest.len()` is bytes and not characters, as the spec says — a key of 30 emoji is 120 bytes and too long — and `contains` catches `GET a b`, which is a `GET` with two arguments and so not a `GET` at all.
+- `key` is the spec's key rules in one function: not empty, no space in it, at most `MAX_KEY` bytes. `rest.len()` is bytes and not characters, as the spec says (a key of 30 emoji is 120 bytes and too long), and `contains` catches `GET a b`, which is a `GET` with two arguments and so not a `GET` at all.
 - `parse` reads the line in the order the protocol is written. Drop a trailing carriage return, so a client that ends its lines with CRLF is understood. An empty line is `Empty` rather than an unknown command called nothing. Then `split_once(' ')` cuts the first word from the rest, and `unwrap_or((line, ""))` handles the line that is one word.
-- `word.to_ascii_uppercase()` and not `to_uppercase`: the commands are ASCII, and Unicode case folding has opinions about letters that aren't — a dotless i uppercases to a different letter in Turkish locales, and a protocol that changed meaning with the locale would be a bug with a long tail.
+- `word.to_ascii_uppercase()` and not `to_uppercase`: the commands are ASCII, and Unicode case folding has opinions about letters that aren't. A dotless i uppercases to a different letter in Turkish locales, and a protocol that changed meaning with the locale would be a bug with a long tail.
 - The arms for `PING`, `COUNT` and `QUIT` are doubled: one for the command alone, one for the command with something after it, which is an arity error rather than a different command. `GET` and `DEL` go through `key`. `SET` splits the rest once more, so the key is up to the first space and the value is everything after it, spaces and all.
-- `Some((_, ""))` is the value that isn't there, in a pattern rather than a guard — clippy's `redundant_guards` asked for exactly that when the arm read `if value.is_empty()`, and it is the better line.
+- `Some((_, ""))` is the value that isn't there, in a pattern rather than a guard: clippy's `redundant_guards` asked for exactly that when the arm read `if value.is_empty()`, and it is the better line.
 - `{word:?}` in `Unknown`'s `Display` quotes and escapes the word. An unknown command made of control characters comes back as escapes instead of going into the client's terminal as control characters, and the 4096-byte cap on a line is also the cap on how much of it can be quoted back.
 - The doc comment on `parse` carries three examples, and they are a test: `cargo test` compiles and runs them, so the documentation can't drift from the parser.
-- The tests are the spec's sentences, one test each: the commands that take nothing, a key and a value, the word without its case, a line a client ended with CRLF, and the six lines that aren't requests with the message each one gets. The last one asserts the messages themselves — a test on `Display` and on the parser at once, because the message is what a client sees.
+- The tests are the spec's sentences, one test each: the commands that take nothing, a key and a value, the word without its case, a line a client ended with CRLF, and the six lines that aren't requests with the message each one gets. The last one asserts the messages themselves: a test on `Display` and on the parser at once, because the message is what a client sees.
 
 ## The tests the spec asked for
 
@@ -630,8 +630,8 @@ mod tests {
 
 - `MAX_LINE` is the spec's 4096, and it lives with the framing rather than with the words: the limit is about the stream, not about any request.
 - `Codec` is a unit struct, because a line protocol's decoder has nothing to remember between frames. A length-delimited codec would hold the length it had read; this one re-reads the buffer each time and that is cheap enough.
-- `type Item = Result<Request, BadRequest>` is the decision this lesson is about. There are two ways a client can be wrong, and the spec treats them differently: a line that framed but didn't parse is answered `ERR` and the connection goes on, so it is an item — the decoder's job was to find a line, and it found one. Bytes that aren't frames at all end the connection, so they are the decoder's error. Putting both in `Error` would have made the server hang up on a typo; putting both in `Item` would have made it keep reading a stream it can't frame.
-- `decode` is handed everything that has arrived so far and returns one frame at most. `Ok(None)` means there isn't a whole one yet and to call again when more bytes come; `Ok(Some(…))` takes exactly one frame off the front, and `split_to(end + 1)` is what takes it — the line and its newline leave the buffer, the rest stays for the next call.
+- `type Item = Result<Request, BadRequest>` is the decision this lesson is about. There are two ways a client can be wrong, and the spec treats them differently: a line that framed but didn't parse is answered `ERR` and the connection goes on, so it is an item. The decoder's job was to find a line, and it found one. Bytes that aren't frames at all end the connection, so they are the decoder's error. Putting both in `Error` would have made the server hang up on a typo; putting both in `Item` would have made it keep reading a stream it can't frame.
+- `decode` is handed everything that has arrived so far and returns one frame at most. `Ok(None)` means there isn't a whole one yet and to call again when more bytes come; `Ok(Some(…))` takes exactly one frame off the front, and `split_to(end + 1)` is what takes it: the line and its newline leave the buffer, the rest stays for the next call.
 - The cap is checked in two arms. One for a newline that is there but further in than the cap allows, which is the line that did end and was too long. One for no newline at all with the buffer already over the cap, which is the one that matters: without it a client could send four gigabytes without a newline and the buffer would faithfully grow to hold all of it. A server with no cap on what it buffers has a memory limit set by whoever connects to it.
 - `str::from_utf8` reads the frame's bytes, and the error it gives is dropped: it says where the bad byte was, which would be worth printing if this were a file. The connection is going away either way.
 - `Encoder<Response>` is generic in the item, and that is why the client in lesson 6 can add `Encoder<Request>` to the same `Codec` and keep one description of the protocol. `reserve` then `put_slice` and `put_u8` writes the line and its newline into the buffer `Framed` will flush.
@@ -762,7 +762,7 @@ options:
   - text: "Because `Decoder::Error` has to implement `From<io::Error>`, and `BadRequest` can't"
     why: "It could, with one more variant. The reason is what the server does next, not what the trait needs."
   - text: "Because a `Decoder` may only fail once, so recoverable errors have to be items"
-    why: "True of how it is used — a stream that errored is finished — which is exactly why a typo must not be an error."
+    why: "True of how it is used (a stream that errored is finished), which is exactly why a typo must not be an error."
 explain: "The decoder's job is to find a line. It found one; whether the line made sense is the next layer's business."
 ```
 
@@ -799,7 +799,7 @@ options:
   - text: "Case folding that depends on the alphabet: letters outside ASCII that uppercase to something a protocol didn't mean"
     correct: true
   - text: "A panic on a word that isn't valid UTF-8"
-    why: "The word is already a `&str`, so it is UTF-8 by then — the codec made sure of that."
+    why: "The word is already a `&str`, so it is UTF-8 by then. The codec made sure of that."
   - text: "An allocation, which `to_ascii_uppercase` avoids"
     why: "Both allocate a `String`. The difference is which letters they map."
 explain: "The commands are six ASCII words. Saying so in the call is cheaper than a protocol that reads differently for a client in another alphabet."
@@ -825,7 +825,7 @@ options:
   - text: "The log, which appends a request's `Display` and replays it through `parse` on start, and the client, which writes the same text into a socket"
     correct: true
   - text: "Only the client, since the log stores the store's contents rather than requests"
-    why: "The spec's log is the request lines themselves — a `SET` as it arrived — so it is the round trip too."
+    why: "The spec's log is the request lines themselves (a `SET` as it arrived), so it is the round trip too."
   - text: "Neither: it tests `Display` against `parse`, so it only proves the two agree with each other"
     why: "That is what it proves, and that agreement is what the log and the client both rely on."
 explain: "It is a round-trip test, and the cheapest kind of insurance for a format that is written in one place and read in another."

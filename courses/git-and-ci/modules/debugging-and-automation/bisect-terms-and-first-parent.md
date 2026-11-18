@@ -85,7 +85,7 @@ $ git -c advice.detachedHead=false checkout -q v1; sh src/render.sh --width 7; g
 
 The render tool draws a bar. At the tip, `src/render.sh --width 7` draws a seven-wide bar; at the `v1` tag it ignores the option and draws four. Somewhere in between, the `--width` option arrived.
 
-Nothing here is broken. There is no bug, no regression, nothing that "fails". There is a property — the tool understands `--width` — that the old end does not have and the new end does, and a question about where it started. That is the general shape of a bisect, and the vocabulary of `good` and `bad` does not fit it at all.
+Nothing here is broken. There is no bug, no regression, nothing that "fails". There is a property (the tool understands `--width`) that the old end does not have and the new end does, and a question about where it started. That is the general shape of a bisect, and the vocabulary of `good` and `bad` does not fit it at all.
 
 The graph matters as much as the question. Seventeen commits sit between `v1` and the tip, but only eleven of them are on the trunk: the rest are inside two branches that were merged. Three commits touch `src/` at all. Those three numbers are three different searches, and this lesson runs all of them.
 
@@ -139,11 +139,11 @@ Previous HEAD position was e31d8cd merge the width option
 Switched to branch 'main'
 ```
 
-`git bisect start --term-old absent --term-new present` opens a session with its own vocabulary. `git bisect terms` reads it back — two lines, old state first — and `git bisect terms --term-old` prints just the one word, which is what a script would ask for.
+`git bisect start --term-old absent --term-new present` opens a session with its own vocabulary. `git bisect terms` reads it back (two lines, old state first) and `git bisect terms --term-old` prints just the one word, which is what a script would ask for.
 
 The words then **become the subcommands**. `git bisect present main` marks the tip as having the property; `git bisect absent v1` marks the tag as not having it. There is no `good` and `bad` any more, and typing one gets a flat refusal: `error: Invalid command: you're currently in a present/absent bisect`, followed by the usage summary, which is a decent map of the whole command family. The manual is explicit that you cannot mix the two vocabularies in one session.
 
-Two pairs come built in. `good`/`bad` is the default; `old`/`new` works without any `--term-*` flags at all, as long as you start with a bare `git bisect start` and then say `git bisect new` — the session picks up the pair from the first word you use. Custom terms are for when even `old` and `new` read badly: `--term-old fast --term-new slow` for a performance regression, `--term-old broken --term-new fixed` when you are hunting for the commit that fixed something.
+Two pairs come built in. `good`/`bad` is the default; `old`/`new` works without any `--term-*` flags at all, as long as you start with a bare `git bisect start` and then say `git bisect new`. The session picks up the pair from the first word you use. Custom terms are for when even `old` and `new` read badly: `--term-old fast --term-new slow` for a performance regression, `--term-old broken --term-new fixed` when you are hunting for the commit that fixed something.
 
 The log records the session with the terms in it, so a replayed session keeps its vocabulary too.
 
@@ -170,13 +170,13 @@ half written: 125
 $ git checkout -q main
 ```
 
-The script is the same shape as any run script — 0, 1, 125 — but read what each one now means. Exit 0 is **absent**, the old state, the one where the option is not there yet. Exit 1 is **present**, the new state. The protocol never changed: 0 is always term-old and 1 to 127 (except 125) is always term-new. What changed is which of those is the state you are hunting.
+The script is the same shape as any run script (0, 1, 125) but read what each one now means. Exit 0 is **absent**, the old state, the one where the option is not there yet. Exit 1 is **present**, the new state. The protocol never changed: 0 is always term-old and 1 to 127 (except 125) is always term-new. What changed is which of those is the state you are hunting.
 
 Get that backwards and the search runs perfectly to a confident wrong answer, somewhere near the far end of the range. This is the single most common mistake with custom terms, and it is worth saying out loud before you type `run`: zero means the old word.
 
 So the test runs the tool with `--width 7` and exits **1** when the bar is seven marks wide, because a seven-wide bar is the new state. The `grep -qx` is doing two jobs: `-x` demands the whole line match, so a four-wide bar does not accidentally count, and `-q` keeps the output quiet.
 
-The first two lines are the untestable guard, as before: no file, or a file that `sh -n` cannot parse, is 125. One commit on the branch — `49fbc96 start the width option` — is exactly that, a half-written option that does not parse. Checked at the three commits whose answers we know, the script says 1 at the tip, 0 at `v1`, and 125 at the half-written commit.
+The first two lines are the untestable guard, as before: no file, or a file that `sh -n` cannot parse, is 125. One commit on the branch (`49fbc96 start the width option`) is exactly that, a half-written option that does not parse. Checked at the three commits whose answers we know, the script says 1 at the tip, 0 at `v1`, and 125 at the half-written commit.
 
 ## The search that walks into the branch
 
@@ -227,7 +227,7 @@ That answer is correct and useful. `fe0ee71` is the commit that wrote the featur
 
 Notice what the search did with the untestable commit this time: nothing. It never landed on `49fbc96`, so it never needed to skip it. A commit that cannot be tested only costs you a step if the search happens to choose it, and whether it does depends on the shape of the graph, not on anything you control.
 
-The log tells the story in the session's own words — `git bisect present`, `git bisect absent` — and ends with `# first present commit`.
+The log tells the story in the session's own words (`git bisect present`, `git bisect absent`) and ends with `# first present commit`.
 
 ## The search that stays on the trunk
 
@@ -271,11 +271,11 @@ a850a1e make it parse again
 
 Same range, same script, one extra flag, different answer. `--first-parent` tells the search to follow only the first parent when it meets a merge, which means the commits inside a merged branch are not candidates at all. The range shrinks from seventeen commits to eleven, the search finishes in three tests instead of five, and the first `present` commit is `e31d8cd`, the merge.
 
-The manual says what it is for in two sentences: in detecting regressions introduced through the merging of a branch, the merge commit will be identified as the introduction of the bug and its ancestors will be ignored. Both answers are true at once. `fe0ee71` is where the change was **written**; `e31d8cd` is where it **arrived** on `main`. If you are asking who wrote this, you want the first. If you are asking which release contains it, or which merge to revert, or what else came in at the same moment, you want the second — and the second is the only one that is meaningful if the branch was never tested in isolation, which is the usual case.
+The manual says what it is for in two sentences: in detecting regressions introduced through the merging of a branch, the merge commit will be identified as the introduction of the bug and its ancestors will be ignored. Both answers are true at once. `fe0ee71` is where the change was **written**; `e31d8cd` is where it **arrived** on `main`. If you are asking who wrote this, you want the first. If you are asking which release contains it, or which merge to revert, or what else came in at the same moment, you want the second, and the second is the only one that is meaningful if the branch was never tested in isolation, which is the usual case.
 
 That last point is the practical argument for `--first-parent` on a trunk-based repository. Commits inside a feature branch are work in progress: they may not build, may not pass, may be mid-refactor. Testing them tells you about a state that never ran anywhere. The trunk's first-parent line is the set of states that actually existed, which is the same reasoning [[branches-and-merging]] gives for reading history along the first parent in the first place.
 
-Listing the branch's own commits afterwards — the range between the merge's two parents — shows exactly what `--first-parent` declined to look at: the four commits of the `widen` branch, the real answer among them.
+Listing the branch's own commits afterwards (the range between the merge's two parents) shows exactly what `--first-parent` declined to look at: the four commits of the `widen` branch, the real answer among them.
 
 ## Narrowing by path
 
@@ -313,11 +313,11 @@ Previous HEAD position was fe0ee71 add the width option
 Switched to branch 'main'
 ```
 
-If you already know which part of the tree is involved, say so. `git bisect start ... main v1 -- src/` takes a pathspec after `--`, and the candidates become only the commits that touched `src/` — three of them, exactly what `git log --oneline v1..main -- src/` lists and `git rev-list --count` counts. Fourteen docs commits never get checked out at all.
+If you already know which part of the tree is involved, say so. `git bisect start ... main v1 -- src/` takes a pathspec after `--`, and the candidates become only the commits that touched `src/`: three of them, exactly what `git log --oneline v1..main -- src/` lists and `git rev-list --count` counts. Fourteen docs commits never get checked out at all.
 
 The search finishes in three tests and lands on `fe0ee71` again. The pathspec does not change the answer here; it changes the work. In a repository where the range is two thousand commits and forty of them touch the directory you care about, that is the difference between eleven steps and six, and each of those steps may be a build.
 
-The rule for trusting it is the same rule as for any history simplification, which [[inspecting-history]] covers in detail: the candidate set is the set of commits that changed those paths, so a change that reached your paths from somewhere else — a renamed directory, a build file outside the pathspec, a dependency bump — is invisible to the search and the answer will be the wrong commit, confidently. Narrow by path when you are sure the cause is in the path.
+The rule for trusting it is the same rule as for any history simplification, which [[inspecting-history]] covers in detail: the candidate set is the set of commits that changed those paths, so a change that reached your paths from somewhere else (a renamed directory, a build file outside the pathspec, a dependency bump) is invisible to the search and the answer will be the wrong commit, confidently. Narrow by path when you are sure the cause is in the path.
 
 One cosmetic oddity worth recognising rather than worrying about: with a pathspec, the step counter can print `Bisecting: -1 revisions left to test after this`. The estimate is computed from the unsimplified graph; the search is fine.
 
@@ -355,13 +355,13 @@ Previous HEAD position was e31d8cd merge the width option
 Switched to branch 'main'
 ```
 
-Here is the thing people reach for when they want the merge commit and do not know about `--first-parent`: skip the branch by hand. `git bisect skip` takes a range, so skipping from the merge's first parent to its second — `e31d8cd^1..e31d8cd^2`, the four commits the branch added — looks like it should leave the merge as the only possible answer.
+Here is the thing people reach for when they want the merge commit and do not know about `--first-parent`: skip the branch by hand. `git bisect skip` takes a range, so skipping from the merge's first parent to its second (`e31d8cd^1..e31d8cd^2`, the four commits the branch added) looks like it should leave the merge as the only possible answer.
 
-It does not. Skipping says **untestable**, not **not a candidate**, and those are different claims. The search still has to decide whether the change arrived at the merge or somewhere inside the branch, and it has no testable commit that can tell those apart. So it gives up honestly: `There are only 'skip'ped commits left to test`, followed by five possible first-present commits — the four branch commits and the merge.
+It does not. Skipping says **untestable**, not **not a candidate**, and those are different claims. The search still has to decide whether the change arrived at the merge or somewhere inside the branch, and it has no testable commit that can tell those apart. So it gives up honestly: `There are only 'skip'ped commits left to test`, followed by five possible first-present commits (the four branch commits and the merge).
 
 That is the whole distinction in one output. A skip withholds a judgement; `--first-parent` changes the question. If you want the merge to be the answer, you have to say that the branch's interior is not part of the search, and the flag is how you say it.
 
-Skip ranges are still useful, just for a different job: a stretch of history that genuinely cannot be built — an old toolchain, a vanished dependency — is exactly what `git bisect skip v2.5..v2.6` is for. Use it to exclude the untestable, not to shape the answer.
+Skip ranges are still useful, just for a different job: a stretch of history that genuinely cannot be built (an old toolchain, a vanished dependency) is exactly what `git bisect skip v2.5..v2.6` is for. Use it to exclude the untestable, not to shape the answer.
 
 ## What the manual says
 
@@ -440,9 +440,9 @@ $ MANWIDTH=78 git help bisect 2>/dev/null | col -bx | sed -n "/^       You can a
            $ git bisect skip v2.5 v2.5..v2.6
 ```
 
-The "Alternate terms" section opens with the case this lesson is built on: sometimes you are not looking for the commit that introduced a breakage, but for a commit that caused a change between some other old state and new state. Its examples — the commit that introduced a particular fix, the first commit in which the filenames were finally all converted to the naming standard — are worth remembering, because they are the ones people never think to bisect for.
+The "Alternate terms" section opens with the case this lesson is built on: sometimes you are not looking for the commit that introduced a breakage, but for a commit that caused a change between some other old state and new state. Its examples (the commit that introduced a particular fix, the first commit in which the filenames were finally all converted to the naming standard) are worth remembering, because they are the ones people never think to bisect for.
 
-Then the rule, in parentheses: you cannot mix "good" and "bad" with "old" and "new" in a single session. And the recipe for your own words, with the two examples the manual chooses: `--term-old fast --term-new slow` for a performance regression, `--term-new fixed --term-old broken` for a search for a fix. Note that the second one reverses the usual direction of time in your head — "fixed" is the new state — and the words make that obvious in a way `good` and `bad` never would.
+Then the rule, in parentheses: you cannot mix "good" and "bad" with "old" and "new" in a single session. And the recipe for your own words, with the two examples the manual chooses: `--term-old fast --term-new slow` for a performance regression, `--term-new fixed --term-old broken` for a search for a fix. Note that the second one reverses the usual direction of time in your head ("fixed" is the new state) and the words make that obvious in a way `good` and `bad` never would.
 
 `--first-parent` gets six lines and they are enough: follow only the first parent upon seeing a merge commit, and the merge will be identified as the introduction of the bug, its ancestors ignored.
 
@@ -458,7 +458,7 @@ title: Give the search its own vocabulary
 goal: |
   `~/lab/debugging-and-automation/terms` holds `yard`, the render project: a tag `v1` where `src/render.sh --width 7` draws a four-wide bar, and a tip where it draws a seven-wide one.
 
-  Open a bisect session whose two ends are called `absent` and `present` — `absent` for the old state, `present` for the new one — and mark the tip and the tag with those words. Then try to mark something with the word `good` and keep what Git says about it.
+  Open a bisect session whose two ends are called `absent` and `present` (`absent` for the old state, `present` for the new one) and mark the tip and the tag with those words. Then try to mark something with the word `good` and keep what Git says about it.
 
   Write four files in the lab directory:
 
@@ -505,7 +505,7 @@ title: Ask the same question twice and get two commits
 goal: |
   `~/lab/debugging-and-automation/trunk` holds the same project.
 
-  Write a run script called `look.sh` in the lab directory — not inside the repository — that exits 0 when `src/render.sh --width 7` draws a four-wide bar, exits 1 when it draws a seven-wide one, and exits 125 when the script at that commit does not parse.
+  Write a run script called `look.sh` in the lab directory (not inside the repository) that exits 0 when `src/render.sh --width 7` draws a four-wide bar, exits 1 when it draws a seven-wide one, and exits 125 when the script at that commit does not parse.
 
   Then search `v1..main` twice with it, keeping each run's output in a file: once plainly, and once with the search confined to the trunk. Use `absent` and `present` as the two words both times.
 
@@ -516,7 +516,7 @@ goal: |
   - `tests.txt`: how many times the script ran in each search, plain first, both on one line;
   - `parents.txt`: how many parents the trunk-only answer has.
 hints:
-  - 'Exit 0 is the *old* term and 1 is the *new* one, so a seven-wide bar — the new state — must exit 1.'
+  - 'Exit 0 is the *old* term and 1 is the *new* one, so a seven-wide bar (the new state) must exit 1.'
   - '`sh -n <file>` reports a parse error without running the script, which is the untestable case.'
   - '`git bisect start --first-parent ...` keeps the search on the trunk and never enters a merged branch.'
   - 'Count the runs with a pipeline over each log ending in `wc -l`, and put the two numbers on one line with `xargs`.'
@@ -565,7 +565,7 @@ goal: |
   Write four files in the lab directory:
 
   - `src.txt`: how many commits in the range touch `src/`;
-  - `ignored.txt`: how many commits in the range the restricted search can never check — that is, the whole range minus the ones that touch `src/`;
+  - `ignored.txt`: how many commits in the range the restricted search can never check, that is, the whole range minus the ones that touch `src/`;
   - `found.txt`: the full object id the restricted search names;
   - `tests.txt`: how many times the script ran.
 hints:
@@ -608,7 +608,7 @@ title: Skip the branch and watch the answer turn into a list
 goal: |
   `~/lab/debugging-and-automation/blunt` holds the same project.
 
-  Somebody suggests that instead of confining the search to the trunk, you simply skip every commit the `widen` branch added — the range between the two parents of the merge `e31d8cd` — and let the search name the merge. Try it: write the same `look.sh` run script in the lab directory, start a session over `v1..main` with the words `absent` and `present`, skip that range, and run the script, keeping everything the run prints in a file.
+  Somebody suggests that instead of confining the search to the trunk, you simply skip every commit the `widen` branch added (the range between the two parents of the merge `e31d8cd`) and let the search name the merge. Try it: write the same `look.sh` run script in the lab directory, start a session over `v1..main` with the words `absent` and `present`, skip that range, and run the script, keeping everything the run prints in a file.
 
   Write four files in the lab directory, reading the session before you end it:
 
@@ -661,7 +661,7 @@ options:
   - text: "125, because the commit does not demonstrate the property being searched for"
   - text: "Either 0 or 1; with custom terms Git works out which end the script means from the first two answers"
 explain: |
-  The protocol between a run script and Git never changes: exit 0 is the old term, 1 to 127 except 125 is the new term, 125 is untestable, 128 and above abort. Renaming the ends renames nothing in that contract. What changes is which state the old term describes — and when you are hunting for a fix, the old state is the broken one, so the script exits 0 where the bug is still there and non-zero where it is gone. That reads backwards to anyone used to test runners, which is why the manual's own example of custom terms is this exact case. Get it the wrong way round and the search still completes, still prints a commit, and is wrong by roughly the width of the range.
+  The protocol between a run script and Git never changes: exit 0 is the old term, 1 to 127 except 125 is the new term, 125 is untestable, 128 and above abort. Renaming the ends renames nothing in that contract. What changes is which state the old term describes, and when you are hunting for a fix, the old state is the broken one, so the script exits 0 where the bug is still there and non-zero where it is gone. That reads backwards to anyone used to test runners, which is why the manual's own example of custom terms is this exact case. Get it the wrong way round and the search still completes, still prints a commit, and is wrong by roughly the width of the range.
 ```
 
 ```quiz
@@ -674,20 +674,20 @@ options:
   - text: "The merge; commits inside a branch are not part of the trunk's history and bisect should never have tested them"
   - text: "Neither can be trusted, because a history with merges is not a sequence and bisect assumes one"
 explain: |
-  The two searches answer two questions. Walking the whole graph asks "which commit first had this property", and the honest answer is the commit on the branch that wrote it. `--first-parent` asks "which state of the trunk first had this property", and the answer is the merge, because the trunk went from not having it to having it in one step. Pick by what you will do next: to find the author and read a five-line diff, you want the branch commit; to decide which release contains the change, what else arrived with it, or what to revert, you want the merge — reverting a merge is one commit, reverting four is four. There is also a practical reason to prefer `--first-parent` on a trunk-based repository: the commits inside a branch are work in progress and may describe states that never ran anywhere.
+  The two searches answer two questions. Walking the whole graph asks "which commit first had this property", and the honest answer is the commit on the branch that wrote it. `--first-parent` asks "which state of the trunk first had this property", and the answer is the merge, because the trunk went from not having it to having it in one step. Pick by what you will do next: to find the author and read a five-line diff, you want the branch commit; to decide which release contains the change, what else arrived with it, or what to revert, you want the merge. Reverting a merge is one commit, reverting four is four. There is also a practical reason to prefer `--first-parent` on a trunk-based repository: the commits inside a branch are work in progress and may describe states that never ran anywhere.
 ```
 
 ```quiz
 id: btf-pathspec-blind-spot
 question: "You restrict a bisect to `src/` with `git bisect start <bad> <good> -- src/` and it names a commit. When is that answer wrong?"
 options:
-  - text: "When the change actually came from outside the pathspec — a build file, a dependency bump, a renamed directory — because those commits were never candidates"
+  - text: "When the change actually came from outside the pathspec (a build file, a dependency bump, a renamed directory) because those commits were never candidates"
     correct: true
   - text: "When the range contains merge commits, which a pathspec makes bisect skip"
   - text: "When the pathspec matches more than one directory, which makes the candidate set ambiguous"
   - text: "Never: a pathspec only removes commits that cannot possibly have caused the change"
 explain: |
-  A pathspec applies the same history simplification as `git log -- <path>`: the candidate set becomes the commits that changed those paths, and everything else is invisible. That is an assumption you are asserting, not something Git verifies. If the real cause was a version bump in a lockfile, a compiler flag in a Makefile, or a directory rename that moved the code into `src/` from somewhere else, the search never gets a chance to find it and instead converges on the nearest commit that did touch the path — a confident, specific, wrong answer. Narrowing by path is the cheapest speed-up a bisect has, and the price is that it is only as good as your guess about where the cause lives.
+  A pathspec applies the same history simplification as `git log -- <path>`: the candidate set becomes the commits that changed those paths, and everything else is invisible. That is an assumption you are asserting, not something Git verifies. If the real cause was a version bump in a lockfile, a compiler flag in a Makefile, or a directory rename that moved the code into `src/` from somewhere else, the search never gets a chance to find it and instead converges on the nearest commit that did touch the path, a confident, specific, wrong answer. Narrowing by path is the cheapest speed-up a bisect has, and the price is that it is only as good as your guess about where the cause lives.
 ```
 
 ```quiz
@@ -700,5 +700,5 @@ options:
   - text: "Git refuses the range, because `skip` takes a single commit"
   - text: "The branch commits are removed from the range, and the search reports whichever trunk commit comes after the merge"
 explain: |
-  `skip` says a commit cannot be tested; it does not say a commit is not a candidate. After the trunk commit before the branch answers old and the merge answers new, the only commits that could separate them are the skipped ones, so the search has nothing left to try and says so, offering every commit it could not rule out — the four branch commits and the merge. `--first-parent` is a different claim: it removes the branch's interior from the graph the search walks, so the merge is the only commit where the trunk's state can have changed, and the search converges on it. Skip ranges earn their keep elsewhere, on a stretch of history that genuinely cannot be built, where you are excluding the untestable rather than trying to shape the answer.
+  `skip` says a commit cannot be tested; it does not say a commit is not a candidate. After the trunk commit before the branch answers old and the merge answers new, the only commits that could separate them are the skipped ones, so the search has nothing left to try and says so, offering every commit it could not rule out (the four branch commits and the merge). `--first-parent` is a different claim: it removes the branch's interior from the graph the search walks, so the merge is the only commit where the trunk's state can have changed, and the search converges on it. Skip ranges earn their keep elsewhere, on a stretch of history that genuinely cannot be built, where you are excluding the untestable rather than trying to shape the answer.
 ```

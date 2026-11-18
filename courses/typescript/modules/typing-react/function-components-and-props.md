@@ -1,7 +1,7 @@
 ---
 id: function-components-and-props
 title: Function components and props
-summary: "A React component is, to the type system, an ordinary function that takes one argument — the props object — and returns an element. This lesson types that props argument with a plain object type, lets the compiler infer the component's return as `JSX.Element`, watches it reject a wrong or missing prop at the call site, and explains why most TypeScript React code types props directly on the parameter and skips the `React.FC` wrapper that older guides reach for."
+summary: "A React component is, to the type system, an ordinary function that takes one argument (the props object) and returns an element. This lesson types that props argument with a plain object type, lets the compiler infer the component's return as `JSX.Element`, watches it reject a wrong or missing prop at the call site, and explains why most TypeScript React code types props directly on the parameter and skips the `React.FC` wrapper that older guides reach for."
 minutes: 26
 objectives:
   - "Type a function component's props with a plain object type on the parameter"
@@ -24,16 +24,16 @@ resources:
   - title: "React docs: Passing props to a component"
     url: https://react.dev/learn/passing-props-to-a-component
     kind: docs
-    note: "The runtime side — what props are and how they flow from parent to child. This lesson puts a type on that object."
+    note: "The runtime side, what props are and how they flow from parent to child. This lesson puts a type on that object."
 ---
 
 ## A component is a function from props to an element
 
-React has a runtime, a renderer and a mental model all its own, but the type system sees something very plain: a **function component is a function that takes one argument — the props object — and returns an element**. Type the props, and the whole component is typed.
+React has a runtime, a renderer and a mental model all its own, but the type system sees something very plain: a **function component is a function that takes one argument (the props object) and returns an element**. Type the props, and the whole component is typed.
 
 The props argument is an ordinary object type. You can write it inline, but a named type reads better and can be reused:
 
-Everything in this module needs React's type declarations, which are not part of the base toolchain — you install them into your project once, the same `@types` package you met in [[typing-an-untyped-library]]. Start a folder and pull them in:
+Everything in this module needs React's type declarations, which are not part of the base toolchain: you install them into your project once, the same `@types` package you met in [[typing-an-untyped-library]]. Start a folder and pull them in:
 
 ```console runnable
 $ mkdir -p ~/lab/typing-react/components
@@ -70,7 +70,7 @@ declare const ok: import("react").JSX.Element;
 export { Greeting, ok };
 ```
 
-Two things to read off the declaration. First, the file is `.tsx`, not `.ts` — the `x` is what turns on JSX parsing, and you met it in [[jsx-and-tsx]]. Second, you annotated only the parameter — `{ name, count = 0 }: GreetingProps` — and the compiler worked out the rest: `Greeting` is a function returning `import("react").JSX.Element`, the type every JSX expression has. You did not write the return type, and you almost never do; the component's type is its props type.
+Two things to read off the declaration. First, the file is `.tsx`, not `.ts`: the `x` is what turns on JSX parsing, and you met it in [[jsx-and-tsx]]. Second, you annotated only the parameter (`{ name, count = 0 }: GreetingProps`) and the compiler worked out the rest: `Greeting` is a function returning `import("react").JSX.Element`, the type every JSX expression has. You did not write the return type, and you almost never do; the component's type is its props type.
 
 The `--jsx react-jsx` flag picks the automatic JSX runtime, the modern default from React 17 on. In a real project it lives in `tsconfig.json` and you never pass it by hand; here, with single files on the command line, it is spelled out so each example stands alone.
 
@@ -78,7 +78,7 @@ The `--jsx react-jsx` flag picks the automatic JSX runtime, the modern default f
 id: tr-fc-return
 question: "In `function Greeting(props: GreetingProps)` that returns some JSX, what return type does the compiler infer?"
 options:
-  - text: "`JSX.Element` — the type every JSX expression has; you rarely write it yourself"
+  - text: "`JSX.Element`: the type every JSX expression has; you rarely write it yourself"
     correct: true
   - "`string`, because JSX compiles to strings"
   - "`void`, because components have side effects"
@@ -88,7 +88,7 @@ explain: "A JSX expression has type `JSX.Element` (spelled `import(\"react\").JS
 
 ## The compiler checks the call site
 
-Typing the props is not decoration — it makes every use of the component a checked call. React spells that call as a JSX tag, and the attributes are the props. Pass the wrong type, or leave a required one out, and the compiler stops you exactly where the mistake is:
+Typing the props is not decoration: it makes every use of the component a checked call. React spells that call as a JSX tag, and the attributes are the props. Pass the wrong type, or leave a required one out, and the compiler stops you exactly where the mistake is:
 
 ```console runnable
 $ cat > badprops.tsx <<'EOF'
@@ -108,11 +108,11 @@ badprops.tsx(7,23): error TS2322: Type 'number' is not assignable to type 'strin
 badprops.tsx(8,18): error TS2741: Property 'name' is missing in type '{ count: number; }' but required in type 'GreetingProps'.
 ```
 
-`name={42}` is `TS2322` — a `number` where the prop type says `string`. The missing `name` is `TS2741`, naming the exact property that is absent and the type that required it. This is the whole payoff of typing props: a typo or a forgotten attribute is a compile error at the call, not a blank screen at runtime. Notice `count` was fine to omit in both cases — it is `count?`, optional, and the component supplies `= 0` as a default when it is left off.
+`name={42}` is `TS2322`, a `number` where the prop type says `string`. The missing `name` is `TS2741`, naming the exact property that is absent and the type that required it. This is the whole payoff of typing props: a typo or a forgotten attribute is a compile error at the call, not a blank screen at runtime. Notice `count` was fine to omit in both cases: it is `count?`, optional, and the component supplies `= 0` as a default when it is left off.
 
 ```mistakes
 - **Using `.ts` for a file with JSX.** JSX only parses in a `.tsx` file. A `.ts` file reports a cascade of syntax errors on the first `<`.
-- **Annotating the return type by hand.** `function C(props: P): JSX.Element` is redundant — the compiler infers it. Type the props and let the return follow.
+- **Annotating the return type by hand.** `function C(props: P): JSX.Element` is redundant: the compiler infers it. Type the props and let the return follow.
 - **Forgetting to install `@types/react`.** Without it, `import ... from "react"` is an unresolved module and every hook and type is missing. It is a dev dependency of any TypeScript React project.
 - **Marking a prop optional but reading it as if required.** `count?: number` can be `undefined`; give it a default (`count = 0`) or handle the `undefined`, or the arithmetic downstream is a type error.
 ```
@@ -143,7 +143,7 @@ declare const Card: FC<CardProps>;
 export { Card };
 ```
 
-This type-checks and is not wrong — `FC<CardProps>` says "a function component whose props are `CardProps`." But the community has largely moved away from it, for concrete reasons. `FC` historically added an implicit `children` prop to every component, so a component that accepted no children still silently allowed them; that was removed in `@types/react` 18, but the habit of distrust stuck. `FC` also makes a *generic* component awkward to write (the subject of a later lesson in this module), and it does not play well with `defaultProps`. Typing the parameter directly — `function Card({ title }: CardProps)` — has none of these quirks, reads as plain TypeScript, and is what the React docs themselves now show. Reach for `FC` only if a codebase already uses it everywhere; in new code, type the parameter.
+This type-checks and is not wrong: `FC<CardProps>` says "a function component whose props are `CardProps`." But the community has largely moved away from it, for concrete reasons. `FC` historically added an implicit `children` prop to every component, so a component that accepted no children still silently allowed them; that was removed in `@types/react` 18, but the habit of distrust stuck. `FC` also makes a *generic* component awkward to write (the subject of a later lesson in this module), and it does not play well with `defaultProps`. Typing the parameter directly (`function Card({ title }: CardProps)`) has none of these quirks, reads as plain TypeScript, and is what the React docs themselves now show. Reach for `FC` only if a codebase already uses it everywhere; in new code, type the parameter.
 
 ```quiz
 id: tr-fc-skip

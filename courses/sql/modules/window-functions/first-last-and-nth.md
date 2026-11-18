@@ -27,7 +27,7 @@ resources:
 
 `sum`, `avg` and `count` turn a frame into one number. The three functions in this lesson do
 something else: they go and fetch the value a particular row of the frame holds. Which row? The
-first, the last, or the nth — counting from the start of the frame, not of the partition. That last
+first, the last, or the nth, counting from the start of the frame, not of the partition. That last
 clause is where everyone gets caught, and it is most of this lesson.
 
 The fixture is a short price list in two categories, with a tie in one of them.
@@ -65,7 +65,7 @@ $ psql -c "select item, price, first_value(price) over w as first, last_value(pr
 (4 rows)
 ```
 
-`first` is `10` on every row, which is right. `last` is `10`, `30`, `30`, `70` — the row's own
+`first` is `10` on every row, which is right. `last` is `10`, `30`, `30`, `70`, the row's own
 price, every time. Only the bottom row is correct, and only by accident.
 
 Nothing is broken. The window has no frame clause, so it got the default frame: `RANGE BETWEEN
@@ -108,7 +108,7 @@ $ psql -c "select item, price, last_value(price) over (order by price rows betwe
 `by_desc` reverses the order and takes the first value, which under the default frame is always the
 first row of the partition and so needs no frame clause. `by_max` ignores the order completely: the
 largest price is the largest price. All three are correct here, and they stop being
-interchangeable the moment the column you want is not the column you are ordering by — which is the
+interchangeable the moment the column you want is not the column you are ordering by, which is the
 next section.
 
 ## Fetching a different column
@@ -127,7 +127,7 @@ $ psql -c "select item, price, last_value(item) over (order by price, item) as d
 (4 rows)
 ```
 
-The first two columns are the same expensive mistake in two spellings — both frames end at the
+The first two columns are the same expensive mistake in two spellings: both frames end at the
 current row, so `last_value(item)` hands back the row's own name. The third column is the answer.
 
 The window above has `item` in its ORDER BY as a tiebreaker. Take it out and the tie starts to
@@ -149,7 +149,7 @@ reaches through the current row's peers, and with only `price` to order by, `dri
 peers. So the frame's last row is whichever of the two the sort happened to put second, and the
 value you get is another row's name. `by_rows` counts rows instead of values and gives each row its
 own name back. Neither is the dearest item, and which tied row wins is not pinned down by anything
-you wrote — add the tiebreaker.
+you wrote. Add the tiebreaker.
 
 ## The frame decides, and nothing else
 
@@ -169,7 +169,7 @@ $ psql -c "select item, price, first_value(price) over w as fv, last_value(price
 
 This frame starts at the current row and runs to the end, so the two functions have swapped
 problems: `last_value` is now right on every row and `first_value` is the row itself. There is no
-such thing as "the first row of the partition" to these functions — only the first row of the
+such thing as "the first row of the partition" to these functions: only the first row of the
 frame.
 
 ## nth_value
@@ -187,7 +187,7 @@ $ psql -c "select item, price, nth_value(price, 2) over (order by price) as nth_
 (4 rows)
 ```
 
-`nth_full` is the second cheapest price, on every row. `nth_default` is blank on the first row —
+`nth_full` is the second cheapest price, on every row. `nth_default` is blank on the first row,
 that frame holds one row, there is no second row in it, and the answer is null rather than an
 error. From the second row on the frame is long enough and the answer appears.
 
@@ -307,7 +307,7 @@ $ psql -c "select day, t, last_value(t) over w as newest, max(t) over w as bigge
 ```
 
 `newest` is 18 and `biggest` is 25. The value functions answer *where*, the aggregates answer *what*
-— and only the value functions know what "latest" means, because only they look at the order.
+And only the value functions know what "latest" means, because only they look at the order.
 
 The same split shows up with nulls, and here it is a trap:
 
@@ -326,7 +326,7 @@ $ psql -c "select id, v, first_value(v) over w as fv, last_value(v) over w as lv
 ```
 
 `fv` is blank on every row. The first row of the frame is row 1, row 1's `v` is null, and
-`first_value` fetched it faithfully — a value function has no opinion about nulls. `min` skipped
+`first_value` fetched it faithfully: a value function has no opinion about nulls. `min` skipped
 them, as every aggregate does. With `IGNORE NULLS` unavailable, the usual workaround is to put the
 nulls at the end of the window's own order:
 
@@ -453,7 +453,7 @@ $ psql -c "select id, item, price, first_value(price) over w as fv2, lag(price, 
 
 From row 3 on they agree. Rows 1 and 2 are the difference, and it is the whole difference: a frame
 is **clipped** at the edge of the partition, so `first_value` falls back on the oldest row there is,
-while `lag` has nothing to return and gives null. Clipping or null — pick the one your calculation
+while `lag` has nothing to return and gives null. Clipping or null: pick the one your calculation
 can survive, and remember that `lag` has no frame at all, so a frame clause on a window shared with
 `lag` changes nothing for it.
 
@@ -561,7 +561,7 @@ LINE 1: select first_value() over (order by price) from pr
 HINT:  No function matches the given name and argument types. You might need to add explicit type casts.
 ```
 
-No `OVER`, and the message is specific — these three cannot be called as plain functions:
+No `OVER`, and the message is specific. These three cannot be called as plain functions:
 
 ```console runnable
 $ psql -c "select first_value(price) from pr"

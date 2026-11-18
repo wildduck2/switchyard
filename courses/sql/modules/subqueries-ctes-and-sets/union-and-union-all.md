@@ -56,7 +56,7 @@ $ psql -c "select * from west"
 (3 rows)
 ```
 
-Six rows in total, and `cairo | 10` appears three times — twice inside `east` and once in `west`.
+Six rows in total, and `cairo | 10` appears three times: twice inside `east` and once in `west`.
 That is deliberate: duplicates inside one branch matter as much as duplicates across the two.
 
 ## UNION ALL stacks, UNION deduplicates
@@ -83,12 +83,12 @@ $ psql -c "select city, pop from east union select city, pop from west"
 ```
 
 Six rows against four. `UNION` kept one `cairo | 10` out of the three, and it does that by comparing
-whole rows — every column in the output list, not just the first.
+whole rows: every column in the output list, not just the first.
 
 Look at the order of the second result, though: `cairo`, `lagos`, `tunis`, `accra`. That is not
 sorted, and it is not the order the branches were written in either. It is whatever order the
 duplicate removal happened to produce, and the next release may produce another. A set operation
-promises you a set of rows and nothing about their sequence — if you want an order, write one.
+promises you a set of rows and nothing about their sequence: if you want an order, write one.
 
 The duplicate removal is not limited to pairs of branches. One branch against itself still collapses:
 
@@ -129,8 +129,8 @@ LINE 1: select city from east union all select pop from west
                                                ^
 ```
 
-Where a common type exists, Postgres resolves to it the same way `CASE` does — the wider of the two
-wins — and the result has that type throughout:
+Where a common type exists, Postgres resolves to it the same way `CASE` does (the wider of the two
+wins) and the result has that type throughout:
 
 ```console runnable
 $ psql -tA -F '|' -c "select 1 union select 1.5"
@@ -173,7 +173,7 @@ $ psql -c "select city as town, pop from east union all select city, pop from we
 ## The types UNION cannot compare
 
 Removing duplicates means comparing rows, so `UNION` needs an equality operator for every column in
-the list. Some types do not have one — `json` is the one you will meet, since two differently
+the list. Some types do not have one: `json` is the one you will meet, since two differently
 spelled documents can mean the same thing and Postgres declines to guess:
 
 ```console runnable
@@ -194,7 +194,7 @@ $ psql -c "select '{\"a\":1}'::json union all select '{\"a\":1}'::json"
 (2 rows)
 ```
 
-The fix for the first one is `jsonb`, which does have equality — or `UNION ALL`, if you know there
+The fix for the first one is `jsonb`, which does have equality, or `UNION ALL`, if you know there
 are no duplicates to remove.
 
 Equality here is the type's own, not a character-by-character comparison, which decides cases like
@@ -254,7 +254,7 @@ $ psql -c "select city, pop from east union select city, pop from west order by 
 (3 rows)
 ```
 
-An ordinal works, as does the name of an output column — but *only* an output column name, and the
+An ordinal works, as does the name of an output column, but *only* an output column name, and the
 output names came from the first branch. Order by the second branch's spelling and the message is
 unusually specific about why:
 
@@ -277,7 +277,7 @@ DETAIL:  Only result column names can be used, not expressions or functions.
 HINT:  Add the expression/function to every SELECT, or move the UNION into a FROM clause.
 ```
 
-`LIMIT` attaches the same way — to the statement:
+`LIMIT` attaches the same way, to the statement:
 
 ```console runnable
 $ psql -c "select city from east union all select city from west limit 2"
@@ -304,7 +304,7 @@ $ psql -c "(select city from east order by city limit 1) union all (select city 
 (2 rows)
 ```
 
-One row from each branch, each branch's own first — a shape no single `LIMIT` on the whole statement
+One row from each branch, each branch's own first: a shape no single `LIMIT` on the whole statement
 can produce.
 
 ## What the duplicate removal costs
@@ -322,7 +322,7 @@ $ psql -tA -F '|' -c "select (select count(*) from (select n from aa union all s
 40000|30000
 ```
 
-`UNION ALL` is an `Append` and nothing else — it reads both inputs and passes the rows through:
+`UNION ALL` is an `Append` and nothing else. It reads both inputs and passes the rows through:
 
 ```console runnable
 $ psql -tAq -c "explain (analyze, timing off, summary off, costs off, buffers off) select n from aa union all select n from bb"
@@ -365,7 +365,7 @@ Unique (actual rows=30000.00 loops=1)
 
 Two sorts, each spilling 280kB to disk, merged into one stream, with `Unique` dropping the adjacent
 equal rows. That is the other way to remove duplicates, and the planner will choose it whenever the
-hash looks too big — forcing it by hand shows the same shape with room to sort in memory:
+hash looks too big. Forcing it by hand shows the same shape with room to sort in memory:
 
 ```console runnable
 $ psql -tAq -c "set enable_hashagg = off; explain (analyze, timing off, summary off, costs off, buffers off) select n from aa union select n from bb"
@@ -383,7 +383,7 @@ Unique (actual rows=30000.00 loops=1)
 ```
 
 Either way, `UNION` pays for every row both branches produce. The price does not depend on there
-being any duplicates to find — here the two branches cannot overlap at all, and the sort happens
+being any duplicates to find: here the two branches cannot overlap at all, and the sort happens
 anyway:
 
 ```console runnable
@@ -422,7 +422,7 @@ HashAggregate (actual rows=40000.00 loops=1)
         ->  Seq Scan on bb (actual rows=20000.00 loops=1)
 ```
 
-40000 rows in and 40000 out, for 2073kB — the `tag` column makes every row distinct, so nothing can
+40000 rows in and 40000 out, for 2073kB: the `tag` column makes every row distinct, so nothing can
 ever be removed. `UNION ALL` is the correct keyword for this query, and the only way to know that is
 to look.
 
@@ -548,8 +548,8 @@ $ psql -tAq -c "select 1 union all (select 1 union select 1)"
 
 ## Branches that are not tables
 
-A branch is any query, which includes a `VALUES` list — the usual way to append a row that is not
-in any table — and a set-returning function:
+A branch is any query, which includes a `VALUES` list (the usual way to append a row that is not
+in any table) and a set-returning function:
 
 ```console runnable
 $ psql -c "select city from east union all values ('oslo'),('rabat')"
@@ -605,14 +605,14 @@ options:
   - text: "6 and 6"
   - text: "5 and 5"
   - text: "6 and 3"
-explain: "UNION ALL concatenates: 3 + 3. UNION removes duplicate rows, and the shared row collapses into one — but only if the rest of each branch is distinct too, since UNION also removes duplicates that live inside a single branch."
+explain: "UNION ALL concatenates: 3 + 3. UNION removes duplicate rows, and the shared row collapses into one, but only if the rest of each branch is distinct too, since UNION also removes duplicates that live inside a single branch."
 ```
 
 ```quiz
 id: un-order-of-rows
 question: "A UNION returns its rows in an order you did not ask for. What can you rely on?"
 options:
-  - text: "Nothing — a set operation makes no promise about order, and the duplicate removal decides it"
+  - text: "Nothing: a set operation makes no promise about order, and the duplicate removal decides it"
     correct: true
   - text: "The rows come back sorted, since removing duplicates requires a sort"
   - text: "The first branch's rows come first, then the second branch's"
@@ -648,7 +648,7 @@ explain: "Use jsonb, which has equality, or UNION ALL if there is nothing to ded
 id: un-limit-attaches
 question: "Where does the LIMIT in `select a from x union all select a from y limit 2` apply?"
 options:
-  - text: "To the whole statement — two rows out of the combined result"
+  - text: "To the whole statement: two rows out of the combined result"
     correct: true
   - text: "To the second branch only"
   - text: "To each branch, giving up to four rows"
@@ -660,7 +660,7 @@ explain: "ORDER BY and LIMIT after the last branch belong to the statement. To l
 id: un-dedup-cost
 question: "In the plan of a UNION over two 20000-row tables, what reports the cost of the duplicate removal?"
 options:
-  - text: "The HashAggregate above the Append, with Batches and Memory Usage — or a Sort plus Unique when the hash would not fit"
+  - text: "The HashAggregate above the Append, with Batches and Memory Usage, or a Sort plus Unique when the hash would not fit"
     correct: true
   - text: "The Append node, which counts the rows it discarded"
   - text: "Rows Removed by Filter on each Seq Scan"
@@ -709,7 +709,7 @@ goal: |
   1. Write `all.txt`: `city|pop` for every row of both tables stacked without removing anything,
      ordered by city then pop.
   2. Write `dedup.txt`: the same stack with duplicate rows removed, ordered by city.
-  3. Write `counts.txt`: one line, `all|dedup` — the number of rows each of the two shapes returns.
+  3. Write `counts.txt`: one line, `all|dedup`, the number of rows each of the two shapes returns.
   4. Write `name.txt`: one line, the name of the first output column of a stack whose first branch
      aliases `city` to `town` and whose second branch does not. Read it from
      `information_schema.columns` after creating a view over that statement.
@@ -819,10 +819,10 @@ goal: |
   `n` from 1 to 20000 and `pb (n int, tag text)` with `n` from 10001 to 30000, both analyzed, with
   an index on each table's `n`.
 
-  1. Write `counts.txt`: one line, `all|dedup` — the row counts of `select n` stacked both ways.
+  1. Write `counts.txt`: one line, `all|dedup`, the row counts of `select n` stacked both ways.
   2. Write `top.txt`: two lines, the top plan node of the UNION ALL version and then of the UNION
      version, from `explain (costs off)`.
-  3. Write `nodedup.txt`: two lines — the number of duplicate-removing nodes (`HashAggregate`,
+  3. Write `nodedup.txt`: two lines, the number of duplicate-removing nodes (`HashAggregate`,
      `Unique` or `Sort`) in the plan of a UNION of two branches that cannot overlap
      (`n < 100` against `n > 29900`), and then the same number for the UNION ALL of those branches.
   4. Write `stream.txt`: one line, the number of `Merge Append` nodes in the plan of

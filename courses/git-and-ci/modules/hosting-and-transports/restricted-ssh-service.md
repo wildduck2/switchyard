@@ -31,7 +31,7 @@ resources:
 
 ## One account, many people
 
-A Git service on one machine is a Unix account that owns the repositories. Everybody who may push shares that account — a push from any of them arrives as `git` — and what tells them apart is the key they used, one line each in that account's `authorized_keys`. Every hosted service works this way; the account on GitHub's side of `git@github.com` is exactly this.
+A Git service on one machine is a Unix account that owns the repositories. Everybody who may push shares that account (a push from any of them arrives as `git`) and what tells them apart is the key they used, one line each in that account's `authorized_keys`. Every hosted service works this way; the account on GitHub's side of `git@github.com` is exactly this.
 
 Which leaves a problem. An account reachable by key is an account somebody can log in to, and these people were given access to repositories, not to the machine. The lab starts with the problem in place: the service is running, the key works, and the account has an ordinary shell.
 
@@ -84,7 +84,7 @@ Host yard
   IdentitiesOnly yes
 ```
 
-The configuration is the one from the previous lesson with one line changed: `AuthorizedKeysFile /home/%u/.ssh/authorized_keys`, where `%u` is the account being logged in to. The keys that reach the repositories are therefore the ones in the `git` account's own file — here, one key, the learner's, as a single line of public key and comment.
+The configuration is the one from the previous lesson with one line changed: `AuthorizedKeysFile /home/%u/.ssh/authorized_keys`, where `%u` is the account being logged in to. The keys that reach the repositories are therefore the ones in the `git` account's own file: here, one key, the learner's, as a single line of public key and comment.
 
 `getent passwd git` shows the account: no password field to speak of, home `/home/git`, and the shell `/bin/sh`. The repositories are `/srv/git/service`, and `yard.git` in there belongs to the account. On the client side, `~/.ssh/config` names the server `yard` with `User git`, so `yard:/path` is a complete Git URL.
 
@@ -97,7 +97,7 @@ $ ssh -o BatchMode=yes yard "git --version"
 git version 2.53.0
 ```
 
-That is the problem, in two commands. The key opens a session as `git`, in the account's home directory, and anything the account may run, it runs — `git --version` here, and by the same route anything else on the machine.
+That is the problem, in two commands. The key opens a session as `git`, in the account's home directory, and anything the account may run, it runs: `git --version` here, and by the same route anything else on the machine.
 
 ## git-shell
 
@@ -117,7 +117,7 @@ fatal: Interactive git shell is not enabled.
 hint: ~/git-shell-commands should exist and have read and execute access.
 ```
 
-`usermod -s /usr/bin/git-shell git` sets it, and the refusals start immediately. A command sent along with the connection is answered with `fatal: unrecognized command` and exit status 128 — note that it echoes the whole string, `id -un; pwd` and all: `git-shell` does not run a shell to parse it, it compares it against a list.
+`usermod -s /usr/bin/git-shell git` sets it, and the refusals start immediately. A command sent along with the connection is answered with `fatal: unrecognized command` and exit status 128. Note that it echoes the whole string, `id -un; pwd` and all: `git-shell` does not run a shell to parse it, it compares it against a list.
 
 A connection with no command at all is answered with `fatal: Interactive git shell is not enabled.` and a hint about `~/git-shell-commands`, which is the lesson's last section. The welcome banner the machine prints before that refusal is PAM's, not the shell's, which is why the output here is trimmed to its last two lines.
 
@@ -153,7 +153,7 @@ To yard:/srv/git/service/yard.git
 $ git -C clone fetch
 ```
 
-Everything Git needs. The clone works, the remote keeps the alias, the branches and the tag arrive, a commit pushes back, and a fetch finds nothing new because the push already put it there. None of it needed a shell: when Git clones over SSH it asks the far side to run `git-upload-pack` on a path, and when it pushes it asks for `git-receive-pack` — and those two are commands `git-shell` allows.
+Everything Git needs. The clone works, the remote keeps the alias, the branches and the tag arrive, a commit pushes back, and a fetch finds nothing new because the push already put it there. None of it needed a shell: when Git clones over SSH it asks the far side to run `git-upload-pack` on a path, and when it pushes it asks for `git-receive-pack`, and those two are commands `git-shell` allows.
 
 So the account can serve Git and cannot do anything else. That is the whole idea, and it is the oldest way to run a Git server.
 
@@ -169,7 +169,7 @@ The list is short: `git-upload-pack` for fetching, `git-receive-pack` for pushin
 
 ## A menu of your own
 
-The hint in that earlier refusal is an invitation. If `~/git-shell-commands` exists and the account may read and execute it, `git-shell` will run the programs inside it by name — and with no command at all it opens a small interactive prompt that offers those programs and `help`.
+The hint in that earlier refusal is an invitation. If `~/git-shell-commands` exists and the account may read and execute it, `git-shell` will run the programs inside it by name, and with no command at all it opens a small interactive prompt that offers those programs and `help`.
 
 ```console runnable
 $ sudo -H -u git mkdir /home/git/git-shell-commands
@@ -194,11 +194,11 @@ fatal: unrecognized command 'ls'
 
 A two-line script, owned by the service account, executable, and `ssh yard list` now prints the repositories on offer. Anything not in that directory is still unrecognized: `ls` is refused while `list` works, and the difference is a file.
 
-This is how a one-machine service grows a little self-service — a `list` command, a `create` command that makes a new bare repository, a `help` that explains them. Each one is a program you wrote, which is the point: `git-shell` runs what you put there and nothing else.
+This is how a one-machine service grows a little self-service: a `list` command, a `create` command that makes a new bare repository, a `help` that explains them. Each one is a program you wrote, which is the point: `git-shell` runs what you put there and nothing else.
 
 ## Restricting the key, not just the shell
 
-A shell can only refuse what passes through it, and some things do not. SSH can forward ports, forward an agent, allocate a terminal and forward X11 without any command running at all — the shell never sees them. Those are refused in `authorized_keys`, as **options** at the start of the key's line.
+A shell can only refuse what passes through it, and some things do not. SSH can forward ports, forward an agent, allocate a terminal and forward X11 without any command running at all: the shell never sees them. Those are refused in `authorized_keys`, as **options** at the start of the key's line.
 
 ```console runnable
 $ ssh -tt -o BatchMode=yes yard list
@@ -222,11 +222,11 @@ yard.git
 $ git -C clone fetch
 ```
 
-Before: `ssh -tt`, which demands a terminal, gets one, and the `list` command runs inside it. Then one `sed` puts `restrict` at the front of the key's line — options come first on the line, before the key type, separated from it by a space — and the same command is answered with `PTY allocation request failed on channel 0`, exit status 255. A request to forward a port back to the machine is refused with `Error: remote port forwarding failed for listen port 9999`.
+Before: `ssh -tt`, which demands a terminal, gets one, and the `list` command runs inside it. Then one `sed` puts `restrict` at the front of the key's line (options come first on the line, before the key type, separated from it by a space) and the same command is answered with `PTY allocation request failed on channel 0`, exit status 255. A request to forward a port back to the machine is refused with `Error: remote port forwarding failed for listen port 9999`.
 
-`restrict` is the modern spelling: it means refuse everything of that kind, and newer OpenSSH versions add new kinds to it as they appear, which is why it is safer than listing `no-port-forwarding,no-agent-forwarding,no-X11-forwarding,no-pty` by hand. Options can be narrowed again afterwards — `restrict,pty` gives the terminal back — and a `command="…"` option replaces whatever the client asked for with a program of yours, which is how a service identifies who is pushing while everybody shares one account.
+`restrict` is the modern spelling: it means refuse everything of that kind, and newer OpenSSH versions add new kinds to it as they appear, which is why it is safer than listing `no-port-forwarding,no-agent-forwarding,no-X11-forwarding,no-pty` by hand. Options can be narrowed again afterwards (`restrict,pty` gives the terminal back) and a `command="…"` option replaces whatever the client asked for with a program of yours, which is how a service identifies who is pushing while everybody shares one account.
 
-And after all that, `ssh yard list` still works and `git fetch` still works: the restriction took away the terminal and the tunnel and left the service alone. Who is allowed to push *what* — which branches, which tags, with which history — is not SSH's business at all, and that is [[hooks-and-policy]].
+And after all that, `ssh yard list` still works and `git fetch` still works: the restriction took away the terminal and the tunnel and left the service alone. Who is allowed to push *what* (which branches, which tags, with which history) is not SSH's business at all, and that is [[hooks-and-policy]].
 
 ## Where this leaves the service
 
@@ -282,7 +282,7 @@ options:
   - "It stops the key from being used to fetch, which git-shell cannot do"
   - "It makes git-shell check the key's fingerprint before running a command"
   - "It is only a convention; git-shell already refuses every channel"
-explain: "A shell refuses commands. Everything that happens without a command — tunnels, agents, terminals, X11 — is settled in authorized_keys."
+explain: "A shell refuses commands. Everything that happens without a command (tunnels, agents, terminals, X11) is settled in authorized_keys."
 ```
 
 ```quiz

@@ -34,9 +34,9 @@ resources:
 
 ## Copying one commit
 
-A branch is a line of work and a merge joins two of them. Sometimes neither is what is wanted: one commit on a branch is needed somewhere else, on its own, now — a fix made on a release branch that the main line also needs, or a change made on the wrong branch to begin with.
+A branch is a line of work and a merge joins two of them. Sometimes neither is what is wanted: one commit on a branch is needed somewhere else, on its own, now (a fix made on a release branch that the main line also needs, or a change made on the wrong branch to begin with).
 
-`git cherry-pick` is that operation. It takes the change a commit carries — the difference between that commit and its parent — and applies it to the branch currently checked out, then commits the result. What comes out is a new commit: same change, same message, same author, new parent, new hash. The original is untouched and stays where it is.
+`git cherry-pick` is that operation. It takes the change a commit carries (the difference between that commit and its parent) and applies it to the branch currently checked out, then commits the result. What comes out is a new commit: same change, same message, same author, new parent, new hash. The original is untouched and stays where it is.
 
 Build a repository with a branch worth copying from.
 
@@ -161,7 +161,7 @@ Deleted branch trial (was 0a5906c).
 
 The staged result is the whole of the picked change: `oven.md` added, `A` in the staged column of `git status --short`, and `git log` unmoved. What a cherry-pick does is this plus a commit.
 
-`git cherry-pick --quit` forgets that a pick was in progress without touching the index or the working tree, which is why `oven.md` is still staged afterwards. `git reset --hard` is what throws the change away. The scratch branch has served its purpose, and `git branch -D` deletes it — `-d` would refuse, because the branch is not merged anywhere.
+`git cherry-pick --quit` forgets that a pick was in progress without touching the index or the working tree, which is why `oven.md` is still staged afterwards. `git reset --hard` is what throws the change away. The scratch branch has served its purpose, and `git branch -D` deletes it. `-d` would refuse, because the branch is not merged anywhere.
 
 ## Picking a commit
 
@@ -203,9 +203,9 @@ $ git log --oneline -3
 6e1449d Post the rota
 ```
 
-The output is the ordinary commit line — branch, new short hash, subject — plus a `Date:` line Git prints whenever the author date of the commit it just made is not now. That line is the whole story of what a pick preserves: the author name and the author date come from the original commit, and the committer is whoever ran the pick, now. Comparing the two commits side by side shows it: same author, same author date, different hash, different committer date.
+The output is the ordinary commit line (branch, new short hash, subject) plus a `Date:` line Git prints whenever the author date of the commit it just made is not now. That line is the whole story of what a pick preserves: the author name and the author date come from the original commit, and the committer is whoever ran the pick, now. Comparing the two commits side by side shows it: same author, same author date, different hash, different committer date.
 
-The new commit is a commit like any other. Nothing in it says it is a copy — `git show` prints the same subject and the same diff as the original. Two commits in the repository now add `oven.md`, with no recorded relationship between them.
+The new commit is a commit like any other. Nothing in it says it is a copy: `git show` prints the same subject and the same diff as the original. Two commits in the repository now add `oven.md`, with no recorded relationship between them.
 
 ## Recording where it came from
 
@@ -268,7 +268,7 @@ Sweep the oven too.
 
 Each commit is applied and committed in turn, oldest first, and each gets its own output line. A conflict stops the sequence part way, with the commits before it already made.
 
-`git cherry-pick A..B` leaves out `A` itself. To include it, name its parent — `A^..B` — or pass the commits individually, which is often clearer: `git cherry-pick <a> <b> <c>`.
+`git cherry-pick A..B` leaves out `A` itself. To include it, name its parent (`A^..B`) or pass the commits individually, which is often clearer: `git cherry-pick <a> <b> <c>`.
 
 ## When a pick conflicts
 
@@ -329,7 +329,7 @@ The shape is a conflicted merge, because that is what a pick is: a three-way mer
 
 `.git/CHERRY_PICK_HEAD` is the ref that makes the state real: it holds the hash of the commit being picked, and it is what `--continue` reads when it comes to make the commit.
 
-The stages are the usual three, and the sides are the ones a merge trains you to expect — unlike a rebase, where the labels are inverted:
+The stages are the usual three, and the sides are the ones a merge trains you to expect, unlike a rebase, where the labels are inverted:
 
 - stage 1 is the parent of the picked commit, the base of the three-way merge
 - stage 2, `ours`, is the branch you are standing on
@@ -436,7 +436,7 @@ Date:   Thu Sep 24 07:00:00 2026 +0000
  1 file changed, 1 insertion(+), 1 deletion(-)
 ```
 
-`.git/refs/tags/v1.0` is a file holding the commit hash — the same hash `git rev-parse HEAD` prints. `git cat-file -t v1.0` says `commit`, because there is no tag object: the name resolves straight to the commit it points at, and `git show v1.0` is `git show` of that commit.
+`.git/refs/tags/v1.0` is a file holding the commit hash, the same hash `git rev-parse HEAD` prints. `git cat-file -t v1.0` says `commit`, because there is no tag object: the name resolves straight to the commit it points at, and `git show v1.0` is `git show` of that commit.
 
 ## A tag with something to say
 
@@ -488,11 +488,11 @@ $ git log --oneline --decorate -1 v0.9
 
 `git cat-file -t` now says `tag`, and `git cat-file -p` prints the object: the commit it points at, the type of that object, the tag name, who made it and when, and the message. The tagger date is the moment the tag was made, so a repository tagged today prints today.
 
-`git rev-parse v1.1` resolves to the tag object's own hash, not the commit's. `v1.1^{}` is the syntax that peels a tag down to the thing it eventually points at — that prints the commit, and it is what a script comparing a tag to a commit needs.
+`git rev-parse v1.1` resolves to the tag object's own hash, not the commit's. `v1.1^{}` is the syntax that peels a tag down to the thing it eventually points at. That prints the commit, and it is what a script comparing a tag to a commit needs.
 
 `git show` on an annotated tag prints the tag's own header and message first, then the commit. And a tag does not have to be made on the commit that is checked out: naming a commit tags that one, which is how a release is tagged after the fact.
 
-The rule of thumb: **annotated for anything anyone else will see**. A release has an author, a date and a sentence about what it is, and only an annotated tag has somewhere to put them. Lightweight tags are a local bookmark — a name for the commit a bisect run started from, or the state before a risky rewrite.
+The rule of thumb: **annotated for anything anyone else will see**. A release has an author, a date and a sentence about what it is, and only an annotated tag has somewhere to put them. Lightweight tags are a local bookmark: a name for the commit a bisect run started from, or the state before a risky rewrite.
 
 ## Listing, matching and sorting
 
@@ -574,7 +574,7 @@ A tag can be made to point somewhere else, but only by force: plain `git tag v1.
 Two things tags do not do, which belong elsewhere:
 
 - `git push` does not push tags by default; sharing them is its own set of options, in [[remotes-and-collaboration]]
-- `git tag -s` signs a tag, and `git describe` builds a name for a commit out of the nearest tag — both in [[signing-and-releases]]
+- `git tag -s` signs a tag, and `git describe` builds a name for a commit out of the nearest tag, both in [[signing-and-releases]]
 
 ```quiz
 id: pick-what-it-makes
@@ -709,7 +709,7 @@ title: Record a stopped pick, abandon it, then do it properly
 goal: |
   In `~/lab/branches-and-merging/fix/`, the tip of `hotfix` rewrites the Monday line of `rota.md`, and `main` has rewritten it too.
 
-  Start the pick of that commit onto `main` and let it stop. Write the hash the pick recorded for the commit it is applying — the one Git keeps in a ref while a pick is in progress — into `picking.txt`, then abandon the attempt.
+  Start the pick of that commit onto `main` and let it stop. Write the hash the pick recorded for the commit it is applying (the one Git keeps in a ref while a pick is in progress) into `picking.txt`, then abandon the attempt.
 
   Then pick the same commit again, this time recording the source in the message, and resolve `rota.md` so that it reads exactly these two lines:
 

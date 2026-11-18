@@ -1,7 +1,7 @@
 ---
 id: disposablestack
 title: "DisposableStack"
-summary: "A `using` declaration binds one resource to one name, which is awkward when the number of resources is decided at runtime — a loop opening N files, a resource acquired only inside an `if`, a half-built object that must roll back its already-acquired parts if a later step throws. `DisposableStack` is the container for exactly those cases: it collects disposers and runs them all, LIFO, when the stack itself is disposed. This lesson uses `.use()` and `.defer()` to pile cleanup onto a stack, then `.move()` to hand a fully-built stack out of the function that constructed it without disposing it on the way out."
+summary: "A `using` declaration binds one resource to one name, which is awkward when the number of resources is decided at runtime: a loop opening N files, a resource acquired only inside an `if`, a half-built object that must roll back its already-acquired parts if a later step throws. `DisposableStack` is the container for exactly those cases: it collects disposers and runs them all, LIFO, when the stack itself is disposed. This lesson uses `.use()` and `.defer()` to pile cleanup onto a stack, then `.move()` to hand a fully-built stack out of the function that constructed it without disposing it on the way out."
 minutes: 28
 objectives:
   - "Collect several resources into a `DisposableStack` and dispose them together, LIFO"
@@ -17,7 +17,7 @@ sources:
   - title: "MDN: DisposableStack.prototype.move"
     url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/DisposableStack/move
 resources:
-  - title: "TC39: Explicit Resource Management — DisposableStack"
+  - title: "TC39: Explicit Resource Management (DisposableStack)"
     url: https://github.com/tc39/proposal-explicit-resource-management#disposablestack
     kind: reference
     note: "The proposal's container type, with `use`, `adopt`, `defer`, `move`, and `dispose`."
@@ -29,7 +29,7 @@ resources:
 
 ## When one name per resource is not enough
 
-`using` is a *declaration*: it names exactly one resource and disposes it when the block exits. That is perfect when you know statically what you are opening. But some resources are decided at runtime — you open a file only if a flag is set, or you loop over a list and open one connection per entry. You cannot write a `using` for a resource you might not acquire, or for a count you do not know. `DisposableStack` is the escape hatch: it is itself a `Disposable`, so you declare the stack with `using`, and then push disposers onto it however your control flow dictates. When the stack is disposed, everything on it is disposed, last-in-first-out.
+`using` is a *declaration*: it names exactly one resource and disposes it when the block exits. That is perfect when you know statically what you are opening. But some resources are decided at runtime: you open a file only if a flag is set, or you loop over a list and open one connection per entry. You cannot write a `using` for a resource you might not acquire, or for a count you do not know. `DisposableStack` is the escape hatch: it is itself a `Disposable`, so you declare the stack with `using`, and then push disposers onto it however your control flow dictates. When the stack is disposed, everything on it is disposed, last-in-first-out.
 
 `.use(resource)` adds an already-disposable value; `.defer(callback)` adds a plain function to run at cleanup:
 
@@ -68,7 +68,7 @@ close one
 stack done
 ```
 
-Read the cleanup order from the bottom up. The `defer` callback was registered last, so it runs first; then `two`, then `one`. The stack is a LIFO of everything pushed onto it, disposed as a group the moment the `using stack` block exits — exactly the ordering you would get from three separate `using` declarations, but assembled dynamically. Use `.use()` for a value that already has `[Symbol.dispose]`, and `.defer()` for cleanup that is just a function to call, like deleting a temp file or clearing a flag.
+Read the cleanup order from the bottom up. The `defer` callback was registered last, so it runs first; then `two`, then `one`. The stack is a LIFO of everything pushed onto it, disposed as a group the moment the `using stack` block exits, exactly the ordering you would get from three separate `using` declarations, but assembled dynamically. Use `.use()` for a value that already has `[Symbol.dispose]`, and `.defer()` for cleanup that is just a function to call, like deleting a temp file or clearing a flag.
 
 ```quiz
 id: rm-stack-order
@@ -84,7 +84,7 @@ explain: "A `DisposableStack` disposes everything on it in reverse registration 
 
 ## Handing a stack out with .move()
 
-Here is the problem `.move()` solves. Imagine a factory function that acquires several resources and bundles them into one object for the caller. If any step after the first acquisition throws, the already-acquired resources leak — the function returns abnormally and nothing cleans them up. You want the half-built state cleaned up *on a throw*, but handed to the caller intact *on success*. `.move()` is that switch: it empties the current stack into a brand-new stack and returns it, leaving the original empty so its own disposal at block exit does nothing.
+Here is the problem `.move()` solves. Imagine a factory function that acquires several resources and bundles them into one object for the caller. If any step after the first acquisition throws, the already-acquired resources leak: the function returns abnormally and nothing cleans them up. You want the half-built state cleaned up *on a throw*, but handed to the caller intact *on success*. `.move()` is that switch: it empties the current stack into a brand-new stack and returns it, leaving the original empty so its own disposal at block exit does nothing.
 
 The pattern is: build onto a local `using temp` stack, and `return temp.move()` only once everything succeeded:
 
@@ -121,7 +121,7 @@ close db
 end
 ```
 
-Follow the ownership. Inside `build`, `temp` holds `db` and `cache`. If the second `makeResource` had thrown, `temp`'s disposal at the function's exit would have closed `db` — no leak. But everything succeeded, so `temp.move()` transfers both resources into the returned stack and empties `temp`; when `temp`'s `using` fires on the way out, there is nothing left to close. The caller's `using owned` now owns `db` and `cache`, and disposes them (LIFO: cache, then db) when *its* block ends. The resources were closed exactly once, by whoever ended up owning them. That is the guarantee `.move()` buys: **safe transfer of ownership across a function boundary**.
+Follow the ownership. Inside `build`, `temp` holds `db` and `cache`. If the second `makeResource` had thrown, `temp`'s disposal at the function's exit would have closed `db`, so no leak. But everything succeeded, so `temp.move()` transfers both resources into the returned stack and empties `temp`; when `temp`'s `using` fires on the way out, there is nothing left to close. The caller's `using owned` now owns `db` and `cache`, and disposes them (LIFO: cache, then db) when *its* block ends. The resources were closed exactly once, by whoever ended up owning them. That is the guarantee `.move()` buys: **safe transfer of ownership across a function boundary**.
 
 ```quiz
 id: rm-stack-move
@@ -137,7 +137,7 @@ explain: "`.move()` hands all of `temp`'s disposers to a fresh stack and clears 
 
 ## The async stack
 
-`DisposableStack` has an asynchronous twin, `AsyncDisposableStack`, for collecting `AsyncDisposable` resources and plain async callbacks. It is itself an `AsyncDisposable`, so you declare it with `await using`, and its `.use()` / `.defer()` / `.move()` work the same way — disposal awaits each `[Symbol.asyncDispose]()` in turn, LIFO. Reach for it whenever the resources you are collecting dynamically need asynchronous cleanup:
+`DisposableStack` has an asynchronous twin, `AsyncDisposableStack`, for collecting `AsyncDisposable` resources and plain async callbacks. It is itself an `AsyncDisposable`, so you declare it with `await using`, and its `.use()` / `.defer()` / `.move()` work the same way: disposal awaits each `[Symbol.asyncDispose]()` in turn, LIFO. Reach for it whenever the resources you are collecting dynamically need asynchronous cleanup:
 
 ```console runnable
 $ cat > astack.ts <<'EOF'
@@ -258,7 +258,7 @@ goal: |
   close primary
   ```
 
-  (The resources must close when the caller's block ends, not when `assemble` returns — that is what `.move()` guarantees.)
+  (The resources must close when the caller's block ends, not when `assemble` returns: that is what `.move()` guarantees.)
 setup: |
   mkdir -p /home/learner/lab/resource-management/stack
 hints:

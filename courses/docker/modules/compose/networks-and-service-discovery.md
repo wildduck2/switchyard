@@ -493,7 +493,7 @@ $ ip -o -4 addr show cnet-back
 10659: cnet-back    inet 10.77.0.254/24 brd 10.77.0.255 scope global cnet-back
 ```
 
-Without that option the host interface would be `br-` and twelve characters of the network's ID. With it, the bridge is named, and the gateway address on it is `10.77.0.254` — the `gateway` asked for, not the `.1` the driver would have taken.
+Without that option the host interface would be `br-` and twelve characters of the network's ID. With it, the bridge is named, and the gateway address on it is `10.77.0.254`: the `gateway` asked for, not the `.1` the driver would have taken.
 
 Which leaves the two keys that decide where containers land:
 
@@ -505,9 +505,9 @@ $ docker inspect cn1 --format '{{.Name}} {{(index .NetworkSettings.Networks "cne
 /cn1 10.77.0.129
 ```
 
-The service got `10.77.0.128`, and the containers after it `.129`, `.130`, `.131`. Not `.1`, which is where a bridge network normally starts, and not `.2`: `ip_range: 10.77.0.128/25` restricts allocation to the upper half of the subnet, so the first address handed out is the first in the range. The subnet stays `/24`, because that is what the containers' netmask says — the range narrows who gets an address, not what the network is.
+The service got `10.77.0.128`, and the containers after it `.129`, `.130`, `.131`. Not `.1`, which is where a bridge network normally starts, and not `.2`: `ip_range: 10.77.0.128/25` restricts allocation to the upper half of the subnet, so the first address handed out is the first in the range. The subnet stays `/24`, because that is what the containers' netmask says: the range narrows who gets an address, not what the network is.
 
-`aux_addresses` is the other half of that. `router: 10.77.0.1` tells the IPAM driver that `.1` belongs to something outside Docker, so it is never allocated; here it sits below the range anyway, which is the arrangement that makes it useful — a real gateway appliance at `.1`, Docker's own gateway at `.254`, and containers confined to `.128` and above.
+`aux_addresses` is the other half of that. `router: 10.77.0.1` tells the IPAM driver that `.1` belongs to something outside Docker, so it is never allocated; here it sits below the range anyway, which is the arrangement that makes it useful: a real gateway appliance at `.1`, Docker's own gateway at `.254`, and containers confined to `.128` and above.
 
 ```mistakes
 - **Hard-coding container IPs or container names** instead of service names.

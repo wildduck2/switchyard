@@ -2,19 +2,19 @@ id: closures-and-scope-exam
 title: "Exam: [[closures-and-scope]]"
 intro: |
   Six lessons on how JavaScript decides what a piece of code can see, and
-  what that lets you build. Lexical scope — names resolved outward along the
+  what that lets you build. Lexical scope: names resolved outward along the
   scope chain by where code is written, shadowing, and the block scope of
   `let`/`const` against the function scope of `var`, with `TS2304` for a name
-  used out of scope. Hoisting and the temporal dead zone — a function
+  used out of scope. Hoisting and the temporal dead zone: a function
   declaration callable above its line, a `var` hoisted to `undefined`, and a
   `let`/`const` left in the TDZ so an early read is `TS2448` at compile time
-  and a `ReferenceError` at runtime. Closures — a function plus its captured
+  and a `ReferenceError` at runtime. Closures: a function plus its captured
   variables, a fresh capture per factory call, and the private state a
-  closure seals away. The loop-variable trap — why `var` in a loop makes
+  closure seals away. The loop-variable trap: why `var` in a loop makes
   every closure print the final value, and how `let` fixes it per iteration.
-  IIFE and module scope — a function run once in a private scope, and the
+  IIFE and module scope: a function run once in a private scope, and the
   modern replacement where a module's top-level names are its own and never
-  globals. And closures in TypeScript — a factory's function-typed return, an
+  globals. And closures in TypeScript: a factory's function-typed return, an
   inferred signature read from a declaration file, and a generic factory that
   keeps captured state type-safe.
 
@@ -38,7 +38,7 @@ questions:
   - id: e-cs-chain
     question: "A function uses a name it does not declare. How is it resolved?"
     options:
-      - text: "By searching the current scope, then each enclosing scope outward to global — the scope chain"
+      - text: "By searching the current scope, then each enclosing scope outward to global: the scope chain"
         correct: true
       - "By searching the function that called it"
       - "Only in the global scope"
@@ -47,7 +47,7 @@ questions:
   - id: e-cs-shadow
     question: "An inner scope declares `const label` while an outer scope already has one. Inside the inner scope, which does `label` refer to?"
     options:
-      - text: "The inner one — it shadows the outer, which is untouched outside the inner scope"
+      - text: "The inner one: it shadows the outer, which is untouched outside the inner scope"
         correct: true
       - "The outer one, because it was declared first"
       - "Both, merged into an array"
@@ -56,7 +56,7 @@ questions:
   - id: e-cs-block
     question: "Where is a `const` declared inside `{ ... }` visible?"
     options:
-      - text: "Only inside those braces — `let` and `const` are block-scoped"
+      - text: "Only inside those braces: `let` and `const` are block-scoped"
         correct: true
       - "Throughout the enclosing function, like `var`"
       - "Everywhere, as a global"
@@ -65,16 +65,16 @@ questions:
   - id: e-cs-ts2304
     question: "A name declared inside a function is used at the top level. Which error does the compiler give?"
     options:
-      - text: "`TS2304: Cannot find name` — it is out of scope there"
+      - text: "`TS2304: Cannot find name`: it is out of scope there"
         correct: true
       - "`TS2448`"
       - "`TS2345`"
       - "No error; function locals are visible everywhere"
-    explain: "`TS2304` fires when a name is not in scope at the point of use — including a real name used outside the scope that declares it, not only a misspelling."
+    explain: "`TS2304` fires when a name is not in scope at the point of use, including a real name used outside the scope that declares it, not only a misspelling."
   - id: e-cs-hoist-fn
     question: "Why can you call a `function` declaration on a line above where it is written?"
     options:
-      - text: "A function declaration is fully hoisted — name and body — before the scope runs"
+      - text: "A function declaration is fully hoisted (name and body) before the scope runs"
         correct: true
       - "The call is delayed until the function is defined"
       - "The engine reorders statements to put calls last"
@@ -83,12 +83,12 @@ questions:
   - id: e-cs-hoist-var
     question: "What does reading a `var` print when the read is above its `var x = 5` line?"
     options:
-      - text: "`undefined` — the name is hoisted but the assignment is not"
+      - text: "`undefined`: the name is hoisted but the assignment is not"
         correct: true
       - "`5`"
       - "It throws a `ReferenceError`"
       - "`null`"
-    explain: "A `var` is hoisted and initialized to `undefined`; the assignment stays in place. An early read gets `undefined` — a quiet bug, not an error."
+    explain: "A `var` is hoisted and initialized to `undefined`; the assignment stays in place. An early read gets `undefined`: a quiet bug, not an error."
   - id: e-cs-tdz
     question: "Why does reading a `let` before its declaration throw, while a `var` gives `undefined`?"
     options:
@@ -101,16 +101,16 @@ questions:
   - id: e-cs-ts2448
     question: "At compile time, reading a `const` above its declaration line gives which error?"
     options:
-      - text: "`TS2448` — block-scoped variable used before its declaration"
+      - text: "`TS2448`: block-scoped variable used before its declaration"
         correct: true
       - "`TS2304`"
       - "`TS2540`"
       - "No error; the compiler allows it"
-    explain: "`TS2448` reports a block-scoped binding used before its declaration — the compile-time catch for a temporal-dead-zone access (often alongside `TS2454`)."
+    explain: "`TS2448` reports a block-scoped binding used before its declaration, the compile-time catch for a temporal-dead-zone access (often alongside `TS2454`)."
   - id: e-cs-node-tdz
     question: "A file reads a `const` before its declaration. `tsc` reports `TS2448`. What does `node file.ts` do?"
     options:
-      - text: "Runs it without type-checking and throws a `ReferenceError` at runtime — the TDZ enforced by the engine"
+      - text: "Runs it without type-checking and throws a `ReferenceError` at runtime: the TDZ enforced by the engine"
         correct: true
       - "Refuses to run, reporting `TS2448`"
       - "Prints `undefined`"
@@ -128,21 +128,21 @@ questions:
   - id: e-cs-fresh
     question: "A factory `makeCounter` returns a counting function. After one counter reaches `3`, a second `makeCounter()` counter's first call returns what?"
     options:
-      - text: "`1` — each factory call captures its own fresh variable"
+      - text: "`1`: each factory call captures its own fresh variable"
         correct: true
-      - "`4` — both share one counter"
-      - "`3` — the last value carries over"
+      - "`4`: both share one counter"
+      - "`3`: the last value carries over"
       - "`0`"
     explain: "Each call to the factory runs its body again, creating a new captured variable and a new closure. The two counters are independent."
   - id: e-cs-live
     question: "A closure captures a variable that later changes. What does the closure see?"
     options:
-      - text: "The current value — a closure holds a live reference, not a snapshot"
+      - text: "The current value: a closure holds a live reference, not a snapshot"
         correct: true
       - "The value at the moment it was created"
       - "`undefined`, because the variable moved"
       - "A copy frozen at capture time"
-    explain: "Closures reference the variable itself. When it changes, the closure reads the new value — the mechanism behind an accumulating counter and the loop-variable trap."
+    explain: "Closures reference the variable itself. When it changes, the closure reads the new value, the mechanism behind an accumulating counter and the loop-variable trap."
   - id: e-cs-privacy
     question: "A factory returns methods that close over a local `let balance`. Why can outside code not read `balance` directly?"
     options:
@@ -151,7 +151,7 @@ questions:
       - "It is marked with a `private` keyword"
       - "It is deleted when the factory returns"
       - "It becomes a global that callers ignore"
-    explain: "Closure-based privacy: the captured variable lives in the factory's scope with no external handle. The returned functions are the only way in — the pre-`#` way to hide state."
+    explain: "Closure-based privacy: the captured variable lives in the factory's scope with no external handle. The returned functions are the only way in: the pre-`#` way to hide state."
   - id: e-cs-trap-why
     question: "A `for (var i ...)` loop pushes three closures `() => i`. Why do all three return `3`?"
     options:
@@ -173,7 +173,7 @@ questions:
   - id: e-cs-iife
     question: "After `const config = (() => { const host = \"x\"; return host })()` runs, which names exist outside?"
     options:
-      - text: "Only `config` — `host` was local to the IIFE and is gone"
+      - text: "Only `config`: `host` was local to the IIFE and is gone"
         correct: true
       - "`config` and `host`"
       - "`host` only"
@@ -191,7 +191,7 @@ questions:
   - id: e-cs-module-scope
     question: "Two ES modules each declare `const version` at the top level. What happens?"
     options:
-      - text: "Nothing — each module's top level is its own scope, so the bindings are independent"
+      - text: "Nothing: each module's top level is its own scope, so the bindings are independent"
         correct: true
       - "A redeclaration error"
       - "The second overwrites the first"
@@ -200,7 +200,7 @@ questions:
   - id: e-cs-module-global
     question: "A module has a top-level `const secret = \"x\"`. What is `typeof globalThis.secret`?"
     options:
-      - text: "`\"undefined\"` — a module's top-level `const` is not a global"
+      - text: "`\"undefined\"`: a module's top-level `const` is not a global"
         correct: true
       - "`\"string\"`"
       - "`\"object\"`"
@@ -209,7 +209,7 @@ questions:
   - id: e-cs-return-type
     question: "What is the return type of a factory `makeAdder(base: number)` that returns `(n) => base + n`?"
     options:
-      - text: "`(n: number) => number` — a function type"
+      - text: "`(n: number) => number`: a function type"
         correct: true
       - "`number`"
       - "`void`"
@@ -223,7 +223,7 @@ questions:
       - "`set` takes no arguments"
       - "Generic factories reject literal arguments"
       - "`box` is read-only"
-    explain: "The argument `1` fixes `T` to `number`, so the captured state and `set`'s parameter are `number`. A `string` violates that — `TS2345` — keeping the closure's state type-safe."
+    explain: "The argument `1` fixes `T` to `number`, so the captured state and `set`'s parameter are `number`. A `string` violates that, `TS2345`, keeping the closure's state type-safe."
 practical:
   intro: |
     Starting resets the sandbox and empties `~/lab`, so the task builds its
@@ -237,7 +237,7 @@ practical:
       goal: |
         Work in `~/lab/exam-closures`. Write `registry.ts` with a generic
         factory `createRegistry<T>()` that keeps a private `items: T[]`
-        captured in the closure — not a property on the returned object — and
+        captured in the closure (not a property on the returned object) and
         returns an object with:
 
         - `add(item: T): void` that pushes onto `items`,

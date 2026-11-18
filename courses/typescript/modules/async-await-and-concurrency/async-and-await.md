@@ -1,7 +1,7 @@
 ---
 id: async-and-await
 title: "async and await"
-summary: "An `async` function always returns a promise, and `await` inside one pauses until a promise settles and hands you its value — so a tangle of `.then()` callbacks becomes code that reads top to bottom like ordinary synchronous steps. This lesson writes an async function, reads the `Promise<T>` the compiler infers for its return, uses `await` to unwrap a result (and watches a plain value pass straight through), and rewrites a promise chain as a flat sequence of awaited steps."
+summary: "An `async` function always returns a promise, and `await` inside one pauses until a promise settles and hands you its value, so a tangle of `.then()` callbacks becomes code that reads top to bottom like ordinary synchronous steps. This lesson writes an async function, reads the `Promise<T>` the compiler infers for its return, uses `await` to unwrap a result (and watches a plain value pass straight through), and rewrites a promise chain as a flat sequence of awaited steps."
 minutes: 24
 objectives:
   - "Write an `async` function and call it"
@@ -18,7 +18,7 @@ resources:
   - title: "MDN: Using promises"
     url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Guide/Using_promises
     kind: docs
-    note: "The guide to the promise model that async/await is sugar over — read it to see the `.then()` shape this lesson flattens."
+    note: "The guide to the promise model that async/await is sugar over; read it to see the `.then()` shape this lesson flattens."
   - title: "TypeScript 2.1 release notes: async/await"
     url: https://www.typescriptlang.org/docs/handbook/release-notes/typescript-2-1.html
     kind: reference
@@ -51,7 +51,7 @@ $ node greet.ts
 hello, Ada
 ```
 
-The program prints `hello, Ada`. `greet` returns a string literal, but because it is `async`, callers get a promise — and `main` uses `await` to wait for that promise and pull the string out. Ask the compiler what `greet` returns and it confirms the wrapping:
+The program prints `hello, Ada`. `greet` returns a string literal, but because it is `async`, callers get a promise, and `main` uses `await` to wait for that promise and pull the string out. Ask the compiler what `greet` returns and it confirms the wrapping:
 
 ```console runnable
 $ tsc --declaration --emitDeclarationOnly greet.ts
@@ -61,9 +61,9 @@ declare function greet(name: string): Promise<string>;
 declare function main(): Promise<void>;
 ```
 
-`greet` is typed `(name: string) => Promise<string>`, not `=> string`. The `async` keyword did that: a returned `T` becomes `Promise<T>`, and a function with no return becomes `Promise<void>`. You never write `Promise<...>` on the return yourself — the compiler infers it from the body and the `async` keyword. This is why you cannot forget that an async function is asynchronous: its type says so.
+`greet` is typed `(name: string) => Promise<string>`, not `=> string`. The `async` keyword did that: a returned `T` becomes `Promise<T>`, and a function with no return becomes `Promise<void>`. You never write `Promise<...>` on the return yourself: the compiler infers it from the body and the `async` keyword. This is why you cannot forget that an async function is asynchronous: its type says so.
 
-## await unwraps a promise — and lets a plain value through
+## await unwraps a promise, and lets a plain value through
 
 `await` is the other half. It pauses the async function until the promise to its right settles, then evaluates to the settled value. If you `await` something that is *not* a promise, it passes straight through unchanged, so `await` is always safe to write even when you are not certain the value is a promise:
 
@@ -94,10 +94,10 @@ $ node plain.ts
 id: aa-return-type
 question: "A function is declared `async function load() { return 42 }`. What is its return type?"
 options:
-  - text: "`Promise<number>` — `async` wraps the returned value in a promise"
+  - text: "`Promise<number>`: `async` wraps the returned value in a promise"
     correct: true
-  - "`number` — it returns `42`"
-  - "`Promise<void>` — async functions do not return values"
+  - "`number`: it returns `42`"
+  - "`Promise<void>`: async functions do not return values"
   - "`Promise<any>`"
 explain: "An `async` function always returns a promise. A body that returns `T` gives the function the type `() => Promise<T>`, so `load` is `() => Promise<number>`. You read that value back out with `await`."
 ```
@@ -142,7 +142,7 @@ $ node flat.ts
 name is Ada
 ```
 
-Same output, but `user` and `name` are plain local variables you can reuse, log, or branch on. This is the whole appeal of `async`/`await`: asynchronous code that reads like synchronous code, with the waiting marked by `await` and nothing else changed. The promise model underneath is unchanged — `await` is sugar over `.then()`, covered in [[promises]] — but your code no longer looks like a pyramid of callbacks.
+Same output, but `user` and `name` are plain local variables you can reuse, log, or branch on. This is the whole appeal of `async`/`await`: asynchronous code that reads like synchronous code, with the waiting marked by `await` and nothing else changed. The promise model underneath is unchanged (`await` is sugar over `.then()`, covered in [[promises]]), but your code no longer looks like a pyramid of callbacks.
 
 One rule bounds where you may write it: `await` is only legal inside an `async` function. Use it at the top level of a plain script and the compiler rejects it; the one exception is the top level of a module, which has its own conditions and its own lesson at the end of this module.
 
@@ -150,10 +150,10 @@ One rule bounds where you may write it: `await` is only legal inside an `async` 
 id: aa-await-nonpromise
 question: "What does `await 7` evaluate to inside an async function?"
 options:
-  - text: "`7` — awaiting a non-promise passes the value through unchanged"
+  - text: "`7`: awaiting a non-promise passes the value through unchanged"
     correct: true
   - "A `Promise<number>` wrapping `7`"
-  - "It is a syntax error — you can only `await` a promise"
+  - "It is a syntax error: you can only `await` a promise"
   - "`undefined`"
 explain: "`await` on a value that is not a promise yields that value unchanged (after one microtask tick). This is why `await` is safe on a value that may or may not be a promise. Awaiting an actual promise waits for it to settle and yields the settled value."
 ```
@@ -161,7 +161,7 @@ explain: "`await` on a value that is not a promise yields that value unchanged (
 ```mistakes
 - **Thinking an async function returns the plain value.** It returns a `Promise<T>`. A caller must `await` it (or use `.then()`); reading the result directly gives a pending promise, not the value.
 - **Writing `await` outside an async function.** It is a syntax error in a plain script. Put the `await` inside an `async` function, or use top-level await in a module (its own lesson).
-- **Annotating the return as `T` instead of `Promise<T>`.** If you write `async function f(): number`, the compiler errors — an async function's return type must be a promise. Let it infer, or annotate `Promise<number>`.
+- **Annotating the return as `T` instead of `Promise<T>`.** If you write `async function f(): number`, the compiler errors: an async function's return type must be a promise. Let it infer, or annotate `Promise<number>`.
 - **Forgetting that `await` pauses only the current async function.** It does not block the whole program; other work keeps running while this function waits. That is the subject of the sequential-versus-concurrent lesson.
 ```
 

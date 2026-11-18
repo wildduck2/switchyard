@@ -1,7 +1,7 @@
 ---
 id: fan-out-and-duplicates
 title: "Fan-out and duplicates"
-summary: "Why a total doubles when a second one-to-many table joins the first: both sides are repeated by the other's multiplicity, and every aggregate over the result is multiplied by a number that nothing in the query mentions. How to spot it in one line, the two fixes that always work — aggregate before joining, or aggregate inside a lateral — the SELECT DISTINCT that patches the symptom, the SUM(DISTINCT) that is right until two rows share a value, and the duplicate in a lookup table that fans a join out when the schema said it could not."
+summary: "Why a total doubles when a second one-to-many table joins the first: both sides are repeated by the other's multiplicity, and every aggregate over the result is multiplied by a number that nothing in the query mentions. How to spot it in one line, the two fixes that always work (aggregate before joining, or aggregate inside a lateral), the SELECT DISTINCT that patches the symptom, the SUM(DISTINCT) that is right until two rows share a value, and the duplicate in a lookup table that fans a join out when the schema said it could not."
 minutes: 22
 objectives:
   - Explain why joining two one-to-many tables multiplies both sides
@@ -90,7 +90,7 @@ $ psql -c "select o.id, i.sku, i.qty * i.price as line, p.amount from orders o j
 (5 rows)
 ```
 
-Each item appears once per payment and each payment once per item: two items times two payments is four rows for order 1. Nothing is wrong with any individual row — every one is a real (order, item, payment) triple — but the item line of 20.00 is counted twice and so is the payment of 15.00.
+Each item appears once per payment and each payment once per item: two items times two payments is four rows for order 1. Nothing is wrong with any individual row. Every one is a real (order, item, payment) triple, but the item line of 20.00 is counted twice and so is the payment of 15.00.
 
 The general statement: **joining a row to two one-to-many tables multiplies the rows by the product of the two multiplicities, and every aggregate over the result is multiplied by a factor nothing in the query mentions.** With *m* items and *n* payments you get *m × n* rows, the item sum is *n* times too big, and the payment sum is *m* times too big. Order 2 looks right only because one times one is one.
 
@@ -103,7 +103,7 @@ $ psql -tA -F '|' -c "select o.id, coalesce((select sum(qty*price) from items wh
 3|-|-
 ```
 
-Three orders, two with totals, and order 3 with nothing — which the broken report did not mention at all, because an inner join dropped it.
+Three orders, two with totals, and order 3 with nothing, which the broken report did not mention at all, because an inner join dropped it.
 
 ## Spotting it in one line
 
@@ -116,7 +116,7 @@ Five rows for two orders. **If the row count of a join exceeds the distinct coun
 
 Two more symptoms, from earlier lessons:
 
-- A total that is a whole multiple of the expected one — two times, three times — rather than off by a little. Data errors give you small discrepancies; fan-out gives you clean multiples.
+- A total that is a whole multiple of the expected one (two times, three times) rather than off by a little. Data errors give you small discrepancies; fan-out gives you clean multiples.
 - `count(*)` disagreeing with `count(distinct key)` in the same report, which is the same test written as a column.
 
 ## The fix: aggregate before you join
@@ -149,7 +149,7 @@ $ psql -c "select o.id, o.customer, ig.goods, pg.paid from orders o cross join l
 (3 rows)
 ```
 
-Identical, including order 3 — an aggregate with no `GROUP BY` always returns one row, as the lateral lesson showed, so a cross join suffices. Which to use is a question of shape and scale: the pre-aggregated form computes every group once and is better for a whole-table report; the lateral form computes only the groups it needs and is better when the outer query is already narrow.
+Identical, including order 3: an aggregate with no `GROUP BY` always returns one row, as the lateral lesson showed, so a cross join suffices. Which to use is a question of shape and scale: the pre-aggregated form computes every group once and is better for a whole-table report; the lateral form computes only the groups it needs and is better when the outer query is already narrow.
 
 A third form, correlated subqueries in the select list, is what the "true answer" query above used. It is the easiest to write and the easiest to get wrong when there are five of them, and PostgreSQL usually plans it about as well as the lateral.
 
@@ -166,7 +166,7 @@ $ psql -c "select o.id, sum(distinct i.qty * i.price) as goods, sum(distinct p.a
 (2 rows)
 ```
 
-Correct — here. Add a third item that happens to cost the same as the first:
+Correct, here. Add a third item that happens to cost the same as the first:
 
 ```console runnable
 $ psql -c "insert into items values (1,'cc',2,10.00)"
@@ -182,9 +182,9 @@ $ psql -c "select o.id, sum(distinct i.qty * i.price) as wrong, (select sum(qty*
 (2 rows)
 ```
 
-Thirty-five against fifty-five. `DISTINCT` removes duplicate **values**, and the duplicates fan-out creates are duplicate **rows** that happen to carry the same value — but so are two genuinely different items that cost the same. The aggregate cannot tell them apart, and neither can you from the output.
+Thirty-five against fifty-five. `DISTINCT` removes duplicate **values**, and the duplicates fan-out creates are duplicate **rows** that happen to carry the same value, but so are two genuinely different items that cost the same. The aggregate cannot tell them apart, and neither can you from the output.
 
-The same argument applies to `SELECT DISTINCT` wrapped around a fanned-out join: it works until two real rows are identical, and then it quietly drops one. Both are patches on the symptom. `count(distinct key)` is the exception that is genuinely safe, because a key is unique by definition — which is why the outer-joins lesson could recommend it.
+The same argument applies to `SELECT DISTINCT` wrapped around a fanned-out join: it works until two real rows are identical, and then it quietly drops one. Both are patches on the symptom. `count(distinct key)` is the exception that is genuinely safe, because a key is unique by definition, which is why the outer-joins lesson could recommend it.
 
 ```console runnable
 $ psql -c "delete from items where sku = 'cc'"
@@ -201,7 +201,7 @@ CREATE TABLE
 INSERT 0 3
 ```
 
-A lookup table of product labels, with `aa` in it twice — a bad import, a soft delete nobody filtered, a second row added for a translation. Joining to it looks harmless:
+A lookup table of product labels, with `aa` in it twice: a bad import, a soft delete nobody filtered, a second row added for a translation. Joining to it looks harmless:
 
 ```console runnable
 $ psql -tA -F '|' -c "select (select count(*) from items), (select count(*) from items i join skus s on s.sku = i.sku), (select sum(qty*price) from items), (select sum(i.qty*i.price) from items i join skus s on s.sku = i.sku)"
@@ -230,7 +230,7 @@ options:
   - text: "The sums are doubled because the join is evaluated twice, once per child table"
   - text: "Only the second join fans out; the first is safe because it comes first"
   - text: "The multiplication happens only when both child tables have the same number of rows"
-explain: "Each row of one child is paired with every row of the other, so each contributes once per row of the opposite side. An order with 3 items and 5 payments gives 15 rows, an item total 5 times too big and a payment total 3 times too big — and with one of each it looks correct, which is how these ship."
+explain: "Each row of one child is paired with every row of the other, so each contributes once per row of the opposite side. An order with 3 items and 5 payments gives 15 rows, an item total 5 times too big and a payment total 3 times too big, and with one of each it looks correct, which is how these ship."
 ```
 
 ```quiz
@@ -290,7 +290,7 @@ options:
   - text: "The lateral is always faster, because it uses an index"
   - text: "Pre-aggregation is required when the outer query has a GROUP BY"
   - text: "They differ in result when a group is empty"
-explain: "Both make the joined side unique per key, so both are correct. The choice is about how many groups get computed: a report over every order wants one pass over the children, while a page showing ten orders wants ten small aggregates. For empty groups both need a zero — coalesce outside for the first, inside for the second."
+explain: "Both make the joined side unique per key, so both are correct. The choice is about how many groups get computed: a report over every order wants one pass over the children, while a page showing ten orders wants ten small aggregates. For empty groups both need a zero: coalesce outside for the first, inside for the second."
 ```
 
 ```mistakes
@@ -439,7 +439,7 @@ goal: |
   In `/home/learner/lab/joins/dupes`, the setup has created the same three tables plus a `skus`
   lookup table holding `aa` twice.
 
-  1. Add a third item to order 1 with sku `cc`, quantity 2 and price 10.00 — the same line value
+  1. Add a third item to order 1 with sku `cc`, quantity 2 and price 10.00, the same line value
      as the item `aa`. Then write `break.txt`: one line per order, `id|wrong|right`, where
      `wrong` is `sum(distinct …)` over the join to items and `right` is a correlated subquery
      over items, ordered by id. Remove the extra item afterwards.

@@ -48,7 +48,7 @@ $ command -v git
 /usr/bin/git
 ```
 
-`command -v` is the shell's own answer to "what would run if I typed this": the first `git` on your `PATH`. On a machine with two Gits — a distribution's and a newer one in `/usr/local/bin` — this is how you find out which one you have been using.
+`command -v` is the shell's own answer to "what would run if I typed this": the first `git` on your `PATH`. On a machine with two Gits (a distribution's and a newer one in `/usr/local/bin`), this is how you find out which one you have been using.
 
 ```console runnable
 $ git --version
@@ -75,7 +75,7 @@ git-man 1:2.53.0-1ubuntu1
 - **`git-email`** is `git send-email` alone, in Perl, split out because it pulls in Perl's mail libraries ([[email-and-patches]] uses it).
 - **`git-lfs`** and **`git-filter-repo`** are not part of Git at all. They are separate projects, with their own version numbers, that Git finds and runs as if they were its own ([[monorepo-operations]], [[migration-and-history-repair]]).
 
-Your sandbox has these because the course asked for them. On your own machine, `sudo apt install git` gives you the first two, and the rest are installed when you need them. Pro Git lists the command for every platform — `sudo dnf install git-all` on Fedora, Homebrew or the Xcode command line tools on macOS, the installer from git-scm.com on Windows — and the *Installing from Source* section for when a distribution's Git is too old.
+Your sandbox has these because the course asked for them. On your own machine, `sudo apt install git` gives you the first two, and the rest are installed when you need them. Pro Git lists the command for every platform: `sudo dnf install git-all` on Fedora, Homebrew or the Xcode command line tools on macOS, the installer from git-scm.com on Windows, and the *Installing from Source* section for when a distribution's Git is too old.
 
 ### Git is a folder of programs
 
@@ -139,18 +139,18 @@ default-hash: sha1
 
 This is the output to paste into a bug report, and every line says something:
 
-- **`cpu: aarch64`** — the processor it was built for. Your sandbox is a 64-bit Arm machine.
-- **`no commit associated with this build`** — it was built from a release tarball, not from a clone, so there is no commit of Git's own history to name. A Git built from source says which commit it is.
-- **`sizeof-long: 8`**, **`sizeof-size_t: 8`** — 64-bit, which is what lets Git handle files and packs over 2 GiB.
-- **`shell-path: /bin/sh`** — the shell Git runs its own scripts and your hooks with ([[hooks-and-policy]]).
-- **`rust: disabled`** — recent Git can be built with some parts in Rust; this one was not.
-- **`gettext: enabled`** — messages can be translated. This is why `LANG` changes Git's output, and why scripts that read Git's words set `LC_ALL=C` ([[debugging-and-automation]]).
-- **`libcurl: 8.18.0`** — the library used for HTTP and HTTPS. No libcurl, no HTTP remotes ([[protocols-and-negotiation]]).
-- **`zlib: 1.3.1`** — the compression every object is stored with.
-- **`SHA-1: SHA1_DC`** — not plain SHA-1: a version that detects the structure used in collision attacks and refuses the input, so a crafted pair of objects cannot be slipped into a repository unnoticed.
-- **`SHA-256: SHA256_BLK`** — the implementation used by repositories created with SHA-256 names.
-- **`default-ref-format: files`** — new repositories store their branches as files under `.git/refs`. The other format is `reftable`, and [[refs-and-storage]] converts a repository between them.
-- **`default-hash: sha1`** — new repositories name objects with SHA-1, the default you saw in the previous lesson.
+- **`cpu: aarch64`**: the processor it was built for. Your sandbox is a 64-bit Arm machine.
+- **`no commit associated with this build`**: it was built from a release tarball, not from a clone, so there is no commit of Git's own history to name. A Git built from source says which commit it is.
+- **`sizeof-long: 8`**, **`sizeof-size_t: 8`**: 64-bit, which is what lets Git handle files and packs over 2 GiB.
+- **`shell-path: /bin/sh`**: the shell Git runs its own scripts and your hooks with ([[hooks-and-policy]]).
+- **`rust: disabled`**: recent Git can be built with some parts in Rust; this one was not.
+- **`gettext: enabled`**: messages can be translated. This is why `LANG` changes Git's output, and why scripts that read Git's words set `LC_ALL=C` ([[debugging-and-automation]]).
+- **`libcurl: 8.18.0`**: the library used for HTTP and HTTPS. No libcurl, no HTTP remotes ([[protocols-and-negotiation]]).
+- **`zlib: 1.3.1`**: the compression every object is stored with.
+- **`SHA-1: SHA1_DC`**, not plain SHA-1: a version that detects the structure used in collision attacks and refuses the input, so a crafted pair of objects cannot be slipped into a repository unnoticed.
+- **`SHA-256: SHA256_BLK`**: the implementation used by repositories created with SHA-256 names.
+- **`default-ref-format: files`**: new repositories store their branches as files under `.git/refs`. The other format is `reftable`, and [[refs-and-storage]] converts a repository between them.
+- **`default-hash: sha1`**: new repositories name objects with SHA-1, the default you saw in the previous lesson.
 
 ## What this Git can do
 
@@ -180,7 +180,7 @@ $ git help -a | grep -c "^   "
 172
 ```
 
-A hundred and seventy-two entries. This course has a lesson for all but eighteen of them, and says why for each of those. The listing is not a flat list, though — Git groups it, and the groups tell you what kind of thing each command is:
+A hundred and seventy-two entries. This course has a lesson for all but eighteen of them, and says why for each of those. The listing is not a flat list, though. Git groups it, and the groups tell you what kind of thing each command is:
 
 ```console runnable
 $ git help -a | grep "^[A-Z]"
@@ -240,7 +240,7 @@ to read about a specific subcommand or concept.
 See 'git help git' for an overview of the system.
 ```
 
-Thirteen guides, each a manual page about an idea rather than a command, and each already on your disk. Three of them are worth reading beside this course: **`git help everyday`** is the minimum set of commands, **`git help glossary`** defines every word Git's messages use, and `git help revisions`, which is not in this list but is a manual page all the same, is the complete grammar for naming commits — `HEAD^`, `HEAD~1`, `main@{yesterday}` and the rest. [[inspecting-history]] works through it.
+Thirteen guides, each a manual page about an idea rather than a command, and each already on your disk. Three of them are worth reading beside this course: **`git help everyday`** is the minimum set of commands, **`git help glossary`** defines every word Git's messages use, and `git help revisions`, which is not in this list but is a manual page all the same, is the complete grammar for naming commits (`HEAD^`, `HEAD~1`, `main@{yesterday}` and the rest). [[inspecting-history]] works through it.
 
 ## Reading one command's help
 
@@ -333,7 +333,7 @@ $ man -w git-commit
 /usr/share/man/man1/git-commit.1.gz
 ```
 
-`man -w` prints the file a manual page comes from instead of showing it. It is a compressed file in `/usr/share/man`, installed by `git-man`, and nothing in this section needed the network: `-h`, `git help`, `git help -g`, `git help -c` and the guides all work on a machine that has never been online. That matters more than it sounds. Git's own documentation is complete, it matches the version you have — not the newest release — and it is always available.
+`man -w` prints the file a manual page comes from instead of showing it. It is a compressed file in `/usr/share/man`, installed by `git-man`, and nothing in this section needed the network: `-h`, `git help`, `git help -g`, `git help -c` and the guides all work on a machine that has never been online. That matters more than it sounds. Git's own documentation is complete, it matches the version you have, not the newest release, and it is always available.
 
 The internet has two things it does not: Pro Git, which is this course's other source, and other people. Pro Git's *Getting Help* names the Libera.Chat IRC channels `#git` and `#git-devel`, and Stack Overflow's `git` tag. They are worth knowing about, and they are not where you look first.
 
@@ -435,7 +435,7 @@ solution: |
 id: find-the-option
 title: Find an option in the manual
 goal: |
-  `git log` can show only the commits whose message matches a pattern. Find that option in the manual, and write its name — the long form, with its two dashes and without any value — into `~/lab/getting-started/installing-and-getting-help/option.txt`.
+  `git log` can show only the commits whose message matches a pattern. Find that option in the manual, and write its name (the long form, with its two dashes and without any value) into `~/lab/getting-started/installing-and-getting-help/option.txt`.
 hints:
   - "`git help log` opens the manual page in a pager; `/message` searches for a word, and `n` moves to the next hit."
   - "To search without the pager: `GIT_PAGER=cat git help log | grep -n \"log message\"`."

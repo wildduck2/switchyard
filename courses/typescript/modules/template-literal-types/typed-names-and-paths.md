@@ -1,7 +1,7 @@
 ---
 id: typed-names-and-paths
 title: "Typed names and paths"
-summary: "Template literal types shine when the strings they describe are *names* your program already cares about: event names like `\"user:created\"`, handler names like `\"onClick\"`, config paths like `\"db.host\"`. By interpolating a union of literals — often `keyof` some type — into a template, you get a type that accepts exactly the valid names and rejects the typos. This lesson builds event names from two unions, handler names from an object's keys with `Capitalize`, and dotted paths into a nested object, reading each generated union out of the compiler."
+summary: "Template literal types shine when the strings they describe are *names* your program already cares about: event names like `\"user:created\"`, handler names like `\"onClick\"`, config paths like `\"db.host\"`. By interpolating a union of literals (often `keyof` some type) into a template, you get a type that accepts exactly the valid names and rejects the typos. This lesson builds event names from two unions, handler names from an object's keys with `Capitalize`, and dotted paths into a nested object, reading each generated union out of the compiler."
 minutes: 24
 objectives:
   - "Build a union of event names by interpolating two literal unions"
@@ -22,7 +22,7 @@ resources:
   - title: "TypeScript Handbook: Indexed Access Types"
     url: https://www.typescriptlang.org/docs/handbook/2/indexed-access-types.html
     kind: reference
-    note: "`keyof T` and `T[K]` are how you reach an object type's keys and nested members — the raw material for building path names. This lesson feeds them into templates."
+    note: "`keyof T` and `T[K]` are how you reach an object type's keys and nested members, the raw material for building path names. This lesson feeds them into templates."
 ---
 
 ## Event names from two unions
@@ -44,7 +44,7 @@ $ tsc --noEmit events.ts
 events.ts(5,7): error TS2322: Type '"user:updated"' is not assignable to type '"post:created" | "post:deleted" | "user:created" | "user:deleted"'.
 ```
 
-`"user:created"` is one of the four valid names, so it passes. `"user:updated"` is not — there is no `updated` verb — so `TS2322` catches the typo and lists every name that *would* be valid. A plain `string` type for an event name accepts any garbage; this type accepts only the four real events, and the mistake is caught at compile time instead of being an event nobody ever fires.
+`"user:created"` is one of the four valid names, so it passes. `"user:updated"` is not (there is no `updated` verb), so `TS2322` catches the typo and lists every name that *would* be valid. A plain `string` type for an event name accepts any garbage; this type accepts only the four real events, and the mistake is caught at compile time instead of being an event nobody ever fires.
 
 ```quiz
 id: tlt-names-reject
@@ -60,7 +60,7 @@ explain: "The template literal type is the exact union of valid names. A misspel
 
 ## Handler names from keys
 
-A very common move is turning an object's keys into handler names — `click` into `onClick`. You read the keys with `keyof`, narrow them to strings with `& string` (keys can also be numbers or symbols), capitalize each, and prefix `on`:
+A very common move is turning an object's keys into handler names: `click` into `onClick`. You read the keys with `keyof`, narrow them to strings with `& string` (keys can also be numbers or symbols), capitalize each, and prefix `on`:
 
 ```console runnable
 $ cat > handlers.ts <<'EOF'
@@ -73,7 +73,7 @@ $ tsc --noEmit handlers.ts
 handlers.ts(3,7): error TS2322: Type '"x"' is not assignable to type '"onClick" | "onFocus"'.
 ```
 
-`keyof Events` is `"click" | "focus"`; `string & keyof Events` keeps the string members; `Capitalize` lifts each to `"Click" | "Focus"`; and the `on` prefix gives `"onClick" | "onFocus"`. The transform distributes over the union automatically — one member in, one member out, for every key. The `& string` is not optional padding: `Capitalize` needs a string, and without the intersection a numeric or symbol key would break the template.
+`keyof Events` is `"click" | "focus"`; `string & keyof Events` keeps the string members; `Capitalize` lifts each to `"Click" | "Focus"`; and the `on` prefix gives `"onClick" | "onFocus"`. The transform distributes over the union automatically: one member in, one member out, for every key. The `& string` is not optional padding: `Capitalize` needs a string, and without the intersection a numeric or symbol key would break the template.
 
 ## Dotted paths into a nested object
 
@@ -91,17 +91,17 @@ $ tsc --noEmit paths.ts
 paths.ts(4,7): error TS2322: Type '"x"' is not assignable to type '"db.host" | "db.port"'.
 ```
 
-`Config["db"]` is the nested type `{ host: string; port: number }`; `keyof` it gives `"host" | "port"`; and `` `db.${DbKey}` `` prefixes the branch, producing `"db.host" | "db.port"`. These are the exact strings that address the two leaves under `db`. A full recursive path type that walks every level of any object is more involved — it belongs with the recursive types later in the course — but the one-level version here is already enough to type a config lookup and reject `"db.hostname"` before it ships.
+`Config["db"]` is the nested type `{ host: string; port: number }`; `keyof` it gives `"host" | "port"`; and `` `db.${DbKey}` `` prefixes the branch, producing `"db.host" | "db.port"`. These are the exact strings that address the two leaves under `db`. A full recursive path type that walks every level of any object is more involved (it belongs with the recursive types later in the course) but the one-level version here is already enough to type a config lookup and reject `"db.hostname"` before it ships.
 
 ```quiz
 id: tlt-names-keyof
 question: "What does `` `on${Capitalize<string & keyof { save: 0; load: 0 }>}` `` resolve to?"
 options:
-  - text: "`\"onSave\" | \"onLoad\"` — each key capitalized and prefixed"
+  - text: "`\"onSave\" | \"onLoad\"`: each key capitalized and prefixed"
     correct: true
-  - "`\"onSaveLoad\"` — the keys joined together"
-  - "`\"onsave\" | \"onload\"` — lowercased"
-  - "`string` — keys cannot be transformed"
+  - "`\"onSaveLoad\"`: the keys joined together"
+  - "`\"onsave\" | \"onload\"`: lowercased"
+  - "`string`: keys cannot be transformed"
 explain: "`keyof` gives the union `\"save\" | \"load\"`, `& string` keeps the string members, `Capitalize` upper-cases each first letter, and the `on` prefix distributes over the union, yielding `\"onSave\" | \"onLoad\"`."
 ```
 

@@ -1,7 +1,7 @@
 ---
 id: library-compatibility-and-credentials
 title: "Library compatibility and credentials"
-summary: "The repository format contract catches the repositories a library cannot read. It says nothing about the repositories a library reads differently, and that is the dangerous half. Six ordinary version 0 repositories open in Dulwich without a murmur, and then diverge: a policy hook placed by `core.hooksPath` is enforced against `git commit` and ignored by the library, a CRLF file is normalised by one and stored verbatim by the other, an ignored path produces exit 1 and a hint from Git and silence from the library, and a commit carrying a `gpgsig` header is reported as having a signature by the library while `git verify-commit` exits 1. The same lesson covers credentials as what they are — a line protocol spoken by ordinary programs — and ends with the four oracles worth borrowing instead of reimplementing."
+summary: "The repository format contract catches the repositories a library cannot read. It says nothing about the repositories a library reads differently, and that is the dangerous half. Six ordinary version 0 repositories open in Dulwich without a murmur, and then diverge: a policy hook placed by `core.hooksPath` is enforced against `git commit` and ignored by the library, a CRLF file is normalised by one and stored verbatim by the other, an ignored path produces exit 1 and a hint from Git and silence from the library, and a commit carrying a `gpgsig` header is reported as having a signature by the library while `git verify-commit` exits 1. The same lesson covers credentials as what they are (a line protocol spoken by ordinary programs) and ends with the four oracles worth borrowing instead of reimplementing."
 minutes: 100
 objectives:
   - "Separate a compatibility refusal from a silent behavioural difference"
@@ -68,7 +68,7 @@ Six repositories, and every one of them has `core.repositoryformatversion` 0. No
 
 That is the whole setup, and it is the point. The format contract is good at one job: stopping a library from reading a repository it does not understand. It has nothing to say about a library that understands the repository perfectly and then behaves differently from Git while writing to it. Those differences do not raise, do not warn, and do not appear in `git status`. They appear in review, weeks later, as a file nobody meant to change.
 
-What follows is five of them, measured. Four are divergences and one is not, which is the part worth keeping — you cannot predict these from a feature list, only from a test.
+What follows is five of them, measured. Four are divergences and one is not, which is the part worth keeping: you cannot predict these from a feature list, only from a test.
 
 ## The hook that only Git runs
 
@@ -107,7 +107,7 @@ The hook refuses every commit, as a stand-in for a real policy. `git commit` run
 
 Then the same staged change is committed through the library, and it works. The log shows two commits.
 
-Be precise about what happened, because the obvious reading is wrong. The library is not ignoring hooks — Dulwich does run `pre-commit`, from `.git/hooks`. What it ignores is `core.hooksPath`, so it looked in the empty standard directory, found nothing to run, and proceeded. A policy deployed the way organisations actually deploy policy is invisible to it, while a policy nobody uses any more would have been honoured.
+Be precise about what happened, because the obvious reading is wrong. The library is not ignoring hooks: Dulwich does run `pre-commit`, from `.git/hooks`. What it ignores is `core.hooksPath`, so it looked in the empty standard directory, found nothing to run, and proceeded. A policy deployed the way organisations actually deploy policy is invisible to it, while a policy nobody uses any more would have been honoured.
 
 This is also the moment to be clear that client-side hooks were never a security boundary: `git commit --no-verify` skips them, and so does any program that writes a commit object directly. [[hooks-and-policy]] covers where enforcement actually belongs, which is the server. What the hook gives you locally is early feedback, and that is exactly what the library silently removed.
 
@@ -141,13 +141,13 @@ $ git -C eol cat-file -p HEAD:library.txt | od -c
 $ git -C eol status --short
 ```
 
-`* text=auto` asks Git to store text with line feeds whatever the working tree uses. `windows.txt` is CRLF on disk — `od -c` shows the `\r` before each `\n` — and the blob Git stored for it has none: the conversion happened on the way in.
+`* text=auto` asks Git to store text with line feeds whatever the working tree uses. `windows.txt` is CRLF on disk (`od -c` shows the `\r` before each `\n`) and the blob Git stored for it has none: the conversion happened on the way in.
 
 Now the same operation through the library. `library.txt` is written with the same CRLF bytes, staged by the library, committed by the library, and the blob that came out still has its carriage returns.
 
 Two files in one repository, with one attributes file that applies to both, stored in two different encodings of the same text. And `git status --short` prints nothing at all, because as far as the working tree is concerned everything matches.
 
-The damage shows up later and somewhere else. The next person to touch `library.txt` with Git has their editor save LF, Git normalises on checkin, and the diff is the entire file. [[attributes-and-portability]] is the module for the conversion rules themselves; the lesson here is narrower — the rules live in `.gitattributes`, but applying them is the implementation's job, and an implementation may simply not.
+The damage shows up later and somewhere else. The next person to touch `library.txt` with Git has their editor save LF, Git normalises on checkin, and the diff is the entire file. [[attributes-and-portability]] is the module for the conversion rules themselves; the lesson here is narrower: the rules live in `.gitattributes`, but applying them is the implementation's job, and an implementation may simply not.
 
 ## Not everything diverges
 
@@ -170,7 +170,7 @@ GAMMA DELTA
 
 The opposite result, on purpose.
 
-`filters/.gitattributes` applies a clean filter to every `.txt` file, and the filter is `tr a-z A-Z` — crude, but it makes the conversion impossible to miss. The file committed by Git is stored shouting.
+`filters/.gitattributes` applies a clean filter to every `.txt` file, and the filter is `tr a-z A-Z`: crude, but it makes the conversion impossible to miss. The file committed by Git is stored shouting.
 
 Stage and commit a second file with the library, and it is stored shouting too. Dulwich ran the clean filter: it read the attributes, found `filter=upper`, looked up `filter.upper.clean` in the configuration, and ran the program.
 
@@ -199,7 +199,7 @@ the script exit 0
 
 `local.env` is listed in `.gitignore`. Ask Git to stage it and you get a refusal you cannot miss: the paths it will not add, a hint telling you `-f` exists, a second hint telling you how to turn the first one off, and exit 1. Short status stays empty.
 
-Ask the library to stage it and the call returns normally. No exception, no return value to inspect, and the index afterwards holds exactly what it held before — the ignore rule was honoured. The script exits 0.
+Ask the library to stage it and the call returns normally. No exception, no return value to inspect, and the index afterwards holds exactly what it held before: the ignore rule was honoured. The script exits 0.
 
 Both implementations did the same correct thing with the file. They gave completely different accounts of it. A caller written as "try to add, catch the exception, report failure" concludes the file was added, because nothing was raised, and goes on to commit a change that is not there. That class of bug survives testing for a long time, because the happy path is genuinely happy.
 
@@ -249,11 +249,11 @@ verified:        the library has no answer to give
 
 This commit object was written by hand, with `git hash-object -t commit -w --stdin`, and the whole of its `gpgsig` header is the sentence *this is not a real signature*. No key was involved anywhere, which is the point: anyone who can write an object can write that header.
 
-`git cat-file -p` shows it sitting in the commit exactly where a real signature would be. `git log --show-signature` hands it to gpg, which says it cannot find valid OpenPGP data. `git verify-commit` exits 1. `%G?` — the format placeholder for signature status — prints `N`, meaning no signature, not "a signature that failed".
+`git cat-file -p` shows it sitting in the commit exactly where a real signature would be. `git log --show-signature` hands it to gpg, which says it cannot find valid OpenPGP data. `git verify-commit` exits 1. `%G?` (the format placeholder for signature status) prints `N`, meaning no signature, not "a signature that failed".
 
 And the library reports `gpgsig present: True`.
 
-That is not a Dulwich defect; it is an accurate statement about the object. The defect would be in a tool that turns that boolean into a padlock in a user interface, and tools have done exactly that. Verifying a signature means parsing OpenPGP or SSH signature packets, finding the key, checking the trust path, checking expiry and revocation — none of which a repository library is in the business of doing, and none of which the presence of a header tells you anything about.
+That is not a Dulwich defect; it is an accurate statement about the object. The defect would be in a tool that turns that boolean into a padlock in a user interface, and tools have done exactly that. Verifying a signature means parsing OpenPGP or SSH signature packets, finding the key, checking the trust path, checking expiry and revocation, none of which a repository library is in the business of doing, and none of which the presence of a header tells you anything about.
 
 So the authority is an exit status, from a program built for the job: `git verify-commit` for commits, `git verify-tag` for tags. Zero or non-zero, and nothing else is evidence. [[signing-and-releases]] is where the signing side of this lives.
 
@@ -308,11 +308,11 @@ $ python3 -c "import dulwich.client as c; print([n for n in dir(c) if \"cred\" i
 
 A credential helper is not a plugin and not a library interface. It is an ordinary program on `PATH`, named `git-credential-<something>`, that gets `get`, `store` or `erase` as its first argument and speaks a plain line protocol on its standard input and output. The one here fits in twenty lines of shell and prints what it was asked, so you can watch the conversation.
 
-`git credential fill` is the client side, and it is a command you can run by hand: feed it the attributes you know, get back the attributes plus a username and password. The first run tells the helper the protocol and the host — and nothing else.
+`git credential fill` is the client side, and it is a command you can run by hand: feed it the attributes you know, get back the attributes plus a username and password. The first run tells the helper the protocol and the host, and nothing else.
 
 Then `credential.useHttpPath` is turned on and the same request is made again, and this time the helper is told the path as well. That one setting is the difference between one credential for a whole host and a different credential for each repository on it, and Git's default is the former.
 
-Which brings the lesson back to libraries. Dulwich's HTTP client has `get_credentials_from_store` and `DEFAULT_GIT_CREDENTIALS_PATHS`, and that pair of names is the complete story: it can read the file that the `credential-store` helper writes — a plain-text file, which is why most people do not use that helper — and it does not speak the protocol. A credential in a system keychain, or minted on demand by a helper that calls an API, does not exist as far as it is concerned, and neither does the `useHttpPath` rule.
+Which brings the lesson back to libraries. Dulwich's HTTP client has `get_credentials_from_store` and `DEFAULT_GIT_CREDENTIALS_PATHS`, and that pair of names is the complete story: it can read the file that the `credential-store` helper writes (a plain-text file, which is why most people do not use that helper) and it does not speak the protocol. A credential in a system keychain, or minted on demand by a helper that calls an API, does not exist as far as it is concerned, and neither does the `useHttpPath` rule.
 
 None of which needs reimplementing, because `git credential fill` is right there and will answer for whatever helper is configured. [[configuration-and-credentials]] covers the helpers themselves.
 
@@ -338,7 +338,7 @@ verify-commit exit 1
 
 Four questions came up in this lesson that a library answered differently from Git, and all four have a Git command that answers them cheaply and exactly.
 
-`git check-ignore -v` says whether a path is ignored, and when it is, names the file, the line number and the rule that decided it — exit 0 when it matched, exit 1 when nothing did. That is more than an ignored-or-not boolean: it is the explanation a user needs when the answer surprises them.
+`git check-ignore -v` says whether a path is ignored, and when it is, names the file, the line number and the rule that decided it: exit 0 when it matched, exit 1 when nothing did. That is more than an ignored-or-not boolean: it is the explanation a user needs when the answer surprises them.
 
 `git check-attr` says what attributes apply to a path after every `.gitattributes` in the hierarchy has had its say, and `-a` lists all of them rather than the ones you named.
 
@@ -346,7 +346,7 @@ Four questions came up in this lesson that a library answered differently from G
 
 `git credential fill` resolves a credential through whatever helper is configured, without your program knowing what that helper is.
 
-Every one of them is a small program with a stable, parseable output and a meaningful exit status, and the batch reasoning from the previous lesson applies: ask many questions of one process where the command supports it, and gate the library behind the answers. Use the library for the work it is good at — walking objects in memory, in your own language, without a process per question — and ask Git the questions where being wrong is expensive.
+Every one of them is a small program with a stable, parseable output and a meaningful exit status, and the batch reasoning from the previous lesson applies: ask many questions of one process where the command supports it, and gate the library behind the answers. Use the library for the work it is good at (walking objects in memory, in your own language, without a process per question) and ask Git the questions where being wrong is expensive.
 
 ## What the manual says
 
@@ -391,15 +391,15 @@ DESCRIPTION
 
 Five passages.
 
-`git-config(1)` on `core.hooksPath`: by default Git looks in `$GIT_DIR/hooks`, and this points it somewhere else, with `/etc/git/hooks` as the example — which tells you what it is for, a hook directory managed outside the clone.
+`git-config(1)` on `core.hooksPath`: by default Git looks in `$GIT_DIR/hooks`, and this points it somewhere else, with `/etc/git/hooks` as the example, which tells you what it is for, a hook directory managed outside the clone.
 
 `gitattributes(5)` on `text=auto`: Git decides by itself whether the file is text or binary, and if it is text **and the file was not already in Git with CRLF endings**, line endings are converted on checkin and checkout. The clause in the middle is the one that catches people, and it is why the file the library committed with its carriage returns will keep them.
 
-`gitcredentials(7)` on helpers: external programs from which Git can request both usernames and passwords, typically interfacing with secure storage provided by the operating system, or generating credentials for certain servers through an API. External programs — not plugins, not a library.
+`gitcredentials(7)` on helpers: external programs from which Git can request both usernames and passwords, typically interfacing with secure storage provided by the operating system, or generating credentials for certain servers through an API. External programs: not plugins, not a library.
 
 `git-config(1)` on `credential.useHttpPath`: when acquiring credentials, consider the path component of an HTTP or HTTPS URL to be important. Defaults to false.
 
-And `git-verify-commit(1)`: validates the GPG signature created by `git commit -S` on the commit objects given on the command line. Validates, singular and specific — that is the sentence to point at when somebody suggests checking for the header instead.
+And `git-verify-commit(1)`: validates the GPG signature created by `git commit -S` on the commit objects given on the command line. Validates, singular and specific: that is the sentence to point at when somebody suggests checking for the header instead.
 
 The next lesson puts all of this into one small service: a repository-inspection endpoint built on the subprocess harness, with the paths and revisions it is given treated as input from a stranger.
 
@@ -455,7 +455,7 @@ title: Store the same bytes twice and compare the blobs
 goal: |
   `~/lab/embedding-git/lineendings` holds the `eol` repository, whose `.gitattributes` asks for `* text=auto`. `windows.txt` was written with CRLF line endings and committed by Git.
 
-  Write `copy.txt` in that repository with exactly the same bytes as `windows.txt` was written with — `alpha`, carriage return, line feed, `beta`, carriage return, line feed — then stage and commit it with the library, and compare what the two implementations stored. Write four files in the lab directory:
+  Write `copy.txt` in that repository with exactly the same bytes as `windows.txt` was written with (`alpha`, carriage return, line feed, `beta`, carriage return, line feed), then stage and commit it with the library, and compare what the two implementations stored. Write four files in the lab directory:
 
   - `gitsize.txt`: the size in bytes of the blob Git stored for `windows.txt`;
   - `libsize.txt`: the size in bytes of the blob the library stored for `copy.txt`;
@@ -551,7 +551,7 @@ goal: |
 
   Answer four questions by asking Git rather than reimplementing anything. Write four files in the lab directory:
 
-  - `rule.txt`: the part of `git check-ignore -v local.env` before the tab, run in the `ignored` repository — the file, line and pattern that decided it;
+  - `rule.txt`: the part of `git check-ignore -v local.env` before the tab, run in the `ignored` repository (the file, line and pattern that decided it);
   - `attr.txt`: the whole line `git check-attr text` prints for `windows.txt` in the `eol` repository;
   - `told.txt`: two lines, how many attributes the helper was told about on a `git credential fill` for `https://example.invalid/team/project.git` before `credential.useHttpPath` is turned on, and then after;
   - `cred.txt`: the password line that `git credential fill` returned.
@@ -603,7 +603,7 @@ options:
   - text: "The hook was not executable, and Git reported the failure while the library ignored it"
   - text: "`core.hooksPath` applies only to server-side hooks, so neither implementation should have run it"
 explain: |
-  The distinction matters because the obvious answer is the wrong one. Dulwich does run `pre-commit`, `commit-msg` and `post-commit` — from the standard location. What it does not implement is the one variable that moves that location, which is precisely the mechanism an organisation uses to ship a reviewed hook directory to every clone. So the policy that is actually deployed is invisible, and a policy nobody uses any more would have been honoured. Worth remembering alongside the larger point: client-side hooks are feedback, not enforcement, since `git commit --no-verify` skips them too. Enforcement lives on the server.
+  The distinction matters because the obvious answer is the wrong one. Dulwich does run `pre-commit`, `commit-msg` and `post-commit`, from the standard location. What it does not implement is the one variable that moves that location, which is precisely the mechanism an organisation uses to ship a reviewed hook directory to every clone. So the policy that is actually deployed is invisible, and a policy nobody uses any more would have been honoured. Worth remembering alongside the larger point: client-side hooks are feedback, not enforcement, since `git commit --no-verify` skips them too. Enforcement lives on the server.
 ```
 
 ```quiz
@@ -612,35 +612,35 @@ question: "Under `* text=auto`, Git stored a CRLF file as 11 bytes with line fee
 options:
   - text: "The repository now holds two encodings of the same kind of text; it shows the next time Git touches the second file, as a diff of every line"
     correct: true
-  - text: "Nothing — `text=auto` only affects checkout, so both blobs are correct and will be converted on the way out"
+  - text: "Nothing: `text=auto` only affects checkout, so both blobs are correct and will be converted on the way out"
   - text: "The second file is corrupt and Git will refuse to check it out"
   - text: "`git status` is wrong; it should be reporting the second file as modified immediately"
 explain: |
-  Both blobs are valid objects and `git status` is telling the truth: the working tree matches what was stored, because what was stored is what was on disk. The inconsistency is between the two files, not between the index and the tree. When somebody next edits the library's file with an editor that saves line feeds and stages it with Git, normalisation finally happens and the whole file appears to change. Note the clause in the manual that makes this sticky: conversion on checkin happens if the file was *not already in Git with CRLF endings* — so having stored it once wrong, Git will politely leave it wrong.
+  Both blobs are valid objects and `git status` is telling the truth: the working tree matches what was stored, because what was stored is what was on disk. The inconsistency is between the two files, not between the index and the tree. When somebody next edits the library's file with an editor that saves line feeds and stages it with Git, normalisation finally happens and the whole file appears to change. Note the clause in the manual that makes this sticky: conversion on checkin happens if the file was *not already in Git with CRLF endings*, so having stored it once wrong, Git will politely leave it wrong.
 ```
 
 ```quiz
 id: compat-header-vs-signature
 question: "A commit object contains a `gpgsig` header. Which statement is true?"
 options:
-  - text: "Nothing yet — anyone who can write an object can write that header; only the exit status of `git verify-commit` is evidence"
+  - text: "Nothing yet: anyone who can write an object can write that header; only the exit status of `git verify-commit` is evidence"
     correct: true
   - text: "The commit is signed, though the key may be unknown locally"
   - text: "The commit is signed and valid, since Git refuses to store a commit whose signature does not verify"
   - text: "The header proves the committer had a key, even if the signature has since expired"
 explain: |
-  The commit in this lesson was written with `git hash-object -t commit -w --stdin` and its entire signature is an English sentence; Git stored it without complaint, because object writing does not validate headers. The library accurately reports that the header is present, which is a statement about bytes and not about trust. Verification means parsing the signature packets, finding the key, and checking the trust path, expiry and revocation — `git verify-commit` for commits and `git verify-tag` for tags, with the exit status as the answer. A padlock drawn from `commit.gpgsig is not None` is a lie told confidently.
+  The commit in this lesson was written with `git hash-object -t commit -w --stdin` and its entire signature is an English sentence; Git stored it without complaint, because object writing does not validate headers. The library accurately reports that the header is present, which is a statement about bytes and not about trust. Verification means parsing the signature packets, finding the key, and checking the trust path, expiry and revocation: `git verify-commit` for commits and `git verify-tag` for tags, with the exit status as the answer. A padlock drawn from `commit.gpgsig is not None` is a lie told confidently.
 ```
 
 ```quiz
 id: compat-silence-is-not-success
 question: "`git add` on an ignored path prints a refusal and exits 1. The library's `add` on the same path returns normally and stages nothing. Which habit does this argue for?"
 options:
-  - text: "After a library call that was supposed to change something, assert that it changed — read the index or the id back rather than treating the absence of an exception as success"
+  - text: "After a library call that was supposed to change something, assert that it changed: read the index or the id back rather than treating the absence of an exception as success"
     correct: true
   - text: "Wrap every library call in a try block, since the exception is the only reliable signal"
   - text: "Call `git add` through a subprocess for every staging operation, because library staging cannot be trusted"
   - text: "Disable `.gitignore` handling in the library so that both implementations behave identically"
 explain: |
-  Both implementations honoured the ignore rule, so neither is wrong about the file; they disagree about how much to say. A caller written as "call it, catch the exception, otherwise report success" concludes the file was staged and goes on to commit a change that is not in the commit — a bug that survives testing for a long time, because the happy path really is happy. The fix is cheap and general: after staging, read the index; after committing, compare the id; after writing a ref, read it back. The exception is a signal, not the signal.
+  Both implementations honoured the ignore rule, so neither is wrong about the file; they disagree about how much to say. A caller written as "call it, catch the exception, otherwise report success" concludes the file was staged and goes on to commit a change that is not in the commit, a bug that survives testing for a long time, because the happy path really is happy. The fix is cheap and general: after staging, read the index; after committing, compare the id; after writing a ref, read it back. The exception is a signal, not the signal.
 ```

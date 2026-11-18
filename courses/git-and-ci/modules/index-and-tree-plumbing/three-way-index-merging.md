@@ -1,7 +1,7 @@
 ---
 id: three-way-index-merging
 title: "Three-way index merging"
-summary: "A merge is three trees read into one index, a file-level merge for every path that both sides touched, and a commit with two parents. This lesson performs one that way, with `git read-tree -m`, `git merge-file` and `git merge-index git-merge-one-file`, in an index and a working tree of its own — so the repository it merges is never touched until the last command names the result."
+summary: "A merge is three trees read into one index, a file-level merge for every path that both sides touched, and a commit with two parents. This lesson performs one that way, with `git read-tree -m`, `git merge-file` and `git merge-index git-merge-one-file`, in an index and a working tree of its own, so the repository it merges is never touched until the last command names the result."
 minutes: 100
 objectives:
   - "Find the three inputs of a merge: the merge base, ours and theirs"
@@ -26,7 +26,7 @@ resources:
     url: https://git-scm.com/docs/git-merge-one-file
     kind: reference
     note: "The helper `merge-index` runs, and the seven arguments it is handed."
-  - title: "Git Internals — Plumbing and Porcelain"
+  - title: "Git Internals: Plumbing and Porcelain"
     url: https://git-scm.com/book/en/v2/Git-Internals-Plumbing-and-Porcelain
     kind: article
     note: "Where `git merge` stops being one command."
@@ -96,9 +96,9 @@ $ GIT_INDEX_FILE=../m git ls-files -u
 
 `git read-tree -m` with three trees is the merge. It walked the three of them together and, for each path, did what it could:
 
-- `notes.md`: unchanged on our side, changed on theirs, so their version wins and it goes in at **stage 0** — resolved.
+- `notes.md`: unchanged on our side, changed on theirs, so their version wins and it goes in at **stage 0**, resolved.
 - `bakery/cakes.md`: absent from the base and from theirs, present on ours, so ours goes in at stage 0.
-- `hours.md` and `gate.md`: changed on both sides, so `read-tree` does not even look at the content. It writes all three versions, at **stages 1, 2 and 3** — base, ours, theirs — and leaves them for someone else.
+- `hours.md` and `gate.md`: changed on both sides, so `read-tree` does not even look at the content. It writes all three versions, at **stages 1, 2 and 3** (base, ours, theirs) and leaves them for someone else.
 
 That is the whole of `read-tree -m`'s cleverness, and it is deliberately shallow: it compares object names, never bytes. A path whose two sides have the same object name is not a conflict; anything else both sides touched is one. Rename detection, directory renames and the rest of what [[merge-engine]] does are built on top of this, not inside it.
 
@@ -132,7 +132,7 @@ The bakery opens at six.
 The mill opens at eight.
 ```
 
-`git merge-file` takes three *files* — ours, base, theirs, in that order — and merges them with the same algorithm `diff3` uses. Our change to the first line and their change to the third do not overlap, so both survive, and the exit status is 0.
+`git merge-file` takes three *files* (ours, base, theirs, in that order) and merges them with the same algorithm `diff3` uses. Our change to the first line and their change to the third do not overlap, so both survive, and the exit status is 0.
 
 Note the argument order: ours first, base in the middle. It reads oddly until you remember that the first file is the one `merge-file` would write into if you left off `-p`.
 
@@ -151,7 +151,7 @@ The gate is painted red.
 >>>>>>> ../theirs-gate
 ```
 
-Changes to the same line cannot both survive. `merge-file` writes conflict markers and exits with the **number of conflicts** — 1 here — which is its whole reporting mechanism. An exit status above 127 means something else went wrong.
+Changes to the same line cannot both survive. `merge-file` writes conflict markers and exits with the **number of conflicts** (1 here), which is its whole reporting mechanism. An exit status above 127 means something else went wrong.
 
 The markers are labelled with the file names it was given, which inside a script are temporary files with unhelpful names.
 
@@ -173,7 +173,7 @@ The gate is painted red.
 >>>>>>> theirs
 ```
 
-`-L` fixes that: three labels, in the same order as the three files. `--diff3` adds the base between them, so you can see not just what the two sides say but what they both changed *from* — which is usually the fastest way to work out which one is right.
+`-L` fixes that: three labels, in the same order as the three files. `--diff3` adds the base between them, so you can see not just what the two sides say but what they both changed *from*, which is usually the fastest way to work out which one is right.
 
 ```console runnable
 $ git merge-file -p --ours ../ours-gate ../base-gate ../theirs-gate
@@ -187,11 +187,11 @@ The gate is painted blue.
 The gate is painted red.
 ```
 
-And when a human is not available, `--ours`, `--theirs` and `--union` resolve every conflict hunk mechanically instead of marking it. These are what the `ours`, `theirs` and `union` merge drivers in `.gitattributes` are made of — [[attributes-and-portability]] is where you tell Git to use them for a path.
+And when a human is not available, `--ours`, `--theirs` and `--union` resolve every conflict hunk mechanically instead of marking it. These are what the `ours`, `theirs` and `union` merge drivers in `.gitattributes` are made of. [[attributes-and-portability]] is where you tell Git to use them for a path.
 
 ## Doing the whole thing in a sandbox
 
-`git merge-index` runs a program once per unmerged path, handing it the three object names, the path and the three modes. `git-merge-one-file` is the program Git ships for that: it unpacks the three blobs, runs `git merge-file`, writes the result into the working tree and — when the merge came out clean — stages it.
+`git merge-index` runs a program once per unmerged path, handing it the three object names, the path and the three modes. `git-merge-one-file` is the program Git ships for that: it unpacks the three blobs, runs `git merge-file`, writes the result into the working tree and, when the merge came out clean, stages it.
 
 Which means it needs a working tree. So give it one that is not yours:
 
@@ -213,7 +213,7 @@ bakery
 notes.md
 ```
 
-Three environment variables and an empty directory. `GIT_DIR` says which repository, `GIT_WORK_TREE` says which directory the files go in, `GIT_INDEX_FILE` says which index to use — and none of them is the repository's own. `git checkout-index -a -f` populated the sandbox with everything the index could write, which is the two resolved paths only: unmerged entries have no single content, so they are skipped.
+Three environment variables and an empty directory. `GIT_DIR` says which repository, `GIT_WORK_TREE` says which directory the files go in, `GIT_INDEX_FILE` says which index to use, and none of them is the repository's own. `git checkout-index -a -f` populated the sandbox with everything the index could write, which is the two resolved paths only: unmerged entries have no single content, so they are skipped.
 
 ```console runnable
 $ git merge-index -o git-merge-one-file -a
@@ -246,7 +246,7 @@ $ git ls-files -u
 100644 69863b09b0e5e6fbad66c7eeacdcfd03967f740a 3	gate.md
 ```
 
-`-a` means every unmerged path, and `-o` means carry on past a failure instead of stopping at the first. Both ran: `hours.md` merged cleanly and was written **and staged** — it is at stage 0 now and gone from `git ls-files -u` — while `gate.md` conflicted, was written with markers, and kept its three stages. `merge-index` then exits 128 with `fatal: merge program failed`, because at least one path failed.
+`-a` means every unmerged path, and `-o` means carry on past a failure instead of stopping at the first. Both ran: `hours.md` merged cleanly and was written **and staged** (it is at stage 0 now and gone from `git ls-files -u`) while `gate.md` conflicted, was written with markers, and kept its three stages. `merge-index` then exits 128 with `fatal: merge program failed`, because at least one path failed.
 
 That is the state `git merge` leaves you in after a conflict, assembled from parts.
 
@@ -324,7 +324,7 @@ error: Entry 'gate.md' not uptodate. Cannot merge.
 
 A three-way `read-tree -m` refuses to run against an index whose entries are not up to date with respect to the working tree, with `error: Entry 'gate.md' not uptodate. Cannot merge.` and exit status 128. The index here was filled from a tree a moment ago and has no stat information at all, so every entry looks suspicious.
 
-The protection is real: `read-tree -m` is allowed to overwrite working-tree files when it is used with `-u`, and it will not do that while there is any chance those files hold work nobody has saved. The way out is the one used above — give it an index that starts empty, in a directory of its own, where there is nothing to lose.
+The protection is real: `read-tree -m` is allowed to overwrite working-tree files when it is used with `-u`, and it will not do that while there is any chance those files hold work nobody has saved. The way out is the one used above: give it an index that starts empty, in a directory of its own, where there is nothing to lose.
 
 ## Practice
 
@@ -334,7 +334,7 @@ title: Read three trees into one index
 goal: |
   Work in `~/lab/index-and-tree-plumbing/mergestages/book`, where `main` and `night` have diverged.
 
-  Using an index of your own at `../m` — never the repository's — read the merge base, `main` and `night` into it, and then write three files beside the book:
+  Using an index of your own at `../m` (never the repository's), read the merge base, `main` and `night` into it, and then write three files beside the book:
 
   - `../unmerged.txt`: everything `git ls-files -u` reports from that index;
   - `../resolved.txt`: just the paths that came out at stage 0, one per line, in the order the index lists them;
@@ -446,7 +446,7 @@ title: Run the merge driver over a sandbox
 goal: |
   Work in `~/lab/index-and-tree-plumbing/mergedrive/book`.
 
-  Build the merged index at `../m`, make an empty directory `../work`, and run the whole merge there with `GIT_DIR`, `GIT_WORK_TREE` and `GIT_INDEX_FILE` — never touching the book's own index or working tree. Use `git merge-index` with `git-merge-one-file`, over every unmerged path, carrying on past failures.
+  Build the merged index at `../m`, make an empty directory `../work`, and run the whole merge there with `GIT_DIR`, `GIT_WORK_TREE` and `GIT_INDEX_FILE`, never touching the book's own index or working tree. Use `git merge-index` with `git-merge-one-file`, over every unmerged path, carrying on past failures.
 
   Leave behind, beside the book:
 
@@ -556,7 +556,7 @@ solution: |
 id: merge3-what-read-tree-compares
 question: "Why does `git read-tree -m` leave `hours.md` at three stages even though the two sides changed different lines?"
 options:
-  - text: "It compares object names, never content — two different object names on the two sides is all it looks at"
+  - text: "It compares object names, never content: two different object names on the two sides is all it looks at"
     correct: true
   - text: "Because the file has more than one line"
   - text: "Because neither side matches the base exactly"
@@ -575,7 +575,7 @@ options:
   - text: "The stages are stored in a separate file that `write-tree` cannot read"
   - text: "It can, with `--missing-ok`"
 explain: |
-  Stages exist only in the index; the tree format has no representation for them. That is why conflict resolution always ends in a stage-zero entry, and why a repository can never contain a commit with a conflict in it — the conflict lives in your index until you settle it.
+  Stages exist only in the index; the tree format has no representation for them. That is why conflict resolution always ends in a stage-zero entry, and why a repository can never contain a commit with a conflict in it: the conflict lives in your index until you settle it.
 ```
 
 ```quiz
@@ -586,7 +586,7 @@ options:
     correct: true
   - text: "Two of the three files could not be read"
   - text: "The second file was malformed"
-  - text: "Nothing useful — any non-zero status means it failed"
+  - text: "Nothing useful: any non-zero status means it failed"
 explain: |
   `merge-file` reports the number of conflicts as its exit status, so 0 means it merged cleanly and anything up to 127 is a count. A status above 127 is a real error. A script that wants the merged text regardless, markers and all, simply takes the output and looks at the number to decide what to do next.
 ```
@@ -599,7 +599,7 @@ options:
     correct: true
   - text: "`git merge-index` always works on a copy"
   - text: "The `-o` option keeps the merge out of the working tree"
-  - text: "Nothing — the working tree was modified and then restored"
+  - text: "Nothing: the working tree was modified and then restored"
 explain: |
   Those three variables are the whole trick, and every command in the sandbox inherits them from the environment. The repository supplies the objects; the index and the files live somewhere disposable. Only `git update-ref` at the very end writes something into the repository that another process could see.
 ```

@@ -18,11 +18,11 @@ resources:
   - title: "MDN: Promise.any()"
     url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Promise/any
     kind: reference
-    note: "The combinator that resolves on the first success and ignores rejections — a close cousin of the `Promise.race` timeout pattern here."
+    note: "The combinator that resolves on the first success and ignores rejections, a close cousin of the `Promise.race` timeout pattern here."
   - title: "MDN: Array.prototype.map()"
     url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Array/map
     kind: docs
-    note: "The method that turns a list of inputs into a list of promises — the shape the concurrency-limit helper consumes."
+    note: "The method that turns a list of inputs into a list of promises, the shape the concurrency-limit helper consumes."
 ---
 
 ## Timeout: race the work against a timer
@@ -69,7 +69,7 @@ error: timed out after 10ms
 got: fast result
 ```
 
-The first call races a 100ms job against a 10ms timeout — the timeout wins, so the race rejects and the `catch` prints `timed out after 10ms`. The second races a 5ms job against a 50ms timeout — the work wins, so `fast` is `"fast result"`. The helper is generic: `withTimeout<T>` returns `Promise<T>`, so the timed value keeps its type. `timeout` returns `Promise<never>` because it only ever rejects, and `never` is absorbed by the `T` in the race.
+The first call races a 100ms job against a 10ms timeout: the timeout wins, so the race rejects and the `catch` prints `timed out after 10ms`. The second races a 5ms job against a 50ms timeout: the work wins, so `fast` is `"fast result"`. The helper is generic: `withTimeout<T>` returns `Promise<T>`, so the timed value keeps its type. `timeout` returns `Promise<never>` because it only ever rejects, and `never` is absorbed by the `T` in the race.
 
 ## Retry: loop, catch, re-throw on the last
 
@@ -112,7 +112,7 @@ result: success
 total calls: 3
 ```
 
-`flaky` throws on its first two calls and succeeds on the third. `retry` catches attempts 1 and 2, logs them, and loops; on attempt 3 the call returns and `retry` returns the value. It stopped at 3 calls, not 5 — once `fn` succeeds, `return await fn()` leaves the loop. The `throw err` guard on the last attempt is what makes a genuinely dead operation surface its error instead of vanishing. (Real retries usually add a growing delay between attempts; this is the bare shape.)
+`flaky` throws on its first two calls and succeeds on the third. `retry` catches attempts 1 and 2, logs them, and loops; on attempt 3 the call returns and `retry` returns the value. It stopped at 3 calls, not 5: once `fn` succeeds, `return await fn()` leaves the loop. The `throw err` guard on the last attempt is what makes a genuinely dead operation surface its error instead of vanishing. (Real retries usually add a growing delay between attempts; this is the bare shape.)
 
 ```quiz
 id: ap-timeout-race
@@ -123,7 +123,7 @@ options:
   - "`race` waits for both and returns the faster value"
   - "`race` cancels the slow promise after `ms`"
   - "`race` runs the timer only if `work` has not started"
-explain: "`Promise.race` adopts the first settlement among its inputs. Racing real work against a timer that rejects after `ms` means: if the work is slower than the timer, the timer's rejection wins and you get a timeout error. Note the slow work keeps running in the background — `race` does not cancel it (use an AbortSignal for that)."
+explain: "`Promise.race` adopts the first settlement among its inputs. Racing real work against a timer that rejects after `ms` means: if the work is slower than the timer, the timer's rejection wins and you get a timeout error. Note the slow work keeps running in the background: `race` does not cancel it (use an AbortSignal for that)."
 ```
 
 ## Limiting concurrency
@@ -178,7 +178,7 @@ results: [ 2, 4, 6, 8, 10 ]
 peak concurrency: 2
 ```
 
-Five items, limit 2, so two workers run. Each worker grabs an index (`next++`), awaits the job, and loops for the next free index until all five are done. `results` is filled by index, so it stays in input order: `[ 2, 4, 6, 8, 10 ]`. The `peak` counter — incremented as each job starts, decremented as it finishes — never exceeds **2**, proving the cap held. Raise `limit` to run more at once; set it to `items.length` and you have `Promise.all`.
+Five items, limit 2, so two workers run. Each worker grabs an index (`next++`), awaits the job, and loops for the next free index until all five are done. `results` is filled by index, so it stays in input order: `[ 2, 4, 6, 8, 10 ]`. The `peak` counter (incremented as each job starts, decremented as it finishes) never exceeds **2**, proving the cap held. Raise `limit` to run more at once; set it to `items.length` and you have `Promise.all`.
 
 ```quiz
 id: ap-concurrency-cap
@@ -193,7 +193,7 @@ explain: "Concurrency equals the number of workers, because each worker awaits o
 ```
 
 ```mistakes
-- **Thinking a `Promise.race` timeout cancels the slow work.** It does not — the losing promise keeps running in the background. Pair the timeout with an `AbortSignal` if the work must actually stop.
+- **Thinking a `Promise.race` timeout cancels the slow work.** It does not, the losing promise keeps running in the background. Pair the timeout with an `AbortSignal` if the work must actually stop.
 - **Retrying without a cap.** An unbounded retry on a permanently failing operation loops forever. Always bound the attempts and re-throw on the last.
 - **Retrying non-idempotent work blindly.** Retrying a request that already had an effect (a payment, an insert) can repeat it. Make the operation idempotent or track completion before retrying.
 - **Reaching for `Promise.all` on a huge list.** It starts everything at once. Use a concurrency limit when the number of jobs is large or the target is rate-limited.

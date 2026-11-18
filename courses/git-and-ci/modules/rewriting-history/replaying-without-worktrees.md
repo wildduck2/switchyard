@@ -185,7 +185,7 @@ $ git -C yard.git branch -v
 
 One line, four fields: the word `update`, the full ref name, the new value, the old value. That is exactly the input language of `git update-ref --stdin`, which is the point of the format.
 
-The new commit already exists: `cat-file -t` says it is a commit, and logging it shows the rebuilt stack sitting on top of `main` — including a new copy of the oven commit, because the whole range was rebuilt, not just the tip. Nothing points at any of it yet. `git branch -v` still shows `timer` at its old commit. Until some ref names those commits they are unreachable objects, and a garbage collection will eventually sweep them away.
+The new commit already exists: `cat-file -t` says it is a commit, and logging it shows the rebuilt stack sitting on top of `main`, including a new copy of the oven commit, because the whole range was rebuilt, not just the tip. Nothing points at any of it yet. `git branch -v` still shows `timer` at its old commit. Until some ref names those commits they are unreachable objects, and a garbage collection will eventually sweep them away.
 
 Your hashes will not match the ones printed here. Replay stamps each rebuilt commit with a fresh committer date, so the same replay run a second later produces different hashes.
 
@@ -214,7 +214,7 @@ $ git -C yard.git log --oneline --graph --decorate --all
 * a33e23c Start the yard book
 ```
 
-`update-ref --stdin` read the line, checked that `timer` really was at the old value, and moved it. The graph now shows the rebuilt stack on `main` — and `oven` still sitting on the root commit, pointing at the original commit whose copy is now part of `timer`'s history.
+`update-ref --stdin` read the line, checked that `timer` really was at the old value, and moved it. The graph now shows the rebuilt stack on `main`, and `oven` still sitting on the root commit, pointing at the original commit whose copy is now part of `timer`'s history.
 
 That is the first thing to understand about `--onto` without further options: it rebuilt every commit in the range, but it only proposed an update for the branch you named at the end of the range. Any other branch pointing into that range is left behind.
 
@@ -230,7 +230,7 @@ $ git -C yard.git config get --show-origin user.name
 file:config	Yard Server
 ```
 
-The author and the author date survived; the committer is new. In a bare repository there is no `--global` identity belonging to a person, so the committer is whatever identity the repository itself is configured with — here the `Yard Server` entry written into the repository's own config file, which `--show-origin` confirms came from `file:config`.
+The author and the author date survived; the committer is new. In a bare repository there is no `--global` identity belonging to a person, so the committer is whatever identity the repository itself is configured with: here the `Yard Server` entry written into the repository's own config file, which `--show-origin` confirms came from `file:config`.
 
 This is the same split as every other rewrite: authorship is a record of who wrote the change, the committer line is a record of who produced this particular commit object, and because the committer line is part of the commit, the hash changes with it.
 
@@ -258,13 +258,13 @@ $ git -C yard.git branch -v
   timer 73b9ce9 Time the deck oven
 ```
 
-So the saved proposal is the undo record. Swapping the third and fourth fields turns the line into its own inverse: set `timer` back to the old value, and refuse unless it currently holds the new one. The second `update-ref` run puts the branch back exactly where it was, and the same safety check applies in reverse — if anything else had moved `timer` in the meantime, the undo would have been rejected rather than silently clobbering it.
+So the saved proposal is the undo record. Swapping the third and fourth fields turns the line into its own inverse: set `timer` back to the old value, and refuse unless it currently holds the new one. The second `update-ref` run puts the branch back exactly where it was, and the same safety check applies in reverse: if anything else had moved `timer` in the meantime, the undo would have been rejected rather than silently clobbering it.
 
 Keep the output of every `--ref-action=print` run. On a server it is the only record you have.
 
 ## Advancing the base instead of the topic
 
-`--advance <branch>` asks a different question. Instead of moving the topic onto the base, it rebuilds the range and moves the branch you name to the result — the server-side equivalent of fast-forwarding a trunk with somebody's work.
+`--advance <branch>` asks a different question. Instead of moving the topic onto the base, it rebuilds the range and moves the branch you name to the result, the server-side equivalent of fast-forwarding a trunk with somebody's work.
 
 ```console runnable
 $ git -C yard.git replay --advance main --ref-action=print main..sign > advance.txt
@@ -363,7 +363,7 @@ $ git -C yard.git branch -v
   timer fa5075e Time the deck oven
 ```
 
-The error names the first ref whose value did not match and reports both values: it is at one commit but the file expected another. Notice what did not happen — `review` was not created, even though its line was perfectly valid and came first. The whole batch was rolled back.
+The error names the first ref whose value did not match and reports both values: it is at one commit but the file expected another. Notice what did not happen: `review` was not created, even though its line was perfectly valid and came first. The whole batch was rolled back.
 
 That check is the same idea as a lease on a force push, moved down into the plumbing. A `create` line fails if the ref already exists, an `update` line fails if the old value does not match, and a `delete` line can also carry an expected old value. Scripts that move refs on a server should always write the old value; the alternative is a race with whoever pushed a second ago.
 
@@ -385,7 +385,7 @@ $ git -C yard.git log --oneline -1 gate
 28f03d1 Move the delivery run to seven
 ```
 
-Read that carefully, because it is the sharpest edge in this command. The replay printed nothing at all — not a conflict report, not an error message, not a single byte on either stream — and exited with status 1. The branch was not touched.
+Read that carefully, because it is the sharpest edge in this command. The replay printed nothing at all (not a conflict report, not an error message, not a single byte on either stream) and exited with status 1. The branch was not touched.
 
 So a script that pipes `git replay` straight into `git update-ref --stdin` and ignores the exit status does not break anything, but it silently does nothing and reports success. Check the status.
 
@@ -450,7 +450,7 @@ options:
   - "Replay runs as the server user, which has permission to write the refs"
   - "Replay creates a temporary worktree and removes it afterwards"
   - "Replay only moves refs and does not create any commits"
-explain: "Rebase checks each commit out and uses the index and the worktree to build the result. Replay does the same merges in memory and writes the new commits directly, so a repository with no worktree is not a problem — until there is a conflict, which is the one thing it cannot resolve without files on disk."
+explain: "Rebase checks each commit out and uses the index and the worktree to build the result. Replay does the same merges in memory and writes the new commits directly, so a repository with no worktree is not a problem, until there is a conflict, which is the one thing it cannot resolve without files on disk."
 ```
 
 ```quiz
@@ -474,7 +474,7 @@ options:
   - "It is deleted, because its commit was rewritten"
   - "It moves with timer, because its commit is in the range"
   - "The replay refuses to run until oven is moved first"
-explain: "Every commit in the range is rebuilt, but only the branch at the tip is proposed for update. The old oven commit is still there with a branch on it, and the duplicate is in timer's history — which is why --contained exists."
+explain: "Every commit in the range is rebuilt, but only the branch at the tip is proposed for update. The old oven commit is still there with a branch on it, and the duplicate is in timer's history, which is why --contained exists."
 ```
 
 ```quiz
@@ -581,7 +581,7 @@ goal: |
 hints:
   - 'Redirect only the error stream into refused.txt, with 2>.'
   - 'echo $? > status.txt records the status of the command that just ran, so run it on the same line.'
-  - 'Do not fix the file first — the refusal is the point of the task.'
+  - 'Do not fix the file first. The refusal is the point of the task.'
 setup: |
   REPLAY_DIR=/home/learner/lab/rewriting-history/stale
   REPLAY_SHAPE=raced
@@ -616,7 +616,7 @@ title: Report a replay that cannot finish
 goal: |
   `~/lab/rewriting-history/conflict/` holds the bare repository. The `gate` branch rewrites the same line of `yard.md` that `main` rewrote, so rebuilding it on `main` is a conflict.
 
-  Try it anyway, with `--ref-action=print`. Put everything the command writes into `out.txt` — both streams — and its exit status into `status.txt`.
+  Try it anyway, with `--ref-action=print`. Put everything the command writes into `out.txt`, both streams, and its exit status into `status.txt`.
 
   This is what a server-side script has to cope with, so nothing may be left changed afterwards.
 hints:

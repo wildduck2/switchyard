@@ -1,7 +1,7 @@
 ---
 id: repairing-objects-and-packs
 title: "Repairing objects and packs"
-summary: "Damage in a repository is either in something Git can rebuild or in something only a backup can give back. This lesson takes a store with one pack and three loose objects, breaks each of the three layers in turn — the pack data, a loose object, the pack index — and repairs them with `git index-pack`, a drop-in copy and `git hash-object`, checking the backup before trusting it and proving each repair byte for byte."
+summary: "Damage in a repository is either in something Git can rebuild or in something only a backup can give back. This lesson takes a store with one pack and three loose objects, breaks each of the three layers in turn (the pack data, a loose object, the pack index) and repairs them with `git index-pack`, a drop-in copy and `git hash-object`, checking the backup before trusting it and proving each repair byte for byte."
 minutes: 95
 objectives:
   - "Read `git verify-pack -v` output: the object list, the delta rows and the chain-length statistics"
@@ -52,7 +52,7 @@ $ git log --oneline | wc -l
 13
 ```
 
-Forty-three objects in one pack, three loose on top of it from a commit made after the repack, thirteen commits of history. Beside it, at `../backup`, is a copy of the whole directory taken while nothing was running — the kind of backup a nightly file copy produces, with the identical pack inside it.
+Forty-three objects in one pack, three loose on top of it from a commit made after the repack, thirteen commits of history. Beside it, at `../backup`, is a copy of the whole directory taken while nothing was running, the kind of backup a nightly file copy produces, with the identical pack inside it.
 
 Three layers can break here, and they are not equally serious. The pack index is derived from the pack and can be rebuilt. A loose object file is the only copy of that object's bytes. The pack data is the only copy of forty-three of them. Each one gets broken and repaired below.
 
@@ -83,7 +83,7 @@ chain length = 1: 4 objects
 status 0
 ```
 
-`git verify-pack -v` lists every object in the pack. The columns are the object name, its type, its size when expanded, the number of bytes it takes in the pack, and its offset. Most rows stop there. A row with two extra columns is a delta: the depth of its delta chain and the object it is a delta against — four of them here, all trees, each twenty-five bytes expanded into thirty-eight bytes of instructions against another tree.
+`git verify-pack -v` lists every object in the pack. The columns are the object name, its type, its size when expanded, the number of bytes it takes in the pack, and its offset. Most rows stop there. A row with two extra columns is a delta: the depth of its delta chain and the object it is a delta against (four of them here, all trees, each twenty-five bytes expanded into thirty-eight bytes of instructions against another tree).
 
 `-s` prints only the summary: thirty-nine objects stored whole and four at chain length one. A deep chain is slower to read, which is what [[packs-and-performance]] spends its repack settings on; here the numbers only matter as a before picture.
 
@@ -123,7 +123,7 @@ status 128
 
 Eight bytes overwritten in the middle of the pack, and three commands tell three different stories.
 
-`git verify-pack` fails at the first object it cannot inflate: it names the offset, says the pack is bad, and exits 1. `git fsck` is broader — it reports the trailing checksum mismatch first, then the CRC mismatch for the object at that offset, then the inflate failure, then everything downstream that cannot be reached — and exits 6. The exit status is a bit field, and a damaged pack sets different bits than the missing and malformed objects of the previous lesson; a script that cares should test for non-zero, not for a number.
+`git verify-pack` fails at the first object it cannot inflate: it names the offset, says the pack is bad, and exits 1. `git fsck` is broader. It reports the trailing checksum mismatch first, then the CRC mismatch for the object at that offset, then the inflate failure, then everything downstream that cannot be reached, and exits 6. The exit status is a bit field, and a damaged pack sets different bits than the missing and malformed objects of the previous lesson; a script that cares should test for non-zero, not for a number.
 
 `git log` is the one to watch. It prints five commits and then dies. Nothing warned anybody before this: the repository worked for every command that did not happen to need the bytes at offset 768. Damage in a pack is silent until something reads it, which is the argument for running a check on a schedule rather than when somebody complains.
 
@@ -168,7 +168,7 @@ $ git log --oneline | wc -l
 13
 ```
 
-Remove the damaged three files, copy the backup's three in, and the repository is whole: the pack verifies, `git fsck` is silent, and the full thirteen commits read again. The `.rev` file is derived, like the index — copying it saves Git from writing it again, and deleting it would have cost nothing.
+Remove the damaged three files, copy the backup's three in, and the repository is whole: the pack verifies, `git fsck` is silent, and the full thirteen commits read again. The `.rev` file is derived, like the index: copying it saves Git from writing it again, and deleting it would have cost nothing.
 
 This works because the repair is at the file level and the object store is content-addressed. There is no merge, no reconstruction and no judgement call: a pack is either the bytes that hash to its name or it is garbage.
 
@@ -195,7 +195,7 @@ $ git show HEAD:ledger.md >/dev/null 2>&1; print "status $?"
 status 128
 ```
 
-Same four bytes of vandalism, this time in the loose object holding the newest version of `ledger.md`. `git fsck` reports it the way the previous lesson's corrupt object was reported — an inflate error, an unreadable header, and the connectivity walk calling it missing — and exits 3.
+Same four bytes of vandalism, this time in the loose object holding the newest version of `ledger.md`. `git fsck` reports it the way the previous lesson's corrupt object was reported (an inflate error, an unreadable header, and the connectivity walk calling it missing) and exits 3.
 
 ## The repair that does nothing
 
@@ -213,7 +213,7 @@ status 1
 
 This is the trap. Asking the backup for the object and writing it into the damaged repository prints the right object name, and changes nothing: `git fsck` still exits 3, and the file on disk still differs from the backup's copy at byte 13.
 
-`git hash-object -w` hashes its input, sees that an object with that name is already in the store, and does not write. That check is what makes writing objects cheap, and it has no idea the existing file is rubbish — the name is all it compares. Every object-writing command in Git behaves this way, so a repair that only adds the good copy is a repair that never happened.
+`git hash-object -w` hashes its input, sees that an object with that name is already in the store, and does not write. That check is what makes writing objects cheap, and it has no idea the existing file is rubbish: the name is all it compares. Every object-writing command in Git behaves this way, so a repair that only adds the good copy is a repair that never happened.
 
 ## The repair that works
 
@@ -235,7 +235,7 @@ a late entry
 
 Delete the damaged file first, then write the object. Now there is nothing to skip: the file appears, `cmp` finds it identical to the backup's copy, `git fsck` is silent and the content reads back.
 
-The bytes match because both sides are the same object compressed the same way by the same Git. What the check really proves is that the restored object is the one the history asked for — it hashes to the name the tree points at, or `git fsck` would still be complaining.
+The bytes match because both sides are the same object compressed the same way by the same Git. What the check really proves is that the restored object is the one the history asked for: it hashes to the name the tree points at, or `git fsck` would still be complaining.
 
 ## The index is not data
 
@@ -286,7 +286,7 @@ Deleting the pack index blinds the store completely. `git count-objects` reports
 
 `git index-pack` reads the pack, writes the index back, and prints the pack's name. The new file has the same SHA-1 checksum as the one that was deleted, `cmp` says it is byte for byte the same file, and `--verify` confirms the pack and index agree. Thirteen commits again, with no backup involved.
 
-That is the division worth remembering. Indexes, reverse indexes, commit-graphs and multi-pack indexes are derived — any of them can be deleted and rebuilt from the objects. Objects cannot be derived from anything, and for those the only repair is a copy somebody kept.
+That is the division worth remembering. Indexes, reverse indexes, commit-graphs and multi-pack indexes are derived: any of them can be deleted and rebuilt from the objects. Objects cannot be derived from anything, and for those the only repair is a copy somebody kept.
 
 ## Practice
 
@@ -479,7 +479,7 @@ solution: |
 id: repair-hash-object-noop
 question: "A corrupt loose object is still on disk. You pipe the correct content from a verified backup into `git hash-object -w -t blob --stdin`, and it prints exactly the object name you wanted. `git fsck` still reports the object as corrupt. Why?"
 options:
-  - text: "An object with that name already exists, so Git wrote nothing — it compares the name, not the file"
+  - text: "An object with that name already exists, so Git wrote nothing: it compares the name, not the file"
     correct: true
   - text: "The content from the backup differs, so a different object was written"
   - text: "`--stdin` writes to the index, not to the object store"
@@ -492,26 +492,26 @@ explain: |
 id: repair-what-is-derived
 question: "Someone deletes every `.idx`, `.rev` and `commit-graph` file in a repository, keeping the packs and loose objects. What has been lost?"
 options:
-  - text: "Nothing — all three are derived from the objects and can be rebuilt, by `git index-pack` and the commands that wrote them"
+  - text: "Nothing: all three are derived from the objects and can be rebuilt, by `git index-pack` and the commands that wrote them"
     correct: true
   - text: "The packs, since Git cannot read a pack whose index is missing and will garbage-collect it"
   - text: "The delta chains, which have to be recomputed by a full repack"
   - text: "Reachability, which can only be restored from a backup of the index files"
 explain: |
-  Indexes, reverse indexes and graph files are accelerators derived from object data. A repository without them is slow to read and, until the pack index is rebuilt, unable to see inside its packs at all — `git count-objects` even calls the pack garbage — but nothing is gone. Object data is the only thing a backup is really for.
+  Indexes, reverse indexes and graph files are accelerators derived from object data. A repository without them is slow to read and, until the pack index is rebuilt, unable to see inside its packs at all (`git count-objects` even calls the pack garbage) but nothing is gone. Object data is the only thing a backup is really for.
 ```
 
 ```quiz
 id: repair-pack-name
 question: "A damaged pack is replaced by a file of the same name taken from a backup. Why is that safe without comparing contents first?"
 options:
-  - text: "A pack's name is the hash of its contents, so a file with that name either verifies or is itself damaged — and `git verify-pack` says which"
+  - text: "A pack's name is the hash of its contents, so a file with that name either verifies or is itself damaged, and `git verify-pack` says which"
     correct: true
   - text: "Git reconstructs any mismatched objects from the loose object store when it opens the pack"
   - text: "The pack index records the expected pack name, and Git refuses to use a pack that disagrees"
   - text: "Packs are append-only, so an older copy of a pack is always a prefix of a newer one"
 explain: |
-  Pack file names come from a hash over their contents, which is why the backup's copy has the same name as the one it replaces. The copy still gets verified after the swap, and `git fsck` is the final word — but there is no risk of silently pulling in a pack that belongs to a different history.
+  Pack file names come from a hash over their contents, which is why the backup's copy has the same name as the one it replaces. The copy still gets verified after the swap, and `git fsck` is the final word, but there is no risk of silently pulling in a pack that belongs to a different history.
 ```
 
 ```quiz
@@ -524,5 +524,5 @@ options:
   - text: "Only read-only commands notice corruption; writing commands repair it as they go"
   - text: "`git status` verifies the pack checksum on every run, so the damage must be in the index instead"
 explain: |
-  Nothing in Git checks a pack it does not need to read, which is why a repository can appear healthy long after it stopped being so. A periodic `git fsck` — the scheduled maintenance of the earlier lessons in this module — is what turns a silent problem into a dated report, while a verified backup from before the damage still exists.
+  Nothing in Git checks a pack it does not need to read, which is why a repository can appear healthy long after it stopped being so. A periodic `git fsck` (the scheduled maintenance of the earlier lessons in this module) is what turns a silent problem into a dated report, while a verified backup from before the damage still exists.
 ```

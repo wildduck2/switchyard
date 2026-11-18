@@ -1,7 +1,7 @@
 ---
 id: matrices
 title: "Matrices"
-summary: "A `strategy.matrix` turns one job into many, and the expansion is pure arithmetic on the workflow file: a cartesian product, then `exclude`, then `include` — which either adds keys to the combinations it matches or appends a combination of its own. This lesson runs the product, trims it, reads the three things `include` does, selects a single variant with `act --matrix`, and finds the two parts a local runner will not answer for: the scheduling policies `fail-fast` and `max-parallel`, and any variant whose runner label is not Linux. For those it ships a supplied expander and schema check, so a matrix spanning Windows and macOS is verified by arithmetic rather than by a claim that it ran."
+summary: "A `strategy.matrix` turns one job into many, and the expansion is pure arithmetic on the workflow file: a cartesian product, then `exclude`, then `include`, which either adds keys to the combinations it matches or appends a combination of its own. This lesson runs the product, trims it, reads the three things `include` does, selects a single variant with `act --matrix`, and finds the two parts a local runner will not answer for: the scheduling policies `fail-fast` and `max-parallel`, and any variant whose runner label is not Linux. For those it ships a supplied expander and schema check, so a matrix spanning Windows and macOS is verified by arithmetic rather than by a claim that it ran."
 minutes: 115
 objectives:
   - "Declare a matrix over several keys and say how many variants it produces"
@@ -56,7 +56,7 @@ $ act push -W .github/workflows/basic.yml 2>/dev/null | sed -n "s/^\(.basic.buil
 
 `strategy.matrix` is a map of keys to lists, and the job runs once for every combination of their values. The lab's `basic` job declares `node: [20, 22]` and `target: [debug, release]`, which is two times two, and the log shows four runs printing the four pairs.
 
-The arithmetic is worth saying out loud because it is where matrices get out of hand: the number of variants is the **product** of the axis lengths, not their sum. Three operating systems, four language versions and two build types is twenty-four jobs, and if each takes ten minutes you have bought four hours of runner time with eleven lines of YAML. Hosted minutes are also multiplied by platform — a macOS variant costs ten times a Linux one, Windows twice — so the bill is not the product either, it is the weighted product.
+The arithmetic is worth saying out loud because it is where matrices get out of hand: the number of variants is the **product** of the axis lengths, not their sum. Three operating systems, four language versions and two build types is twenty-four jobs, and if each takes ten minutes you have bought four hours of runner time with eleven lines of YAML. Hosted minutes are also multiplied by platform (a macOS variant costs ten times a Linux one, Windows twice), so the bill is not the product either, it is the weighted product.
 
 The second command shows how act names the variants: `[basic/build-1]` through `[basic/build-4]`. The job id in the file is `build`, and each variant gets a suffix. On the hosted service the naming is more helpful, `build (20, debug)`, built from the matrix values; you can set it yourself with `name:` on the job and an expression, which is worth doing for any matrix whose variants are not obvious from a number.
 
@@ -88,11 +88,11 @@ node 22 target release flavour []
 node 24 target release flavour [fresh]
 ```
 
-`exclude` is a list of partial combinations, and any variant matching all the keys one of them names is dropped. The lab's `trimmed` job excludes `{node: 20, target: release}` — one specific pair out of the four — and includes a combination of its own.
+`exclude` is a list of partial combinations, and any variant matching all the keys one of them names is dropped. The lab's `trimmed` job excludes `{node: 20, target: release}` (one specific pair out of the four) and includes a combination of its own.
 
 The expander prints the result, and act's own run agrees with it line for line: `node 20 target debug`, `node 22 target debug`, `node 22 target release`, and `node 24 target release` with `flavour` set to `fresh`. Four variants again, but not the same four.
 
-The order of operations is the part to remember: the product is built, then `exclude` is applied, then `include`. So **`exclude` cannot remove anything `include` adds** — if you exclude `{node: 24}` and then include a combination with `node: 24`, you get the included one. That is not a bug to work around; it is the mechanism by which a specific combination can be pulled back in after a broad exclusion, and reading a strategy block in that order is how you work out what will actually run.
+The order of operations is the part to remember: the product is built, then `exclude` is applied, then `include`. So **`exclude` cannot remove anything `include` adds**: if you exclude `{node: 24}` and then include a combination with `node: 24`, you get the included one. That is not a bug to work around; it is the mechanism by which a specific combination can be pulled back in after a broad exclusion, and reading a strategy block in that order is how you work out what will actually run.
 
 A partial exclude is a broad instrument. `exclude: [{target: release}]` removes every release variant on every node, which is sometimes what you want and sometimes an axis you have accidentally collapsed. If an exclusion is meant to name one combination, name all its keys.
 
@@ -123,13 +123,13 @@ v plum big note=[both-plums] tag=[]
 v plum small note=[both-plums] tag=[every-small]
 ```
 
-`include` is the one part of a matrix that surprises people, because it does different things depending on what it names. The lab's `five` job has a product of two fruits and two sizes — four combinations — and three include entries. The expansion is five variants, and reading them against the entries shows all three behaviours.
+`include` is the one part of a matrix that surprises people, because it does different things depending on what it names. The lab's `five` job has a product of two fruits and two sizes (four combinations) and three include entries. The expansion is five variants, and reading them against the entries shows all three behaviours.
 
-`{fruit: plum, note: both-plums}` names `fruit`, which is a matrix key, and `note`, which is not. There are two combinations with `fruit: plum`, so it **adds the extra key to both of them** and creates nothing. This is how you give one axis value an extra parameter — an extra flag for the old compiler, a longer timeout for the slow platform — without breaking the axis into its own dimension.
+`{fruit: plum, note: both-plums}` names `fruit`, which is a matrix key, and `note`, which is not. There are two combinations with `fruit: plum`, so it **adds the extra key to both of them** and creates nothing. This is how you give one axis value an extra parameter (an extra flag for the old compiler, a longer timeout for the slow platform) without breaking the axis into its own dimension.
 
 `{fruit: fig, size: huge}` names only matrix keys, and no existing combination has `fruit: fig`, so it **appends a new combination**. Note what the appended variant does *not* have: no `note` and no `tag`, because it did not exist when the first entry was applied and does not match the third.
 
-`{size: small, tag: every-small}` adds `tag` to both small combinations — the second behaviour again, on a different axis. The `plum`/`small` variant therefore ends up with both `note` and `tag`, which is the two behaviours composing.
+`{size: small, tag: every-small}` adds `tag` to both small combinations, the second behaviour again, on a different axis. The `plum`/`small` variant therefore ends up with both `note` and `tag`, which is the two behaviours composing.
 
 act's own run confirms the expansion exactly, including the empty brackets where a variant has no `note` or no `tag`. That last detail is the missing-value rule from the previous lesson doing its work inside a matrix: a key that exists on some variants and not others is the empty string where it is absent, with no warning, so a step reading `matrix.flavour` has to tolerate emptiness or guard against it.
 
@@ -148,9 +148,9 @@ max-parallel: unset
 
 `act --list` prints one row for the `build` job, and the matrix is nowhere in it. The listing reports the workflow's **jobs**, and `build` is one job however many times it runs; the expansion happens when the job is executed, not when the plan is printed.
 
-That makes the listing a bad way to estimate what a workflow costs, and the expander is the good way: it prints the variant count, and the two scheduling settings beside it — `fail-fast: true` because that is the default when the key is absent, and `max-parallel: unset`. Those three numbers are what you want before merging a matrix, and all three come from arithmetic on the file.
+That makes the listing a bad way to estimate what a workflow costs, and the expander is the good way: it prints the variant count, and the two scheduling settings beside it (`fail-fast: true` because that is the default when the key is absent, and `max-parallel: unset`). Those three numbers are what you want before merging a matrix, and all three come from arithmetic on the file.
 
-The same gap exists on the hosted service in a different form. The run's page shows the variants once they exist, which is after the workflow has been accepted and the jobs queued — so "how many jobs will this create?" is a question you want answered before the push, and the only way to answer it before the push is to expand the matrix yourself.
+The same gap exists on the hosted service in a different form. The run's page shows the variants once they exist, which is after the workflow has been accepted and the jobs queued, so "how many jobs will this create?" is a question you want answered before the push, and the only way to answer it before the push is to expand the matrix yourself.
 
 ## Running one variant
 
@@ -167,7 +167,7 @@ node 22 target release
 
 This flag accumulates, which is worth contrasting with `--job` from the previous module: repeated `--job` takes the last value, repeated `--matrix` intersects. The practical effect is that a twenty-four variant matrix can be debugged one variant at a time without editing the workflow, which is the main reason to reach for a local runner on a matrix at all.
 
-What the flag cannot do is invent a variant. `--matrix node:26` on this file selects nothing, because the expansion contains no such value, and a run that selects nothing is a run that does nothing — reporting success, as the previous module's lesson on the limits of local execution would predict. Check the value against the expansion before concluding that a variant passes.
+What the flag cannot do is invent a variant. `--matrix node:26` on this file selects nothing, because the expansion contains no such value, and a run that selects nothing is a run that does nothing, reporting success, as the previous module's lesson on the limits of local execution would predict. Check the value against the expansion before concluding that a variant passes.
 
 ## What the scheduling keys promise
 
@@ -193,9 +193,9 @@ starting 3
 
 `fail-fast: true`, the default, means that when one variant fails the service cancels the variants still running and does not start the ones still queued. `fail-fast: false` means every variant runs to its own conclusion whatever its siblings do. The lab's `nofail` job declares `false` and fails its second variant on purpose.
 
-What the local run establishes: all three variants produced their `starting` line — the count is `3` — and the run exited 1. So the work was not cut short, and the failure was reported. That is the observable half.
+What the local run establishes: all three variants produced their `starting` line (the count is `3`) and the run exited 1. So the work was not cut short, and the failure was reported. That is the observable half.
 
-What it does not establish is the cancellation behaviour, and the honest reason is that there is nothing here to cancel. These jobs take milliseconds; a policy about interrupting work in flight cannot be demonstrated on work that is already finished. Nor are the per-variant statuses a local runner reports under a failing matrix something to lean on: the accounting of which siblings were stopped is exactly the part this runner approximates. Read `fail-fast` as a declaration whose effect appears on the service, and test what you can test — that the variants you expect exist, and that a failing one fails the run.
+What it does not establish is the cancellation behaviour, and the honest reason is that there is nothing here to cancel. These jobs take milliseconds; a policy about interrupting work in flight cannot be demonstrated on work that is already finished. Nor are the per-variant statuses a local runner reports under a failing matrix something to lean on: the accounting of which siblings were stopped is exactly the part this runner approximates. Read `fail-fast` as a declaration whose effect appears on the service, and test what you can test: that the variants you expect exist, and that a failing one fails the run.
 
 `max-parallel` is the other half of the same policy, and the lab's `ordered` job sets it to `1`.
 
@@ -211,7 +211,7 @@ variant 2
 variant 3
 ```
 
-With one variant at a time the output is in declaration order — `variant 1`, `variant 2`, `variant 3` — and no sorting was needed to read it, which is itself the demonstration. The reason to set it is rarely speed: it is a shared resource that cannot take the concurrency, a rate limit on something the job talks to, or a database that one variant at a time can own. The reason not to set it is that it makes a matrix take as long as the sum of its parts rather than its slowest part.
+With one variant at a time the output is in declaration order (`variant 1`, `variant 2`, `variant 3`) and no sorting was needed to read it, which is itself the demonstration. The reason to set it is rarely speed: it is a shared resource that cannot take the concurrency, a rate limit on something the job talks to, or a database that one variant at a time can own. The reason not to set it is that it makes a matrix take as long as the sum of its parts rather than its slowest part.
 
 ## A label this machine cannot claim
 
@@ -274,9 +274,9 @@ keys: os=windows-latest has no node
 
 `tools/schema.yml` says what a matrix in this repository is allowed to be: the `labels` the project is prepared to pay for, the `runnable` subset this machine can execute, the keys every variant is `required` to have, and a ceiling on the variant count.
 
-`matrix.py check` expands the matrix and applies all four rules. On `platforms.yml` — three operating systems by two node versions, minus one excluded pair — it reports `declared: 5 variants` and `runnable here: 2 of 5`, with no problems and exit status 0. That pair of numbers is the whole point of this lesson's method: the matrix is verified, and the report says plainly how much of it this machine could have run. Nothing claims the macOS variant passed; the claim is that it is well formed, which is a smaller and true statement.
+`matrix.py check` expands the matrix and applies all four rules. On `platforms.yml` (three operating systems by two node versions, minus one excluded pair) it reports `declared: 5 variants` and `runnable here: 2 of 5`, with no problems and exit status 0. That pair of numbers is the whole point of this lesson's method: the matrix is verified, and the report says plainly how much of it this machine could have run. Nothing claims the macOS variant passed; the claim is that it is well formed, which is a smaller and true statement.
 
-The other two files show the rules biting. `extra/badlabel.yml` uses `ubuntu-18.04`, a label the hosted service retired, and the check names it against the allowed list, reports one problem and exits 1 — a misspelled or retired label is otherwise one of the quietest failures there is, since the job simply queues until the run times out. `extra/nokey.yml` has an `include` entry that appends a combination without the `node` key the schema requires, and the check names both variants that lack it, which is the appended-combination behaviour from earlier in this lesson turning into a real defect.
+The other two files show the rules biting. `extra/badlabel.yml` uses `ubuntu-18.04`, a label the hosted service retired, and the check names it against the allowed list, reports one problem and exits 1: a misspelled or retired label is otherwise one of the quietest failures there is, since the job simply queues until the run times out. `extra/nokey.yml` has an `include` entry that appends a combination without the `node` key the schema requires, and the check names both variants that lack it, which is the appended-combination behaviour from earlier in this lesson turning into a real defect.
 
 A schema like this is cheap and worth having wherever matrices are more than two lines long. It catches a label nobody can claim, a variant missing a parameter its steps will read as empty, and a product that has quietly grown past what you meant to spend.
 
@@ -311,7 +311,7 @@ $ sh ../tools/contract.sh
 
 Then widen an axis the way a well-meaning change does: `yq -i '.jobs.build.strategy.matrix.node += [26]'` adds one value to one list in one file. The suite names the file, says `wanted 4 got 6`, reports five of six and exits 1. `git checkout` puts it back.
 
-Six variants instead of four is a fifty per cent increase in the cost of that job, bought by a one-line edit that looks like nothing in a diff. That is exactly the change a reviewer waves through, and exactly the one a number in a table catches. Keep the table beside the workflows, add a line when you add a matrix, and run it in the pipeline — expansion is arithmetic, so the check costs a second and cannot be flaky.
+Six variants instead of four is a fifty per cent increase in the cost of that job, bought by a one-line edit that looks like nothing in a diff. That is exactly the change a reviewer waves through, and exactly the one a number in a table catches. Keep the table beside the workflows, add a line when you add a matrix, and run it in the pipeline: expansion is arithmetic, so the check costs a second and cannot be flaky.
 
 The next lesson takes the other route out of duplication: instead of running one job many times, it factors the job itself into a reusable workflow or a composite action that several repositories can call. [[testing-in-pipelines]] is where a matrix eventually earns its keep, running the same suite across the versions you promise to support, and [[delivery]] is where the platform axis turns into the artefacts you publish.
 
@@ -321,7 +321,7 @@ title: Work out how many jobs you just asked for
 goal: |
   `~/lab/github-actions/counting` holds the lab: a clone `work` with seven workflows, an `extra` directory, and `../tools` holding the expander and a schema.
 
-  Write `extra/mine.yml`, triggered by `push`, with one job `build` on the literal label `ubuntu-latest`. Give it a matrix of two axes — `lang` with the values `a`, `b` and `c`, and `mode` with `fast` and `slow` — then take out the combination of `c` with `slow`, and add one combination of its own: `lang` `d` with `mode` `slow` and an extra key `note` whose value is `new`. The job's one step prints the language, the mode, and the note in brackets.
+  Write `extra/mine.yml`, triggered by `push`, with one job `build` on the literal label `ubuntu-latest`. Give it a matrix of two axes (`lang` with the values `a`, `b` and `c`, and `mode` with `fast` and `slow`), then take out the combination of `c` with `slow`, and add one combination of its own: `lang` `d` with `mode` `slow` and an extra key `note` whose value is `new`. The job's one step prints the language, the mode, and the note in brackets.
 
   Expand it with the supplied tool, then run it. Write four files in the lab directory, not in the clone:
 
@@ -449,7 +449,7 @@ title: Reject a label no runner will claim
 goal: |
   `~/lab/github-actions/checking` holds the same lab. Its `extra/badlabel.yml` has a matrix over two runner labels, one of which the hosted service retired years ago, and `../tools/schema.yml` lists the labels this repository allows.
 
-  Check that workflow against the schema and record what it says. Then fix the matrix so both labels are ones the schema allows — keeping two of them, so the variant count does not change — and check it again.
+  Check that workflow against the schema and record what it says. Then fix the matrix so both labels are ones the schema allows (keeping two of them, so the variant count does not change) and check it again.
 
   Write four files in the lab directory:
 
@@ -495,7 +495,7 @@ title: Pin two more expansions and then break one
 goal: |
   `~/lab/github-actions/tabling` holds the same lab. `tools/cases.txt` names six workflows, their jobs and the number of variants each should expand to, and `tools/contract.sh` checks every line.
 
-  Two workflows in `extra` are not in the table. Work out how many variants each expands to, add both to the end of the table — the misspelled-label one first — and run the suite. Then widen an axis somewhere else: add one more value to the list in the workflow that limits itself to one variant at a time, run the suite again to see what it says, and put the file back.
+  Two workflows in `extra` are not in the table. Work out how many variants each expands to, add both to the end of the table (the misspelled-label one first) and run the suite. Then widen an axis somewhere else: add one more value to the list in the workflow that limits itself to one variant at a time, run the suite again to see what it says, and put the file back.
 
   Write four files in the lab directory:
 
@@ -551,7 +551,7 @@ options:
   - text: "30 jobs, but the 6 new ones only run when the other axes are at their first values"
   - text: "9 jobs either way, because the axes are matched position by position rather than multiplied"
 explain: |
-  The expansion is the cartesian product, so the count is the product of the axis lengths: three times four times two is twenty-four, and three times five times two is thirty. The edit added one line to one list and six jobs to every push, and that is the arithmetic worth having in your head before you type the line, because nothing in the file or the review warns you — a matrix is the one place in a workflow where a one-word change multiplies the bill. The other wrong answers are each a real misconception. Adding a value does not add a variant; it adds a variant for every combination of everything else. The axes are not zipped together position by position: there is no shortest-axis rule, and an axis with one value is not special, it simply multiplies by one. And every variant is a full, independent job — its own runner, its own empty workspace, its own checkout — so thirty variants is thirty machines started and thirty minutes of billing per minute of work, not one job looping thirty times. The ceiling the hosted service enforces is 256 variants per job, which sounds generous until you notice it is only four axes of four values each.
+  The expansion is the cartesian product, so the count is the product of the axis lengths: three times four times two is twenty-four, and three times five times two is thirty. The edit added one line to one list and six jobs to every push, and that is the arithmetic worth having in your head before you type the line, because nothing in the file or the review warns you: a matrix is the one place in a workflow where a one-word change multiplies the bill. The other wrong answers are each a real misconception. Adding a value does not add a variant; it adds a variant for every combination of everything else. The axes are not zipped together position by position: there is no shortest-axis rule, and an axis with one value is not special, it simply multiplies by one. And every variant is a full, independent job (its own runner, its own empty workspace, its own checkout), so thirty variants is thirty machines started and thirty minutes of billing per minute of work, not one job looping thirty times. The ceiling the hosted service enforces is 256 variants per job, which sounds generous until you notice it is only four axes of four values each.
 ```
 ```quiz
 id: matrix-include-three-behaviours
@@ -563,7 +563,7 @@ options:
   - text: "Two, because naming `fruit: plum` restricts the matrix to the combinations that match"
   - text: "Four, but the note is added to every variant, since `include` applies its extra keys to the whole matrix"
 explain: |
-  `include` does one of two things per entry, decided by whether the keys it shares with the base axes match anything. Here `fruit: plum` matches two existing combinations, so the entry adds its extra key — `note: ripe` — to both of them and creates nothing: four variants, two with a note. Had the entry read `fruit: fig` with `size: huge`, nothing would have matched and the whole entry would have been appended as a fifth variant. An entry that names no base keys at all, only extras, matches everything and adds its keys to every variant, which is answer **d**'s behaviour for a different entry than the one asked about. Three details make this usable. The order is fixed — product, then `exclude`, then `include` — which is why `exclude` can never remove something `include` added, and why an appended entry is immune to every exclusion in the file. A variant that an appended entry creates has only the keys that entry names, so an expression reading an axis it does not set gets the empty string. And `exclude` reads the other way round from `include`: naming both keys removes one combination, naming one key removes the whole row, and naming none would remove the matrix.
+  `include` does one of two things per entry, decided by whether the keys it shares with the base axes match anything. Here `fruit: plum` matches two existing combinations, so the entry adds its extra key (`note: ripe`) to both of them and creates nothing: four variants, two with a note. Had the entry read `fruit: fig` with `size: huge`, nothing would have matched and the whole entry would have been appended as a fifth variant. An entry that names no base keys at all, only extras, matches everything and adds its keys to every variant, which is answer **d**'s behaviour for a different entry than the one asked about. Three details make this usable. The order is fixed (product, then `exclude`, then `include`), which is why `exclude` can never remove something `include` added, and why an appended entry is immune to every exclusion in the file. A variant that an appended entry creates has only the keys that entry names, so an expression reading an axis it does not set gets the empty string. And `exclude` reads the other way round from `include`: naming both keys removes one combination, naming one key removes the whole row, and naming none would remove the matrix.
 ```
 ```quiz
 id: matrix-green-here-proves-one-platform
@@ -575,7 +575,7 @@ options:
   - text: "That the two non-Linux variants are misconfigured, which is why the local runner declined to start them"
   - text: "Nothing at all, because a run containing skipped variants is not a valid run of the workflow"
 explain: |
-  Skipping is not passing, and the exit status is the trap: the local runner prints a line about the unsupported platform, declines to start those variants, and still exits 0, so a pipeline that gates on the exit status reports success for work that never happened. What the run does establish is real but narrow — the Linux variant's steps are correct, and the file parses and expands as you intended. What it cannot establish is anything that differs by platform, which is most of why you wanted a matrix: path separators, line endings, the shell (`pwsh` rather than `bash` by default on Windows), case-sensitivity of filenames, the tools present on the image, and the timing of everything. The honest local workflow is therefore two separate claims, and the lesson's expander exists to let you make the second one without lying: the steps are verified where they can run, and the *shape* — how many variants, which labels, which keys — is verified by arithmetic on the file, for every platform at once. `declared: 5 variants` and `runnable here: 2 of 5` is a true sentence about a repository; `all green` would not be.
+  Skipping is not passing, and the exit status is the trap: the local runner prints a line about the unsupported platform, declines to start those variants, and still exits 0, so a pipeline that gates on the exit status reports success for work that never happened. What the run does establish is real but narrow: the Linux variant's steps are correct, and the file parses and expands as you intended. What it cannot establish is anything that differs by platform, which is most of why you wanted a matrix: path separators, line endings, the shell (`pwsh` rather than `bash` by default on Windows), case-sensitivity of filenames, the tools present on the image, and the timing of everything. The honest local workflow is therefore two separate claims, and the lesson's expander exists to let you make the second one without lying: the steps are verified where they can run, and the *shape* (how many variants, which labels, which keys) is verified by arithmetic on the file, for every platform at once. `declared: 5 variants` and `runnable here: 2 of 5` is a true sentence about a repository; `all green` would not be.
 ```
 ```quiz
 id: matrix-scheduling-is-not-expansion
@@ -587,5 +587,5 @@ options:
   - text: "Neither, because both depend on runners that the local machine does not have"
   - text: "The failure policy, by watching the log; the count needs the hosted service because it applies the per-job limit"
 explain: |
-  Expansion and scheduling are different kinds of claim. Expansion is a pure function of the file: product, `exclude`, `include`, and the answer is the same everywhere, which is why a script can compute it and a test can pin it. Scheduling is a decision a system makes while it runs — what to cancel, what to start next, how many at once — and reproducing it needs the real scheduler. The local runner's handling of `fail-fast` illustrates the gap: run the same failing matrix twice and the tallies it reports differ, because the cancellation races the variants that are already in flight. Even the parts that do look stable are stable by accident, not by promise. So treat the policy keys as declarations you review rather than behaviour you test: `fail-fast: true` is the default and cancels the remaining variants on the first failure, which is what you want for a cheap signal and exactly wrong when you need to see which platforms are broken; `fail-fast: false` keeps them going and costs the full product; `max-parallel` caps how many run at once without changing how many run in total. What you can prove locally is that the file declares what you meant, which is the question that actually bites — a matrix almost never fails review because its cancellation policy was subtle, and often because it quietly declares thirty jobs.
+  Expansion and scheduling are different kinds of claim. Expansion is a pure function of the file: product, `exclude`, `include`, and the answer is the same everywhere, which is why a script can compute it and a test can pin it. Scheduling is a decision a system makes while it runs (what to cancel, what to start next, how many at once) and reproducing it needs the real scheduler. The local runner's handling of `fail-fast` illustrates the gap: run the same failing matrix twice and the tallies it reports differ, because the cancellation races the variants that are already in flight. Even the parts that do look stable are stable by accident, not by promise. So treat the policy keys as declarations you review rather than behaviour you test: `fail-fast: true` is the default and cancels the remaining variants on the first failure, which is what you want for a cheap signal and exactly wrong when you need to see which platforms are broken; `fail-fast: false` keeps them going and costs the full product; `max-parallel` caps how many run at once without changing how many run in total. What you can prove locally is that the file declares what you meant, which is the question that actually bites: a matrix almost never fails review because its cancellation policy was subtle, and often because it quietly declares thirty jobs.
 ```

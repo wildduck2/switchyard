@@ -121,7 +121,7 @@ Date:   Mon Oct 19 20:30:20 2026 +0000
 
 The file moved on disk and the change is staged, in one command. Read the three reports of it:
 
-- **`R  recipes.txt -> menu.txt`** — `R` for renamed, in the first column because it is staged.
+- **`R  recipes.txt -> menu.txt`**: `R` for renamed, in the first column because it is staged.
 - **`recipes.txt => menu.txt | 0`** in the diffstat: zero lines changed, because nothing about the content did.
 - **`R100`** in `--name-status`: a rename with a similarity of 100 percent. That number is the measurement Git made, and the next section is about what happens when it is lower.
 
@@ -153,7 +153,7 @@ R100	hours.txt	opening.txt
 $ git commit -q -m "Rename the hours file to opening"
 ```
 
-After the plain `mv`, Git sees a tracked file missing — **` D hours.txt`**, unstaged — and a file it has never heard of. Nothing connects them.
+After the plain `mv`, Git sees a tracked file missing (**` D hours.txt`**, unstaged) and a file it has never heard of. Nothing connects them.
 
 `git add -u` stages the deletion. `git add opening.txt` stages the addition. And the moment both halves are staged, the same status that showed a delete and an untracked file shows **`R  hours.txt -> opening.txt`**: Git compared the content of the added blob with the content of the deleted one, found them identical, and reported a rename.
 
@@ -211,9 +211,9 @@ $ git commit -q -m "Replace the price list with rates"
 
 Three different changes: a modified tracked file, a tracked file deleted with the shell, and a new file.
 
-**`git add -u`** — for *update* — staged the first two and left the third alone. It visits the paths already in the index and brings each one up to date with the working tree, deletions included. That makes it the command for *record what I did to the files this project already has*, with no risk of sweeping in something untracked.
+**`git add -u`**, for *update*, staged the first two and left the third alone. It visits the paths already in the index and brings each one up to date with the working tree, deletions included. That makes it the command for *record what I did to the files this project already has*, with no risk of sweeping in something untracked.
 
-**`git add -A`** — for *all* — adds the new file as well. There is also `git add .`, which is `-A` restricted to the current directory and below, with the scope surprise *Staging and committing* went through.
+**`git add -A`**, for *all*, adds the new file as well. There is also `git add .`, which is `-A` restricted to the current directory and below, with the scope surprise *Staging and committing* went through.
 
 So: `-u` for tracked paths only, `-A` for everything including new files. Neither of them stages anything an ignore rule covers.
 
@@ -277,11 +277,11 @@ opening.txt
 specials.txt
 ```
 
-Each removal prints **`rm '<path>'`** — a line per file, not per command, which is how a recursive removal tells you what it took.
+Each removal prints **`rm '<path>'`**: a line per file, not per command, which is how a recursive removal tells you what it took.
 
 **`--dry-run`** prints those lines without doing anything: the status is unchanged after it, and `docs/notes.md` is still there. On a directory it is the habit worth forming, because `git rm -r` on the wrong path is a lot of files.
 
-A directory needs **`-r`**. Without it the command refuses — `not removing 'docs' recursively without -r` — and exits nonzero, which is a deliberate guard rather than an inconvenience.
+A directory needs **`-r`**. Without it the command refuses: `not removing 'docs' recursively without -r`, and exits nonzero, which is a deliberate guard rather than an inconvenience.
 
 Note what the removal left: `docs/notes.md` is still tracked, and the now-empty `docs/2026` is gone from the listing, because Git does not track directories at all. A directory exists in a repository exactly as long as a file inside it does.
 
@@ -395,9 +395,9 @@ $ rm notes.tmp
 
 Three refusals, each naming both paths so there is no doubt which argument was wrong:
 
-- **`destination exists`** — overwriting a file that is already there needs `-f`. A plain `mv` would have done it silently.
-- **`not under version control`** — `git mv` only moves tracked files. For an untracked one, use `mv`.
-- **`bad source`** — there is no such file.
+- **`destination exists`**: overwriting a file that is already there needs `-f`. A plain `mv` would have done it silently.
+- **`not under version control`**: `git mv` only moves tracked files. For an untracked one, use `mv`.
+- **`bad source`**: there is no such file.
 
 This is the practical reason to prefer `git mv`: all three of these are mistakes a shell `mv` would carry out.
 
@@ -441,7 +441,7 @@ A	.gitignore
 D	local.env
 ```
 
-The rename was staged and reported as `R100`. Then every line of the new file was replaced, and the same staged state became **`D  specials.txt`** and **`A  weekend.txt`** — a deletion and an addition, with no link between them.
+The rename was staged and reported as `R100`. Then every line of the new file was replaced, and the same staged state became **`D  specials.txt`** and **`A  weekend.txt`**: a deletion and an addition, with no link between them.
 
 Nothing was lost and nothing is wrong. The snapshot is the same either way, and only the report changed, because the two blobs now have no line in common. **`--find-renames=20%`** asks for a much more generous threshold and still finds nothing, which is the honest answer: the files share nothing at all, so there is no evidence of a rename to find.
 

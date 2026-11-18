@@ -3,15 +3,15 @@ title: "Exam: [[codegen]]"
 intro: |
   Six lessons on generating TypeScript from a schema instead of writing it by
   hand. Why codegen beats hand-written types when a server already describes its
-  shapes and endpoints — a hand-written type is a second copy of a truth that
-  lives elsewhere, and every copy drifts the moment the schema changes — and
+  shapes and endpoints: a hand-written type is a second copy of a truth that
+  lives elsewhere, and every copy drifts the moment the schema changes, and
   when it is overkill. Reading a schema safely: `JSON.parse` hands you `any`, so
   you validate the untrusted text against a Zod model first, using `z.lazy` for
   the recursive type node, and report problems from a `safeParse` result's
   issues rather than letting a throw escape. Emitting types: map each type node
   to a TypeScript expression, fold `integer` into `number`, resolve a `$ref` to
   its name, render an array as `T[]`, and mark a property optional with `?` when
-  it is not in `required` — then type-check the output to prove it is real
+  it is not in `required`, then type-check the output to prove it is real
   TypeScript. Emitting a client: each endpoint becomes an async method whose
   parameters come from `params` and `body`, whose URL interpolates `{id}`
   placeholders, and whose return is `Promise<T>` from the response node, checked
@@ -41,7 +41,7 @@ questions:
   - id: e-cg-overkill
     question: "When is adding a code generator NOT worth it?"
     options:
-      - text: "When the API is a couple of stable endpoints with one shape — hand-writing the type costs less than a generator, a build step, and a no-edit file"
+      - text: "When the API is a couple of stable endpoints with one shape: hand-writing the type costs less than a generator, a build step, and a no-edit file"
         correct: true
       - "Whenever the project already has a build step"
       - "Whenever the API returns JSON"
@@ -50,7 +50,7 @@ questions:
   - id: e-cg-outputs
     question: "How should a generated file be treated once it is in the repository?"
     options:
-      - text: "As a build output — committed so consumers and the type-checker see it, but never hand-edited, because the next regeneration overwrites it"
+      - text: "As a build output: committed so consumers and the type-checker see it, but never hand-edited, because the next regeneration overwrites it"
         correct: true
       - "As an ordinary source file that anyone can edit"
       - "As a temporary file that should not be committed at all"
@@ -59,12 +59,12 @@ questions:
   - id: e-cg-lazy
     question: "Why does the `TypeNode` schema use `z.lazy(() => ...)`?"
     options:
-      - text: "A type node is recursive — an array's `items` is itself a type node — and `z.lazy` defers building the inner schema so the definition can refer to itself"
+      - text: "A type node is recursive (an array's `items` is itself a type node), and `z.lazy` defers building the inner schema so the definition can refer to itself"
         correct: true
       - "`z.lazy` makes validation faster by caching results"
       - "`z.lazy` is required whenever a schema uses `z.union`"
       - "`z.lazy` lets the schema be used before zod is imported"
-    explain: "A self-referential schema cannot be built eagerly — it would need itself before it exists. `z.lazy` wraps it in a thunk evaluated only when a value is validated, breaking the cycle."
+    explain: "A self-referential schema cannot be built eagerly. It would need itself before it exists. `z.lazy` wraps it in a thunk evaluated only when a value is validated, breaking the cycle."
   - id: e-cg-safeparse
     question: "Why does the top-level schema loader use `safeParse` rather than `.parse`?"
     options:
@@ -77,7 +77,7 @@ questions:
   - id: e-cg-json-any
     question: "After `JSON.parse(readFileSync(...))`, what does TypeScript know about the schema's shape?"
     options:
-      - text: "Nothing — `JSON.parse` returns `any`, so a typo or wrong type reaches the emitter unchecked unless you validate the value against a model first"
+      - text: "Nothing: `JSON.parse` returns `any`, so a typo or wrong type reaches the emitter unchecked unless you validate the value against a model first"
         correct: true
       - "The full shape, inferred from the JSON structure"
       - "That it is an object, but not its properties"
@@ -95,7 +95,7 @@ questions:
   - id: e-cg-tstype-array
     question: "What does `tsType` return for the node `{ \"type\": \"array\", \"items\": { \"$ref\": \"#/$defs/User\" } }`?"
     options:
-      - text: "`User[]` — the array branch recurses into `items`, resolves the `$ref` to `User`, and appends `[]`"
+      - text: "`User[]`: the array branch recurses into `items`, resolves the `$ref` to `User`, and appends `[]`"
         correct: true
       - "`Array<User>`"
       - "`#/$defs/User[]`, using the `$ref` as-is"
@@ -104,7 +104,7 @@ questions:
   - id: e-cg-integer
     question: "Why does the emitter render a `{ \"type\": \"integer\" }` property as `number`?"
     options:
-      - text: "TypeScript has no `integer` type — it is all `number` — so `tsType` folds `integer` and `number` together"
+      - text: "TypeScript has no `integer` type (it is all `number`) so `tsType` folds `integer` and `number` together"
         correct: true
       - "Because `integer` is a reserved word in TypeScript"
       - "To make the generated code shorter"
@@ -122,7 +122,7 @@ questions:
   - id: e-cg-typecheck-output
     question: "Why type-check the generated file as part of generating it?"
     options:
-      - text: "Emitted text can look right and still be invalid TypeScript — a duplicate field, a missing type, a keyword collision — and only the compiler proves it compiles"
+      - text: "Emitted text can look right and still be invalid TypeScript (a duplicate field, a missing type, a keyword collision) and only the compiler proves it compiles"
         correct: true
       - "Type-checking makes the generated code run faster"
       - "The compiler rewrites the generated file to fix mistakes"
@@ -131,7 +131,7 @@ questions:
   - id: e-cg-path-interp
     question: "The `getUser` endpoint has `\"path\": \"/users/{id}\"`. What does the emitter produce for its fetch URL?"
     options:
-      - text: "A template literal ``${base}/users/${id}`` — each `{name}` placeholder is rewritten to a `${name}` interpolation"
+      - text: "A template literal ``${base}/users/${id}``: each `{name}` placeholder is rewritten to a `${name}` interpolation"
         correct: true
       - "The literal string `\"/users/{id}\"` with `{id}` unchanged"
       - "`base + \"/users/\" + id` by string concatenation only"
@@ -158,7 +158,7 @@ questions:
   - id: e-cg-cast
     question: "A generated method ends with `return (await res.json()) as User`. What does that cast guarantee?"
     options:
-      - text: "Nothing at runtime — it tells the compiler to treat the body as `User`, but does not check the server actually sent one; untrusted responses still need validation"
+      - text: "Nothing at runtime: it tells the compiler to treat the body as `User`, but does not check the server actually sent one; untrusted responses still need validation"
         correct: true
       - "That the response was validated against the schema before returning"
       - "That the JSON was parsed more strictly than `JSON.parse`"
@@ -167,7 +167,7 @@ questions:
   - id: e-cg-check-mode
     question: "What does `generate.ts --check` do differently from the plain generator?"
     options:
-      - text: "It re-emits the output in memory, compares it to the committed file, prints a drift message and exits non-zero when they differ — and writes nothing"
+      - text: "It re-emits the output in memory, compares it to the committed file, prints a drift message and exits non-zero when they differ, and writes nothing"
         correct: true
       - "It regenerates the file and runs the type-checker over it"
       - "It writes the file only if it does not already exist"
@@ -194,30 +194,30 @@ questions:
   - id: e-cg-extend
     question: "The UI needs a `displayName` on the generated `User` type. Where does it belong?"
     options:
-      - text: "In a hand-written file that imports `User` and defines `UserView = User & { displayName: string }` — the generated file stays untouched and regeneration-safe"
+      - text: "In a hand-written file that imports `User` and defines `UserView = User & { displayName: string }`: the generated file stays untouched and regeneration-safe"
         correct: true
       - "Added directly to the generated interface, since it is small"
       - "In the schema, as a new property on the User definition"
-      - "Nowhere — generated types cannot be extended"
+      - "Nowhere: generated types cannot be extended"
     explain: "`displayName` is a frontend concern, not part of the API contract, so it does not belong in the schema, and editing the generated file loses it on the next run. A hand-written intersection beside the output survives regeneration and tracks the base type."
   - id: e-cg-factory
     question: "What do you gain by building output with `ts.factory` and a printer instead of concatenating strings?"
     options:
-      - text: "The compiler owns formatting and escaping — indentation, semicolons, reserved words, quoted strings — so you describe what the code is, not how it is spelled"
+      - text: "The compiler owns formatting and escaping (indentation, semicolons, reserved words, quoted strings) so you describe what the code is, not how it is spelled"
         correct: true
       - "The factory runs faster than string concatenation"
       - "The factory validates the generated code against the schema automatically"
       - "String templates cannot produce valid TypeScript at all"
-    explain: "String emission makes you responsible for every character, which breaks on edge cases like reserved-word field names or quotes in defaults. The factory builds an AST and the printer renders canonical source — at the cost of more verbose construction."
+    explain: "String emission makes you responsible for every character, which breaks on edge cases like reserved-word field names or quotes in defaults. The factory builds an AST and the printer renders canonical source, at the cost of more verbose construction."
   - id: e-cg-line
     question: "Where should you draw the line between what to generate and what to write by hand?"
     options:
-      - text: "Generate what the schema is the truth for — types, models, raw client methods; hand-write the ergonomics whose truth is your application — convenience helpers, view models, retries, response validation"
+      - text: "Generate what the schema is the truth for (types, models, raw client methods); hand-write the ergonomics whose truth is your application (convenience helpers, view models, retries, response validation)"
         correct: true
       - "Generate everything, including application-specific helpers, to avoid writing code"
       - "Hand-write everything and use the schema only as documentation"
       - "Generate only the types and always hand-write the client"
-    explain: "Ask where the truth lives. API shapes and operations are the server's truth — generate them. Ergonomics are your application's truth — write them in hand files beside the output."
+    explain: "Ask where the truth lives. API shapes and operations are the server's truth: generate them. Ergonomics are your application's truth: write them in hand files beside the output."
 practical:
   intro: |
     Starting resets the sandbox and empties `~/lab`, so each task builds its
@@ -232,13 +232,13 @@ practical:
         Work in `~/lab/exam-codegen-emit`. Write `gen.ts` that exports two
         functions:
 
-        - `tsType(node)` — given a type node that is `{ $ref: string }`,
+        - `tsType(node)`, given a type node that is `{ $ref: string }`,
           `{ type: "array"; items: <node> }`, or
           `{ type: "integer" | "number" | "string" | "boolean" }`, return the
           TypeScript type as a string: a `$ref` becomes its last `/`-separated
           segment, an array becomes `tsType(items) + "[]"`, `integer` and
           `number` both become `"number"`, and `string`/`boolean` pass through.
-        - `emitFromJson(text)` — `JSON.parse` the `text` (shape
+        - `emitFromJson(text)`: `JSON.parse` the `text` (shape
           `{ "$defs": Record<string, { required?: string[]; properties: Record<string, node> }> }`),
           and return one `export interface` block per entity, joined by a blank
           line, with each member rendered `  name: type` and a `?` before the

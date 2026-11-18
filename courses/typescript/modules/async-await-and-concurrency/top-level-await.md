@@ -1,7 +1,7 @@
 ---
 id: top-level-await
 title: "Top-level await"
-summary: "`await` normally lives inside an `async` function, but it is also allowed at the top level of a *module* — a file with at least one `import` or `export`. In a plain script it is rejected with `TS1375`, and the fix the compiler names is to add an empty `export {}` to turn the file into a module. This lesson triggers that error, applies the fix, uses top-level await for real module initialisation, and notes the one cost: a module that awaits at the top level makes every module that imports it wait too."
+summary: "`await` normally lives inside an `async` function, but it is also allowed at the top level of a *module*, a file with at least one `import` or `export`. In a plain script it is rejected with `TS1375`, and the fix the compiler names is to add an empty `export {}` to turn the file into a module. This lesson triggers that error, applies the fix, uses top-level await for real module initialisation, and notes the one cost: a module that awaits at the top level makes every module that imports it wait too."
 minutes: 23
 objectives:
   - "Use `await` at the top level of a module"
@@ -10,7 +10,7 @@ objectives:
   - "Use top-level await to initialise a module before it exports"
   - "Understand that importers wait for an awaiting module to finish evaluating"
 sources:
-  - title: "MDN: await — top level"
+  - title: "MDN: await (top level)"
     url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Operators/await
   - title: "TypeScript 3.8 release notes: top-level await"
     url: https://www.typescriptlang.org/docs/handbook/release-notes/typescript-3-8.html
@@ -18,16 +18,16 @@ resources:
   - title: "MDN: JavaScript modules"
     url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Guide/Modules
     kind: docs
-    note: "What makes a file a module versus a script — the distinction that decides whether top-level await is allowed."
+    note: "What makes a file a module versus a script, the distinction that decides whether top-level await is allowed."
   - title: "Node.js: ECMAScript modules"
     url: https://nodejs.org/api/esm.html
     kind: reference
-    note: "How Node decides a file is an ES module and runs it — the runtime condition that lets top-level await execute."
+    note: "How Node decides a file is an ES module and runs it, the runtime condition that lets top-level await execute."
 ---
 
 ## await without an async function
 
-Every `await` so far has been inside an `async` function. There is one other place it is legal: the top level of a module. Try it in an ordinary script first — a file with no imports or exports — and the compiler stops you:
+Every `await` so far has been inside an `async` function. There is one other place it is legal: the top level of a module. Try it in an ordinary script first (a file with no imports or exports) and the compiler stops you:
 
 ```console runnable
 $ mkdir -p ~/lab/async-await-and-concurrency/tla
@@ -43,7 +43,7 @@ $ tsc --noEmit script.ts
 script.ts(1,16): error TS1375: 'await' expressions are only allowed at the top level of a file when that file is a module, but this file has no imports or exports. Consider adding an empty 'export {}' to make this file a module.
 ```
 
-`TS1375` is unusually helpful: it tells you exactly what is wrong and how to fix it. A file with no `import` or `export` is a *script*, and top-level `await` is only allowed in a *module*. The remedy it names is to add an `export {}` — an export of nothing, whose only job is to make the file a module.
+`TS1375` is unusually helpful: it tells you exactly what is wrong and how to fix it. A file with no `import` or `export` is a *script*, and top-level `await` is only allowed in a *module*. The remedy it names is to add an `export {}`, an export of nothing, whose only job is to make the file a module.
 
 ## The fix: make it a module
 
@@ -63,14 +63,14 @@ $ echo "exit $?"
 exit 0
 ```
 
-`tsc` is now silent — the file is a module, so the top-level `await` is legal. Run it and it executes:
+`tsc` is now silent: the file is a module, so the top-level `await` is legal. Run it and it executes:
 
 ```console runnable
 $ node module.ts
 42
 ```
 
-`export {}` is the minimal change, but *any* real `import` or `export` does the same — if the file already imports something or exports a value, it is already a module and top-level await just works. You only reach for the empty `export {}` when a file genuinely has nothing else to export.
+`export {}` is the minimal change, but *any* real `import` or `export` does the same: if the file already imports something or exports a value, it is already a module and top-level await just works. You only reach for the empty `export {}` when a file genuinely has nothing else to export.
 
 ```quiz
 id: tla-script-error
@@ -86,7 +86,7 @@ explain: "Top-level `await` requires the file to be a module. A file with no `im
 
 ## Using it for real: module initialisation
 
-The point of top-level await is initialisation that must finish before the module is usable — loading config, opening a connection, awaiting a dynamic `import`. Do the async work at the top level, then export the ready value:
+The point of top-level await is initialisation that must finish before the module is usable: loading config, opening a connection, awaiting a dynamic `import`. Do the async work at the top level, then export the ready value:
 
 ```console runnable
 $ cat > init.ts <<'EOF'
@@ -105,9 +105,9 @@ $ node init.ts
 region: eu-west
 ```
 
-The module awaits `loadSettings()` at the top level, then exports `region` — a plain string, already resolved. A file that imports `region` from this module gets the finished value, never a pending promise, because the import waits for this module's top-level await to complete first.
+The module awaits `loadSettings()` at the top level, then exports `region`, a plain string, already resolved. A file that imports `region` from this module gets the finished value, never a pending promise, because the import waits for this module's top-level await to complete first.
 
-That waiting is the one cost to know. A module with top-level await becomes an **async module**: every module that imports it pauses until its top-level awaits settle. Used for real startup work that consumers genuinely depend on, that is exactly right. Used to await something slow and incidental, it delays everyone downstream — so keep top-level await for initialisation the module's exports actually require.
+That waiting is the one cost to know. A module with top-level await becomes an **async module**: every module that imports it pauses until its top-level awaits settle. Used for real startup work that consumers genuinely depend on, that is exactly right. Used to await something slow and incidental, it delays everyone downstream, so keep top-level await for initialisation the module's exports actually require.
 
 ```quiz
 id: tla-importers-wait
@@ -134,7 +134,7 @@ explain: "A module with top-level await is an async module: its importers wait f
 id: tla-make-module
 title: Fix a top-level await error
 goal: |
-  Work in `~/lab/async-await-and-concurrency/tla`. Write `now.ts` that uses top-level `await` to resolve a value — `const ready = await Promise.resolve("ready")` — and prints it. Make it a module so it compiles, and confirm it runs.
+  Work in `~/lab/async-await-and-concurrency/tla`. Write `now.ts` that uses top-level `await` to resolve a value (`const ready = await Promise.resolve("ready")`) and prints it. Make it a module so it compiles, and confirm it runs.
 
   The output must be exactly:
 
@@ -169,13 +169,13 @@ solution: |
 id: tla-script-rejected
 title: Confirm a script rejects top-level await
 goal: |
-  Still in `~/lab/async-await-and-concurrency/tla`, write `plain.ts` containing exactly `const v = await Promise.resolve(1)` and a `console.log(v)` — and NO import or export. Confirm the compiler rejects it with `TS1375`, proving a script cannot use top-level await.
+  Still in `~/lab/async-await-and-concurrency/tla`, write `plain.ts` containing exactly `const v = await Promise.resolve(1)` and a `console.log(v)`, and NO import or export. Confirm the compiler rejects it with `TS1375`, proving a script cannot use top-level await.
 
   Run `tsc --noEmit plain.ts` and capture the error.
 setup: |
   mkdir -p /home/learner/lab/async-await-and-concurrency/tla
 hints:
-  - 'Do not add `export {}` — the point is that a script is rejected.'
+  - 'Do not add `export {}`: the point is that a script is rejected.'
   - 'The error code is `TS1375`.'
   - 'Capture the compiler output.'
 checks:

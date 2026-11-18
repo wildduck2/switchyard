@@ -1,7 +1,7 @@
 ---
 id: push-and-receive-hooks
 title: "Push and receive hooks"
-summary: "One push runs five hooks: one on the machine sending and four on the machine receiving. This lesson sets up a bare repository as a server on the same machine, installs all five as tracers, and reads what each is handed — the four-field lines `pre-push` gets on standard input, the three-field lines `pre-receive` and `post-receive` get, the three arguments `update` gets once per ref — then refuses a single ref, refuses a whole push, refuses before anything leaves, and sends an option along with a push."
+summary: "One push runs five hooks: one on the machine sending and four on the machine receiving. This lesson sets up a bare repository as a server on the same machine, installs all five as tracers, and reads what each is handed (the four-field lines `pre-push` gets on standard input, the three-field lines `pre-receive` and `post-receive` get, the three arguments `update` gets once per ref), then refuses a single ref, refuses a whole push, refuses before anything leaves, and sends an option along with a push."
 minutes: 85
 objectives:
   - "Name the five hooks a push runs and which end of the connection each one runs on"
@@ -105,9 +105,9 @@ branch 'main' set up to track 'origin/main'.
 
 Read it from the top. `pre-push` ran first, on this machine, with the remote's name and URL as arguments and one line on standard input for the ref being pushed. That line has four fields: the local ref, the object it points at here, the remote ref, and the object it points at there. The remote object is forty zeros, because `main` does not exist on the server yet.
 
-Everything prefixed `remote:` came back from the other end. `pre-receive` ran once for the whole push, with no arguments and one line per ref on standard input: old name, new name, ref. This time the *old* name is the zeros, read from the server's point of view — the ref is being created. `update` then ran once, with the ref and the two names as three arguments. `post-receive` ran once with the same input as `pre-receive`, and `post-update` ran last with the ref names as arguments.
+Everything prefixed `remote:` came back from the other end. `pre-receive` ran once for the whole push, with no arguments and one line per ref on standard input: old name, new name, ref. This time the *old* name is the zeros, read from the server's point of view: the ref is being created. `update` then ran once, with the ref and the two names as three arguments. `post-receive` ran once with the same input as `pre-receive`, and `post-update` ran last with the ref names as arguments.
 
-The quarantine line is worth stopping on. During `pre-receive` and `update`, the objects that arrived are not in the repository yet: they sit in a temporary directory whose path is in `GIT_QUARANTINE_PATH`, and they are moved in only if the push is accepted. That is what makes a rejection clean — a refused push leaves no objects behind to be garbage-collected later.
+The quarantine line is worth stopping on. During `pre-receive` and `update`, the objects that arrived are not in the repository yet: they sit in a temporary directory whose path is in `GIT_QUARANTINE_PATH`, and they are moved in only if the push is accepted. That is what makes a rejection clean: a refused push leaves no objects behind to be garbage-collected later.
 
 ## Two refs at once
 
@@ -137,7 +137,7 @@ To ../server.git
 
 One push, two refs, and the division of labour is now plain. `pre-push`, `pre-receive` and `post-receive` each ran once and got two lines. `update` ran twice, once per ref. `post-update` ran once and got both ref names as arguments.
 
-That is the whole difference between `pre-receive` and `update`: one sees the push, the other sees a ref. A rule about the push as a whole — "either all of this lands or none of it does" — belongs in `pre-receive`. A rule about one branch belongs in `update`.
+That is the whole difference between `pre-receive` and `update`: one sees the push, the other sees a ref. A rule about the push as a whole ("either all of this lands or none of it does") belongs in `pre-receive`. A rule about one branch belongs in `update`.
 
 ## Deleting a branch
 
@@ -216,7 +216,7 @@ To ../server.git
 error: failed to push some refs to '../server.git'
 ```
 
-Nothing after it ran — no `update`, no `post-receive`, no `post-update` — and nothing moved. One hook, one decision, the whole push. The client is told `pre-receive hook declined` rather than a per-ref message, because the refusal was never about a particular ref.
+Nothing after it ran (no `update`, no `post-receive`, no `post-update`) and nothing moved. One hook, one decision, the whole push. The client is told `pre-receive hook declined` rather than a per-ref message, because the refusal was never about a particular ref.
 
 This is where a rule that spans refs belongs: a push that moves a tag and a branch together, a push that must not mix two areas of the tree, a server that is closed during a release.
 
@@ -249,7 +249,7 @@ To ../server.git
 
 The server said nothing, because the server was never asked: no `remote:` lines at all. And then `--no-verify` skipped it, and the push went through with every server hook running exactly as before.
 
-That is the thing to take away about client hooks on a push. `pre-push` is a convenience for the person pushing — catch a mistake before it becomes a conversation — and it is one option away from not running. The four hooks on the other machine are the ones that decide what the repository will hold.
+That is the thing to take away about client hooks on a push. `pre-push` is a convenience for the person pushing (catch a mistake before it becomes a conversation) and it is one option away from not running. The four hooks on the other machine are the ones that decide what the repository will hold.
 
 ## Sending an option with the push
 

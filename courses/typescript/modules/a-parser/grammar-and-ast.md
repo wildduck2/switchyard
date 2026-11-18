@@ -1,7 +1,7 @@
 ---
 id: grammar-and-ast
 title: "Grammar and AST"
-summary: "A parser's job is to turn a flat stream of tokens into a tree that mirrors the structure of the language, and before you write a line of it you need two things on paper: a grammar that says what a valid statement looks like, and an abstract syntax tree that says what shape the parser will build. This lesson writes a small SQL grammar in EBNF, models its AST as a set of discriminated unions, and shows the compiler rejecting a tree that does not fit — so the types are the specification the rest of the module is written against."
+summary: "A parser's job is to turn a flat stream of tokens into a tree that mirrors the structure of the language, and before you write a line of it you need two things on paper: a grammar that says what a valid statement looks like, and an abstract syntax tree that says what shape the parser will build. This lesson writes a small SQL grammar in EBNF, models its AST as a set of discriminated unions, and shows the compiler rejecting a tree that does not fit, so the types are the specification the rest of the module is written against."
 minutes: 26
 objectives:
   - "Read and write a small grammar in EBNF, with its rules and alternatives"
@@ -29,7 +29,7 @@ resources:
 
 ## From tokens to a tree
 
-The previous module, [[a-lexer]], turned source text into a flat list of **tokens** — `SELECT`, the identifier `age`, the operator `>=`, the number `18`. A list is all a lexer can give you, because scanning characters one at a time cannot see structure: it does not know that `age >= 18` is a comparison, or that the comparison belongs to a `WHERE` clause. Recovering that structure is the parser's job, and the thing it builds is an **abstract syntax tree** — an AST.
+The previous module, [[a-lexer]], turned source text into a flat list of **tokens**: `SELECT`, the identifier `age`, the operator `>=`, the number `18`. A list is all a lexer can give you, because scanning characters one at a time cannot see structure: it does not know that `age >= 18` is a comparison, or that the comparison belongs to a `WHERE` clause. Recovering that structure is the parser's job, and the thing it builds is an **abstract syntax tree**: an AST.
 
 "Abstract" means the tree keeps what matters for meaning and drops what does not. The parentheses in `(age >= 18)` guide how the tree is built, but once it is built the grouping is captured by the tree's shape, so there is no parenthesis node. "Syntax tree" means its shape mirrors the grammar of the language: a `SELECT` node with a list of columns, a table name, and an optional condition hanging off it.
 
@@ -37,7 +37,7 @@ Before building the tree you have to say precisely what trees are legal. Two doc
 
 ## A grammar in EBNF
 
-A grammar is a set of **rules**. Each rule names a piece of the language and says what it is made of — either concrete tokens, or other rules. The notation here is EBNF: `|` separates alternatives, `( ... )` groups, `?` means optional, `*` means zero or more. This is the grammar for the SQL subset the whole module parses:
+A grammar is a set of **rules**. Each rule names a piece of the language and says what it is made of: either concrete tokens, or other rules. The notation here is EBNF: `|` separates alternatives, `( ... )` groups, `?` means optional, `*` means zero or more. This is the grammar for the SQL subset the whole module parses:
 
 ```text
 select  := "SELECT" columns "FROM" Ident ( "WHERE" expr )?
@@ -49,15 +49,15 @@ compare := primary ( ( "=" | "!=" | "<" | ">" | "<=" | ">=" ) primary )?
 primary := Ident | Number | String | "(" expr ")"
 ```
 
-Read the first rule aloud: a `select` is the word `SELECT`, then `columns`, then the word `FROM`, then an identifier (the table), then **optionally** the word `WHERE` followed by an `expr`. The `columns` rule is a choice: either a single `*`, or one identifier followed by zero or more `", Ident"` pairs — a comma-separated list.
+Read the first rule aloud: a `select` is the word `SELECT`, then `columns`, then the word `FROM`, then an identifier (the table), then **optionally** the word `WHERE` followed by an `expr`. The `columns` rule is a choice: either a single `*`, or one identifier followed by zero or more `", Ident"` pairs, a comma-separated list.
 
-The four expression rules look repetitive on purpose. They are layered so that precedence falls out of the structure: `orExpr` is built from `andExpr`s, `andExpr` from `compare`s, `compare` from `primary`s. That layering is what makes `AND` bind tighter than `OR`, and it is the subject of a later lesson — for now just notice that the grammar has a rule per level. The bottommost rule, `primary`, is where a parenthesised `expr` loops back to the top, which is how grouping gets in.
+The four expression rules look repetitive on purpose. They are layered so that precedence falls out of the structure: `orExpr` is built from `andExpr`s, `andExpr` from `compare`s, `compare` from `primary`s. That layering is what makes `AND` bind tighter than `OR`, and it is the subject of a later lesson. For now just notice that the grammar has a rule per level. The bottommost rule, `primary`, is where a parenthesised `expr` loops back to the top, which is how grouping gets in.
 
 ```quiz
 id: gaa-ebnf-optional
 question: "In the rule `select := \"SELECT\" columns \"FROM\" Ident ( \"WHERE\" expr )?`, what does the `?` mean?"
 options:
-  - text: "The `WHERE` clause is optional — a valid select may have it or omit it"
+  - text: "The `WHERE` clause is optional: a valid select may have it or omit it"
     correct: true
   - "The `WHERE` clause may appear any number of times"
   - "The whole rule is uncertain and the parser should guess"
@@ -67,7 +67,7 @@ explain: "`?` marks the group before it as optional: zero or one occurrence. So 
 
 ## The AST as types
 
-Each grammar rule becomes a TypeScript type, and the tree the parser returns is a value of those types. Where a rule offers a **choice** — `columns` is `*` or a list, a `primary` is one of four things — the type is a **discriminated union**: several object shapes that share a single literal field, the `kind`, that says which one it is. That shared field is what lets later code switch on the node and have the compiler narrow to the right shape.
+Each grammar rule becomes a TypeScript type, and the tree the parser returns is a value of those types. Where a rule offers a **choice** (`columns` is `*` or a list, a `primary` is one of four things), the type is a **discriminated union**: several object shapes that share a single literal field, the `kind`, that says which one it is. That shared field is what lets later code switch on the node and have the compiler narrow to the right shape.
 
 Here is the whole AST, one file. A `SelectStatement` is the root; a `Column` is a star or a named column; an `Expr` is one of four node kinds; `BinaryOp` is the closed set of operators a `Binary` node may hold.
 
@@ -92,7 +92,7 @@ export type Expr =
 export type BinaryOp = "=" | "!=" | "<" | ">" | "<=" | ">=" | "AND" | "OR"
 ```
 
-Lay this beside the grammar and the correspondence is exact. `select` → `SelectStatement`, with `where?` optional because the grammar's `WHERE` clause was optional. `columns` → `Column[]`, the array being the rule's repetition. The whole expression hierarchy — `orExpr`, `andExpr`, `compare` — collapses into a single recursive `Expr`: a `Binary` node holds an `op` and a `left` and `right` that are themselves `Expr`s, so a tree of any depth is just `Binary` nodes with other nodes hanging off them. The grammar's **levels** are a parsing concern; the **tree** only needs to record which operator joined which two operands, and `BinaryOp` is the closed union of operators it may be. This is the discriminated-union modelling from [[unions-and-literals]] applied to a real tree.
+Lay this beside the grammar and the correspondence is exact. `select` → `SelectStatement`, with `where?` optional because the grammar's `WHERE` clause was optional. `columns` → `Column[]`, the array being the rule's repetition. The whole expression hierarchy (`orExpr`, `andExpr`, `compare`) collapses into a single recursive `Expr`: a `Binary` node holds an `op` and a `left` and `right` that are themselves `Expr`s, so a tree of any depth is just `Binary` nodes with other nodes hanging off them. The grammar's **levels** are a parsing concern; the **tree** only needs to record which operator joined which two operands, and `BinaryOp` is the closed union of operators it may be. This is the discriminated-union modelling from [[unions-and-literals]] applied to a real tree.
 
 ## Writing a tree by hand
 
@@ -125,11 +125,11 @@ $ tsx hand.ts
 users: 1 column(s)
 ```
 
-The point is not the output — it is that the types accepted this shape and would reject a wrong one. The AST is not documentation that drifts from the code; it **is** the code, enforced on every tree the parser returns.
+The point is not the output; it is that the types accepted this shape and would reject a wrong one. The AST is not documentation that drifts from the code; it **is** the code, enforced on every tree the parser returns.
 
 ## The types reject a bad tree
 
-Change one discriminant to something that is not in the union — a `"Col"` where only `"Column"` is legal — and the compiler stops you before the program ever runs:
+Change one discriminant to something that is not in the union (a `"Col"` where only `"Column"` is legal), and the compiler stops you before the program ever runs:
 
 ```ts
 import type { Expr } from "./ast.ts"
@@ -143,9 +143,9 @@ $ tsc --noEmit --strict --allowImportingTsExtensions ast.ts bad.ts
 bad.ts(4,23): error TS2322: Type '"Col"' is not assignable to type '"Binary" | "Column" | "Number" | "String"'.
 ```
 
-`TS2322` lists every legal `kind` in the message — `"Binary" | "Column" | "Number" | "String"` — because the union's discriminants are the only values that field may take. A typo in a node's `kind`, a node that forgets its `kind`, a `Binary` missing its `right`: each is a compile error, not a surprise at runtime. That is the payoff of writing the AST as types first. The parser you build in the coming lessons has to produce values of exactly these shapes, and the moment it builds a malformed node, the compiler says so.
+`TS2322` lists every legal `kind` in the message, `"Binary" | "Column" | "Number" | "String"`, because the union's discriminants are the only values that field may take. A typo in a node's `kind`, a node that forgets its `kind`, a `Binary` missing its `right`: each is a compile error, not a surprise at runtime. That is the payoff of writing the AST as types first. The parser you build in the coming lessons has to produce values of exactly these shapes, and the moment it builds a malformed node, the compiler says so.
 
-(The `--allowImportingTsExtensions` flag is here because the import writes the `.ts` on the path; the native compiler wants that flag before it will type-check a `.ts` specifier. Running the same file with `tsx` needs no flag — it strips types and resolves the path itself.)
+(The `--allowImportingTsExtensions` flag is here because the import writes the `.ts` on the path; the native compiler wants that flag before it will type-check a `.ts` specifier. Running the same file with `tsx` needs no flag: it strips types and resolves the path itself.)
 
 ```quiz
 id: gaa-why-discriminated
@@ -156,13 +156,13 @@ options:
   - "It makes the JSON smaller when the tree is printed"
   - "Optional fields are not allowed in TypeScript interfaces"
   - "It is the only way to make the type recursive"
-explain: "A discriminated union ties each shape to a `kind` tag. Downstream code narrows on `kind` and sees only the fields that node actually has, and a malformed node — wrong tag, missing field — fails to type-check. One object with every field optional would type-check nonsense like a `Number` node that also has a `left`."
+explain: "A discriminated union ties each shape to a `kind` tag. Downstream code narrows on `kind` and sees only the fields that node actually has, and a malformed node (wrong tag, missing field) fails to type-check. One object with every field optional would type-check nonsense like a `Number` node that also has a `left`."
 ```
 
 ## Mistakes
 
 ```mistakes
-- **Confusing the token stream with the AST.** Tokens are flat — `[SELECT, *, FROM, users]`. The AST is a tree with a root and children. The parser is exactly the step that turns one into the other; do not expect the lexer to produce structure.
+- **Confusing the token stream with the AST.** Tokens are flat: `[SELECT, *, FROM, users]`. The AST is a tree with a root and children. The parser is exactly the step that turns one into the other; do not expect the lexer to produce structure.
 - **Putting parsing concerns into the AST.** The grammar has four expression levels for precedence, but the tree has one `Expr` type. The levels guide how the tree is built; they are not nodes. A tree with an `OrExpr` and an `AndExpr` node would be harder to walk for no gain.
 - **Making every field optional.** `{ kind?: string; name?: string; op?: BinaryOp; ... }` type-checks every malformed node. Model each node as its own shape in the union so the compiler enforces that a `Number` has a `value` and nothing else.
 - **Forgetting `?` on `where`.** The grammar's `WHERE` clause is optional, so `where?: Expr` must be optional too. If it is required, `SELECT * FROM users` cannot be represented and the parser is forced to invent a condition.
@@ -246,7 +246,7 @@ solution: |
 id: gaa-reject-bad-node
 title: Watch the union reject a bad node
 goal: |
-  Work in `~/lab/a-parser` (the previous task's `ast.ts` is here; the setup rewrites it so this task stands alone). Create `oops.ts` that declares `const node: Expr = { kind: "Str", value: "hi" }` — using the type `Expr` and a deliberately wrong `kind` of `"Str"` (the real kind is `"String"`).
+  Work in `~/lab/a-parser` (the previous task's `ast.ts` is here; the setup rewrites it so this task stands alone). Create `oops.ts` that declares `const node: Expr = { kind: "Str", value: "hi" }`, using the type `Expr` and a deliberately wrong `kind` of `"Str"` (the real kind is `"String"`).
 
   Type-checking it must FAIL with `TS2322`. Your job is only to confirm the compiler catches the bad discriminant.
 setup: |

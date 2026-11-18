@@ -20,11 +20,11 @@ resources:
   - title: "TypeScript Handbook: Narrowing"
     url: https://www.typescriptlang.org/docs/handbook/2/narrowing.html
     kind: docs
-    note: "Guards and the narrowing they drive are the mechanism of validation in this lesson — a real runtime check that also informs the type."
+    note: "Guards and the narrowing they drive are the mechanism of validation in this lesson, a real runtime check that also informs the type."
   - title: "MDN: Trust boundary (input validation)"
     url: https://developer.mozilla.org/en-US/docs/Web/Security
     kind: reference
-    note: "Why data crossing into your program — from the network, a file, a user — must be checked. An assertion skips that check; validation is the check."
+    note: "Why data crossing into your program (from the network, a file, a user) must be checked. An assertion skips that check; validation is the check."
 ---
 
 ## Two tools, one looks and one does not
@@ -45,7 +45,7 @@ options:
   - "`as` is slower because it runs a check; the guard is erased"
   - "They are identical; `as` is just shorter"
   - "`as` works on `unknown`, the guard does not"
-explain: "An assertion changes the compile-time type and emits no code — nothing examines the value. A guard executes at runtime, inspects the value, and narrows based on what it actually finds."
+explain: "An assertion changes the compile-time type and emits no code. Nothing examines the value. A guard executes at runtime, inspects the value, and narrows based on what it actually finds."
 ```
 
 ## An assertion on data from outside
@@ -67,7 +67,7 @@ $ node good.ts
 Ada
 ```
 
-`as { name: string }` promised the parsed object has a string `name`. This JSON delivers one, so `user.name` is `"Ada"`. The trouble is that the promise was never checked — and real input is not always well-formed. Feed in a typo and the claim becomes a lie:
+`as { name: string }` promised the parsed object has a string `name`. This JSON delivers one, so `user.name` is `"Ada"`. The trouble is that the promise was never checked, and real input is not always well-formed. Feed in a typo and the claim becomes a lie:
 
 ```console runnable
 $ cat > bad.ts <<'EOF'
@@ -82,11 +82,11 @@ $ node bad.ts
 TypeError: Cannot read properties of undefined (reading 'toUpperCase')
 ```
 
-The key is misspelled `nmae`, so `user.name` is `undefined`, and `.toUpperCase()` on `undefined` throws. The compiler saw none of it — `as` told it `name` was a `string`, so it typed `user.name` as `string` and let the call through. The assertion moved a data problem past the type checker and into a runtime crash. This is the danger of asserting anything that came from outside the program.
+The key is misspelled `nmae`, so `user.name` is `undefined`, and `.toUpperCase()` on `undefined` throws. The compiler saw none of it: `as` told it `name` was a `string`, so it typed `user.name` as `string` and let the call through. The assertion moved a data problem past the type checker and into a runtime crash. This is the danger of asserting anything that came from outside the program.
 
 ## The same data, validated
 
-Replace the assertion with a guard, and the shape is actually checked. Type the parsed value as `unknown` — so the compiler forces you to prove the shape — and let the guard narrow it:
+Replace the assertion with a guard, and the shape is actually checked. Type the parsed value as `unknown`, so the compiler forces you to prove the shape, and let the guard narrow it:
 
 ```console runnable
 $ cat > validate.ts <<'EOF'
@@ -110,7 +110,7 @@ Ada
 invalid
 ```
 
-The good input returns `"Ada"`; the typo returns `"invalid"` instead of crashing. `isUser` inspected the value — is it an object, non-null, does it have a `name`, is that `name` a string — and only narrowed when every part held. Typing `parsed` as `unknown` is what made this safe: `unknown` cannot be used until it is checked, so the compiler refused to let the raw data through without the guard. The bad case became a branch you handle, not a bug you ship.
+The good input returns `"Ada"`; the typo returns `"invalid"` instead of crashing. `isUser` inspected the value (is it an object, non-null, does it have a `name`, is that `name` a string) and only narrowed when every part held. Typing `parsed` as `unknown` is what made this safe: `unknown` cannot be used until it is checked, so the compiler refused to let the raw data through without the guard. The bad case became a branch you handle, not a bug you ship.
 
 ```quiz
 id: av-json-any
@@ -121,12 +121,12 @@ options:
   - "`JSON.parse` returns `User` already, so the `as` is redundant"
   - "`unknown` makes the parse faster"
   - "There is no difference; both crash equally"
-explain: "`JSON.parse` returns `any`, which an assertion will shape into anything with no check. Assigning to `unknown` removes that freedom — the value must be validated with a guard before use, so malformed input is caught at the boundary."
+explain: "`JSON.parse` returns `any`, which an assertion will shape into anything with no check. Assigning to `unknown` removes that freedom. The value must be validated with a guard before use, so malformed input is caught at the boundary."
 ```
 
 ## The rule: validate at the boundary
 
-The decision is about where the data came from. Draw a line around your program — a **trust boundary**. Anything crossing *in* has a type you are guessing at: a network response, a parsed file, an environment variable, user input, `JSON.parse`. At that boundary, **validate** — a wrong guess there is an attacker's or a typo's crash. Once a value is inside and checked, its type is known, and an assertion about something the compiler cannot see — but you have already proven — is reasonable.
+The decision is about where the data came from. Draw a line around your program: a **trust boundary**. Anything crossing *in* has a type you are guessing at: a network response, a parsed file, an environment variable, user input, `JSON.parse`. At that boundary, **validate**: a wrong guess there is an attacker's or a typo's crash. Once a value is inside and checked, its type is known, and an assertion about something the compiler cannot see, but you have already proven, is reasonable.
 
 So the two tools are not rivals; they belong in different places. Assert inside, where you know more than the compiler about data you already control. Validate at the edge, where you know less than you are pretending to. Reaching for `as` on data that just entered the program is the single most common way a TypeScript program crashes despite type-checking: the types said it was safe, but no one ever looked. Real projects usually validate with a schema library rather than a hand-written guard, which the [[runtime-validation]] module covers; the principle is identical, only the guard is generated for you.
 
@@ -188,7 +188,7 @@ solution: |
 id: av-assertion-compiles
 title: Watch the unsafe assertion type-check
 goal: |
-  Still in `~/lab/type-guards-and-assertions/assertion-vs-validation`, write `claim.ts` that parses `'{"x": 1}'` into an `unknown`, then uses `as { name: string }` to claim it is a user, and logs `typeof obj`. Confirm it type-checks cleanly under strict — proof that the compiler accepts the unchecked claim even though the data has no `name`.
+  Still in `~/lab/type-guards-and-assertions/assertion-vs-validation`, write `claim.ts` that parses `'{"x": 1}'` into an `unknown`, then uses `as { name: string }` to claim it is a user, and logs `typeof obj`. Confirm it type-checks cleanly under strict, proof that the compiler accepts the unchecked claim even though the data has no `name`.
 
   Run `tsc --noEmit --strict claim.ts` and confirm it is silent.
 setup: |

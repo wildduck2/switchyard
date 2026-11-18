@@ -1,7 +1,7 @@
 ---
 id: recommended-rule-sets
 title: "Recommended rule sets"
-summary: "You do not pick lint rules one at a time — you start from a curated set and adjust, and `typescript-eslint` ships three: `recommended` (the likely bugs), `strict` (more opinionated, more false positives), and `stylistic` (consistency, not correctness), each with a type-checked variant. This lesson shows the same file passing `recommended` and failing `strict`, composes several sets into one config, and tunes an individual rule's severity up or down — because a shared set is a starting point you own, not a law."
+summary: "You do not pick lint rules one at a time. You start from a curated set and adjust, and `typescript-eslint` ships three: `recommended` (the likely bugs), `strict` (more opinionated, more false positives), and `stylistic` (consistency, not correctness), each with a type-checked variant. This lesson shows the same file passing `recommended` and failing `strict`, composes several sets into one config, and tunes an individual rule's severity up or down, because a shared set is a starting point you own, not a law."
 minutes: 24
 objectives:
   - "Name the three config sets and what each is for"
@@ -24,16 +24,16 @@ resources:
   - title: "ESLint: Severity levels"
     url: https://eslint.org/docs/latest/use/configure/rules#rule-severities
     kind: reference
-    note: "The three severities — `off`, `warn`, `error` — and what each does to the exit code, which is what decides whether a rule blocks a build."
+    note: "The three severities (`off`, `warn`, `error`) and what each does to the exit code, which is what decides whether a rule blocks a build."
 ---
 
 ## You start from a set
 
-typescript-eslint has hundreds of rules. Choosing them individually would be a full-time job, so you start from a **shared config** — a named bundle the maintainers keep current — and adjust from there. There are three, and a type-checked twin of each (the `...TypeChecked` versions, which add the type-aware rules covered in the previous lesson):
+typescript-eslint has hundreds of rules. Choosing them individually would be a full-time job, so you start from a **shared config**, a named bundle the maintainers keep current, and adjust from there. There are three, and a type-checked twin of each (the `...TypeChecked` versions, which add the type-aware rules covered in the previous lesson):
 
-- **`recommended`** — rules for code that is almost certainly a bug: an unused variable, a `no-explicit-any`, a misused promise. Low false-positive rate. The sane default for any project.
-- **`strict`** — everything in `recommended` plus a stricter, more opinionated layer that catches subtler problems at the cost of more findings you will disagree with. For teams that want the tightest net and will tune out the noise.
-- **`stylistic`** — consistency rules, not correctness ones: prefer `interface` over `type` for object shapes, use `for-of` instead of an index loop. These are about a codebase reading as one voice, and they pair with, not replace, a formatter (the subject of the next lesson).
+- **`recommended`**: rules for code that is almost certainly a bug (an unused variable, a `no-explicit-any`, a misused promise). Low false-positive rate. The sane default for any project.
+- **`strict`**: everything in `recommended` plus a stricter, more opinionated layer that catches subtler problems at the cost of more findings you will disagree with. For teams that want the tightest net and will tune out the noise.
+- **`stylistic`**: consistency rules, not correctness ones (prefer `interface` over `type` for object shapes, use `for-of` instead of an index loop). These are about a codebase reading as one voice, and they pair with, not replace, a formatter (the subject of the next lesson).
 
 ```quiz
 id: lf-sets-which
@@ -43,13 +43,13 @@ options:
     correct: true
   - "Faster linting by removing the slow rules"
   - "Only formatting rules, like indentation and quote style"
-  - "Nothing — they are two names for the same set"
+  - "Nothing: they are two names for the same set"
 explain: "`strict` is a superset of `recommended` with extra opinionated rules. It catches more, but some of what it catches you will consider fine, so it needs more tuning. `recommended` is the low-noise baseline; `stylistic` is the separate consistency set."
 ```
 
 ## The same file, two baselines
 
-Here is a function that reaches into an optional property with a non-null assertion, `user.label!` — the `!` that promises "this is not null, trust me." It type-checks. Under `recommended` it is accepted without comment:
+Here is a function that reaches into an optional property with a non-null assertion, `user.label!`: the `!` that promises "this is not null, trust me." It type-checks. Under `recommended` it is accepted without comment:
 
 ```console
 $ cd ~/lab/linting-and-formatting/sets
@@ -73,7 +73,7 @@ $ echo "exit $?"
 exit 0
 ```
 
-Silent, exit `0` — `recommended` has no opinion on the non-null assertion. Switch the baseline to `strict` and the same file fails, because `strict` includes `no-non-null-assertion`, which treats that `!` as a risk worth flagging:
+Silent, exit `0`: `recommended` has no opinion on the non-null assertion. Switch the baseline to `strict` and the same file fails, because `strict` includes `no-non-null-assertion`, which treats that `!` as a risk worth flagging:
 
 ```console
 $ cd ~/lab/linting-and-formatting/sets
@@ -85,11 +85,11 @@ $ npx eslint --config strict.config.mjs find.ts
 ✖ 1 problem (1 error, 0 warnings)
 ```
 
-Same code, same file, different baseline. Neither is "right" — it is a choice about how much the linter should second-guess you. (The `--config` flag names a config file explicitly; normally ESLint finds `eslint.config.mjs` on its own, but it lets a lesson keep two baselines side by side.)
+Same code, same file, different baseline. Neither is "right". It is a choice about how much the linter should second-guess you. (The `--config` flag names a config file explicitly; normally ESLint finds `eslint.config.mjs` on its own, but it lets a lesson keep two baselines side by side.)
 
 ## Composing and tuning
 
-A flat config is an array, so you layer configs by listing them, and you override individual rules by adding a plain config object after the sets. Later objects win, so a `rules` block at the end has the final say. Here the project takes `strict` as its baseline but decides the non-null assertion is a warning, not an error — worth noticing, not worth blocking a build:
+A flat config is an array, so you layer configs by listing them, and you override individual rules by adding a plain config object after the sets. Later objects win, so a `rules` block at the end has the final say. Here the project takes `strict` as its baseline but decides the non-null assertion is a warning, not an error (worth noticing, not worth blocking a build):
 
 ```console
 $ cd ~/lab/linting-and-formatting/sets
@@ -120,11 +120,11 @@ $ echo "exit $?"
 exit 0
 ```
 
-Now it is a `warning`, and the run exits `0` — warnings report but do not fail. The three severities are the whole vocabulary: `"off"` (or `0`) removes the rule, `"warn"` (`1`) reports without failing, `"error"` (`2`) reports and fails the run. That exit code is the lever a CI gate pulls on, so the error/warn choice is really a choice about what blocks a merge. You would compose the same way to combine `strict` with `stylistic`, then turn off the handful of stylistic rules your team disagrees with.
+Now it is a `warning`, and the run exits `0`: warnings report but do not fail. The three severities are the whole vocabulary: `"off"` (or `0`) removes the rule, `"warn"` (`1`) reports without failing, `"error"` (`2`) reports and fails the run. That exit code is the lever a CI gate pulls on, so the error/warn choice is really a choice about what blocks a merge. You would compose the same way to combine `strict` with `stylistic`, then turn off the handful of stylistic rules your team disagrees with.
 
 ## Choosing a baseline
 
-The honest default is `recommended` (or `recommendedTypeChecked` if you want the type-aware rules, and you usually do). It catches the real bugs with little argument. Reach for `strict` when the team has the appetite to tune a noisier set and wants the extra coverage; be ready to downgrade or disable a few of its rules on day one. Add `stylistic` if you want the linter enforcing consistency a formatter cannot — but keep formatting itself in the formatter, not in lint rules, for the reasons the next lesson lays out. Whatever you pick, the set is a starting point you then own; nobody ships a real project on an untouched baseline for long.
+The honest default is `recommended` (or `recommendedTypeChecked` if you want the type-aware rules, and you usually do). It catches the real bugs with little argument. Reach for `strict` when the team has the appetite to tune a noisier set and wants the extra coverage; be ready to downgrade or disable a few of its rules on day one. Add `stylistic` if you want the linter enforcing consistency a formatter cannot, but keep formatting itself in the formatter, not in lint rules, for the reasons the next lesson lays out. Whatever you pick, the set is a starting point you then own; nobody ships a real project on an untouched baseline for long.
 
 ```mistakes
 - **Treating a shared set as untouchable.** The sets are starting points. Overriding a rule you disagree with in a trailing `rules` block is the intended workflow, not a hack.

@@ -1,7 +1,7 @@
 ---
 id: states-and-events-as-types
 title: "States and events as types"
-summary: "A state machine has two vocabularies — the states it can be in and the events that move it — and the whole module stands on modelling both as types the compiler understands: the states as a union of string literals, the events as a discriminated union where each event carries exactly its own payload. This lesson builds the document-review machine those types describe, shows why a literal union beats a loose `string` and why a discriminated union beats an `enum` here, and captures the compiler catching a mistyped state and a payload read from the wrong event."
+summary: "A state machine has two vocabularies (the states it can be in and the events that move it), and the whole module stands on modelling both as types the compiler understands: the states as a union of string literals, the events as a discriminated union where each event carries exactly its own payload. This lesson builds the document-review machine those types describe, shows why a literal union beats a loose `string` and why a discriminated union beats an `enum` here, and captures the compiler catching a mistyped state and a payload read from the wrong event."
 minutes: 24
 objectives:
   - "Model the set of states as a union of string literal types"
@@ -10,9 +10,9 @@ objectives:
   - "Explain why literal unions beat a bare `string` and an `enum` for this job"
   - "Recognise the compiler errors a typo'd state and a wrong-arm field access produce"
 sources:
-  - title: "TypeScript Handbook: Everyday Types — union types"
+  - title: "TypeScript Handbook: Everyday Types (union types)"
     url: https://www.typescriptlang.org/docs/handbook/2/everyday-types.html#union-types
-  - title: "TypeScript Handbook: Narrowing — discriminated unions"
+  - title: "TypeScript Handbook: Narrowing (discriminated unions)"
     url: https://www.typescriptlang.org/docs/handbook/2/narrowing.html#discriminated-unions
   - title: "Stately: State machines and statecharts"
     url: https://stately.ai/docs/state-machines-and-statecharts
@@ -20,22 +20,22 @@ resources:
   - title: "TypeScript Handbook: Literal Types"
     url: https://www.typescriptlang.org/docs/handbook/2/everyday-types.html#literal-types
     kind: reference
-    note: "How a value like \"draft\" becomes a type of its own — the raw material of a state union."
+    note: "How a value like \"draft\" becomes a type of its own, the raw material of a state union."
   - title: "Node.js: Running TypeScript natively (type stripping)"
     url: https://nodejs.org/api/typescript.html#type-stripping
     kind: reference
-    note: "Why `node file.ts` runs a file of types but refuses an enum — the strip-only mode that shapes what runnable code may use."
+    note: "Why `node file.ts` runs a file of types but refuses an enum, the strip-only mode that shapes what runnable code may use."
 ---
 
 ## Two vocabularies
 
-A **state machine** is a precise way to describe something that is always in exactly one of a fixed set of *states*, and moves between them only in response to a fixed set of *events*. A traffic light is red, green, or yellow — never two at once, never a fourth. A document in a review tool is a draft, or in review, or approved, rejected, or published. The machine is the rules for which events move which states where.
+A **state machine** is a precise way to describe something that is always in exactly one of a fixed set of *states*, and moves between them only in response to a fixed set of *events*. A traffic light is red, green, or yellow: never two at once, never a fourth. A document in a review tool is a draft, or in review, or approved, rejected, or published. The machine is the rules for which events move which states where.
 
-The whole of this module builds one such machine — a document-review workflow — and makes the type system enforce its rules, so that a transition the workflow does not allow fails to *compile*, not at runtime in front of a user. Everything starts from naming the two vocabularies as types: the states, and the events.
+The whole of this module builds one such machine (a document-review workflow) and makes the type system enforce its rules, so that a transition the workflow does not allow fails to *compile*, not at runtime in front of a user. Everything starts from naming the two vocabularies as types: the states, and the events.
 
 ## States as a union of literals
 
-The states are a closed set of names. The exact tool for "one of this fixed set of strings" is a **union of string literal types** — each state is its own literal type, joined with `|`:
+The states are a closed set of names. The exact tool for "one of this fixed set of strings" is a **union of string literal types**. Each state is its own literal type, joined with `|`:
 
 ```console runnable
 $ mkdir -p ~/lab/state-machine
@@ -63,9 +63,9 @@ EOF
 
 ## Events as a discriminated union
 
-Events are more than names: an *approve* carries who approved, a *reject* carries why. So the events are a **discriminated union** — each arm is an object with a shared literal field, here `type`, that says which event it is, plus whatever data that event carries. The `approve` arm has a `by: string`; the `revise` arm carries nothing but its tag. That shared `type` field is the **discriminant**: testing it tells the compiler exactly which arm you hold, so you can reach for `by` only once you have checked you are on `approve`. `[[narrowing]]` is the mechanism that makes this safe.
+Events are more than names: an *approve* carries who approved, a *reject* carries why. So the events are a **discriminated union**: each arm is an object with a shared literal field, here `type`, that says which event it is, plus whatever data that event carries. The `approve` arm has a `by: string`; the `revise` arm carries nothing but its tag. That shared `type` field is the **discriminant**: testing it tells the compiler exactly which arm you hold, so you can reach for `by` only once you have checked you are on `approve`. `[[narrowing]]` is the mechanism that makes this safe.
 
-Here is the machine's two types put to work — constructing a state and an event, and a function that reads each event's payload after narrowing on `type`:
+Here is the machine's two types put to work (constructing a state and an event, and a function that reads each event's payload after narrowing on `type`):
 
 ```console runnable
 $ cat > intro.ts <<'EOF'
@@ -113,7 +113,7 @@ $ tsc --noEmit typo.ts
 typo.ts(3,7): error TS2820: Type '"draftt"' is not assignable to type 'MachineState'. Did you mean '"draft"'?
 ```
 
-**TS2820** does not just reject `"draftt"` — because the target is a small, known set of literals, the compiler can see what you probably meant and says `Did you mean '"draft"'?`. A bare `string` type could never do that; it would accept the typo silently and let it blow up later. And reading a payload field without first narrowing is caught too:
+**TS2820** does not just reject `"draftt"`: because the target is a small, known set of literals, the compiler can see what you probably meant and says `Did you mean '"draft"'?`. A bare `string` type could never do that; it would accept the typo silently and let it blow up later. And reading a payload field without first narrowing is caught too:
 
 ```console
 $ cat > nofield.ts <<'EOF'
@@ -130,11 +130,11 @@ nofield.ts(4,12): error TS2339: Property 'by' does not exist on type 'MachineEve
   Property 'by' does not exist on type '{ type: "submit"; }'.
 ```
 
-**TS2339**: `by` is not on *every* arm of the union — the `submit` arm has no `by` — so it is unreachable until you prove, by checking `type`, which arm you are in. The discriminated union makes "this event carries that data" a fact the compiler enforces.
+**TS2339**: `by` is not on *every* arm of the union (the `submit` arm has no `by`), so it is unreachable until you prove, by checking `type`, which arm you are in. The discriminated union makes "this event carries that data" a fact the compiler enforces.
 
 ## Why not an enum?
 
-TypeScript has an `enum` feature, and a newcomer often reaches for it to name states. For a state machine, a literal union is the better tool, and one concrete reason is how the code runs. TypeScript 7 and Node can execute a `.ts` file by *stripping* the types out and running the JavaScript underneath — but an `enum` is not only types, it compiles to real runtime code, so the strip-only runner refuses it:
+TypeScript has an `enum` feature, and a newcomer often reaches for it to name states. For a state machine, a literal union is the better tool, and one concrete reason is how the code runs. TypeScript 7 and Node can execute a `.ts` file by *stripping* the types out and running the JavaScript underneath, but an `enum` is not only types, it compiles to real runtime code, so the strip-only runner refuses it:
 
 ```console
 $ cat > enum.ts <<'EOF'
@@ -170,7 +170,7 @@ explain: "In the flat shape, `by` and `reason` are optional on all events, so no
 id: sem-literal-vs-string
 question: "What does typing a state as `MachineState` (the five-literal union) give you that typing it as `string` does not?"
 options:
-  - text: "Only the five named states are assignable, so a typo like `\"draftt\"` is a compile error — and the compiler can even suggest the intended literal"
+  - text: "Only the five named states are assignable, so a typo like `\"draftt\"` is a compile error, and the compiler can even suggest the intended literal"
     correct: true
   - "Faster string comparisons at runtime"
   - "The ability to add new states without editing the type"
@@ -185,7 +185,7 @@ explain: "A literal union is a closed set: assigning anything outside it is TS28
 - **Flattening event payloads into optional fields.** `{ type: string; by?: string; reason?: string }` lets you read `reason` off an `approve`. Give each event its own arm so the payload belongs to exactly one event.
 - **Reading a payload before narrowing.** `e.by` on a bare `MachineEvent` is TS2339, because `by` is not on every arm. Check `e.type` first, then read the field inside that branch.
 - **Reaching for an `enum`.** An enum emits runtime code, so `node file.ts` strip mode rejects it, and it buys nothing a literal union lacks here. Use the union; keep `[[enums-and-const]]` for the cases that genuinely want one.
-- **Forgetting the `.ts` in imports.** Under Node's resolution and this project's config, `import ... from \"./types\"` will not resolve — write `./types.ts`. The runnable project in this module imports with the extension throughout.
+- **Forgetting the `.ts` in imports.** Under Node's resolution and this project's config, `import ... from \"./types\"` will not resolve: write `./types.ts`. The runnable project in this module imports with the extension throughout.
 ```
 
 ## Practice
@@ -197,9 +197,9 @@ goal: |
   Work in `~/lab/state-machine/task-signal`. Model a railway signal as two
   types in `signal.ts`:
 
-  - `type Signal` — the union of the three literals `"red"`, `"green"`, and
+  - `type Signal`: the union of the three literals `"red"`, `"green"`, and
     `"yellow"`.
-  - `type SignalEvent` — a discriminated union, keyed by `type`, of
+  - `type SignalEvent`: a discriminated union, keyed by `type`, of
     `{ type: "go" }`, `{ type: "caution"; seconds: number }`, and
     `{ type: "stop" }`.
 

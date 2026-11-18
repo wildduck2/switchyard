@@ -10,7 +10,7 @@ questions:
   - id: cw-lib-and-bin
     question: "Everything the service does lives in the library, and the binary is a match on the command line. What does that split buy?"
     options:
-      - text: "The tests can use the service as a library — an integration test starts the router in-process instead of running the program"
+      - text: "The tests can use the service as a library: an integration test starts the router in-process instead of running the program"
         correct: true
       - "A library crate compiles faster than a binary crate"
       - "Only a library can depend on axum; a binary would have to re-export it"
@@ -20,7 +20,7 @@ questions:
   - id: cw-version-at-compile-time
     question: "The version route answers with `env!(\"CARGO_PKG_VERSION\")`. When is that value decided?"
     options:
-      - text: "While the crate is compiled — the macro puts the string from Cargo.toml into the binary"
+      - text: "While the crate is compiled: the macro puts the string from Cargo.toml into the binary"
         correct: true
       - "When the route is first asked for, by reading Cargo.toml from the working directory"
       - "When the process starts, from an environment variable Cargo sets"
@@ -40,7 +40,7 @@ questions:
   - id: cw-coalesce-at
     question: "The insert writes `coalesce(?, datetime('now'))` for the time. What does that give you?"
     options:
-      - text: "A sender may set the time, and when it does not the database does — in one statement, with no branch in Rust"
+      - text: "A sender may set the time, and when it does not the database does: in one statement, with no branch in Rust"
         correct: true
       - "The time is always the database's, and the sender's is ignored"
       - "The column is filled in later by a trigger"
@@ -60,7 +60,7 @@ questions:
   - id: cw-db-error-body
     question: "`Error::Db` logs the sqlx error and answers with `the service could not answer`. Why not send what the database said?"
     options:
-      - text: "A database error names tables, columns and sometimes values — it is for the operator in the log, not for whoever is asking"
+      - text: "A database error names tables, columns and sometimes values: it is for the operator in the log, not for whoever is asking"
         correct: true
       - "sqlx errors are not `Serialize`, so they cannot be put in a JSON body"
       - "The status would have to be 400, which would be wrong"
@@ -80,7 +80,7 @@ questions:
   - id: cw-415-vs-422
     question: "A POST with a JSON body but no `content-type` header is refused with 415, while a POST with the header and a missing field is refused with 422. Who writes each?"
     options:
-      - text: "axum's `Json` extractor, before any handler runs — it checks the header first, then the shape"
+      - text: "axum's `Json` extractor, before any handler runs: it checks the header first, then the shape"
         correct: true
       - "The service's own `Error` type, from two variants"
       - "serde_json, which returns the status along with the parse error"
@@ -100,7 +100,7 @@ questions:
   - id: cw-state-clone
     question: "`App` derives `Clone` and holds a `SqlitePool`, and axum clones it for every request. What is being cloned?"
     options:
-      - text: "A handle — the pool is reference counted inside, so a clone shares the same connections"
+      - text: "A handle: the pool is reference counted inside, so a clone shares the same connections"
         correct: true
       - "The whole set of connections, which is why the pool is limited to four"
       - "Nothing: the derive exists to satisfy a trait bound, and axum uses a reference"
@@ -160,7 +160,7 @@ questions:
   - id: cw-max-depth
     question: "`MAX_DEPTH` stops a filter from nesting more than 32 brackets. What is it protecting?"
     options:
-      - text: "The stack — the parser recurses once per bracket, and the filter comes from a stranger"
+      - text: "The stack: the parser recurses once per bracket, and the filter comes from a stranger"
         correct: true
       - "The database, which has a limit on nested parentheses"
       - "The clause builder, which would produce SQL longer than SQLite accepts"
@@ -200,7 +200,7 @@ questions:
   - id: cw-timeout-drop
     question: "A handler misses the timeout and the client gets a 408. What happens to the handler?"
     options:
-      - text: "Its future is dropped where it was — the work stops, and anything after the await it was parked on never runs"
+      - text: "Its future is dropped where it was: the work stops, and anything after the await it was parked on never runs"
         correct: true
       - "It runs to completion and its answer is thrown away"
       - "It is sent a cancellation message it can handle"
@@ -230,12 +230,12 @@ questions:
   - id: cw-release-profile
     question: "A release profile sets `lto = \"thin\"`, `codegen-units = 1` and `strip = true`. Which of those changes what the program does?"
     options:
-      - text: "None of them — they change how long it takes to build, how fast it runs and how big it is, not what it answers"
+      - text: "None of them: they change how long it takes to build, how fast it runs and how big it is, not what it answers"
         correct: true
       - "`strip = true`, which removes the panic messages"
       - "`lto = \"thin\"`, which can reorder work across crates"
       - "`codegen-units = 1`, which makes the build single-threaded at runtime too"
-    explain: "A stripped binary has no symbol names, so a backtrace is poorer — but the answers are the same. These are build settings, not behaviour."
+    explain: "A stripped binary has no symbol names, so a backtrace is poorer, but the answers are the same. These are build settings, not behaviour."
 
   - id: cw-integration-test-boundary
     question: "A file in `tests/` can only use what the crate makes public. What does that enforce?"
@@ -260,7 +260,7 @@ practical:
         - The deciding is the database's. One statement, and what it says about how many rows it touched is the answer.
       hints:
         - "A store function beside `one`: `delete(pool, id) -> Result<bool, sqlx::Error>`, where the bool comes from the result's `rows_affected`."
-        - "`.route(\"/events/{id}\", get(one_event).delete(remove))` — the same path takes a second method."
+        - "`.route(\"/events/{id}\", get(one_event).delete(remove))`, the same path takes a second method."
         - "A handler can answer with a `StatusCode` on its own: `Ok(StatusCode::NO_CONTENT)` on one side, `Err(Error::NotFound)` on the other."
         - "Nothing new is needed in the error type: `NotFound` already becomes the 404 body this asks for."
       folder: /home/learner/lab/eventd
@@ -528,7 +528,7 @@ practical:
       goal: |
         `GET /stats` answers how many events there are of each level, as a JSON object: `{"error":2,"warn":1}`.
 
-        - The counting is the database's — one `GROUP BY`, not a list fetched and counted in Rust.
+        - The counting is the database's: one `GROUP BY`, not a list fetched and counted in Rust.
         - A level with no events is not in the answer, and an empty database answers `{}`.
         - Any level a sender uses appears, in alphabetical order.
       hints:
@@ -803,7 +803,7 @@ practical:
         - In the SQL they are the operators of the same name, with the value bound as it always is.
         - Everything that worked before still works, the refusals included: a comparison with nothing after the operator is still a 400 with carets at the end of the filter.
       hints:
-        - "Two more variants in the token enum, and one more arm in the lexer — before the single-character arm, so that `>=` is never read as `>` followed by `=`."
+        - "Two more variants in the token enum, and one more arm in the lexer, before the single-character arm, so that `>=` is never read as `>` followed by `=`."
         - "`rest.starts_with(\">=\")` is the test, and the span runs from `i` to `i + 2`."
         - "The comparison function turns a token into the operator text that goes into the clause; `>=` and `<=` are what SQLite calls them too."
       folder: /home/learner/lab/eventd

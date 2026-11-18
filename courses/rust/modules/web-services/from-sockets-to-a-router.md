@@ -237,7 +237,7 @@ Invalid URL: Cannot parse value at index 1 with value `nine` to a `u32`
 - `Path<(u32, u32)>` takes two, in the order the path names them, and parses each.
 - A segment that will not parse is 400 Bad Request, with a message naming the index and the value. Nothing in the handler ran: an extractor that fails answers the request itself, and that is what keeps handlers short.
 
-The braces around a segment name are axum 0.8's syntax. Earlier versions wrote a colon in front of the name instead, and a route written the old way in this version is a panic at startup rather than a 404 — the first thing to check against an example found online.
+The braces around a segment name are axum 0.8's syntax. Earlier versions wrote a colon in front of the name instead, and a route written the old way in this version is a panic at startup rather than a 404: the first thing to check against an example found online.
 
 The next lesson is extractors proper: the body, the query string, the headers, and what each one does when it is not satisfied.
 
@@ -276,7 +276,7 @@ options:
   - text: "`String`, when the string holds JSON"
   - text: "`(StatusCode, String)`, when the string holds JSON"
   - text: "Any type that derives `Serialize`"
-explain: "`Json` is the wrapper whose `IntoResponse` serialises with serde and sets the header. A `String` is text/plain whatever is in it, and a bare `Serialize` type is not a response at all — it has to be wrapped in something that is."
+explain: "`Json` is the wrapper whose `IntoResponse` serialises with serde and sets the header. A `String` is text/plain whatever is in it, and a bare `Serialize` type is not a response at all: it has to be wrapped in something that is."
 ```
 
 ```quiz
@@ -298,7 +298,7 @@ explain: "The `allow` header on a 405 from that path lists GET and HEAD, which i
 id: path-parse-400
 question: "A route is `/add/{a}/{b}` with a handler taking `Path<(u32, u32)>`, and a request arrives for `/add/2/two`. Where is that request answered?"
 options:
-  - text: "By the extractor, with a 400 naming the index and the value it could not parse — the handler body never runs"
+  - text: "By the extractor, with a 400 naming the index and the value it could not parse: the handler body never runs"
     correct: true
   - text: "By the handler, which receives 0 for the segment that would not parse"
     correct: false
@@ -321,7 +321,7 @@ options:
     correct: false
   - text: "It works: both forms name a segment"
     correct: false
-explain: "Braces are axum 0.8's syntax and a path written the old way is rejected when the router is built — the first thing to check when an example from an older version does not run."
+explain: "Braces are axum 0.8's syntax and a path written the old way is rejected when the router is built. The first thing to check when an example from an older version does not run."
 ```
 
 ## Practice
@@ -444,7 +444,7 @@ goal: |
   - `/p/{id}` answers with `paste `, then the id, then a newline, for any id.
   - `/p/{a}/{b}` takes two numbers and answers with the first, then ` then `, then the second, then a newline.
 
-  A second segment that is not a number has to be the router's own 400 — do not parse it yourself.
+  A second segment that is not a number has to be the router's own 400: do not parse it yourself.
 hints:
   - "`async fn one(Path(id): Path<String>) -> String` destructures the extractor in the argument."
   - "Two segments come out as a tuple: `Path((a, b)): Path<(u32, u32)>`. Asking for numbers is what makes a segment that is not one a 400 before the handler runs."

@@ -1,7 +1,7 @@
 ---
 id: a-real-server
 title: "A real server"
-summary: "SQLite is a file your program opens. PostgreSQL is a program your program talks to, and almost everything you have learned survives the move: the same crate, the same macros, the same migrations folder. This lesson ports `store` to the server running on this machine and then works through what changed — numbered placeholders, an id that comes back from the insert, a count the macro will not promise is there, bind types nothing can coerce, two writers that no longer block each other, and a column the server fills in for you."
+summary: "SQLite is a file your program opens. PostgreSQL is a program your program talks to, and almost everything you have learned survives the move: the same crate, the same macros, the same migrations folder. This lesson ports `store` to the server running on this machine and then works through what changed: numbered placeholders, an id that comes back from the insert, a count the macro will not promise is there, bind types nothing can coerce, two writers that no longer block each other, and a column the server fills in for you."
 minutes: 60
 objectives:
   - "Reach the PostgreSQL server on this machine with `psql` and with sqlx"
@@ -30,7 +30,7 @@ resources:
   - title: "PostgreSQL, Error codes"
     url: https://www.postgresql.org/docs/18/errcodes-appendix.html
     kind: reference
-    note: "The five-character codes this lesson prints — 23502, 55P03 — and every other one, by name."
+    note: "The five-character codes this lesson prints (23502, 55P03) and every other one, by name."
   - title: "sqlx, Pool configuration"
     url: https://docs.rs/sqlx/0.9.0/sqlx/pool/struct.PoolOptions.html
     kind: docs
@@ -76,7 +76,7 @@ sqlx = { version = "0.9.0", default-features = false, features = [
 tokio = { version = "1.53.3", features = ["full"] }
 ```
 
-`postgres` in place of `sqlite`, and the rest is unchanged: the Tokio runtime, the macros, the migration runner. One package can have both drivers, and a program that wants to work against either keeps `sqlx::Any` for the job — but the compile-time macros check against exactly one database, so a package that uses them picks a side.
+`postgres` in place of `sqlite`, and the rest is unchanged: the Tokio runtime, the macros, the migration runner. One package can have both drivers, and a program that wants to work against either keeps `sqlx::Any` for the job, but the compile-time macros check against exactly one database, so a package that uses them picks a side.
 
 ## A database of its own
 
@@ -110,7 +110,7 @@ Did not find any tables.
 
 `sqlx database create` reads the same `.env` the macros read and makes the database if it is not there, which is why the next lesson's scripts can run it without caring whether they have run before. The client program `createdb` does the same thing and fails when the database exists, which is sometimes what you want.
 
-`\conninfo` is psql's answer to where am I: the database, the user, the host and port, and whether the connection used a password or TLS. `\dt` lists tables and there are none yet, because a new database really is new — nothing is carried over from `learner`.
+`\conninfo` is psql's answer to where am I: the database, the user, the host and port, and whether the connection used a password or TLS. `\dt` lists tables and there are none yet, because a new database really is new. Nothing is carried over from `learner`.
 
 ## The schema, in the server's types
 
@@ -136,7 +136,7 @@ Indexes:
     "event_pkey" PRIMARY KEY, btree (id)
 ```
 
-Three differences worth naming. `bigint GENERATED ALWAYS AS IDENTITY` is the standard way to say the server assigns the id and the application may not: SQLite's `INTEGER PRIMARY KEY` meant the same thing by being an alias for the hidden rowid. `text` has no length limit here and no affinity either — it is a string type, and nothing else goes in it. And `psql -c "\d event"` prints the table as the server understands it, which is the authority this lesson keeps returning to: the macro asks the same server the same question while your code compiles.
+Three differences worth naming. `bigint GENERATED ALWAYS AS IDENTITY` is the standard way to say the server assigns the id and the application may not: SQLite's `INTEGER PRIMARY KEY` meant the same thing by being an alias for the hidden rowid. `text` has no length limit here and no affinity either. It is a string type, and nothing else goes in it. And `psql -c "\d event"` prints the table as the server understands it, which is the authority this lesson keeps returning to: the macro asks the same server the same question while your code compiles.
 
 ## Where the question marks went
 
@@ -165,7 +165,7 @@ error: error returned from database: syntax error at or near "," at line 1236
   = note: this error originates in the macro `$crate::sqlx_macros::expand_query` which comes from the expansion of the macro `sqlx::query` (in Nightly builds, run with -Z macro-backtrace for more info)
 ```
 
-PostgreSQL numbers its parameters — `$1`, `$2` — and does not accept `?` at all. What makes this error worth looking at twice is where it came from: there is no SQL parser in sqlx deciding this. The macro sent the statement to the server to be prepared, the server answered with a syntax error, and the macro reported it at the span of the macro call. The database checked your Rust, through the compiler.
+PostgreSQL numbers its parameters (`$1`, `$2`) and does not accept `?` at all. What makes this error worth looking at twice is where it came from: there is no SQL parser in sqlx deciding this. The macro sent the statement to the server to be prepared, the server answered with a syntax error, and the macro reported it at the span of the macro call. The database checked your Rust, through the compiler.
 
 ## The id the insert gives back
 
@@ -230,7 +230,7 @@ $ cargo run -q 2>&1
 event 1
 ```
 
-`RETURNING id` turns the insert into something that yields a row, so `query_scalar!` fetches it like any other query, in one round trip and inside whatever transaction the insert is in. It works for any column, including the ones with defaults — `RETURNING id, at` would hand back the timestamp the server chose.
+`RETURNING id` turns the insert into something that yields a row, so `query_scalar!` fetches it like any other query, in one round trip and inside whatever transaction the insert is in. It works for any column, including the ones with defaults: `RETURNING id, at` would hand back the timestamp the server chose.
 
 The failed run in the middle is the other half of this lesson's environment story. The `.env` file is read by the macros, while your program is being compiled. It is not read by your program, which is why the first run panicked with no `DATABASE_URL` in its environment at all. The two are separate on purpose: the database your queries are checked against is a developer's database, and the one the program connects to in production belongs to whoever runs it. Programs that want `.env` at runtime too pull in a crate like dotenvy and say so explicitly.
 
@@ -269,7 +269,7 @@ error[E0308]: mismatched types
 For more information about this error, try `rustc --explain E0308`.
 ```
 
-`count(*)` can never be null — it is a count. But what sqlx knows about a column is what the server tells it when the statement is prepared, and for an expression PostgreSQL reports nothing at all, so the macro takes the safe side and gives you an `Option`. SQLite answered the same question with a type and no doubt, and the same code there gave a plain `i64`. Nothing is wrong; the two servers describe their results differently.
+`count(*)` can never be null: it is a count. But what sqlx knows about a column is what the server tells it when the statement is prepared, and for an expression PostgreSQL reports nothing at all, so the macro takes the safe side and gives you an `Option`. SQLite answered the same question with a type and no doubt, and the same code there gave a plain `i64`. Nothing is wrong; the two servers describe their results differently.
 
 Three ways to deal with it, two of which work:
 
@@ -300,7 +300,7 @@ coalesce  Some(1)
 told      1
 ```
 
-`coalesce` is the one that does not help: it is an expression too, and the answer is just as unknown to the macro. The one that does is the suffix on the column alias. In a macro's SQL, an alias ending in `!` tells sqlx the column is not null whatever the server says, and the field or scalar comes out as a plain `i64`. Its mirror image is `?`, which forces an `Option` on a column the server swore was there, and the pair of them are the escape hatch for every case where you know the shape of your data better than the database's own description does. Use `!` when the SQL makes it impossible — a count, an aggregate with no GROUP BY, a literal — and read it, when you meet it in someone else's code, as a promise the author made.
+`coalesce` is the one that does not help: it is an expression too, and the answer is just as unknown to the macro. The one that does is the suffix on the column alias. In a macro's SQL, an alias ending in `!` tells sqlx the column is not null whatever the server says, and the field or scalar comes out as a plain `i64`. Its mirror image is `?`, which forces an `Option` on a column the server swore was there, and the pair of them are the escape hatch for every case where you know the shape of your data better than the database's own description does. Use `!` when the SQL makes it impossible (a count, an aggregate with no GROUP BY, a literal) and read it, when you meet it in someone else's code, as a promise the author made.
 
 ## Nothing to hide a wrong type behind
 
@@ -436,7 +436,7 @@ error returned from database: canceling statement due to lock timeout at line 34
 code Some("55P03")
 ```
 
-The first transaction updated the row and has not committed, so it holds that row's lock. The second one asks for the same row and waits — and would wait as long as it takes, which is why the example sets `lock_timeout` first: half a second, then give up. 55P03 is the code for an object that was locked, and the setting is `LOCAL`, so it lasts until the transaction ends and no further.
+The first transaction updated the row and has not committed, so it holds that row's lock. The second one asks for the same row and waits, and would wait as long as it takes, which is why the example sets `lock_timeout` first: half a second, then give up. 55P03 is the code for an object that was locked, and the setting is `LOCAL`, so it lasts until the transaction ends and no further.
 
 Waiting is not failure here, it is correctness: the two updates cannot both be right, so one of them is made to look at what the other did. What you choose is how long to wait and what to do next, and a timeout that turns a stall into an error your program can report beats a request that hangs until the client gives up.
 
@@ -482,7 +482,7 @@ $ cargo run -q 2>&1
 1 2026-10-17T06:47:04.250900Z
 ```
 
-`timestamptz` is an instant with a time zone attached, and `DEFAULT now()` means the server fills it in — the row's time is the database's clock, not the clock of whichever machine ran the insert. The compile error is the interesting part: sqlx will not map that type to anything until you tell it which date and time crate to use. The message names one of them; the feature this course turns on is the other, `chrono`, and with it the column comes back as a `DateTime<Utc>` that you can format, compare and subtract.
+`timestamptz` is an instant with a time zone attached, and `DEFAULT now()` means the server fills it in: the row's time is the database's clock, not the clock of whichever machine ran the insert. The compile error is the interesting part: sqlx will not map that type to anything until you tell it which date and time crate to use. The message names one of them; the feature this course turns on is the other, `chrono`, and with it the column comes back as a `DateTime<Utc>` that you can format, compare and subtract.
 
 You do not need chrono in your own dependencies to hold the value, since sqlx re-exports the types it maps under `sqlx::types`. You do need it the moment you want to build a timestamp of your own.
 
@@ -551,7 +551,7 @@ $ cargo run -q -- count
 2 events
 ```
 
-The migration runner is unchanged, `query_as!` is unchanged, the match on arguments is unchanged. What changed is the placeholders, the id that comes back from RETURNING, the count's alias, and the URL coming out of the environment. A service — the kind [[web-services]] builds — keeps the pool in its state and shares it across requests, and the shape of this program is already most of the way there.
+The migration runner is unchanged, `query_as!` is unchanged, the match on arguments is unchanged. What changed is the placeholders, the id that comes back from RETURNING, the count's alias, and the URL coming out of the environment. A service, the kind [[web-services]] builds, keeps the pool in its state and shares it across requests, and the shape of this program is already most of the way there.
 
 ## Connections are not free
 
@@ -601,14 +601,14 @@ options:
     correct: false
   - text: "Cargo, when it read `DATABASE_URL` from the `.env` file"
     correct: false
-explain: "The compile-time macros connect to the database named by `DATABASE_URL` and ask it to prepare the statement. Everything they report — unknown columns, wrong parameter counts, syntax — comes from that answer, which is why the message is in the database's own words and why the right database has to be reachable while you build."
+explain: "The compile-time macros connect to the database named by `DATABASE_URL` and ask it to prepare the statement. Everything they report (unknown columns, wrong parameter counts, syntax) comes from that answer, which is why the message is in the database's own words and why the right database has to be reachable while you build."
 ```
 
 ```quiz
 id: why-count-is-an-option
 question: "On PostgreSQL, `query_scalar!(\"SELECT count(*) FROM event\")` gives an `Option<i64>`, though a count can never be null. What is the fix?"
 options:
-  - text: "Alias the column with a `!` suffix — `count(*) AS \"n!\"` — which tells the macro the column is not null"
+  - text: "Alias the column with a `!` suffix, `count(*) AS \"n!\"`, which tells the macro the column is not null"
     correct: true
   - text: "Wrap it in `coalesce(count(*), 0)`, which the macro reads as not null"
     correct: false
@@ -616,7 +616,7 @@ options:
     correct: false
   - text: "Declare the binding as `i64`; the macro follows the declared type"
     correct: false
-explain: "`coalesce` is an expression as well, and just as unknown — the capture in this lesson shows it coming back as an `Option` too. `unwrap` works but throws away the chance to say so once, in the SQL. Declaring the type does not help: the macro generates the field's type, it does not read yours."
+explain: "`coalesce` is an expression as well, and just as unknown. The capture in this lesson shows it coming back as an `Option` too. `unwrap` works but throws away the chance to say so once, in the SQL. Declaring the type does not help: the macro generates the field's type, it does not read yours."
 ```
 
 ```quiz
@@ -631,14 +631,14 @@ options:
     correct: false
   - text: "The inserts were in the same transaction, since both came from one pool"
     correct: false
-explain: "Granularity is the whole difference. One SQLite writer holds the database; a PostgreSQL writer holds the rows it wrote. Two transactions that touch the same row still take turns — the second waits for the first to commit or roll back, which is what the `lock_timeout` example in this lesson shows."
+explain: "Granularity is the whole difference. One SQLite writer holds the database; a PostgreSQL writer holds the rows it wrote. Two transactions that touch the same row still take turns: the second waits for the first to commit or roll back, which is what the `lock_timeout` example in this lesson shows."
 ```
 
 ```quiz
 id: returning-id
 question: "On PostgreSQL there is no `last_insert_rowid`. How does the program learn the id of the row it just inserted?"
 options:
-  - text: "`RETURNING id` on the insert, read with `query_scalar!` — one round trip, and inside whatever transaction the insert is in"
+  - text: "`RETURNING id` on the insert, read with `query_scalar!`: one round trip, and inside whatever transaction the insert is in"
     correct: true
   - text: "A second query for `max(id)`, run straight after the insert"
     correct: false
@@ -687,7 +687,7 @@ goal: |
 
   The `at` column the lesson added is what newest means. A number that is not a number can fall back to 10 rather than crash.
 hints:
-  - "`ORDER BY at DESC, id DESC` — two events written in the same instant need the id to break the tie."
+  - "`ORDER BY at DESC, id DESC`: two events written in the same instant need the id to break the tie."
   - "`LIMIT $1` takes a bind like any other parameter, and its Rust type is `i64`."
   - "`let how_many: i64 = how_many.parse().unwrap_or(10);` turns the argument into one."
   - "The row type is the `Event` struct the program already has, so `query_as!` fills it."
@@ -786,12 +786,12 @@ solution: |
 id: how-many-of-each
 title: How many of each
 goal: |
-  Give `pgstore` a command `pgstore by-level` that prints one line per level — the level, a space, and how many events have it — in alphabetical order by level.
+  Give `pgstore` a command `pgstore by-level` that prints one line per level (the level, a space, and how many events have it) in alphabetical order by level.
 
   One query, grouped in the database. The count is a column the macro will want an opinion about.
 hints:
   - "`SELECT level, count(*) AS events FROM event GROUP BY level ORDER BY level`."
-  - "`query!` is enough — the generated struct has a `level` field and an `events` field."
+  - "`query!` is enough: the generated struct has a `level` field and an `events` field."
   - "The count arrives as an `Option<i64>`, since it is an expression: print it with `unwrap_or(0)`."
   - "Aliasing it with the `!` suffix instead, as the lesson does, makes it an `i64`."
 folder: /home/learner/lab/pgstore

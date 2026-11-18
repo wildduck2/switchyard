@@ -305,7 +305,7 @@ $ docker manifest inspect --insecure localhost:5000/lab/ann:multi | grep -A6 '"p
          }
 ```
 
-Nothing is printed on success, and no `--insecure` is needed — the list it edits is on disk, so
+Nothing is printed on success, and no `--insecure` is needed: the list it edits is on disk, so
 this command talks to no registry at all. The other two fields land under names that are not quite
 the flags that set them:
 
@@ -340,7 +340,7 @@ $ echo $?
 ```
 
 The second list does not exist at all, and the error still blames the entry. So an `annotate` that
-fails this way is telling you one of the two references is wrong, not which — check the list name
+fails this way is telling you one of the two references is wrong, not which. Check the list name
 first, since a typo there is the one that produces this while looking fine.
 
 #### It will write a platform that is not true
@@ -371,7 +371,7 @@ Name:      localhost:5000/lab/ann:multi
 ```
 
 A machine on `s390x` pulling this tag now gets an `amd64` image and fails to run it, with nothing
-in the registry to say why — the index is internally consistent and the manifest it points at is
+in the registry to say why: the index is internally consistent and the manifest it points at is
 real. The failure surfaces on someone else's machine, long after the push.
 
 The edit lives in the local file until then, which is where to look if you are unsure what a list
@@ -382,8 +382,8 @@ $ grep -o '"architecture":"[a-z0-9]*"' /home/learner/.docker/manifests/localhost
 "architecture":"s390x"
 ```
 
-So the honest use for `annotate` is filling in what a source manifest left blank — a `variant`, an
-`os.version` for a Windows image whose build number matters — and not correcting what it declared.
+So the honest use for `annotate` is filling in what a source manifest left blank: a `variant`, an
+`os.version` for a Windows image whose build number matters, and not correcting what it declared.
 If an entry's architecture looks wrong, the image is the thing to fix.
 
 So `docker manifest inspect` is a fine way to look at an index from a shell that has no Buildx,

@@ -1,7 +1,7 @@
 ---
 id: auth-and-headers
 title: "Authentication and headers"
-summary: "Who is asking, and what the service is willing to do about it. This lesson reads a header by hand and then with a type that knows its shape, puts a guard in front of the routes that write, hands a handler a caller instead of a header, and finishes with CORS — which is not access control at all, however much its name sounds like it."
+summary: "Who is asking, and what the service is willing to do about it. This lesson reads a header by hand and then with a type that knows its shape, puts a guard in front of the routes that write, hands a handler a caller instead of a header, and finishes with CORS, which is not access control at all, however much its name sounds like it."
 minutes: 50
 objectives:
   - "Read a header with `HeaderMap`, and say why the value is two layers of maybe"
@@ -79,9 +79,9 @@ $ curl -s -A paste-cli -H "x-api-key: labtoken" http://127.0.0.1:3000/whoami
 agent=paste-cli key=labtoken
 ```
 
-Both readings are in that handler. The first chains the maybes: `get` gives an `Option`, `and_then(|v| v.to_str().ok())` turns the inner `Result` into the same `Option`, and `unwrap_or` supplies the word for a header that was absent. The second spells the same thing as a `match`, which has room to tell the two failures apart — a header that was not sent and a header that was sent as something other than text are different facts, and a service that cares can say so.
+Both readings are in that handler. The first chains the maybes: `get` gives an `Option`, `and_then(|v| v.to_str().ok())` turns the inner `Result` into the same `Option`, and `unwrap_or` supplies the word for a header that was absent. The second spells the same thing as a `match`, which has room to tell the two failures apart: a header that was not sent and a header that was sent as something other than text are different facts, and a service that cares can say so.
 
-The name is matched without regard to case: `get("user-agent")` finds a header the client wrote as `User-Agent`, because the name is turned into a `HeaderName` first and those are lowercase. For the well-known names there are constants — `header::USER_AGENT`, `header::AUTHORIZATION` — and they are worth using, since a typo in a constant is a compile error and a typo in a string is a header that is simply never found.
+The name is matched without regard to case: `get("user-agent")` finds a header the client wrote as `User-Agent`, because the name is turned into a `HeaderName` first and those are lowercase. For the well-known names there are constants (`header::USER_AGENT`, `header::AUTHORIZATION`) and they are worth using, since a typo in a constant is a compile error and a typo in a string is a header that is simply never found.
 
 ## Headers that know what they are
 
@@ -112,7 +112,7 @@ invalid HTTP header (authorization)
 
 `TypedHeader<UserAgent>` is the whole of the first argument's work, and `agent.as_str()` is the value. `TypedHeader<Authorization<Bearer>>` is the interesting one: the type carries the scheme, so `auth.token()` is the credential with the word Bearer and the space already taken off. There is no place left to get that wrong.
 
-Look at what the refusals say. A missing header is a 400, with a body naming the header that was wanted. A header that is present but not a bearer credential is also a 400, in different words. Neither is a 401, and that is deliberate: a typed header extractor is talking about the shape of the request, not about permission. Nothing in `TypedHeader<Authorization<Bearer>>` knows which tokens this service accepts — it only knows that what arrived was, or was not, a bearer credential.
+Look at what the refusals say. A missing header is a 400, with a body naming the header that was wanted. A header that is present but not a bearer credential is also a 400, in different words. Neither is a 401, and that is deliberate: a typed header extractor is talking about the shape of the request, not about permission. Nothing in `TypedHeader<Authorization<Bearer>>` knows which tokens this service accepts: it only knows that what arrived was, or was not, a bearer credential.
 
 Deciding that a credential is the wrong one is a different job, and it belongs somewhere else.
 
@@ -166,7 +166,7 @@ $ curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:3000/nope
 404
 ```
 
-The reading is the same chain as before, with `strip_prefix` taking the scheme off, and then a `match` on the result. `Some(TOKEN)` as a pattern is worth a second look: a `const` may be used in a pattern, where it matches by value, so the arm reads as what it means — the token that arrived is the token we accept — without an `if` and without a comparison written twice.
+The reading is the same chain as before, with `strip_prefix` taking the scheme off, and then a `match` on the result. `Some(TOKEN)` as a pattern is worth a second look: a `const` may be used in a pattern, where it matches by value, so the arm reads as what it means (the token that arrived is the token we accept) without an `if` and without a comparison written twice.
 
 The refusal is a tuple: a status, an array of header pairs, and a body. A 401 is supposed to say what would have worked, and `www-authenticate` is where it says it; a 401 with no such header is a service telling a client it is unwelcome without telling it why.
 
@@ -174,11 +174,11 @@ Two routers, and `merge`. The open one holds the routes anybody may call. The cl
 
 Merging is by path and then by method. Two routers that both have `/p` do not collide as long as they define different methods on it: the result is one route with the methods of both, each carrying the layers of the router it came from. That is exactly how a service keeps reading open while writing needs a token, and it is the task below.
 
-A word about the token itself, since the capture has one in the source. A `const` in a program is a lab; a service reads its token from the environment or a secret store at start-up, keeps it out of its logs, and compares it with a constant-time comparison — the `subtle` crate is the usual one — so that the time the comparison takes says nothing about how much of the token matched. And a bearer token is only as private as the connection carrying it: on plain HTTP every hop between the client and the service can read it, which is what TLS is for.
+A word about the token itself, since the capture has one in the source. A `const` in a program is a lab; a service reads its token from the environment or a secret store at start-up, keeps it out of its logs, and compares it with a constant-time comparison (the `subtle` crate is the usual one) so that the time the comparison takes says nothing about how much of the token matched. And a bearer token is only as private as the connection carrying it: on plain HTTP every hop between the client and the service can read it, which is what TLS is for.
 
 ## An extractor that refuses
 
-A guard protects a group of routes and knows nothing about them. The other shape is an extractor: the handler names a type in its argument list, and axum builds it from the request before the handler body runs — or refuses the request on the handler's behalf.
+A guard protects a group of routes and knows nothing about them. The other shape is an extractor: the handler names a type in its argument list, and axum builds it from the request before the handler body runs, or refuses the request on the handler's behalf.
 
 ```console runnable
 $ sed -n "/Who the token says is asking/,/^}$/p" src/main.rs
@@ -215,15 +215,15 @@ date: Sat, 17 Oct 2026 04:27:01 GMT
 who are you?
 ```
 
-The trait is `FromRequestParts`. `Parts` is the request with the body taken off — method, uri, version, headers, extensions — which is why an extractor written against it can sit anywhere in the argument list, and why a handler may have several of them. The body extractor is the other trait, `FromRequest`, and there can be only one of those and it goes last, because it consumes what it reads.
+The trait is `FromRequestParts`. `Parts` is the request with the body taken off (method, uri, version, headers, extensions), which is why an extractor written against it can sit anywhere in the argument list, and why a handler may have several of them. The body extractor is the other trait, `FromRequest`, and there can be only one of those and it goes last, because it consumes what it reads.
 
 `type Rejection = Response` is the smallest thing that works: whatever refuses has to say how, and a ready-made response says it. A service with an error type of its own does better by making that the rejection, so a refusal from an extractor looks like every other error the service sends; the second task does exactly that.
 
-The impl is generic over the state: `impl<S: Send + Sync> FromRequestParts<S> for Caller`. This extractor does not look at the state, so it works with any — the bound is only what axum asks of a state type. An extractor that did need the state would add `AppState: FromRef<S>` and pull it out with `FromRef`, the same trait the module used for a sub-state [[generics-and-traits]].
+The impl is generic over the state: `impl<S: Send + Sync> FromRequestParts<S> for Caller`. This extractor does not look at the state, so it works with any: the bound is only what axum asks of a state type. An extractor that did need the state would add `AppState: FromRef<S>` and pull it out with `FromRef`, the same trait the module used for a sub-state [[generics-and-traits]].
 
 Note also what is missing: no attribute macro. Older examples write `#[async_trait]` above the impl, because the trait had an async method before the language could express one. It can now, and axum 0.8 does, so the impl is a plain `async fn` in a plain `impl` block.
 
-Guard or extractor is a real choice, not two spellings of one thing. The guard says no for a group of routes at once and cannot hand a handler anything except through the request's extensions. The extractor hands the handler a value, which is usually what the handler actually wanted — but it has to be written into the signature of every handler that wants it, and a handler whose author forgot is a handler with no check at all. Services often use both: the guard for the blanket rule, the extractor for the handlers that need to know who is on the other end.
+Guard or extractor is a real choice, not two spellings of one thing. The guard says no for a group of routes at once and cannot hand a handler anything except through the request's extensions. The extractor hands the handler a value, which is usually what the handler actually wanted, but it has to be written into the signature of every handler that wants it, and a handler whose author forgot is a handler with no check at all. Services often use both: the guard for the blanket rule, the extractor for the handlers that need to know who is on the other end.
 
 ## CORS is a rule the browser keeps
 
@@ -265,19 +265,19 @@ date: Sat, 17 Oct 2026 04:27:02 GMT
 agent=curl/8.18.0 key=none
 ```
 
-The layer is three lists: which origins, which methods, which request headers. The first request is the preflight — an OPTIONS carrying `access-control-request-method` and `access-control-request-headers`, which the browser sends by itself before the real request. The layer answers it without calling anything underneath, which you can see by sending the same preflight to a path that has no route at all: it gets the same 200. The `allow` header sitting beside the access-control ones is axum's own, listing the methods the route itself takes.
+The layer is three lists: which origins, which methods, which request headers. The first request is the preflight: an OPTIONS carrying `access-control-request-method` and `access-control-request-headers`, which the browser sends by itself before the real request. The layer answers it without calling anything underneath, which you can see by sending the same preflight to a path that has no route at all: it gets the same 200. The `allow` header sitting beside the access-control ones is axum's own, listing the methods the route itself takes.
 
 Then the simple request from the allowed origin, which comes back with `access-control-allow-origin` on it, and the page is allowed to read it.
 
 And then the third request, which is the one worth staring at. It comes from `https://somewhere.example`, an origin the layer was never told about, and the service answers it with the same body and the same `access-control-allow-origin: https://switchyard.example` as before. Nothing was refused. Nothing was logged. The answer went out in full.
 
-That is not a bug in `tower-http`; it is what CORS is. The server states which origin it allows, and the browser is the thing that compares that with the origin of the page making the request and refuses to hand over the body when they do not match. A program that is not a browser — curl here, and every script anyone will ever point at your service — ignores the whole mechanism, because there is no page to protect.
+That is not a bug in `tower-http`; it is what CORS is. The server states which origin it allows, and the browser is the thing that compares that with the origin of the page making the request and refuses to hand over the body when they do not match. A program that is not a browser (curl here, and every script anyone will ever point at your service) ignores the whole mechanism, because there is no page to protect.
 
 So CORS keeps a web page on another site from reading your answers in a visitor's browser, using that visitor's cookies. It keeps nobody out of your service. The thing that keeps people out is the guard two sections up, and no amount of CORS configuration substitutes for it.
 
 ## Where this goes in a real service
 
-The token in this lesson is the simplest credential there is, and every heavier one lands in the same two shapes. A session cookie is read from the cookie jar and looked up; a JWT is read from the same authorization header and its signature checked before anything in it is believed; an OAuth access token is checked against the service that issued it, usually with the cached answer of a key set that the client half of the previous lesson fetched. In axum all four are the same sentence: something is read off the request's head and turned into a caller, or into a refusal — as a guard when a group of routes needs the rule, as an extractor when a handler needs the answer.
+The token in this lesson is the simplest credential there is, and every heavier one lands in the same two shapes. A session cookie is read from the cookie jar and looked up; a JWT is read from the same authorization header and its signature checked before anything in it is believed; an OAuth access token is checked against the service that issued it, usually with the cached answer of a key set that the client half of the previous lesson fetched. In axum all four are the same sentence: something is read off the request's head and turned into a caller, or into a refusal, as a guard when a group of routes needs the rule, as an extractor when a handler needs the answer.
 
 ```quiz
 id: typed-header-missing
@@ -291,7 +291,7 @@ options:
     correct: false
   - text: "The handler runs with an empty token"
     correct: false
-explain: "A typed header extractor can only say whether what arrived parses as that header. A 401 is a decision about who may do what, and it is yours to write — a guard or an extractor of your own."
+explain: "A typed header extractor can only say whether what arrived parses as that header. A 401 is a decision about who may do what, and it is yours to write: a guard or an extractor of your own."
 ```
 
 ```quiz
@@ -321,7 +321,7 @@ options:
     correct: false
   - text: "The answer, but with no access-control headers at all"
     correct: false
-explain: "CORS tells a browser which pages may read an answer. It refuses nobody at the service. Access control is a guard or an extractor — something that reads a credential and decides."
+explain: "CORS tells a browser which pages may read an answer. It refuses nobody at the service. Access control is a guard or an extractor: something that reads a credential and decides."
 ```
 
 ```quiz
@@ -336,7 +336,7 @@ options:
     correct: false
   - text: "Only when the well-known constant is used instead of a string"
     correct: false
-explain: "The constants — `header::USER_AGENT`, `header::AUTHORIZATION` — are worth using anyway: they cost nothing and a typo in them is a compile error rather than a header that is never found."
+explain: "The constants (`header::USER_AGENT`, `header::AUTHORIZATION`) are worth using anyway: they cost nothing and a typo in them is a compile error rather than a header that is never found."
 ```
 
 ```quiz
@@ -358,7 +358,7 @@ explain: "Both maybes were answered before the handler ran: a header that is abs
 id: merge-by-method
 question: "An open router has `GET /p` and a closed one, behind a guard, has `POST /p`. The two are merged. What is at `/p`?"
 options:
-  - text: "One route taking both methods, each carrying the layers of the router it came from — so reading stays open while writing is guarded"
+  - text: "One route taking both methods, each carrying the layers of the router it came from, so reading stays open while writing is guarded"
     correct: true
   - text: "A panic at startup, because both routers define `/p`"
     correct: false
@@ -715,10 +715,10 @@ goal: |
   - `GET /mine` is not behind the guard from the task before: the extractor is what refuses it.
 hints:
   - "`use axum::extract::FromRequestParts;` and `use axum::http::request::Parts;`."
-  - "`impl<S: Send + Sync> FromRequestParts<S> for Caller`, with `type Rejection = AppError;` and a plain `async fn from_request_parts` — no attribute macro."
+  - "`impl<S: Send + Sync> FromRequestParts<S> for Caller`, with `type Rejection = AppError;` and a plain `async fn from_request_parts`, no attribute macro."
   - "`parts.headers` is the same `HeaderMap` the guard reads, so the chain is the one you already wrote."
   - "Add the variant to `AppError` and give it an arm in `IntoResponse`: `(StatusCode::UNAUTHORIZED, \"who are you?\".to_string())`."
-  - "The handler is `async fn mine(caller: Caller, State(app): State<AppState>) -> String` — both come from the parts, so the order is free."
+  - "The handler is `async fn mine(caller: Caller, State(app): State<AppState>) -> String`; both come from the parts, so the order is free."
 folder: /home/learner/lab/paste
 setup: |
   @include shared/lib.sh

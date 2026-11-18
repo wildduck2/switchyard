@@ -199,7 +199,7 @@ note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 
 ## Contracts
 
-A panic is also right when a caller breaks a function's rules. The Book: "It’s advisable to have your code panic when it’s possible that your code could end up in a bad state. In this context, a bad state is when some assumption, guarantee, contract, or invariant has been broken, such as when invalid values, contradictory values, or missing values are passed to your code—plus one or more of the following:"
+A panic is also right when a caller breaks a function's rules. The Book: "It’s advisable to have your code panic when it’s possible that your code could end up in a bad state. In this context, a bad state is when some assumption, guarantee, contract, or invariant has been broken, such as when invalid values, contradictory values, or missing values are passed to your code, plus one or more of the following:"
 
 - "The bad state is something that is unexpected, as opposed to something that will likely happen occasionally, like a user entering data in the wrong format."
 - "Your code after this point needs to rely on not being in this bad state, rather than checking for the problem at every step."

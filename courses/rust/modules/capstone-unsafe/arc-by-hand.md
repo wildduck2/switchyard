@@ -1,7 +1,7 @@
 ---
 id: arc-by-hand
 title: "An Arc, by hand"
-summary: "A second crate in the same capstone: a reference-counted pointer, written out. One allocation holding a count and a value, a clone that adds one to the count, a drop that takes one off and frees the allocation when it reaches zero — and the two memory orderings that make the last of those sound on a machine with several cores. The count comes down with Release, the free waits behind an Acquire fence, and the test for both is a hundred clones on four threads."
+summary: "A second crate in the same capstone: a reference-counted pointer, written out. One allocation holding a count and a value, a clone that adds one to the count, a drop that takes one off and frees the allocation when it reaches zero, and the two memory orderings that make the last of those sound on a machine with several cores. The count comes down with Release, the free waits behind an Acquire fence, and the test for both is a hundred clones on four threads."
 minutes: 75
 objectives:
   - "Hold a shared allocation behind a `NonNull` and a `PhantomData`, and say what each field of the pointer is for"
@@ -31,9 +31,9 @@ The ring is finished. It owns its elements, it lends them out three ways, and ev
 
 A library usually needs the other thing as well. One table of limits, read by every worker. One parsed configuration, four threads deciding what to do with it. One buffer of readings, two tasks taking the mean of it. The value is not changing, nobody wants a copy of it, and no single one of the readers can be the owner because none of them knows which one will finish last.
 
-That is what a reference-counted pointer is for, and this lesson writes one. It is the second crate of the capstone, built beside the ring in the same style: `Arc<T>`, with one allocation holding a count and a value, a `clone` that makes a second owner without touching the value, and a `Drop` that frees the allocation when the last owner goes away. The standard library's `Arc` has more in it — weak pointers that do not keep the value alive, support for unsized values like `Arc<str>`, and a `make_mut` that clones on demand — and none of those three are here. What is here is the part that has to be right: the count, and the orderings.
+That is what a reference-counted pointer is for, and this lesson writes one. It is the second crate of the capstone, built beside the ring in the same style: `Arc<T>`, with one allocation holding a count and a value, a `clone` that makes a second owner without touching the value, and a `Drop` that frees the allocation when the last owner goes away. The standard library's `Arc` has more in it (weak pointers that do not keep the value alive, support for unsized values like `Arc<str>`, and a `make_mut` that clones on demand) and none of those three are here. What is here is the part that has to be right: the count, and the orderings.
 
-The orderings are the reason this lesson exists. A count that several threads add to and take away from cannot be a `usize`, and once it is an `AtomicUsize` every read and write of it carries an `Ordering` that says what else the processor and the compiler may move across it. Two of those orderings matter: the clone's increment, which can be the cheapest one there is, and the drop's decrement, which cannot. The argument for each is written out below, next to the code it belongs to, because that argument is the whole safety case for the type — and because it is the one part of this crate that no tool in the toolchain will check for you.
+The orderings are the reason this lesson exists. A count that several threads add to and take away from cannot be a `usize`, and once it is an `AtomicUsize` every read and write of it carries an `Ordering` that says what else the processor and the compiler may move across it. Two of those orderings matter: the clone's increment, which can be the cheapest one there is, and the drop's decrement, which cannot. The argument for each is written out below, next to the code it belongs to, because that argument is the whole safety case for the type, and because it is the one part of this crate that no tool in the toolchain will check for you.
 ## A second crate
 
 The ring stays where it is. This is a new crate next to it, in `~/lab/arc`:
@@ -68,7 +68,7 @@ pub mod arc;
 pub use crate::arc::Arc;
 ```
 
-The three lints are the ones the ring runs with, and they are here for the same reasons. `missing_docs` makes a public item without a doc comment a warning, which is what keeps the invariants written down rather than remembered. `unsafe_op_in_unsafe_fn` is denied, so an `unsafe fn` does not get a free pass to do unsafe things in its body — it has to open a block, and a block needs a comment. `clippy::undocumented_unsafe_blocks` is the lint that asks for that comment by name.
+The three lints are the ones the ring runs with, and they are here for the same reasons. `missing_docs` makes a public item without a doc comment a warning, which is what keeps the invariants written down rather than remembered. `unsafe_op_in_unsafe_fn` is denied, so an `unsafe fn` does not get a free pass to do unsafe things in its body: it has to open a block, and a block needs a comment. `clippy::undocumented_unsafe_blocks` is the lint that asks for that comment by name.
 
 One module, `arc`, and one re-export so that users write `arc::Arc` rather than `arc::arc::Arc`. The whole crate is one type.
 
@@ -137,12 +137,12 @@ unsafe impl<T: Send + Sync> Sync for Arc<T> {}
 
 Two types, and the small one is the interesting one. `Inner<T>` is what lives in the allocation: a count, and the value. Every owner points at the same `Inner<T>`; none of them owns it alone. It is private, it has no methods, and no user of the crate can name it.
 
-The count is an `AtomicUsize` rather than a `usize` because several threads read and change it, and that is the whole difference between a type that can be shared and one that cannot. An `AtomicUsize` is the same size as a `usize` and holds the same numbers; what it adds is that its operations are indivisible — one thread's add cannot land in the middle of another thread's add — and that each of them carries an `Ordering` saying what the compiler and the processor may move across it. Everything in this lesson that is not obvious is about that second part.
+The count is an `AtomicUsize` rather than a `usize` because several threads read and change it, and that is the whole difference between a type that can be shared and one that cannot. An `AtomicUsize` is the same size as a `usize` and holds the same numbers; what it adds is that its operations are indivisible (one thread's add cannot land in the middle of another thread's add) and that each of them carries an `Ordering` saying what the compiler and the processor may move across it. Everything in this lesson that is not obvious is about that second part.
 
 `Arc<T>` itself is two fields wide, and one of them is nothing:
 
 - `ptr: NonNull<Inner<T>>` is the allocation. `NonNull` rather than `*mut Inner<T>` for the two reasons the ring used it: the compiler knows the value is never null, so `Option<Arc<T>>` is the size of a pointer with the null pointer standing for `None`, and `NonNull<T>` is covariant in `T`, which `*mut T` is not. It also gives `as_ref` and `as_mut`, which turn the pointer into a reference in one unsafe call.
-- `marker: PhantomData<Inner<T>>` is zero bytes and exists to tell the compiler what the pointer means: this type owns an `Inner<T>`. Not a borrow of one — `PhantomData<&Inner<T>>` would say that — but ownership, which is what makes the drop checker treat a dropped `Arc<T>` as something that may drop a `T`. The ring did not need this field, because it held its elements in an allocation the compiler could see it owned. Here the ownership is shared and the pointer is raw, so the field says it out loud.
+- `marker: PhantomData<Inner<T>>` is zero bytes and exists to tell the compiler what the pointer means: this type owns an `Inner<T>`. Not a borrow of one (`PhantomData<&Inner<T>>` would say that) but ownership, which is what makes the drop checker treat a dropped `Arc<T>` as something that may drop a `T`. The ring did not need this field, because it held its elements in an allocation the compiler could see it owned. Here the ownership is shared and the pointer is raw, so the field says it out loud.
 
 Then the invariants, in the doc comment where the next person will read them:
 
@@ -154,7 +154,7 @@ Invariant 2 is the one every other line leans on, and it is the reason the count
 
 The last two items in this block are the unsafe impls. The compiler works out `Send` and `Sync` for almost every type by looking at its fields, and for this one it refuses: a `NonNull<T>` is neither `Send` nor `Sync`, whatever `T` is, because a raw pointer tells the compiler nothing about who may touch what it points at. So the answer has to be given by hand, with a bound and an argument.
 
-The bound is `T: Send + Sync` on both, and both halves are needed. `T: Sync` because two threads holding owners can read the same `T` at the same time through `Deref`, which is exactly what `Sync` means. `T: Send` because the owner that happens to be last frees the allocation, and that drops the `T` — possibly on a thread that never made it, which is what `Send` means. Drop one bound and a type that is `Send` but not `Sync`, like `Cell<u8>`, could be read from two threads at once; drop the other and a type that is `Sync` but not `Send`, like a handle that must go back on the thread that opened it, could be dropped on the wrong one.
+The bound is `T: Send + Sync` on both, and both halves are needed. `T: Sync` because two threads holding owners can read the same `T` at the same time through `Deref`, which is exactly what `Sync` means. `T: Send` because the owner that happens to be last frees the allocation, and that drops the `T`, possibly on a thread that never made it, which is what `Send` means. Drop one bound and a type that is `Send` but not `Sync`, like `Cell<u8>`, could be read from two threads at once; drop the other and a type that is `Sync` but not `Send`, like a handle that must go back on the thread that opened it, could be dropped on the wrong one.
 
 ## Making one, and reading it
 
@@ -211,17 +211,17 @@ $ sed -n '/A new allocation holding/,/^}$/p' src/arc.rs
 
 The count would be wrong if the number here were anything but one, and the drop is what would notice. A zero would mean the first owner to go takes the count from zero down to a number near `usize::MAX`, never reaches one, and leaks. A two would mean the last owner takes it to one and also leaks. The tests check for both.
 
-`count` reads the number with an `Acquire` load. The doc comment is as careful as the code: on one thread the answer is exact, and with other threads holding owners it is a reading from a moment that has already passed, because another thread can clone or drop between the load and the line that uses the answer. There is exactly one number that can be trusted, and it is one — from a thread holding an owner nobody else has a clone of, because no other thread can make an owner out of nothing. Everything above zero and below that is a hint, which is why the standard library calls its version `strong_count` and says the same thing.
+`count` reads the number with an `Acquire` load. The doc comment is as careful as the code: on one thread the answer is exact, and with other threads holding owners it is a reading from a moment that has already passed, because another thread can clone or drop between the load and the line that uses the answer. There is exactly one number that can be trusted, and it is one, from a thread holding an owner nobody else has a clone of, because no other thread can make an owner out of nothing. Everything above zero and below that is a hint, which is why the standard library calls its version `strong_count` and says the same thing.
 
 `ptr_eq` compares the two pointers and says nothing about the values. Two separate allocations holding equal values are not the same allocation, and the test checks that too.
 
-`get_mut` is where the one trustworthy number earns its keep. A shared pointer cannot hand out `&mut T` in general — two owners would each get one, and that is two exclusive references to one value, which is undefined behaviour however carefully you then use them. But if the count is one, the caller's owner is the only owner; and `&mut Arc<T>` says nothing else is even borrowing that owner. So nothing else can reach the value, and the exclusive reference is sound. If the count is anything else, the answer is `None` and the caller has to decide what to do about it — which is the signature doing its job rather than a panic.
+`get_mut` is where the one trustworthy number earns its keep. A shared pointer cannot hand out `&mut T` in general: two owners would each get one, and that is two exclusive references to one value, which is undefined behaviour however carefully you then use them. But if the count is one, the caller's owner is the only owner; and `&mut Arc<T>` says nothing else is even borrowing that owner. So nothing else can reach the value, and the exclusive reference is sound. If the count is anything else, the answer is `None` and the caller has to decide what to do about it, which is the signature doing its job rather than a panic.
 
 The check and the unsafe block have to stay in that order, and the `SAFETY` comment says why: the count being one is not a property of the pointer, it is a fact established one line earlier.
 
-`inner` is the private helper the rest of the file reads through. It is three lines and one unsafe call, and every other method's safety argument gets shorter because this one exists in a single place. Note what it gives back: a `&Inner<T>` that borrows `self`, so the compiler will not let the reference outlive the owner it came from — and an owner that exists means, by invariants 2 and 3, that the allocation has not been freed.
+`inner` is the private helper the rest of the file reads through. It is three lines and one unsafe call, and every other method's safety argument gets shorter because this one exists in a single place. Note what it gives back: a `&Inner<T>` that borrows `self`, so the compiler will not let the reference outlive the owner it came from, and an owner that exists means, by invariants 2 and 3, that the allocation has not been freed.
 
-Why are `count`, `ptr_eq` and `get_mut` associated functions, taking `this` rather than `self`? Because of the next block. An `Arc<T>` derefs to `T`, so `shared.count()` on an `Arc<Vec<u8>>` would be a method call on the `Vec`, not on the pointer — and if the value happened to have a method called `count`, writing it as a method here would quietly shadow it. The standard library made the same choice for the same reason, and that is why its code reads `Arc::clone(&x)` rather than `x.clone()`.
+Why are `count`, `ptr_eq` and `get_mut` associated functions, taking `this` rather than `self`? Because of the next block. An `Arc<T>` derefs to `T`, so `shared.count()` on an `Arc<Vec<u8>>` would be a method call on the `Vec`, not on the pointer, and if the value happened to have a method called `count`, writing it as a method here would quietly shadow it. The standard library made the same choice for the same reason, and that is why its code reads `Arc::clone(&x)` rather than `x.clone()`.
 
 ```console runnable
 $ sed -n '/^impl<T> Deref for Arc<T>/,/^}$/p' src/arc.rs
@@ -236,7 +236,7 @@ impl<T> Deref for Arc<T> {
 
 That is all of `Deref`, and it is what makes the pointer feel like the value: every method of `T`, every field, every trait implemented for `&T`, reachable through an `Arc<T>` with no ceremony. `words.len()` in the tests below is `str::len` called on a `String` the pointer owns.
 
-There is no `DerefMut`, and there cannot be. `DerefMut` hands out `&mut T` from a `&mut Arc<T>`, with no way to check how many owners there are — which is the check `get_mut` exists to do.
+There is no `DerefMut`, and there cannot be. `DerefMut` hands out `&mut T` from a `&mut Arc<T>`, with no way to check how many owners there are, which is the check `get_mut` exists to do.
 
 ## One more owner
 
@@ -254,15 +254,15 @@ impl<T> Clone for Arc<T> {
 }
 ```
 
-Four lines, and the whole of what makes this type cheap. The value is not touched: a clone of an `Arc<Vec<u8>>` holding a megabyte copies a pointer and adds one to a number, and the megabyte stays where it is. The new owner is a second `Arc` with the same pointer, which is why `Clone` can be written by hand here and `#[derive(Clone)]` would be wrong — the derive would copy the fields without touching the count, and the count would be a lie from then on.
+Four lines, and the whole of what makes this type cheap. The value is not touched: a clone of an `Arc<Vec<u8>>` holding a megabyte copies a pointer and adds one to a number, and the megabyte stays where it is. The new owner is a second `Arc` with the same pointer, which is why `Clone` can be written by hand here and `#[derive(Clone)]` would be wrong: the derive would copy the fields without touching the count, and the count would be a lie from then on.
 
 `fetch_add` adds one and gives back the value the count had before the add, indivisibly: if two threads clone at the same time, one of them gets the old number and the other gets the old number plus one, and the count ends at the old number plus two. There is no interleaving in which an add is lost. That is the whole reason the field is an atomic.
 
 Two things in those four lines are worth an argument.
 
-The first is the assert, and the number in it. A count that goes round past the top of a `usize` would come back to a small number and then to zero, and an allocation would be freed with owners still holding it. So the clone checks. But checking against `usize::MAX` would not be enough: between the check and the add, other threads can add too, and all of them could pass a check that only the last add breaks. `usize::MAX / 2` leaves a margin so wide that reaching it would need about nine quintillion threads to be inside that window at once on a 64-bit machine — more threads than the machine has memory to make. The margin is the proof; the standard library uses the same one. And `assert!` rather than `debug_assert!`, because a release build is exactly where a program runs long enough for a count to climb.
+The first is the assert, and the number in it. A count that goes round past the top of a `usize` would come back to a small number and then to zero, and an allocation would be freed with owners still holding it. So the clone checks. But checking against `usize::MAX` would not be enough: between the check and the add, other threads can add too, and all of them could pass a check that only the last add breaks. `usize::MAX / 2` leaves a margin so wide that reaching it would need about nine quintillion threads to be inside that window at once on a 64-bit machine, more threads than the machine has memory to make. The margin is the proof; the standard library uses the same one. And `assert!` rather than `debug_assert!`, because a release build is exactly where a program runs long enough for a count to climb.
 
-The second is the ordering, and it is the first of the two the lesson is really about. `Relaxed` is the weakest one there is: indivisible, but with no promise at all about what the compiler or the processor may move across it. That is enough here, and the reason is that this increment publishes nothing and reads nothing. The thread doing it already holds an owner, so it can already see the value; the new `Arc` points at the same allocation it was cloned from. No other thread learns anything from the count going up that it needs in order to read memory safely. The synchronisation that does matter happens when the new owner is handed to another thread — through a scoped spawn, a channel, a mutex — and every one of those carries its own ordering, which is where the happens-before comes from.
+The second is the ordering, and it is the first of the two the lesson is really about. `Relaxed` is the weakest one there is: indivisible, but with no promise at all about what the compiler or the processor may move across it. That is enough here, and the reason is that this increment publishes nothing and reads nothing. The thread doing it already holds an owner, so it can already see the value; the new `Arc` points at the same allocation it was cloned from. No other thread learns anything from the count going up that it needs in order to read memory safely. The synchronisation that does matter happens when the new owner is handed to another thread (through a scoped spawn, a channel, a mutex) and every one of those carries its own ordering, which is where the happens-before comes from.
 
 ## One owner fewer
 
@@ -288,11 +288,11 @@ This is the hard one. Five lines, three of them a safety argument, and both of t
 
 `fetch_sub` takes one off and gives back the old value, the same way `fetch_add` gives back the old value. So the test is against one, not zero: an old value of one means the count is now zero and this is the last owner. Any other old value means somebody else is still holding the allocation, and the only correct thing to do is leave.
 
-That `return` is doing more than it looks. Once the decrement has happened and the answer was not one, this thread may not touch the allocation again — not the count, not the value, not for a line of logging. Another owner may have run its own drop in the meantime, seen a one, and freed the memory. There is nothing after the `return` in this body, and that is deliberate.
+That `return` is doing more than it looks. Once the decrement has happened and the answer was not one, this thread may not touch the allocation again: not the count, not the value, not for a line of logging. Another owner may have run its own drop in the meantime, seen a one, and freed the memory. There is nothing after the `return` in this body, and that is deliberate.
 
 Now the orderings.
 
-The decrement is `Release`. A `Release` write means everything this thread did to memory before it is visible to any thread that later sees that write with an `Acquire`. Why does that matter for a value nobody can change? Because `T` is not always a plain value: it can hold a `Mutex`, an atomic, a `Cell` behind its own synchronisation — anything with interior mutability — and it can have been changed through `get_mut` before it was ever shared. All of those writes have to be finished, and visible, before the last owner drops the value and frees the page. The decrement is the point where this thread says it is done with the value, so the decrement is what carries that promise.
+The decrement is `Release`. A `Release` write means everything this thread did to memory before it is visible to any thread that later sees that write with an `Acquire`. Why does that matter for a value nobody can change? Because `T` is not always a plain value: it can hold a `Mutex`, an atomic, a `Cell` behind its own synchronisation (anything with interior mutability) and it can have been changed through `get_mut` before it was ever shared. All of those writes have to be finished, and visible, before the last owner drops the value and frees the page. The decrement is the point where this thread says it is done with the value, so the decrement is what carries that promise.
 
 The fence is `Acquire`, and it is what the last owner uses to collect every one of those promises. `atomic::fence(Ordering::Acquire)` is not attached to a particular variable: it says that this thread's accesses after the fence cannot be moved before it, and that everything which happened before any `Release` operation this thread has now observed is visible. The last owner has just observed, through its `fetch_sub`, the result of every other owner's `Release` decrement. So after the fence, everything every other owner ever did to the value has happened. Only then is it safe to drop it.
 
@@ -300,7 +300,7 @@ Why a fence rather than making the `fetch_sub` an `AcqRel`? Because `AcqRel` wou
 
 Get the fence wrong and the bug is invisible on most machines, which is the point made at the end of this lesson.
 
-The free itself is one line. `Box::from_raw` takes the allocation back into a `Box<Inner<T>>` — which is sound because invariant 1 says the pointer came out of a `Box` in the first place — and dropping that box drops the `Inner`, which drops the count and the value, and gives the memory back. Once. `drop(...)` around it rather than a binding, because a `let` would keep the box alive to the end of the block for no reason.
+The free itself is one line. `Box::from_raw` takes the allocation back into a `Box<Inner<T>>` (which is sound because invariant 1 says the pointer came out of a `Box` in the first place) and dropping that box drops the `Inner`, which drops the count and the value, and gives the memory back. Once. `drop(...)` around it rather than a binding, because a `let` would keep the box alive to the end of the block for no reason.
 
 ## The Debug line
 
@@ -313,7 +313,7 @@ impl<T: fmt::Debug> fmt::Debug for Arc<T> {
 }
 ```
 
-One line, and it prints the value rather than the pointer: `fmt::Debug::fmt(&**self, f)` takes `&T` by going through `Deref` twice — once to get from `&Arc<T>` to `Arc<T>`, once more to get to `T` — and hands the formatter straight on, which keeps the caller's width, precision and alternate flag. A `#[derive(Debug)]` here would have printed a pointer and an empty marker, which tells a reader nothing. The bound is on the impl, so an `Arc<T>` of something unprintable is still a perfectly good `Arc`.
+One line, and it prints the value rather than the pointer: `fmt::Debug::fmt(&**self, f)` takes `&T` by going through `Deref` twice (once to get from `&Arc<T>` to `Arc<T>`, once more to get to `T`) and hands the formatter straight on, which keeps the caller's width, precision and alternate flag. A `#[derive(Debug)]` here would have printed a pointer and an empty marker, which tells a reader nothing. The bound is on the impl, so an `Arc<T>` of something unprintable is still a perfectly good `Arc`.
 
 ## The tests
 
@@ -405,9 +405,9 @@ $ sed -n '/fn a_hundred_clones_on_four_threads_leave_the_count_right/,/^    }$/p
 
 `Noisy` borrows an `AtomicUsize` and adds one to it in its own `Drop`. The counter is a local in each test, the `Noisy` is what the `Arc` holds, and the number in the counter is then the answer to the only question that really matters about a counted pointer: how many times was the value dropped? `SeqCst` in the test, because a test wants the strongest and simplest thing available, not the cheapest.
 
-`the_value_is_dropped_once_by_the_last_owner` is the whole type in one test. Three owners, two of them dropped, and the counter has to still be zero — the value is alive while anybody holds it. Then the third goes and the counter is one. Not zero, which would be a leak; not two, which would be a double free.
+`the_value_is_dropped_once_by_the_last_owner` is the whole type in one test. Three owners, two of them dropped, and the counter has to still be zero. The value is alive while anybody holds it. Then the third goes and the counter is one. Not zero, which would be a leak; not two, which would be a double free.
 
-`a_hundred_clones_on_four_threads_leave_the_count_right` is the count under contention. Four threads, each with its own clone to start from, each making and dropping a hundred more; four hundred increments and four hundred decrements with no synchronisation between the threads but the atomic itself. The assertion inside the loop is deliberately loose — at least two, this thread's own pair — because any exact number would be a guess about what the other three threads are doing at that instant. The assertion that is exact comes after the scope, where the spawned threads have all been joined: back to one. A lost increment or a lost decrement shows up there.
+`a_hundred_clones_on_four_threads_leave_the_count_right` is the count under contention. Four threads, each with its own clone to start from, each making and dropping a hundred more; four hundred increments and four hundred decrements with no synchronisation between the threads but the atomic itself. The assertion inside the loop is deliberately loose (at least two, this thread's own pair) because any exact number would be a guess about what the other three threads are doing at that instant. The assertion that is exact comes after the scope, where the spawned threads have all been joined: back to one. A lost increment or a lost decrement shows up there.
 
 ```console runnable
 $ cargo test
@@ -441,7 +441,7 @@ test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fini
 all doctests ran in 0.21s; merged doctests compilation took 0.21s
 ```
 
-Twelve tests and the doc comment's example, which is the thirteenth and runs as a separate binary. The order of the printed lines is not the order they appear in the file — the test harness runs them on several threads and prints each as it finishes.
+Twelve tests and the doc comment's example, which is the thirteenth and runs as a separate binary. The order of the printed lines is not the order they appear in the file. The test harness runs them on several threads and prints each as it finishes.
 
 ## Four workers and one table
 
@@ -501,11 +501,11 @@ the biggest budget is 200
 
 This is the shape the type exists for. One `Limits` made once, four workers that each need to read it, and not a single copy of the table: the `Arc::clone` inside the loop is a pointer and an increment, and `mine.per_second` inside the thread reads the original allocation through `Deref`.
 
-The counts in the output are worth reading in order. One owner before the threads start. Four clones made, and each one moved into its closure by `move`, so when a closure ends its clone is dropped — which is why the count is back to one after the scope, with no bookkeeping anywhere in the example. `thread::scope` joins every thread it spawned before it returns, so by the time the last line runs there is nothing left to wait for.
+The counts in the output are worth reading in order. One owner before the threads start. Four clones made, and each one moved into its closure by `move`, so when a closure ends its clone is dropped, which is why the count is back to one after the scope, with no bookkeeping anywhere in the example. `thread::scope` joins every thread it spawned before it returns, so by the time the last line runs there is nothing left to wait for.
 
 ## Why a plain number will not do
 
-The count has to be an atomic. It is worth seeing what happens if it is not — here is the same shape with a plain `usize`, four threads, and an increment each:
+The count has to be an atomic. It is worth seeing what happens if it is not. Here is the same shape with a plain `usize`, four threads, and an increment each:
 
 ```console runnable
 $ cat examples/race.rs
@@ -547,7 +547,7 @@ error[E0499]: cannot borrow `inner.count` as mutable more than once at a time
 
 The borrow checker refuses before the thought gets any further: four closures each want `inner.count` mutably, and the second one is asked for while the first is still outstanding, which is E0499. The error names the previous iteration of the loop, because that is where the first exclusive borrow came from.
 
-Two lessons sit in that refusal. The first is that the compiler has already stopped the obvious version of this mistake, with no `unsafe` written anywhere — and this is the same error a `Ring<T>` shared between two threads would give. The second is what would happen if the borrow rules were satisfied some other way, say by handing each thread a shared reference and reaching for `unsafe` to change the number through it. Then it compiles, and `count += 1` becomes a read, an add and a write that two threads can interleave: increments go missing, the count ends low, and an allocation is freed while an owner is still holding it. That is a data race, which is undefined behaviour in Rust with no qualification at all — not a wrong answer, not a race you can test for, undefined. The `AtomicUsize` is not a performance choice. It is the only way to write this.
+Two lessons sit in that refusal. The first is that the compiler has already stopped the obvious version of this mistake, with no `unsafe` written anywhere, and this is the same error a `Ring<T>` shared between two threads would give. The second is what would happen if the borrow rules were satisfied some other way, say by handing each thread a shared reference and reaching for `unsafe` to change the number through it. Then it compiles, and `count += 1` becomes a read, an add and a write that two threads can interleave: increments go missing, the count ends low, and an allocation is freed while an owner is still holding it. That is a data race, which is undefined behaviour in Rust with no qualification at all: not a wrong answer, not a race you can test for, undefined. The `AtomicUsize` is not a performance choice. It is the only way to write this.
 
 ## What Miri can and cannot see
 
@@ -560,7 +560,7 @@ test arc::tests::the_value_stays_while_any_owner_is_left ... ok
 test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.85s
 ```
 
-All twelve tests under the interpreter, including the two that spawn threads. Miri tracks every allocation and every reference: a use-after-free, a double free, an allocation that was never given back, a reference made from a pointer that does not have the provenance to make it — it stops on all of them, and here it has nothing to say. That covers invariants 1 and 2, and the leak check covers the half of invariant 2 that the tests cannot see.
+All twelve tests under the interpreter, including the two that spawn threads. Miri tracks every allocation and every reference: a use-after-free, a double free, an allocation that was never given back, a reference made from a pointer that does not have the provenance to make it. It stops on all of them, and here it has nothing to say. That covers invariants 1 and 2, and the leak check covers the half of invariant 2 that the tests cannot see.
 
 Now the part worth taking seriously. Take the `Release` off the decrement and delete the fence, leaving the drop with a `Relaxed` decrement and nothing else:
 
@@ -592,7 +592,7 @@ Twelve tests, still passing. Nothing failed, nothing leaked, nothing was freed t
 
 That is not Miri being careless. Miri ran one interleaving of those threads, on a machine whose processor gives these instructions acquire and release semantics whether the program asked for them or not; the mistake only bites on hardware with a weaker memory model, in an interleaving nobody happened to run, with a `T` whose interior writes went missing rather than one whose drop counter came out right. It is the worst kind of bug: silent on the machine you wrote it on, and a corrupted value on somebody else's.
 
-Look at the `SAFETY` comment in that output as well. It still says the fence above pairs with every Release decrement, and there is no fence above it any more, and no release anywhere. Nothing in the toolchain noticed. A safety comment is not checked by the compiler, by clippy or by Miri — it is checked by the next person to read it, which is the entire reason the lint insists one is there.
+Look at the `SAFETY` comment in that output as well. It still says the fence above pairs with every Release decrement, and there is no fence above it any more, and no release anywhere. Nothing in the toolchain noticed. A safety comment is not checked by the compiler, by clippy or by Miri. It is checked by the next person to read it, which is the entire reason the lint insists one is there.
 
 So the orderings are argued for in prose, next to the code, and the argument is part of the implementation. Tests tell you the count is right. Miri tells you the memory is handled right. Neither of them tells you the orderings are right; you do.
 
@@ -654,17 +654,17 @@ options:
     why: "No rule says that. What the call needs is the argument the comment makes, and here the argument rests on the count."
   - text: "Because the count could be zero, and a count of zero means the allocation has already been freed"
     why: "A count of zero cannot be seen from a thread holding an owner: by invariant 2 the count is never zero while an owner exists. The case being ruled out is a count above one."
-explain: "This is the one number that can be trusted — one, read from a thread holding an owner — and the whole of `get_mut` is built on it. Anything else, and the answer is `None`."
+explain: "This is the one number that can be trusted (one, read from a thread holding an owner) and the whole of `get_mut` is built on it. Anything else, and the answer is `None`."
 ```
 
 ```quiz
 id: the-two-bounds-on-send-and-sync
 question: "Both unsafe impls read `unsafe impl<T: Send + Sync> … for Arc<T> {}`. Why does `Send` for `Arc<T>` need `T: Sync` as well as `T: Send`?"
 options:
-  - text: "Sending an owner to another thread means two threads hold owners and can read the same `T` through `Deref` at once, which is what `Sync` means — and whichever of them is last also drops the `T`, which is what `Send` means"
+  - text: "Sending an owner to another thread means two threads hold owners and can read the same `T` through `Deref` at once, which is what `Sync` means, and whichever of them is last also drops the `T`, which is what `Send` means"
     correct: true
   - text: "It does not really need `Sync`; the bound is there to keep the two impls looking the same"
-    why: "Drop it and an `Arc<Cell<u8>>` could be sent to another thread, leaving two threads reading and writing one `Cell` — a data race in safe code."
+    why: "Drop it and an `Arc<Cell<u8>>` could be sent to another thread, leaving two threads reading and writing one `Cell`, a data race in safe code."
   - text: "Because the count is an `AtomicUsize`, and atomics require both bounds from the type around them"
     why: "The count asks nothing of `T`: it is an atomic, which is `Sync` by itself. Both bounds are about the value, not the bookkeeping."
 explain: "The compiler cannot work these out, because a raw pointer tells it nothing about who may touch what it points at. Writing them by hand means making the argument by hand."
@@ -692,7 +692,7 @@ options:
   - text: "That the fence was never needed, since nothing fails without it"
     why: "Nothing failed in one interleaving, on a processor that gives these instructions acquire and release semantics whether or not the program asked. The mistake shows up on weaker hardware, with a value whose interior writes go missing."
   - text: "That Miri does not run the threads in a test, so concurrency bugs are outside what it can see"
-    why: "It does run them — both threaded tests passed under it. What it ran was one of the possible interleavings, which is not the same as all of them."
+    why: "It does run them. Both threaded tests passed under it. What it ran was one of the possible interleavings, which is not the same as all of them."
 explain: "Look at the `SAFETY` comment in that run as well: it still promises a fence that is no longer there, and no tool in the toolchain noticed. A safety comment is checked by the next person to read it."
 ```
 ## Tasks
@@ -701,7 +701,7 @@ explain: "Look at the `SAFETY` comment in that run as well: it still promises a 
 id: the-counts
 title: One more owner, one owner fewer
 goal: |
-  `~/lab/arc` holds this lesson's crate with two holes in `src/arc.rs`: the bodies of `Clone::clone` and `Drop::drop` are each a `todo!`. Write both — they are the pair that keeps invariant 2, and neither of them is right without the other.
+  `~/lab/arc` holds this lesson's crate with two holes in `src/arc.rs`: the bodies of `Clone::clone` and `Drop::drop` are each a `todo!`. Write both: they are the pair that keeps invariant 2, and neither of them is right without the other.
 
   - `clone` gives back a second `Arc` pointing at the same allocation, with the count one higher. It must not touch the value, and it must refuse to let the count go round: `assert!` on a margin, not on `usize::MAX`.
   - `drop` takes one off the count. The owner that takes it to zero drops the value and frees the allocation; every other owner returns without touching the allocation again, because by then it may already be gone.
@@ -713,7 +713,7 @@ hints:
   - "The increment can be the cheapest ordering there is. Nothing learns anything from the count going up that it needs in order to read memory safely."
   - "`atomic::fence(Ordering::Acquire)` is already imported through the `self` in the atomic `use` line. It belongs between the decrement and the free, and it is paid for by one owner in the lifetime of the allocation."
   - "`Box::from_raw(self.ptr.as_ptr())` takes the allocation back; dropping the box it gives you drops the count, drops the value and frees the memory, once. Invariant 1 is what makes that call sound."
-  - "After a decrement that did not give back one, there is nothing safe to do but return — not a read of the count, not a line of logging. Another owner may have freed the allocation in the meantime."
+  - "After a decrement that did not give back one, there is nothing safe to do but return: not a read of the count, not a line of logging. Another owner may have freed the allocation in the meantime."
 folder: /home/learner/lab/arc
 setup: |
   @include shared/arc.sh
@@ -795,7 +795,7 @@ goal: |
 
   - `new` makes one allocation holding the count and the value, and gives back the `Arc` that is its first owner. No `unsafe` is needed anywhere in it.
   - The count it starts at is not a free choice: `Drop` reads it, and every other number leaks the allocation or frees it early.
-  - `get_mut` gives back an exclusive reference to the value when the caller's owner is the only owner, and `None` otherwise. The check comes first, and the `SAFETY` comment on the unsafe block has to say why an exclusive reference cannot alias — both halves of it, the count and the `&mut Arc<T>`.
+  - `get_mut` gives back an exclusive reference to the value when the caller's owner is the only owner, and `None` otherwise. The check comes first, and the `SAFETY` comment on the unsafe block has to say why an exclusive reference cannot alias: both halves of it, the count and the `&mut Arc<T>`.
   - `cargo run --example limits` prints the table, the four budgets and one owner at each end, and `cargo +nightly miri test --lib` passes.
 hints:
   - "`Box::new` asks for the memory, `Box::leak` gives back a `&'static mut Inner<T>` and forgets the box, and `NonNull::from` turns that reference into the pointer. All three are safe calls."

@@ -27,8 +27,8 @@ the rows that appear in both, and `EXCEPT` keeps the rows of the first that do n
 second. Between them they answer "what do these two queries agree on" and "what did this one have
 that that one did not", which is the whole job of a diff.
 
-They follow the same branch rules as `UNION` — same number of columns, compatible types, output
-names from the first branch — and they remove duplicates the same way unless you write `ALL`. What
+They follow the same branch rules as `UNION`: same number of columns, compatible types, output
+names from the first branch, and they remove duplicates the same way unless you write `ALL`. What
 is new is that `EXCEPT` is not symmetric, that the `ALL` variants do arithmetic on copies, and that
 the plan node is called something else.
 
@@ -135,7 +135,7 @@ Three ones against one one: `INTERSECT ALL` returns `min(3,1)` = one copy, `EXCE
 `max(0, 3-1)` = two copies. One two against two twos: `min(1,2)` = one copy intersected, and
 `max(0, 1-2)` = nothing left over.
 
-Note what that means for the plain forms on this fixture — `INTERSECT` and `INTERSECT ALL` gave the
+Note what that means for the plain forms on this fixture: `INTERSECT` and `INTERSECT ALL` gave the
 same two rows for `live` and `backup`, because no row had copies on *both* sides. The `ALL` only
 shows itself when both branches hold duplicates of the same row.
 
@@ -161,8 +161,8 @@ the two reasons `EXCEPT` and `NOT EXISTS` are not interchangeable.
 
 ## A diff of two tables
 
-The symmetric difference — everything the two sides disagree about, labelled with which side it came
-from — is two `EXCEPT`s stacked with `UNION ALL`:
+The symmetric difference (everything the two sides disagree about, labelled with which side it came
+from) is two `EXCEPT`s stacked with `UNION ALL`:
 
 ```console runnable
 $ psql -c "select 'only in live' as side, id, name, qty from (select * from live except select * from backup) a union all select 'only in backup', id, name, qty from (select * from backup except select * from live) b order by side, id"
@@ -188,7 +188,7 @@ $ psql -tA -F '|' -c "with gone as (select * from live except select * from back
 1|1|1
 ```
 
-One changed, one added, one removed — the three numbers a diff is made of, from one statement.
+One changed, one added, one removed: the three numbers a diff is made of, from one statement.
 
 Comparing a subset of the columns answers a different question, and it is worth being deliberate
 about which one you asked. On ids and names alone, `nut` matches and drops out:
@@ -260,7 +260,7 @@ $ psql -tAc "select count(*) from (select x from d1 intersect select x from d2) 
 
 `EXCEPT` still says two: the null on the left was cancelled by the null on the right. `NOT EXISTS`
 says four, because `d2.x = d1.x` is unknown for a null and no match was found, so the null row
-survived the filter. The `INTERSECT` confirms the other half — those two nulls met in the
+survived the filter. The `INTERSECT` confirms the other half: those two nulls met in the
 intersection.
 
 So: `EXCEPT` compares whole rows, removes duplicates, and treats nulls as equal. `NOT EXISTS`
@@ -344,7 +344,7 @@ SetOp Except (actual rows=10000.00 loops=1)
 
 Two sorts, 352kB each on disk, and one detail worth noticing: the second sort emitted 10001 rows,
 not 20000. `SetOp` merges two ordered streams, so once the left side is exhausted the right side
-stops being read — `cb` sorted all 20000 rows but only the first 10001 were ever pulled out.
+stops being read: `cb` sorted all 20000 rows but only the first 10001 were ever pulled out.
 
 One thing neither operator does is use an index to avoid the work. And one thing they should not be
 used for is combining conditions on a single table:
@@ -383,7 +383,7 @@ would have to explain.
 
 ## What carries over from UNION
 
-The branch rules are identical, errors included — the operator's name is simply substituted into the
+The branch rules are identical, errors included: the operator's name is simply substituted into the
 message:
 
 ```console runnable
@@ -430,7 +430,7 @@ $ psql -c "(select id, name from live order by id limit 3) intersect (select id,
 ```
 
 Three rows: each branch's first three by id are `bolt`, `nut` and `washer`, and the comparison is on
-`id` and `name` only — which is why `nut` survives here although its quantities differ.
+`id` and `name` only, which is why `nut` survives here although its quantities differ.
 
 ## The other two engines
 
@@ -462,7 +462,7 @@ instead. [[other-engines]] lists what each engine supports.
 id: ie-intersect-whole-row
 question: "`live` and `backup` both hold a row with id 2 and name nut, but the quantities differ. Does `select * from live intersect select * from backup` return it?"
 options:
-  - text: "No — INTERSECT compares every column of the output row, and the quantities differ"
+  - text: "No: INTERSECT compares every column of the output row, and the quantities differ"
     correct: true
   - text: "Yes, because the id and the name match"
   - text: "Yes, and it returns the row from the first branch"
@@ -474,9 +474,9 @@ explain: "To compare on a subset of the columns, select only those columns in bo
 id: ie-except-direction
 question: "What is the difference between `live except backup` and `backup except live`?"
 options:
-  - text: "The first lists what live has and backup does not; the second lists what backup has and live does not — a changed row appears in both"
+  - text: "The first lists what live has and backup does not; the second lists what backup has and live does not: a changed row appears in both"
     correct: true
-  - text: "Nothing — EXCEPT is symmetric"
+  - text: "Nothing: EXCEPT is symmetric"
   - text: "The second is an error, since EXCEPT only runs in the order the tables were created"
   - text: "The first removes duplicates and the second does not"
 explain: "A row whose key exists on both sides with different values appears once in each direction, with its own version of the data. That is how you spot a modification rather than an insertion."
@@ -498,7 +498,7 @@ explain: "EXCEPT ALL returns max(0, left - right) copies and INTERSECT ALL retur
 id: ie-nulls
 question: "`select null::int except select null::int` returns how many rows?"
 options:
-  - text: "None — duplicate removal treats two nulls as the same row, so the left null is cancelled"
+  - text: "None: duplicate removal treats two nulls as the same row, so the left null is cancelled"
     correct: true
   - text: "One, since NULL = NULL is unknown and nothing was removed"
   - text: "One, containing NULL"
@@ -522,7 +522,7 @@ explain: "Both behaviours are correct; they answer different questions. EXCEPT c
 id: ie-plan-nodes
 question: "What node does `explain` show for `a except all b`?"
 options:
-  - text: "HashSetOp Except All, with the two branches as its children — or SetOp Except All over sorted inputs when the hash would not fit"
+  - text: "HashSetOp Except All, with the two branches as its children, or SetOp Except All over sorted inputs when the hash would not fit"
     correct: true
   - text: "Append, like UNION ALL"
   - text: "Hash Anti Join"
@@ -552,7 +552,7 @@ explain: "INTERSECT has higher precedence than UNION and EXCEPT, which are equal
 - mistake: "Expecting INTERSECT to match rows that agree on the key"
   fix: "It compares every column in the select list. Select just the key columns in both branches if that is the question."
 - mistake: "Writing ALL out of habit, or leaving it off out of habit"
-  fix: "ALL does arithmetic on copies — min for INTERSECT, max(0, left - right) for EXCEPT. Without it each side is reduced to distinct rows first. Decide which you mean."
+  fix: "ALL does arithmetic on copies (min for INTERSECT, max(0, left - right) for EXCEPT). Without it each side is reduced to distinct rows first. Decide which you mean."
 - mistake: "Combining two conditions on one table with INTERSECT"
   fix: "That reads the table twice. AND inside one WHERE clause reads it once; set operators are for comparing result sets."
 - mistake: "Assuming the operators exist everywhere"
@@ -566,13 +566,13 @@ id: ie-both-and-only-one
 title: "What they share, and what only one of them has"
 goal: |
   In `/home/learner/lab/subqueries/ie`, the setup has created `now_t (id, name, qty)` and
-  `then_t (id, name, qty)` — two snapshots of one list. One row is unchanged, one changed its
+  `then_t (id, name, qty)`: two snapshots of one list. One row is unchanged, one changed its
   quantity, one is new and one is gone.
 
   1. Write `both.txt`: `id|name|qty` for the rows both snapshots hold, ordered by id.
   2. Write `added.txt`: the rows `now_t` has that `then_t` does not, ordered by id.
   3. Write `removed.txt`: the rows `then_t` has that `now_t` does not, ordered by id.
-  4. Write `counts.txt`: one line, `both|added|removed` — the three row counts.
+  4. Write `counts.txt`: one line, `both|added|removed`, the three row counts.
 folder: /home/learner/lab/subqueries/ie
 setup: |
   mkdir -p /home/learner/lab/subqueries/ie
@@ -584,7 +584,7 @@ setup: |
     -c "INSERT INTO then_t VALUES (1,'bolt',10),(2,'nut',9),(4,'clip',2)"
 hints:
   - "INTERSECT keeps the rows both branches have; EXCEPT keeps the rows of the first that the second lacks."
-  - "EXCEPT is directional — swapping the branches answers the other question."
+  - "EXCEPT is directional. Swapping the branches answers the other question."
   - "The changed row shows up in both EXCEPT directions, once with each quantity."
 checks:
   - name: "The rows both snapshots hold"
@@ -619,12 +619,12 @@ goal: |
   In `/home/learner/lab/subqueries/ieall`, the setup has created `k1 (x int)` holding
   `1,1,1,2,null` and `k2 (x int)` holding `1,2,2,null`.
 
-  1. Write `plain.txt`: one line, `intersect|except` — the row counts of `k1` against `k2` with the
+  1. Write `plain.txt`: one line, `intersect|except`, the row counts of `k1` against `k2` with the
      plain operators.
-  2. Write `alls.txt`: one line, `intersect_all|except_all` — the same two counts with `ALL`.
+  2. Write `alls.txt`: one line, `intersect_all|except_all`, the same two counts with `ALL`.
   3. Write `copies.txt`: `x|count` for `k1 except all k2`, grouped by x and ordered by x with nulls
      last.
-  4. Write `nulls.txt`: one line, the number of rows of `k1 intersect k2` whose `x` is null — that
+  4. Write `nulls.txt`: one line, the number of rows of `k1 intersect k2` whose `x` is null, that
      is, whether the two nulls met each other.
 folder: /home/learner/lab/subqueries/ieall
 setup: |
@@ -669,12 +669,12 @@ goal: |
 
   1. Write `diff.txt`: `side|id|name|qty` for the symmetric difference of the two snapshots,
      labelled `only in now` and `only in then`, ordered by side then id.
-  2. Write `parts.txt`: one line, `changed|only_now|only_then` — of the rows `now_t EXCEPT then_t`
+  2. Write `parts.txt`: one line, `changed|only_now|only_then`, of the rows `now_t EXCEPT then_t`
      returns, how many have a key that still exists in `then_t` and how many do not, and then how
      many rows of `then_t EXCEPT now_t` have a key that is not in `now_t`.
-  3. Write `subset.txt`: one line, `t` or `f` — whether every row of `now_t` also appears in
+  3. Write `subset.txt`: one line, `t` or `f`, whether every row of `now_t` also appears in
      `then_t`.
-  4. Write `node.txt`: two lines — the top plan node of `big_a EXCEPT big_b` and then of
+  4. Write `node.txt`: two lines, the top plan node of `big_a EXCEPT big_b` and then of
      `big_a INTERSECT ALL big_b`, from `explain (costs off)`.
 folder: /home/learner/lab/subqueries/iediff
 setup: |

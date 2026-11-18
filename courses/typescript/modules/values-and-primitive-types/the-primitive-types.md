@@ -1,7 +1,7 @@
 ---
 id: the-primitive-types
 title: The primitive types
-summary: "Everything in a TypeScript program is built from a small set of primitive types — string, number, boolean, bigint, symbol, null and undefined. A primitive is a plain, immutable value, not an object. This lesson names all seven, writes a literal of each, and shows you two ways to ask what type a value has: the runtime `typeof` operator, and the type the compiler infers, which for a `const` is surprisingly specific."
+summary: "Everything in a TypeScript program is built from a small set of primitive types (string, number, boolean, bigint, symbol, null and undefined). A primitive is a plain, immutable value, not an object. This lesson names all seven, writes a literal of each, and shows you two ways to ask what type a value has: the runtime `typeof` operator, and the type the compiler infers, which for a `const` is surprisingly specific."
 minutes: 25
 objectives:
   - Name the seven primitive types of JavaScript and TypeScript
@@ -20,7 +20,7 @@ resources:
   - title: "MDN: JavaScript data types"
     url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Guide/Data_structures
     kind: docs
-    note: "The runtime side of the story — what a primitive is, how it differs from an object, and why `typeof null` is `object`. The types in this lesson are TypeScript's names for these values."
+    note: "The runtime side of the story (what a primitive is, how it differs from an object, and why `typeof null` is `object`). The types in this lesson are TypeScript's names for these values."
   - title: "TypeScript Handbook: The primitives"
     url: https://www.typescriptlang.org/docs/handbook/2/everyday-types.html#the-primitives-string-number-and-boolean
     kind: docs
@@ -29,7 +29,7 @@ resources:
 
 ## Seven kinds of value
 
-Every value in JavaScript is either an **object** or a **primitive**. A primitive is a single, immutable value with no properties of its own to change — the number `42`, the string `"duck"`, the boolean `true`. There are exactly seven primitive types, and TypeScript has a name for each:
+Every value in JavaScript is either an **object** or a **primitive**. A primitive is a single, immutable value with no properties of its own to change: the number `42`, the string `"duck"`, the boolean `true`. There are exactly seven primitive types, and TypeScript has a name for each:
 
 | Type | A literal | What it holds |
 |------|-----------|---------------|
@@ -41,7 +41,7 @@ Every value in JavaScript is either an **object** or a **primitive**. A primitiv
 | `null` | `null` | a deliberate "no value" |
 | `undefined` | `undefined` | a value that was never set |
 
-You will spend almost all your time with the first three. `bigint` and `symbol` have specific jobs — `bigint` is the next lesson, and `symbol` gets its own module, [[symbols-and-well-known-symbols]]. `null` and `undefined` are the two kinds of "nothing," and they get their own lesson later in this module.
+You will spend almost all your time with the first three. `bigint` and `symbol` have specific jobs: `bigint` is the next lesson, and `symbol` gets its own module, [[symbols-and-well-known-symbols]]. `null` and `undefined` are the two kinds of "nothing," and they get their own lesson later in this module.
 
 ## Asking a value its type at runtime
 
@@ -79,7 +79,7 @@ id: prim-typeof-null
 question: "What does `typeof null` evaluate to?"
 options:
   - "`\"null\"`"
-  - text: "`\"object\"` — a long-standing JavaScript quirk"
+  - text: "`\"object\"`: a long-standing JavaScript quirk"
     correct: true
   - "`\"undefined\"`"
   - It throws an error
@@ -88,7 +88,7 @@ explain: "`typeof null` is `\"object\"`, a bug baked into JavaScript since the b
 
 ## The type the compiler gives a literal
 
-`typeof` is a runtime operator. The compiler has its own, deeper answer to "what type is this?" — and for a `const`, it is more specific than you might guess. Emit a declaration file and read what the compiler inferred:
+`typeof` is a runtime operator. The compiler has its own, deeper answer to "what type is this?", and for a `const`, it is more specific than you might guess. Emit a declaration file and read what the compiler inferred:
 
 ```console runnable
 $ cat > lits.ts <<'EOF'
@@ -107,7 +107,7 @@ declare const b = true;
 declare const big = 10n;
 ```
 
-Look closely: the compiler did not say `s` is `string`. It said `s` is `"hello"` — the exact value. Because `const s` can never be reassigned, the compiler knows `s` will *always* be `"hello"`, so it gives it the narrowest possible type: the **literal type** `"hello"`. Same for `n` (`42`), `b` (`true`), and `big` (`10n`). A `const` holding a primitive gets a literal type; a `let`, which can change, gets the wide type like `string`. That difference is the whole of this module's last lesson, and literal types open up in [[unions-and-literals]]. For now, just notice the compiler knows more than "it's a string."
+Look closely: the compiler did not say `s` is `string`. It said `s` is `"hello"`, the exact value. Because `const s` can never be reassigned, the compiler knows `s` will *always* be `"hello"`, so it gives it the narrowest possible type: the **literal type** `"hello"`. Same for `n` (`42`), `b` (`true`), and `big` (`10n`). A `const` holding a primitive gets a literal type; a `let`, which can change, gets the wide type like `string`. That difference is the whole of this module's last lesson, and literal types open up in [[unions-and-literals]]. For now, just notice the compiler knows more than "it's a string."
 
 ## Lowercase types, not the wrappers
 
@@ -145,10 +145,10 @@ question: How many primitive types do JavaScript and TypeScript have?
 options:
   - Three
   - Five
-  - text: Seven — string, number, boolean, bigint, symbol, null, and undefined
+  - text: "Seven: string, number, boolean, bigint, symbol, null, and undefined"
     correct: true
   - Unlimited
-explain: "There are seven: string, number, boolean, bigint, symbol, null, and undefined. Everything that is not one of these — arrays, functions, plain objects — is an object."
+explain: "There are seven: string, number, boolean, bigint, symbol, null, and undefined. Everything that is not one of these (arrays, functions, plain objects) is an object."
 ```
 
 ```mistakes
@@ -164,7 +164,7 @@ explain: "There are seven: string, number, boolean, bigint, symbol, null, and un
 id: prim-identify
 title: Report the kind of each value
 goal: |
-  Work in `~/lab/values-and-primitive-types`. Write `report.ts` that declares one value of each of these four primitives — a string, a number, a boolean, and a bigint — and prints the `typeof` of each, one per line, in that order.
+  Work in `~/lab/values-and-primitive-types`. Write `report.ts` that declares one value of each of these four primitives (a string, a number, a boolean, and a bigint) and prints the `typeof` of each, one per line, in that order.
 
   The output must be exactly:
 
@@ -210,7 +210,7 @@ title: Catch a literal type in the declaration
 goal: |
   Still in `~/lab/values-and-primitive-types`, write `pick.ts` with a single `const` named `color` assigned the string `"green"`, with NO type annotation.
 
-  Emit a declaration file and confirm the compiler inferred the literal type `"green"` — not the wide type `string`.
+  Emit a declaration file and confirm the compiler inferred the literal type `"green"`, not the wide type `string`.
 setup: |
   mkdir -p /home/learner/lab/values-and-primitive-types
 hints:

@@ -741,7 +741,7 @@ explain: "`?` gives the value inside a `Some`, or returns `None` from the functi
 id: an-optional-reference-is-free
 question: "`Option<i32>` is 8 bytes and `Option<&i32>` is 8 bytes. What is the difference between those two eights?"
 options:
-  - text: "The first is a 4-byte number plus a tag, padded — the second is just the pointer, because a reference is never null, so the all-zero pointer can stand for `None`"
+  - text: "The first is a 4-byte number plus a tag, padded: the second is just the pointer, because a reference is never null, so the all-zero pointer can stand for `None`"
     correct: true
   - text: "Nothing: both are a value and a tag, and the pointer happens to be 4 bytes here"
     correct: false

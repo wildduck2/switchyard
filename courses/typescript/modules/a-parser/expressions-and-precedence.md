@@ -1,7 +1,7 @@
 ---
 id: expressions-and-precedence
 title: "Expressions and precedence"
-summary: "`a = 1 AND b = 2 OR c = 3` has exactly one correct tree, because `AND` binds tighter than `OR` — and a recursive-descent parser gets that right not with a precedence table but with the shape of its functions: one function per precedence level, each calling the next-tighter one. This lesson writes the four expression rules as nested functions, shows how a `while` loop folds a run of the same operator into a left-leaning tree, lets parentheses reset precedence by looping back to the top, and proves the grouping with real parsed trees."
+summary: "`a = 1 AND b = 2 OR c = 3` has exactly one correct tree, because `AND` binds tighter than `OR`, and a recursive-descent parser gets that right not with a precedence table but with the shape of its functions: one function per precedence level, each calling the next-tighter one. This lesson writes the four expression rules as nested functions, shows how a `while` loop folds a run of the same operator into a left-leaning tree, lets parentheses reset precedence by looping back to the top, and proves the grouping with real parsed trees."
 minutes: 28
 objectives:
   - "Explain how one-function-per-level encodes operator precedence"
@@ -29,7 +29,7 @@ resources:
 
 ## Precedence is a shape, not a table
 
-`a = 1 AND b = 2 OR c = 3` can be read two ways. Either the `AND` groups first — `(a = 1 AND b = 2) OR (c = 3)` — or the `OR` does. SQL, like most languages, says `AND` binds tighter than `OR`, so the first reading is the right one, and a parser must build the tree that matches it. The condition's meaning depends on getting this right: grouped as `AND`-first it is true when `a=1 AND b=2`, or when `c=3`; grouped the other way it would mean something else entirely.
+`a = 1 AND b = 2 OR c = 3` can be read two ways. Either the `AND` groups first (`(a = 1 AND b = 2) OR (c = 3)`) or the `OR` does. SQL, like most languages, says `AND` binds tighter than `OR`, so the first reading is the right one, and a parser must build the tree that matches it. The condition's meaning depends on getting this right: grouped as `AND`-first it is true when `a=1 AND b=2`, or when `c=3`; grouped the other way it would mean something else entirely.
 
 A recursive-descent parser encodes precedence in the **structure of its functions**, not in a lookup table. The grammar already has the levels:
 
@@ -66,7 +66,7 @@ parseOr(): Expr {
 }
 ```
 
-`parseAnd` is the same shape, one level tighter — `compare`s joined by `AND`:
+`parseAnd` is the same shape, one level tighter, `compare`s joined by `AND`:
 
 ```ts
 parseAnd(): Expr {
@@ -79,7 +79,7 @@ parseAnd(): Expr {
 }
 ```
 
-`parseCompare` parses a `primary`, then **optionally** one comparison operator and a second `primary` — comparisons do not chain in this grammar, so it is an `if`, not a `while`:
+`parseCompare` parses a `primary`, then **optionally** one comparison operator and a second `primary`. Comparisons do not chain in this grammar, so it is an `if`, not a `while`:
 
 ```ts
 const COMPARE_OPS: Partial<Record<TokenType, BinaryOp>> = {
@@ -98,7 +98,7 @@ parseCompare(): Expr {
 }
 ```
 
-The `COMPARE_OPS` table maps the six comparison token types to their `BinaryOp` symbol, so one lookup covers all six operators. If the next token is not a comparison, `parseCompare` just returns the bare `primary` — a `WHERE` clause can be a single column with no comparison at all.
+The `COMPARE_OPS` table maps the six comparison token types to their `BinaryOp` symbol, so one lookup covers all six operators. If the next token is not a comparison, `parseCompare` just returns the bare `primary`. A `WHERE` clause can be a single column with no comparison at all.
 
 `parsePrimary` is the bottom: a leaf, or a parenthesised expression that climbs back to the top.
 
@@ -120,7 +120,7 @@ parsePrimary(): Expr {
 
 ## How the fold builds the tree
 
-The `while` loop in `parseOr` and `parseAnd` is what makes a run of one operator **left-associative** — grouping from the left. Walk `a AND b AND c`. `left` starts as `a`. First iteration: match `AND`, parse `b`, and `left` becomes `Binary(AND, a, b)`. Second iteration: match `AND`, parse `c`, and `left` becomes `Binary(AND, Binary(AND, a, b), c)`. The earlier operands sink deeper into the tree; the whole run leans left. Each turn of the loop wraps the entire result so far as the `left` of a new node, which is precisely left-associativity.
+The `while` loop in `parseOr` and `parseAnd` is what makes a run of one operator **left-associative**: grouping from the left. Walk `a AND b AND c`. `left` starts as `a`. First iteration: match `AND`, parse `b`, and `left` becomes `Binary(AND, a, b)`. Second iteration: match `AND`, parse `c`, and `left` becomes `Binary(AND, Binary(AND, a, b), c)`. The earlier operands sink deeper into the tree; the whole run leans left. Each turn of the loop wraps the entire result so far as the `left` of a new node, which is precisely left-associativity.
 
 ```quiz
 id: eap-call-order
@@ -136,7 +136,7 @@ explain: "Precedence comes from the call order. `parseOr` delegates each of its 
 
 ## Reading the grouping
 
-The proof is in the tree. This helper renders an `Expr` as a parenthesised prefix form — `(op left right)` — so the grouping is visible at a glance:
+The proof is in the tree. This helper renders an `Expr` as a parenthesised prefix form, `(op left right)`, so the grouping is visible at a glance:
 
 ```ts
 export function show(e: Expr): string {
@@ -160,11 +160,11 @@ a = 1 OR b = 2 AND c = 3  =>  (OR (= a 1) (AND (= b 2) (= c 3)))
 (a = 1 OR b = 2) AND c = 3  =>  (AND (OR (= a 1) (= b 2)) (= c 3))
 ```
 
-Read all three. In the first, `OR` is at the root with the `AND` tucked under its left — `AND` bound first, exactly as precedence demands. The second puts the `AND` under `OR`'s right instead, because the `AND` is on the right-hand side of the input, but `OR` is still the root. The third shows parentheses overriding the default: wrapping `a = 1 OR b = 2` forces the `OR` to the bottom, so now `AND` is the root. The parentheses did their work by sending `parsePrimary` back up to `parseExpr`, which parsed the whole `OR` before the surrounding `AND` ever saw it.
+Read all three. In the first, `OR` is at the root with the `AND` tucked under its left. `AND` bound first, exactly as precedence demands. The second puts the `AND` under `OR`'s right instead, because the `AND` is on the right-hand side of the input, but `OR` is still the root. The third shows parentheses overriding the default: wrapping `a = 1 OR b = 2` forces the `OR` to the bottom, so now `AND` is the root. The parentheses did their work by sending `parsePrimary` back up to `parseExpr`, which parsed the whole `OR` before the surrounding `AND` ever saw it.
 
 ```quiz
 id: eap-paren-mechanism
-question: "In `parsePrimary`, a `(` leads to `const inner = this.parseExpr()`. Why call `parseExpr` — the very top rule — from the very bottom rule?"
+question: "In `parsePrimary`, a `(` leads to `const inner = this.parseExpr()`. Why call `parseExpr`, the very top rule, from the very bottom rule?"
 options:
   - text: "Inside parentheses, precedence resets: a fully general expression may appear, so the parser climbs back to the top and parses it, then `expect`s the closing `)`"
     correct: true
@@ -177,7 +177,7 @@ explain: "Parentheses mean 'parse a whole expression in here, regardless of the 
 ## Mistakes
 
 ```mistakes
-- **Ordering the levels the wrong way.** If `parseAnd` calls `parseOr` instead of the reverse, `OR` binds tighter than `AND` — the opposite of SQL. The looser operator's function must be higher up and call the tighter one.
+- **Ordering the levels the wrong way.** If `parseAnd` calls `parseOr` instead of the reverse, `OR` binds tighter than `AND`, the opposite of SQL. The looser operator's function must be higher up and call the tighter one.
 - **Using `if` where you need `while`.** An `if` instead of a `while` in `parseOr` parses only a single `OR` and leaves the rest of the input unconsumed. A run of the same operator needs the loop to fold them all.
 - **Folding into the wrong side.** Writing `left = { ..., left: right, right: left }` or reassigning `right` instead of `left` produces a right-leaning or scrambled tree. The accumulated result is always the new node's `left`.
 - **Forgetting the closing paren.** Opening a parenthesis with `match("LParen")` but never calling `expect("RParen", ...)` lets `(a = 1` parse as if it were closed, swallowing the rest of the input. The `expect` is what catches the unbalanced case.
@@ -190,7 +190,7 @@ explain: "Parentheses mean 'parse a whole expression in here, regardless of the 
 id: eap-parentheses
 title: Make parentheses reset precedence
 goal: |
-  Work in `~/lab/a-parser`. The setup provides the parser with the full expression hierarchy except that `parsePrimary` does not handle `(` — it throws on a parenthesis. Add the parenthesis case to `parsePrimary`: on a `LParen`, consume it, parse a full expression with `parseExpr`, and `expect` the closing `RParen`, returning the inner expression.
+  Work in `~/lab/a-parser`. The setup provides the parser with the full expression hierarchy except that `parsePrimary` does not handle `(`: it throws on a parenthesis. Add the parenthesis case to `parsePrimary`: on a `LParen`, consume it, parse a full expression with `parseExpr`, and `expect` the closing `RParen`, returning the inner expression.
 
   Then `tsx run.ts` (provided) parses `SELECT * FROM t WHERE (a = 1 OR b = 2) AND c = 3` and prints the root operator, which must be `AND`.
 setup: |

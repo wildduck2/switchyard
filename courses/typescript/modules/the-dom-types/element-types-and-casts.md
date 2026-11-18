@@ -1,7 +1,7 @@
 ---
 id: element-types-and-casts
 title: Element types and casts
-summary: "A class or attribute selector gives you the general `Element`, which has no `value`, no `href`, none of the properties specific to a kind of tag. To reach those you tell the compiler the element's real type — and there are three ways, in rising order of safety: a type assertion with `as`, the generic type parameter on `querySelector`, and an `instanceof` guard that actually checks at runtime. The first two are promises the compiler cannot verify; the third is the one that cannot lie. This lesson shows all three and when each is the right call."
+summary: "A class or attribute selector gives you the general `Element`, which has no `value`, no `href`, none of the properties specific to a kind of tag. To reach those you tell the compiler the element's real type, and there are three ways, in rising order of safety: a type assertion with `as`, the generic type parameter on `querySelector`, and an `instanceof` guard that actually checks at runtime. The first two are promises the compiler cannot verify; the third is the one that cannot lie. This lesson shows all three and when each is the right call."
 minutes: 25
 objectives:
   - "Explain why `Element` lacks tag-specific properties like `value` and `href`"
@@ -29,7 +29,7 @@ resources:
 
 ## Element is the general case
 
-When a query returns `Element | null`, the `Element` you get is the lowest common shape every element shares — `id`, `classList`, `textContent`, `getAttribute`. What it does *not* have is anything specific to a kind of tag. An `<input>`'s `value`, an `<a>`'s `href`: those live on the specific subclasses, and `Element` does not know you have one. Reach for `value` on a class-selected element and the compiler stops you:
+When a query returns `Element | null`, the `Element` you get is the lowest common shape every element shares: `id`, `classList`, `textContent`, `getAttribute`. What it does *not* have is anything specific to a kind of tag. An `<input>`'s `value`, an `<a>`'s `href`: those live on the specific subclasses, and `Element` does not know you have one. Reach for `value` on a class-selected element and the compiler stops you:
 
 ```console runnable
 $ mkdir -p ~/lab/the-dom-types/casts
@@ -47,11 +47,11 @@ $ tsc --noEmit general.ts
 general.ts(3,5): error TS2339: Property 'value' does not exist on type 'Element'.
 ```
 
-`TS2339` is correct: a `.field` could be a `<div>`, a `<span>`, anything, and most elements have no `value`. The compiler will not let you assume. You have to supply the information it lacks — that this particular element is an `<input>`. There are three ways to do that.
+`TS2339` is correct: a `.field` could be a `<div>`, a `<span>`, anything, and most elements have no `value`. The compiler will not let you assume. You have to supply the information it lacks: that this particular element is an `<input>`. There are three ways to do that.
 
 ## Way one: the `as` assertion
 
-A type assertion with `as` tells the compiler to treat the value as a type you name. It is a promise, checked by nobody — the subject of [[type-guards-and-assertions]] — but it is the most direct tool:
+A type assertion with `as` tells the compiler to treat the value as a type you name. It is a promise, checked by nobody (the subject of [[type-guards-and-assertions]]) but it is the most direct tool:
 
 ```console runnable
 $ cat > cast.ts <<'EOF'
@@ -68,7 +68,7 @@ $ echo "exit $?"
 exit 0
 ```
 
-By asserting `as HTMLInputElement | null`, you keep the honest `| null` (the element might still be missing) while promising that *if* it exists, it is an input. Inside the guard, `value` is available. The danger is real: if `.field` is actually a `<div>`, this compiles anyway and `field.value = "hi"` silently does nothing useful at runtime. The assertion moved the risk from compile time to runtime — fine when you control the markup, dangerous when you do not.
+By asserting `as HTMLInputElement | null`, you keep the honest `| null` (the element might still be missing) while promising that *if* it exists, it is an input. Inside the guard, `value` is available. The danger is real: if `.field` is actually a `<div>`, this compiles anyway and `field.value = "hi"` silently does nothing useful at runtime. The assertion moved the risk from compile time to runtime, fine when you control the markup, dangerous when you do not.
 
 ## Way two: the generic type parameter
 
@@ -88,7 +88,7 @@ $ echo "exit $?"
 exit 0
 ```
 
-`querySelector<HTMLInputElement>(".field")` returns `HTMLInputElement | null` — cleaner than the `as` form, and it reads as "find me an input with this selector." But make no mistake: it is the same promise. The type parameter is not checked against the real markup any more than `as` is. If the selector matches a non-input, the lie is just as silent. Use it when you *know* the element's kind; reach for the third way when you do not.
+`querySelector<HTMLInputElement>(".field")` returns `HTMLInputElement | null`, cleaner than the `as` form, and it reads as "find me an input with this selector." But make no mistake: it is the same promise. The type parameter is not checked against the real markup any more than `as` is. If the selector matches a non-input, the lie is just as silent. Use it when you *know* the element's kind; reach for the third way when you do not.
 
 ```quiz
 id: etc-value-on-element
@@ -104,7 +104,7 @@ explain: "The base `Element` has only the properties every element shares. Tag-s
 
 ## Way three: the `instanceof` guard, which cannot lie
 
-The two casts tell the compiler something it cannot verify. An `instanceof` guard, by contrast, *checks* — the DOM element classes are real constructors at runtime, so `el instanceof HTMLInputElement` runs an actual test and narrows the type on the true side:
+The two casts tell the compiler something it cannot verify. An `instanceof` guard, by contrast, *checks*. The DOM element classes are real constructors at runtime, so `el instanceof HTMLInputElement` runs an actual test and narrows the type on the true side:
 
 ```console runnable
 $ cat > guard.ts <<'EOF'
@@ -121,7 +121,7 @@ $ echo "exit $?"
 exit 0
 ```
 
-This is the safe version. Inside `if (field instanceof HTMLInputElement)`, two things are true at once: the compiler has narrowed `field` to `HTMLInputElement` (so `value` type-checks), and the code has genuinely confirmed it at runtime (so if `.field` is a `<div>`, the block is simply skipped instead of misbehaving). The `instanceof` guard also handles the `null` for free — `null instanceof HTMLInputElement` is `false`, so a missing element fails the test too. This is the same `instanceof` narrowing from [[narrowing]], and for DOM code where the element's kind is not under your control, it is the right default.
+This is the safe version. Inside `if (field instanceof HTMLInputElement)`, two things are true at once: the compiler has narrowed `field` to `HTMLInputElement` (so `value` type-checks), and the code has genuinely confirmed it at runtime (so if `.field` is a `<div>`, the block is simply skipped instead of misbehaving). The `instanceof` guard also handles the `null` for free: `null instanceof HTMLInputElement` is `false`, so a missing element fails the test too. This is the same `instanceof` narrowing from [[narrowing]], and for DOM code where the element's kind is not under your control, it is the right default.
 
 ```quiz
 id: etc-instanceof-safe
@@ -148,7 +148,7 @@ explain: "An assertion changes the compile-time type with no runtime check, so a
 id: etc-instanceof
 title: Reach an input's value safely
 goal: |
-  Work in `~/lab/the-dom-types/casts`. Write `safe.ts` that queries `document.querySelector(".name")`, guards it with `if (... instanceof HTMLInputElement)`, and inside the block reads `field.value` into a `const`. Confirm it type-checks under `tsc --noEmit` — the `instanceof` is what makes `value` available.
+  Work in `~/lab/the-dom-types/casts`. Write `safe.ts` that queries `document.querySelector(".name")`, guards it with `if (... instanceof HTMLInputElement)`, and inside the block reads `field.value` into a `const`. Confirm it type-checks under `tsc --noEmit`: the `instanceof` is what makes `value` available.
 setup: |
   mkdir -p /home/learner/lab/the-dom-types/casts
 hints:
@@ -178,7 +178,7 @@ solution: |
 id: etc-generic
 title: Use the generic query parameter
 goal: |
-  Still in `~/lab/the-dom-types/casts`, write `link.ts` that selects an anchor with `document.querySelector<HTMLAnchorElement>(".home")`, guards the `null`, and inside the block reads `el.href` into a `const`. Confirm it type-checks — the type parameter gives you the anchor-specific `href`.
+  Still in `~/lab/the-dom-types/casts`, write `link.ts` that selects an anchor with `document.querySelector<HTMLAnchorElement>(".home")`, guards the `null`, and inside the block reads `el.href` into a `const`. Confirm it type-checks: the type parameter gives you the anchor-specific `href`.
 setup: |
   mkdir -p /home/learner/lab/the-dom-types/casts
 hints:

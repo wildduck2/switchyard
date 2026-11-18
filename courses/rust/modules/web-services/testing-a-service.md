@@ -1,7 +1,7 @@
 ---
 id: testing-a-service
 title: "Testing a service"
-summary: "A service is a value, and a value can be held by a test. This lesson turns the router into something a test can make, drives it with no socket at all, writes the helper that makes the tests readable, keeps two tests from standing on each other, and then does it the other way — a real listener, a real client — so that both kinds of test are in the toolbox and the difference between them is clear."
+summary: "A service is a value, and a value can be held by a test. This lesson turns the router into something a test can make, drives it with no socket at all, writes the helper that makes the tests readable, keeps two tests from standing on each other, and then does it the other way (a real listener, a real client) so that both kinds of test are in the toolbox and the difference between them is clear."
 minutes: 50
 objectives:
   - "Move a router into a function so that main and a test can both have one"
@@ -36,7 +36,7 @@ resources:
 
 ## A service you can hold
 
-A test can only test what it can get hold of. Everything this module has written so far was built inside `main`, between a listener and a `serve` call, where nothing else can reach it — so the first move is not a test at all. It is one function.
+A test can only test what it can get hold of. Everything this module has written so far was built inside `main`, between a listener and a `serve` call, where nothing else can reach it, so the first move is not a test at all. It is one function.
 
 ```console runnable
 $ cat src/main.rs
@@ -108,9 +108,9 @@ $ cargo build 2>&1
     Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.61s
 ```
 
-`app` takes the state and gives back the whole service as a value. `main` is now three lines: make the state, bind the port, serve. Nothing else changed, and the service runs exactly as before — but now a test can call `app` and have the same router `main` has, routes, layers, state and all.
+`app` takes the state and gives back the whole service as a value. `main` is now three lines: make the state, bind the port, serve. Nothing else changed, and the service runs exactly as before, but now a test can call `app` and have the same router `main` has, routes, layers, state and all.
 
-Where the tests go is decided by the crate, not by taste. This is a binary crate: it has no library target, so nothing outside it can use its types, and a file in `tests/` — which is compiled as a separate crate — would have nothing to import. That is why the tests below live in `src/main.rs` behind `#[cfg(test)]`, which keeps them out of the built program entirely. A service that grows past a few hundred lines usually splits in two: `src/lib.rs` with everything in it, and a `src/main.rs` that calls one function from the library. Then `tests/` works, and so does a second binary, and so does a benchmark.
+Where the tests go is decided by the crate, not by taste. This is a binary crate: it has no library target, so nothing outside it can use its types, and a file in `tests/` (which is compiled as a separate crate) would have nothing to import. That is why the tests below live in `src/main.rs` behind `#[cfg(test)]`, which keeps them out of the built program entirely. A service that grows past a few hundred lines usually splits in two: `src/lib.rs` with everything in it, and a `src/main.rs` that calls one function from the library. Then `tests/` works, and so does a second binary, and so does a benchmark.
 
 ## Calling a handler
 
@@ -148,7 +148,7 @@ This is cheap and fast and worth having for a handler with real logic in it. Be 
 
 ## The router, driven once
 
-The other shape tests the whole thing. A `Router` is a tower service — the trait with one method, taking a request and giving back a future of a response — and `tower::ServiceExt` has `oneshot`, which drives a service through exactly one call.
+The other shape tests the whole thing. A `Router` is a tower service (the trait with one method, taking a request and giving back a future of a response) and `tower::ServiceExt` has `oneshot`, which drives a service through exactly one call.
 
 ```console runnable
 $ sed -n "/The router, driven once/,/^    }$/p" src/main.rs
@@ -177,7 +177,7 @@ test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fini
 
 `Request::builder()` is the same builder a client would use: a method, a uri, headers, then a body. `Body::empty()` is a body with nothing in it. `oneshot` takes the service by value, calls it once, and gives back the response.
 
-Reading the response's body needs one more step, because a body arrives in pieces and may never end: `axum::body::to_bytes(res.into_body(), 1024)` collects it and refuses to collect more than the limit you give it. The limit is not a formality — the body is whatever came back, and in a test that has gone wrong it could be anything.
+Reading the response's body needs one more step, because a body arrives in pieces and may never end: `axum::body::to_bytes(res.into_body(), 1024)` collects it and refuses to collect more than the limit you give it. The limit is not a formality: the body is whatever came back, and in a test that has gone wrong it could be anything.
 
 There is no listener here, no port, no address, no second process. The request never becomes bytes on a socket. Everything else does run: the router matches the path, the extractors do their work or refuse, the layers wrap the call, the handler runs, and the response comes back through all of it. For almost everything a service does, this is the test to write.
 
@@ -229,7 +229,7 @@ test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fini
 
 `call` takes the router, a method, a uri and an optional body, and gives back a status and a body as a `String`. Each test is then one line per request and one line per thing it asserts. `r#"{"text":"the first one"}"#` is a raw string, which is how a JSON body is written in Rust without escaping every quote in it.
 
-Look at the first test again: it calls `call(router.clone(), ...)` and then `call(router, ...)`. `oneshot` consumes the service, so a test making two requests needs two services — and a cloned `Router` is not a second service in any sense that matters here. The state went in through `with_state`, and this service's state holds its store in an `Arc`, so the clone shares it. That is exactly why the second request can read what the first one kept.
+Look at the first test again: it calls `call(router.clone(), ...)` and then `call(router, ...)`. `oneshot` consumes the service, so a test making two requests needs two services, and a cloned `Router` is not a second service in any sense that matters here. The state went in through `with_state`, and this service's state holds its store in an `Arc`, so the clone shares it. That is exactly why the second request can read what the first one kept.
 
 ## A store per test
 
@@ -304,9 +304,9 @@ test tests::over_a_socket_with_a_client ... ok
 test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
 ```
 
-`TcpListener::bind` with port 0 asks the system for a port nobody is using, and `local_addr` says which one it picked — which is what lets several of these tests run at once without agreeing on anything. `tokio::spawn` puts `axum::serve` on a task of its own so the test can carry on and make requests; when the test ends, the runtime is dropped and the task with it.
+`TcpListener::bind` with port 0 asks the system for a port nobody is using, and `local_addr` says which one it picked, which is what lets several of these tests run at once without agreeing on anything. `tokio::spawn` puts `axum::serve` on a task of its own so the test can carry on and make requests; when the test ends, the runtime is dropped and the task with it.
 
-Then it is an ordinary client making an ordinary request, so this test sees things `oneshot` cannot: that `serve` works, that the response is a well-formed HTTP message, that the content type on it is what a client will actually see. What it costs is time — a port, a task, a real connection, a client to build — and a shape of failure that does not happen in the other kind: a test that hangs because nothing ever answered.
+Then it is an ordinary client making an ordinary request, so this test sees things `oneshot` cannot: that `serve` works, that the response is a well-formed HTTP message, that the content type on it is what a client will actually see. What it costs is time (a port, a task, a real connection, a client to build) and a shape of failure that does not happen in the other kind: a test that hangs because nothing ever answered.
 
 For a test over a socket, a client belongs in `[dev-dependencies]`, so it is compiled for the tests and left out of the service: `reqwest = { version = "0.12.28", default-features = false, features = ["json"] }`.
 
@@ -344,7 +344,7 @@ $ cargo test 2>&1 | tail -3
 test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
 ```
 
-The name of the test that failed, printed twice: once as it finishes, and once in the list at the end. The panic location, `src/main.rs:116:9`, which is the assertion itself. Then the two values, left as the test found it and right as the test expected it — and getting those two the wrong way round in your head is the usual reason a failure reads backwards. Finally the counts: one failed, six filtered out, because the command named a single test.
+The name of the test that failed, printed twice: once as it finishes, and once in the list at the end. The panic location, `src/main.rs:116:9`, which is the assertion itself. Then the two values, left as the test found it and right as the test expected it, and getting those two the wrong way round in your head is the usual reason a failure reads backwards. Finally the counts: one failed, six filtered out, because the command named a single test.
 
 The 422 here is axum's own refusal, which a body with the wrong fields gets from the `Json` extractor; the test expected a 400. The code was right and the test was wrong, which is the other thing a red test means.
 
@@ -360,7 +360,7 @@ options:
     correct: false
   - text: "The router's own 404, which needs a real client to reach"
     correct: false
-explain: "Routing, extractors, layers, handlers and the fallback all run exactly as they do in the service. What is missing is `serve` and everything under it — the socket, the HTTP framing, the client's view of the answer."
+explain: "Routing, extractors, layers, handlers and the fallback all run exactly as they do in the service. What is missing is `serve` and everything under it: the socket, the HTTP framing, the client's view of the answer."
 ```
 
 ```quiz
@@ -375,7 +375,7 @@ options:
     correct: false
   - text: "No: a cloned router has to be given the state again"
     correct: false
-explain: "Cloning is how a test makes a second request at all, since `oneshot` consumes the service. What the clone shares is whatever the state shares — here an `Arc<Mutex<Store>>`. Two tests that each build their own state share nothing."
+explain: "Cloning is how a test makes a second request at all, since `oneshot` consumes the service. What the clone shares is whatever the state shares, here an `Arc<Mutex<Store>>`. Two tests that each build their own state share nothing."
 ```
 
 ```quiz
@@ -395,7 +395,7 @@ explain: "Each file in `tests/` is compiled as its own crate and can only use wh
 
 ```quiz
 id: handler-called-directly
-question: "A test calls `create(State(state.clone()), Json(NewPaste { … }))` — the handler as a plain function. What does that test not cover?"
+question: "A test calls `create(State(state.clone()), Json(NewPaste { … }))`, the handler as a plain function. What does that test not cover?"
 options:
   - text: "Routing, the extractors and the layers: a handler mounted at the wrong path, a body that would never deserialize and a guard that would have refused all pass this test"
     correct: true
@@ -427,7 +427,7 @@ explain: "The number is the test's own ceiling, not the service's. A body that w
 id: port-zero-in-tests
 question: "A test over a real socket binds with port 0 and then reads `local_addr`. What does that buy?"
 options:
-  - text: "A port nobody is using, chosen by the system and read back — which is what lets several of these tests run at once without agreeing on a number"
+  - text: "A port nobody is using, chosen by the system and read back, which is what lets several of these tests run at once without agreeing on a number"
     correct: true
   - text: "A port that is always free because it is reserved for tests"
     correct: false
@@ -444,7 +444,7 @@ title: Tests for the paste service
 goal: |
   Give `~/lab/paste` a router a test can hold, and tests that would catch a service that is wrong.
 
-  - A `fn state() -> AppState` that builds the state the service runs with, and a `fn app(state: AppState) -> Router` that builds the whole router — every route, every layer, `with_state` and all. `main` keeps nothing but the listener, the `serve` call and `app(state())`.
+  - A `fn state() -> AppState` that builds the state the service runs with, and a `fn app(state: AppState) -> Router` that builds the whole router: every route, every layer, `with_state` and all. `main` keeps nothing but the listener, the `serve` call and `app(state())`.
   - A `mod tests` behind `#[cfg(test)]`, with `tower::ServiceExt::oneshot`, and a helper that makes a request and gives back the status and the body.
   - Each test builds its own service from `state()`, so no two tests share a store.
   - The tests must fail if any of these were true of the service: a text over the service's limit is kept, every 404 answers 200, or a text that is kept answers 200 instead of 201.
@@ -878,7 +878,7 @@ goal: |
   - The tests from the task before still pass, and still catch the same wrong service.
 hints:
   - "`let listener = tokio::net::TcpListener::bind(\"127.0.0.1:0\").await.unwrap();` then `let addr = listener.local_addr().unwrap();`."
-  - "`tokio::spawn(async move { axum::serve(listener, app(state())).await.unwrap() });` — the task is dropped with the runtime when the test ends."
+  - "`tokio::spawn(async move { axum::serve(listener, app(state())).await.unwrap() });`: the task is dropped with the runtime when the test ends."
   - "The uri is built with the address: `format!(\"http://{addr}/\")`."
   - "`res.headers()[\"content-type\"]` compares against a string, and `res.text().await.unwrap()` is the body."
   - "Reading the body consumes the response, so look at the status and the headers first."

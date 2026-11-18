@@ -1,7 +1,7 @@
 ---
 id: microtasks-and-promises
 title: "Microtasks and promises"
-summary: "Promise callbacks do not go on the task queue with timers — they go on a separate, higher-priority microtask queue that the runtime drains completely after every single task and after the initial run of synchronous code, before it will touch another timer. This lesson shows a promise callback beating a zero-delay timer every time, then proves the microtask queue is drained to empty — including microtasks that other microtasks add while it is draining — so a chain of `.then` callbacks all finish before the next macrotask gets a turn."
+summary: "Promise callbacks do not go on the task queue with timers. They go on a separate, higher-priority microtask queue that the runtime drains completely after every single task and after the initial run of synchronous code, before it will touch another timer. This lesson shows a promise callback beating a zero-delay timer every time, then proves the microtask queue is drained to empty (including microtasks that other microtasks add while it is draining), so a chain of `.then` callbacks all finish before the next macrotask gets a turn."
 minutes: 25
 objectives:
   - "Distinguish the microtask queue from the task (macrotask) queue"
@@ -16,7 +16,7 @@ sources:
   - title: "Node.js: The event loop, timers, and process.nextTick"
     url: https://nodejs.org/en/learn/asynchronous-work/event-loop-timers-and-nexttick
 resources:
-  - title: "MDN: In depth — microtasks and the JavaScript runtime environment"
+  - title: "MDN: In depth (microtasks and the JavaScript runtime environment)"
     url: https://developer.mozilla.org/en-US/docs/Web/API/HTML_DOM_API/Microtask_guide/In_depth
     kind: reference
     note: "The precise rule that the microtask queue is processed to empty at the end of each task, and that microtasks added during processing are handled in the same pass. The exact behavior this lesson's second example demonstrates."
@@ -28,7 +28,7 @@ resources:
 
 ## A second queue, with priority
 
-Timers queue macrotasks, and the previous lesson watched them wait for an empty stack. Promises settle differently. When a promise resolves, the callback you gave to `.then` is placed on a **microtask queue** — a separate line from the task queue, and a higher-priority one. The runtime's rule:
+Timers queue macrotasks, and the previous lesson watched them wait for an empty stack. Promises settle differently. When a promise resolves, the callback you gave to `.then` is placed on a **microtask queue**: a separate line from the task queue, and a higher-priority one. The runtime's rule:
 
 > After the current task finishes (and after the first run of the top-level synchronous code), drain the **entire** microtask queue before taking the next task off the macrotask queue.
 
@@ -69,7 +69,7 @@ explain: "There are two queues. The microtask queue (promises) is emptied betwee
 
 ## Drained to empty, including latecomers
 
-"Drain the entire microtask queue" is stronger than it sounds. If a microtask, while running, schedules *another* microtask, that new one is also run in the same draining pass — before the runtime moves on to the next task. The microtask queue is emptied all the way to the bottom, not just the items that were waiting when draining began:
+"Drain the entire microtask queue" is stronger than it sounds. If a microtask, while running, schedules *another* microtask, that new one is also run in the same draining pass, before the runtime moves on to the next task. The microtask queue is emptied all the way to the bottom, not just the items that were waiting when draining began:
 
 ```console runnable
 $ cat > drain.ts <<'EOF'
@@ -88,15 +88,15 @@ microtask 2, queued inside 1
 timeout
 ```
 
-`sync` runs, the stack clears, and draining begins. `microtask 1` runs and, while running, queues `microtask 2`. Because the queue is drained to empty, `microtask 2` runs in this same pass — still before the timer. Only when no microtask remains does `timeout`, the macrotask, finally run. This is why a long chain of `.then` callbacks all finish before any timer: each `then` queues the next as a microtask, and the whole chain drains in one go. It is also how a runaway microtask loop can starve the task queue forever — the loop never lets the runtime reach the next macrotask.
+`sync` runs, the stack clears, and draining begins. `microtask 1` runs and, while running, queues `microtask 2`. Because the queue is drained to empty, `microtask 2` runs in this same pass, still before the timer. Only when no microtask remains does `timeout`, the macrotask, finally run. This is why a long chain of `.then` callbacks all finish before any timer: each `then` queues the next as a microtask, and the whole chain drains in one go. It is also how a runaway microtask loop can starve the task queue forever: the loop never lets the runtime reach the next macrotask.
 
 ```quiz
 id: mp-drain
 question: "A microtask schedules another microtask while it runs. When does that second microtask run, relative to a `setTimeout(…, 0)` queued earlier?"
 options:
-  - text: "Before the timer — the microtask queue is drained to empty, so microtasks added during draining still run before the next macrotask"
+  - text: "Before the timer: the microtask queue is drained to empty, so microtasks added during draining still run before the next macrotask"
     correct: true
-  - "After the timer — anything added during draining waits for the next round"
+  - "After the timer: anything added during draining waits for the next round"
   - "At the same time as the timer, on another thread"
   - "It never runs"
 explain: "Draining continues until the microtask queue is empty, including items added mid-drain. The timer, a macrotask, waits until there are no microtasks left at all."
@@ -104,7 +104,7 @@ explain: "Draining continues until the microtask queue is empty, including items
 
 ```mistakes
 - **Treating promises and timers as the same queue.** They are two queues. Microtasks (promises, `queueMicrotask`) are drained fully between tasks; macrotasks (timers, I/O) wait their turn after.
-- **Thinking `Promise.resolve().then(fn)` runs `fn` synchronously.** `fn` is always deferred to the microtask queue, after the current synchronous code — never inline.
+- **Thinking `Promise.resolve().then(fn)` runs `fn` synchronously.** `fn` is always deferred to the microtask queue, after the current synchronous code, never inline.
 - **Assuming a 0 ms timer can beat a promise.** It cannot. The microtask queue is emptied before any macrotask, regardless of the timer's delay.
 - **Writing an endless microtask chain.** A microtask that always queues another never lets the task queue advance, starving timers and I/O. Break the chain or hand off to a macrotask.
 ```

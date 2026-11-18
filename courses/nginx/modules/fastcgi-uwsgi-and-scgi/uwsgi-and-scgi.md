@@ -41,7 +41,7 @@ uwsgi on 127.0.0.1:3031 (the uwsgi protocol), the app /usr/local/lib/nlab/lab-ws
 
 | Syntax | Default | Context |
 | --- | --- | --- |
-| `uwsgi_pass [protocol://]address;` | — | `location`, `if in location` |
+| `uwsgi_pass [protocol://]address;` | n/a | `location`, `if in location` |
 | `uwsgi_param parameter value [if_not_empty];` | `uwsgi_param HTTP_HOST $host$is_request_port$request_port;` | `http`, `server`, `location` |
 
 [`uwsgi_pass`](https://nginx.org/en/docs/http/ngx_http_uwsgi_module.html#uwsgi_pass) "Sets the protocol and address of a uwsgi server." The protocol is `uwsgi` by default, or `suwsgi` (since 1.5.8) for uwsgi over TLS, so `uwsgi_pass 127.0.0.1:3031;` and `uwsgi_pass uwsgi://127.0.0.1:3031;` are the same, and `uwsgi_pass suwsgi://host:3031;` adds TLS. [`uwsgi_param`](https://nginx.org/en/docs/http/ngx_http_uwsgi_module.html#uwsgi_param) has the same built-in `HTTP_HOST` default as FastCGI. The distribution ships `uwsgi_params` to include:
@@ -222,7 +222,7 @@ EOF
 
 | Syntax | Default | Context |
 | --- | --- | --- |
-| `scgi_pass address;` | — | `location`, `if in location` |
+| `scgi_pass address;` | n/a | `location`, `if in location` |
 | `scgi_param parameter value [if_not_empty];` | `scgi_param HTTP_HOST $host$is_request_port$request_port;` | `http`, `server`, `location` |
 
 [`scgi_pass`](https://nginx.org/en/docs/http/ngx_http_scgi_module.html#scgi_pass) "Sets the address of an SCGI server", a host and port or a `unix:` socket, exactly as `fastcgi_pass` does. [`scgi_param`](https://nginx.org/en/docs/http/ngx_http_scgi_module.html#scgi_param) has the same `HTTP_HOST` default, and `scgi_params` is the file to include; it sets `SCGI 1`, which the protocol requires, and the module adds `CONTENT_LENGTH` itself.

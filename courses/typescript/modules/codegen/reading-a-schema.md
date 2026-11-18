@@ -1,7 +1,7 @@
 ---
 id: reading-a-schema
 title: "Reading a schema"
-summary: "Before a generator can emit a line of TypeScript it has to turn the schema file — untrusted JSON text on disk — into a value it can walk with confidence, and the safe way to do that is to parse it against a model that rejects anything malformed up front; this lesson builds that model with Zod so the schema's recursive type nodes, object definitions, and endpoints become a typed `SchemaDoc`, and shows the difference between a `parse` that throws on bad input and a `safeParse` that reports exactly which field was wrong."
+summary: "Before a generator can emit a line of TypeScript it has to turn the schema file (untrusted JSON text on disk) into a value it can walk with confidence, and the safe way to do that is to parse it against a model that rejects anything malformed up front; this lesson builds that model with Zod so the schema's recursive type nodes, object definitions, and endpoints become a typed `SchemaDoc`, and shows the difference between a `parse` that throws on bad input and a `safeParse` that reports exactly which field was wrong."
 minutes: 26
 objectives:
   - "Load a schema file from disk and parse its JSON text into a plain value"
@@ -24,18 +24,18 @@ resources:
   - title: "Zod: error handling and issues"
     url: https://zod.dev/error-customization
     kind: docs
-    note: "The `.issues` array a failed parse carries — each with a `path` and a `message`. The loader formats these into one readable line per problem."
+    note: "The `.issues` array a failed parse carries, each with a `path` and a `message`. The loader formats these into one readable line per problem."
 ---
 
 ## The schema is untrusted text until you parse it
 
-A schema file is just bytes on disk. `readFileSync` gives you a string; `JSON.parse` turns that string into a plain JavaScript value — an object graph of `any`. At that point TypeScript knows nothing about its shape: `doc.endpoints` is `any`, `doc.$defs.User.properties` is `any`, and a typo in the file (a missing `properties`, a `"type": "int"` that should be `"integer"`) sails straight through to the part of the generator that tries to read it, where it fails with a confusing error far from the cause.
+A schema file is just bytes on disk. `readFileSync` gives you a string; `JSON.parse` turns that string into a plain JavaScript value: an object graph of `any`. At that point TypeScript knows nothing about its shape: `doc.endpoints` is `any`, `doc.$defs.User.properties` is `any`, and a typo in the file (a missing `properties`, a `"type": "int"` that should be `"integer"`) sails straight through to the part of the generator that tries to read it, where it fails with a confusing error far from the cause.
 
-The fix is to validate the parsed value against a model the moment it is loaded. The runtime-validation module built exactly this habit with Zod — see [[runtime-validation]] — and a generator is where it pays off most, because the input is a file a human edits by hand. Parse the schema against a model and two good things happen at once: a malformed schema is rejected at the door with a precise message, and everything downstream receives a fully *typed* `SchemaDoc` instead of `any`.
+The fix is to validate the parsed value against a model the moment it is loaded. The runtime-validation module built exactly this habit with Zod (see [[runtime-validation]]) and a generator is where it pays off most, because the input is a file a human edits by hand. Parse the schema against a model and two good things happen at once: a malformed schema is rejected at the door with a precise message, and everything downstream receives a fully *typed* `SchemaDoc` instead of `any`.
 
 ## Modelling a type node that refers to itself
 
-The hard part of the model is the *type node* — the little `{ "type": "..." }` or `{ "$ref": "..." }` object that appears for every property, every array's `items`, every endpoint's `response`. It is recursive: an array's `items` is itself a type node, which might be another array. Zod expresses a self-referential schema with `z.lazy`, which defers building the inner schema until it is needed, so the definition can mention itself.
+The hard part of the model is the *type node*: the little `{ "type": "..." }` or `{ "$ref": "..." }` object that appears for every property, every array's `items`, every endpoint's `response`. It is recursive: an array's `items` is itself a type node, which might be another array. Zod expresses a self-referential schema with `z.lazy`, which defers building the inner schema until it is needed, so the definition can mention itself.
 
 We write the TypeScript type by hand and annotate the Zod schema with it (`z.ZodType<TypeNode>`), because a recursive schema cannot infer its own type.
 
@@ -89,7 +89,7 @@ export function parseSchema(text: string): SchemaDoc {
 EOF
 ```
 
-Read the model from the bottom up. `SchemaDoc` is an object with `$defs` (a record from entity name to `ObjectDef`) and `endpoints` (an array of `Endpoint`). An `ObjectDef` has a literal `"object"` type, a `required` list that defaults to empty when absent, and `properties` mapping each field name to a `TypeNode`. An `Endpoint` names its `operationId`, `method`, and `path`, with optional `params` and `body` and a required `response`. Every place a type appears, it is the recursive `TypeNode`. The `z.infer` line hands back the static type for free, so `SchemaDoc` the type and `SchemaDoc` the schema stay in lockstep — change the model and the type follows.
+Read the model from the bottom up. `SchemaDoc` is an object with `$defs` (a record from entity name to `ObjectDef`) and `endpoints` (an array of `Endpoint`). An `ObjectDef` has a literal `"object"` type, a `required` list that defaults to empty when absent, and `properties` mapping each field name to a `TypeNode`. An `Endpoint` names its `operationId`, `method`, and `path`, with optional `params` and `body` and a required `response`. Every place a type appears, it is the recursive `TypeNode`. The `z.infer` line hands back the static type for free, so `SchemaDoc` the type and `SchemaDoc` the schema stay in lockstep: change the model and the type follows.
 
 `parseSchema` is the whole public surface for loading: text in, validated `SchemaDoc` out, an exception on anything malformed.
 
@@ -150,7 +150,7 @@ console.log(`endpoints: ${doc.endpoints.map((e) => e.operationId).join(", ")}`)
 EOF
 ```
 
-`load.ts` uses `safeParse` rather than `parseSchema` so it can report problems itself instead of letting an exception escape. On success `result.data` is the typed `SchemaDoc`, so `doc.$defs` and `doc.endpoints` are fully typed — `e.operationId` is known to be a string, no casts. Run it:
+`load.ts` uses `safeParse` rather than `parseSchema` so it can report problems itself instead of letting an exception escape. On success `result.data` is the typed `SchemaDoc`, so `doc.$defs` and `doc.endpoints` are fully typed: `e.operationId` is known to be a string, no casts. Run it:
 
 ```console
 $ tsx load.ts
@@ -158,7 +158,7 @@ types: User, Post
 endpoints: listUsers, getUser, createUser
 ```
 
-Each `issue` in a failed parse carries a `path` (an array of keys from the root to the offending value) and a `message`. Joining the path with dots turns it into a readable location. Point the loader at a broken schema — one whose `id` claims `"type": "int"`, which is not one of the leaf types the model allows — and the recursive `TypeNode` union rejects it with the exact path:
+Each `issue` in a failed parse carries a `path` (an array of keys from the root to the offending value) and a `message`. Joining the path with dots turns it into a readable location. Point the loader at a broken schema (one whose `id` claims `"type": "int"`, which is not one of the leaf types the model allows) and the recursive `TypeNode` union rejects it with the exact path:
 
 ```console
 $ cat > bad.schema.json <<'EOF'
@@ -183,18 +183,18 @@ $ echo "exit: $?"
 exit: 1
 ```
 
-The message points straight at `$defs.User.properties.id` — the one field that is wrong — and the loader exits non-zero, so a build step that calls it will stop rather than generate code from a broken schema. That is the entire reason to validate before generating: the failure lands on the schema, in the schema's own terms, not fifty lines deep in the emitter.
+The message points straight at `$defs.User.properties.id` (the one field that is wrong) and the loader exits non-zero, so a build step that calls it will stop rather than generate code from a broken schema. That is the entire reason to validate before generating: the failure lands on the schema, in the schema's own terms, not fifty lines deep in the emitter.
 
 ```quiz
 id: read-lazy
 question: "Why does the `TypeNode` schema use `z.lazy(() => ...)` instead of defining the union directly?"
 options:
-  - text: "A type node is recursive — an array's `items` is itself a type node — and `z.lazy` defers building the inner schema so the definition can refer to itself"
+  - text: "A type node is recursive (an array's `items` is itself a type node), and `z.lazy` defers building the inner schema so the definition can refer to itself"
     correct: true
   - "`z.lazy` makes validation faster by caching results"
   - "`z.lazy` is required for any schema that uses `z.union`"
   - "`z.lazy` lets the schema be used before zod is imported"
-explain: "A self-referential schema cannot be built eagerly — it would need itself before it exists. `z.lazy` wraps the definition in a thunk that is only evaluated when a value is validated, breaking the cycle."
+explain: "A self-referential schema cannot be built eagerly. It would need itself before it exists. `z.lazy` wraps the definition in a thunk that is only evaluated when a value is validated, breaking the cycle."
 ```
 
 ```quiz
@@ -226,7 +226,7 @@ goal: |
   - exports `type Doc = z.infer<typeof Doc>`;
   - exports `entityNames(text: string): string` that parses the JSON `text` with `Doc.parse`, then returns the keys of `$defs` joined with `", "`.
 
-  Keep the type nodes simple here — `{ type: z.string() }` is enough; you are practising the parse-and-read round trip, not the full recursive node.
+  Keep the type nodes simple here: `{ type: z.string() }` is enough; you are practising the parse-and-read round trip, not the full recursive node.
 setup: |
   mkdir -p /home/learner/lab/codegen/reading-task
 hints:

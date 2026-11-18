@@ -20,7 +20,7 @@ resources:
   - title: "MDN: JavaScript modules"
     url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Guide/Modules
     kind: docs
-    note: "The runtime guide to ES modules — how the browser and Node load them, and why each file is its own scope. TypeScript adds types on top of exactly this system."
+    note: "The runtime guide to ES modules: how the browser and Node load them, and why each file is its own scope. TypeScript adds types on top of exactly this system."
   - title: "TypeScript Handbook: ES Module Syntax"
     url: https://www.typescriptlang.org/docs/handbook/2/modules.html#es-module-syntax
     kind: reference
@@ -29,7 +29,7 @@ resources:
 
 ## A file is a module
 
-Every program so far has lived in one file. Real programs are split across many, and the thing that splits them is the **module**. In TypeScript — and in modern JavaScript — a file becomes a module the instant it contains an `import` or an `export`. That has one consequence worth saying up front: a module has its own private scope. A `const` you declare at the top of a module is invisible to every other file. Nothing escapes unless you deliberately **export** it, and no other module's values reach you unless you deliberately **import** them.
+Every program so far has lived in one file. Real programs are split across many, and the thing that splits them is the **module**. In TypeScript (and in modern JavaScript) a file becomes a module the instant it contains an `import` or an `export`. That has one consequence worth saying up front: a module has its own private scope. A `const` you declare at the top of a module is invisible to every other file. Nothing escapes unless you deliberately **export** it, and no other module's values reach you unless you deliberately **import** them.
 
 Start with a file that exports. The `export` keyword in front of a declaration makes that binding part of the module's public surface:
 
@@ -47,7 +47,7 @@ export function area(radius: number): number {
 EOF
 ```
 
-`math.ts` exports two **named** bindings: the constant `PI` and the function `area`. Note that `PI` is used inside `area` but is also exported on its own — a name can be both internal and public. Anything in the file *without* `export` would stay private to `math.ts`.
+`math.ts` exports two **named** bindings: the constant `PI` and the function `area`. Note that `PI` is used inside `area` but is also exported on its own: a name can be both internal and public. Anything in the file *without* `export` would stay private to `math.ts`.
 
 ## Importing named bindings
 
@@ -66,7 +66,7 @@ $ tsx main.ts
 314.159
 ```
 
-The names in the braces must match the exported names exactly, and the path `"./math"` is **relative** — the leading `./` means "a file next to this one," and you leave the `.ts` extension off. We run the program with `tsx`, the TypeScript runner installed in this sandbox: it type-checks and executes a `.ts` file (and the files it imports) in one step, which is the simplest way to run a multi-file program while you learn.
+The names in the braces must match the exported names exactly, and the path `"./math"` is **relative**: the leading `./` means "a file next to this one," and you leave the `.ts` extension off. We run the program with `tsx`, the TypeScript runner installed in this sandbox: it type-checks and executes a `.ts` file (and the files it imports) in one step, which is the simplest way to run a multi-file program while you learn.
 
 Ask for a name the module does not export and the compiler stops you before anything runs:
 
@@ -80,7 +80,7 @@ $ tsc --noEmit typo.ts
 typo.ts(1,10): error TS2724: '"./math"' has no exported member named 'Area'. Did you mean 'area'?
 ```
 
-`TS2724` is the compiler catching a mismatched import — here it even suggests the name you probably meant (`area`, exported, versus `Area`, not). An import is type-checked against the real exports of the target file, so a renamed or deleted export breaks its importers at compile time, not at runtime. (Ask for a name that is nowhere close to a real export and you get the plainer `TS2305`, "has no exported member," with no suggestion.)
+`TS2724` is the compiler catching a mismatched import. Here it even suggests the name you probably meant (`area`, exported, versus `Area`, not). An import is type-checked against the real exports of the target file, so a renamed or deleted export breaks its importers at compile time, not at runtime. (Ask for a name that is nowhere close to a real export and you get the plainer `TS2305`, "has no exported member," with no suggestion.)
 
 ```quiz
 id: ie-what-is-module
@@ -88,15 +88,15 @@ question: "When does a TypeScript file become a module with its own scope?"
 options:
   - text: "As soon as it contains an `import` or `export`"
     correct: true
-  - "Always — every file is a module"
+  - "Always: every file is a module"
   - "Only when it has a `.mts` extension"
   - "Only when another file imports it"
-explain: "A file is a module the moment it has a top-level `import` or `export`. Without either, it is a global script whose top-level names share one scope — the subject of the module-versus-script lesson."
+explain: "A file is a module the moment it has a top-level `import` or `export`. Without either, it is a global script whose top-level names share one scope, the subject of the module-versus-script lesson."
 ```
 
 ## One default per file
 
-Alongside named exports, a module may have a single **default** export. You mark it with `export default`, and the importer gives it whatever name they like — no braces:
+Alongside named exports, a module may have a single **default** export. You mark it with `export default`, and the importer gives it whatever name they like, with no braces:
 
 ```console runnable
 $ cat > logger.ts <<'EOF'
@@ -119,7 +119,7 @@ $ tsx app.ts
 info
 ```
 
-Two things are happening in that import line. `whatever` — a name this file chose freely — binds to the default export; a default has no name of its own at the import site, so the importer names it. After it, `{ LEVEL }` pulls in a named export in the same statement. A file may have at most one default, and any number of named exports. (When to prefer one over the other is its own lesson later in this module.)
+Two things are happening in that import line. `whatever`, a name this file chose freely, binds to the default export; a default has no name of its own at the import site, so the importer names it. After it, `{ LEVEL }` pulls in a named export in the same statement. A file may have at most one default, and any number of named exports. (When to prefer one over the other is its own lesson later in this module.)
 
 ## Renaming and namespace imports
 
@@ -156,7 +156,7 @@ $ tsx star.ts
 id: ie-default-name
 question: "A module does `export default function log(...) {}`. How does an importer bring it in?"
 options:
-  - text: "With any name and no braces: `import log from \"./logger\"` — or `import anything from \"./logger\"`"
+  - text: "With any name and no braces: `import log from \"./logger\"`, or `import anything from \"./logger\"`"
     correct: true
   - "With braces matching the name: `import { log } from \"./logger\"`"
   - "Only as `import { default } from \"./logger\"`"
@@ -168,7 +168,7 @@ explain: "A default export is imported without braces, under a name the importer
 - **Forgetting the `./` on a relative path.** `import { x } from \"math\"` looks for a *package* named `math` in `node_modules`, not the file beside you. A local file needs the leading `./` (or `../`).
 - **Putting a default export in braces.** `import { log } from \"./logger\"` asks for a *named* export called `log`; a default is imported with no braces. Mixing them up gives a \"no exported member\" error.
 - **Expecting an un-exported binding to be reachable.** A `const` with no `export` is private to its file. If an import cannot find it, check that the source actually exports it.
-- **Writing the `.ts` extension in a `tsc`-checked import.** With the plain setup in these lessons you import `\"./math\"`, not `\"./math.ts\"`. (Node's own runtime is stricter about extensions — a detail the module-resolution module returns to.)
+- **Writing the `.ts` extension in a `tsc`-checked import.** With the plain setup in these lessons you import `\"./math\"`, not `\"./math.ts\"`. (Node's own runtime is stricter about extensions, a detail the module-resolution module returns to.)
 ```
 
 ## Practice
@@ -191,7 +191,7 @@ setup: |
   mkdir -p /home/learner/lab/modules/greeter
 hints:
   - 'Put `export` in front of both the `const` and the `function` in `names.ts`.'
-  - 'Import with `import { TEAM, greet } from "./names"` — no `.ts`, no braces around a path.'
+  - 'Import with `import { TEAM, greet } from "./names"`: no `.ts`, no braces around a path.'
   - 'Run it with `tsx run.ts`.'
 checks:
   - name: It prints the greeting built from both imports
@@ -220,7 +220,7 @@ solution: |
 id: ie-default-export
 title: Export a default and import it under your own name
 goal: |
-  Still in `~/lab/modules/greeter`, add `banner.ts` with a **default** export — a function `banner(text: string): string` that returns `"=== " + text + " ==="`. Then write `show.ts` that imports the default under the name `box` and prints:
+  Still in `~/lab/modules/greeter`, add `banner.ts` with a **default** export: a function `banner(text: string): string` that returns `"=== " + text + " ==="`. Then write `show.ts` that imports the default under the name `box` and prints:
 
   ```
   === hi ===

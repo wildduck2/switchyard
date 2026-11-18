@@ -1,7 +1,7 @@
 ---
 id: integrity-and-retention-drill
 title: "An integrity and retention drill"
-summary: "A repository is handed to you in a state nobody can describe: everything loose, a reflog full of work that is not on any branch, and objects nothing points at. This is the drill for that situation — look before touching, find what is not on a branch, make a backup that actually keeps it, dry-run every destructive step, decide what to keep, and only then prune and verify."
+summary: "A repository is handed to you in a state nobody can describe: everything loose, a reflog full of work that is not on any branch, and objects nothing points at. This is the drill for that situation: look before touching, find what is not on a branch, make a backup that actually keeps it, dry-run every destructive step, decide what to keep, and only then prune and verify."
 minutes: 95
 objectives:
   - "Triage an unfamiliar repository with `git fsck --full`, `git count-objects -v`, `git reflog` and `git prune -n`"
@@ -82,9 +82,9 @@ $ git show --stat "$O" | tail -3
  1 file changed, 1 insertion(+)
 ```
 
-The reflog answers it. `HEAD@{0}` is a `reset: moving to HEAD~2`, and the two entries above it are the commits that reset discarded — `yard: the oven rebuild plan` and `yard: more of the plan`. Neither is on a branch, so neither will survive an expiry, and neither shows up as dangling while the reflog still mentions it, exactly as [[undo-and-recovery]] describes.
+The reflog answers it. `HEAD@{0}` is a `reset: moving to HEAD~2`, and the two entries above it are the commits that reset discarded: `yard: the oven rebuild plan` and `yard: more of the plan`. Neither is on a branch, so neither will survive an expiry, and neither shows up as dangling while the reflog still mentions it, exactly as [[undo-and-recovery]] describes.
 
-Take the object name of the newer one and read it like any other commit: ten commits of history behind it, one file changed. Now you know what is at stake — a file called `oven.md` that exists nowhere in the current tree.
+Take the object name of the newer one and read it like any other commit: ten commits of history behind it, one file changed. Now you know what is at stake: a file called `oven.md` that exists nowhere in the current tree.
 
 ## A copy that happens to be complete
 
@@ -116,7 +116,7 @@ fatal: git cat-file: could not get object info
 status 128
 ```
 
-The same command against a `file://` URL goes through the transport, which sends what the refs reach — twenty-five objects in a pack, and the orphaned commit is not among them. `git cat-file` exits 128 looking for it.
+The same command against a `file://` URL goes through the transport, which sends what the refs reach: twenty-five objects in a pack, and the orphaned commit is not among them. `git cat-file` exits 128 looking for it.
 
 This is what a mirror is: a copy of every ref and everything reachable from them. For a repository whose refs are in order it is exactly right, and for the repository in this drill it would quietly discard the work you were trying to protect.
 
@@ -138,7 +138,7 @@ commit
 status 0
 ```
 
-While nothing is running, copy the directory. The copy has all thirty-three objects, the orphan among them, and — the step people skip — it passes `git fsck --full` in its own right. A backup nobody checked is not evidence of anything.
+While nothing is running, copy the directory. The copy has all thirty-three objects, the orphan among them, and (the step people skip) it passes `git fsck --full` in its own right. A backup nobody checked is not evidence of anything.
 
 The copy is the safety net for everything that follows. Keep it until the repaired repository has been verified and used.
 
@@ -231,7 +231,7 @@ fatal: git cat-file: could not get object info
 status 128
 ```
 
-`git gc --prune=now` on a repository nobody else is touching: thirty-one objects in one pack, no loose objects, a commit-graph written on the way past. `git fsck --full` is silent, `rescue` still has its ten commits, `main` its eight, and the scratch blob that started the drill is gone for good — `git cat-file` exits 128.
+`git gc --prune=now` on a repository nobody else is touching: thirty-one objects in one pack, no loose objects, a commit-graph written on the way past. `git fsck --full` is silent, `rescue` still has its ten commits, `main` its eight, and the scratch blob that started the drill is gone for good. `git cat-file` exits 128.
 
 Thirty-three objects became thirty-one. The two that left are the two that every tool in the drill agreed were rubbish, and every tool was asked before anything was deleted.
 
@@ -304,7 +304,7 @@ title: Choose a backup
 goal: |
   Work in `~/lab/maintenance-and-integrity/copies/yard`.
 
-  Find the commit that the reset discarded — its message is `yard: more of the plan` — then make two copies and compare them: a mirror clone of a `file://` URL at `../mirror.git`, and a plain directory copy at `../backup`. Write four files in the directory above the yard:
+  Find the commit that the reset discarded (its message is `yard: more of the plan`), then make two copies and compare them: a mirror clone of a `file://` URL at `../mirror.git`, and a plain directory copy at `../backup`. Write four files in the directory above the yard:
 
   - `../mirror.txt`: the exit status of `git cat-file -t` for that commit in the mirror;
   - `../copy.txt`: what `git cat-file -t` reports for it in the directory copy;
@@ -446,7 +446,7 @@ question: "Before pruning, you take `git clone --mirror https://host/yard.git ba
 options:
   - text: "Everything no ref reaches: reflog-only commits, stashes left behind and unreferenced objects"
     correct: true
-  - text: "Nothing — `--mirror` copies every object in the source repository"
+  - text: "Nothing: `--mirror` copies every object in the source repository"
   - text: "The configuration and hooks, but every object is there"
   - text: "Objects older than the `gc.pruneExpire` window, which the server excludes from transfers"
 explain: |
@@ -457,7 +457,7 @@ explain: |
 id: drill-order-of-operations
 question: "Why does the drill create the `rescue` branch before running `git reflog expire`, when both end with the same objects in the repository?"
 options:
-  - text: "Because after the expiry nothing inside the repository names those commits any more — the object names have to come from somewhere, and the reflog was the somewhere"
+  - text: "Because after the expiry nothing inside the repository names those commits any more: the object names have to come from somewhere, and the reflog was the somewhere"
     correct: true
   - text: "Because `git reflog expire` refuses to run while unreferenced commits exist"
   - text: "Because a branch created after an expiry points at a cruft pack rather than at the object"
@@ -470,24 +470,24 @@ explain: |
 id: drill-fsck-clean-means
 question: "`git fsck --full` on the repository at the start of this drill reports two dangling blobs and exits 0. What does that tell you?"
 options:
-  - text: "Nothing is damaged or missing — two objects simply have nothing pointing at them, which is a retention question rather than an integrity one"
+  - text: "Nothing is damaged or missing: two objects simply have nothing pointing at them, which is a retention question rather than an integrity one"
     correct: true
   - text: "Two objects are corrupt and need restoring from a backup"
   - text: "The repository needs `git gc` before `git fsck` can give a meaningful answer"
   - text: "Two commits were lost in the reset and can no longer be recovered"
 explain: |
-  Dangling means unreferenced, not broken, and a report of dangling objects with exit status 0 is the healthy case. The commits the reset discarded are not even listed, because the reflog still refers to them — which is why the reflog, not `fsck`, is where this drill finds the work at risk.
+  Dangling means unreferenced, not broken, and a report of dangling objects with exit status 0 is the healthy case. The commits the reset discarded are not even listed, because the reflog still refers to them, which is why the reflog, not `fsck`, is where this drill finds the work at risk.
 ```
 
 ```quiz
 id: drill-retire-the-backup
 question: "The repaired repository passes `git fsck --full` straight after `git gc --prune=now`. Is the directory copy still worth keeping?"
 options:
-  - text: "Yes — it holds the objects the prune destroyed, and nothing else does; retire it once the repaired repository has been used for real work"
+  - text: "Yes: it holds the objects the prune destroyed, and nothing else does; retire it once the repaired repository has been used for real work"
     correct: true
-  - text: "No — a clean `fsck` proves nothing was lost, so the copy is now redundant"
-  - text: "No — keeping it risks somebody pushing from the stale copy by mistake"
-  - text: "Yes, forever — a repository that has been pruned can never be trusted again"
+  - text: "No: a clean `fsck` proves nothing was lost, so the copy is now redundant"
+  - text: "No: keeping it risks somebody pushing from the stale copy by mistake"
+  - text: "Yes, forever: a repository that has been pruned can never be trusted again"
 explain: |
   `git fsck` checks that what remains is consistent, not that what left was unwanted. The copy is the only record of the pruned objects, and the cost of keeping it for a while is a directory. Retire it after the repaired repository has carried real work without anyone missing anything.
 ```

@@ -65,7 +65,7 @@ aeb0449  Add the oven list
 2f5f3fb  Start the yard book
 ```
 
-Two branches, with `specials` branched off the second commit of `main` — so `main`'s tip is held by nothing but `main`. `core.logAllRefUpdates` is unset, which is why `git config get` prints nothing and comes back unhappy, and there is no `logs` directory for it to write into. The clone has the three commits.
+Two branches, with `specials` branched off the second commit of `main`, so `main`'s tip is held by nothing but `main`. `core.logAllRefUpdates` is unset, which is why `git config get` prints nothing and comes back unhappy, and there is no `logs` directory for it to write into. The clone has the three commits.
 
 ## A rewrite nobody noticed
 
@@ -94,9 +94,9 @@ $ git -C /srv/git/deny/yard.git log --format="%h  %ad  %s" --date=short -1 e709e
 e709e20  2026-09-22  Note the gate hour
 ```
 
-The push went through on the first try, even though it was asked for with `--force-with-lease`: a lease only objects when the remote branch has moved behind this clone's back, and it had not. The two marks on the line are what a rewrite looks like — a `+` instead of a range of commits, and `(forced update)`. `main` now points at a different commit, with a different message, and the commit that was there is reachable from nothing.
+The push went through on the first try, even though it was asked for with `--force-with-lease`: a lease only objects when the remote branch has moved behind this clone's back, and it had not. The two marks on the line are what a rewrite looks like: a `+` instead of a range of commits, and `(forced update)`. `main` now points at a different commit, with a different message, and the commit that was there is reachable from nothing.
 
-`git reflog main` on the server says nothing at all, because there is no reflog to say it with. What is left is the object itself. `git fsck --unreachable` walks every object and lists the ones no ref can reach, and there it is: the commit, with the blob and the tree that belonged to it. Objects are not removed when a ref moves — they sit there until a `gc` decides they are old enough to go, which is the only reason any of this is recoverable.
+`git reflog main` on the server says nothing at all, because there is no reflog to say it with. What is left is the object itself. `git fsck --unreachable` walks every object and lists the ones no ref can reach, and there it is: the commit, with the blob and the tree that belonged to it. Objects are not removed when a ref moves: they sit there until a `gc` decides they are old enough to go, which is the only reason any of this is recoverable.
 
 A hash and a date are enough to tell whether it is the commit you want, and `git log -1` on an unreachable commit works exactly as it does on any other.
 
@@ -162,9 +162,9 @@ e709e20 main@{0}:
 b86edbe main@{1}: push
 ```
 
-Read the first rejection carefully: `(stale info)`, with no `remote:` line in front of it. The server never refused anything — the *client* did. `--force-with-lease` promises to overwrite the remote branch only if the remote branch is still where this clone last saw it, and this time it is not, because the branch was restored by hand in the meantime. That is the whole value of a lease: it turns *I know what I am overwriting* into something Git can check.
+Read the first rejection carefully: `(stale info)`, with no `remote:` line in front of it. The server never refused anything: the *client* did. `--force-with-lease` promises to overwrite the remote branch only if the remote branch is still where this clone last saw it, and this time it is not, because the branch was restored by hand in the meantime. That is the whole value of a lease: it turns *I know what I am overwriting* into something Git can check.
 
-A `fetch` makes the clone's idea of the remote current again — note the `(forced update)` on the remote-tracking ref, which is the clone learning that the branch moved backwards — and then the lease holds and the force push goes through.
+A `fetch` makes the clone's idea of the remote current again. Note the `(forced update)` on the remote-tracking ref, which is the clone learning that the branch moved backwards, and then the lease holds and the force push goes through.
 
 This time the reflog has it. `main@{0}` is the push, and `main@{1}` is not another entry but *the value `main` had before that entry*, which is how a reflog is read and why the restore is one command with no hash in it. After the restore the log has both lines, and the new entry's reason is empty, because this `update-ref` was run without `-m`.
 
@@ -193,7 +193,7 @@ To /srv/git/deny/yard.git
    e709e20..e5323c9  main -> main
 ```
 
-`receive.denyNonFastForwards` is checked by `git receive-pack` on the server before the ref is updated, and this time there is a `remote:` line: the refusal comes from the other end. `--force` does not help, because force is an instruction to the client and this is a rule on the server — and a lease would not help either, for the same reason.
+`receive.denyNonFastForwards` is checked by `git receive-pack` on the server before the ref is updated, and this time there is a `remote:` line: the refusal comes from the other end. `--force` does not help, because force is an instruction to the client and this is a rule on the server, and a lease would not help either, for the same reason.
 
 What the rule stops is exactly one thing: a ref moving to a commit that is not a descendant of the commit it points at. Everything else still works. The last four commands reset the clone to what the server has, make a new commit and push it, and that push is a fast-forward, so nobody minds. A *protected branch* on a hosted service is this setting, plus a few more, applied to a chosen set of branch names.
 
@@ -224,7 +224,7 @@ e5323c9a5d3cac7bf98028804a42cc12c381a033 refs/heads/main
 e5323c9a5d3cac7bf98028804a42cc12c381a033 HEAD
 ```
 
-A bundle is a single file holding objects and refs — a repository in one file, which `git clone`, `git fetch` and `git pull` can read as if it were a remote. `--all` puts every ref in it, and that is what makes this a backup rather than a transfer of one branch.
+A bundle is a single file holding objects and refs: a repository in one file, which `git clone`, `git fetch` and `git pull` can read as if it were a remote. `--all` puts every ref in it, and that is what makes this a backup rather than a transfer of one branch.
 
 `git bundle verify` is the part people skip. It checks that the file is intact *and* that the repository it is run in has everything the bundle needs to be applied, which is why it has to be run inside a repository at all: a bundle can be made as an incremental, holding only the commits after some point, and then it is useless without a repository that already has the rest. `The bundle records a complete history` is the line that says this one needs nothing. `git bundle list-heads` reads only the ref list, and works anywhere, in a plain directory with no repository in sight.
 
@@ -244,7 +244,7 @@ $ ls /srv/git/deny/yard.git/logs/refs/heads
 main
 ```
 
-The deletion is accepted: one line, no warning. The branch is gone from the ref list, and the `logs` directory has nothing to say about it — `specials` had not been updated since `core.logAllRefUpdates` was turned on, so no log was ever started for it, and deleting a ref removes its log in any case. The commit is still there in the objects, unreachable, waiting for a `gc` that will not care.
+The deletion is accepted: one line, no warning. The branch is gone from the ref list, and the `logs` directory has nothing to say about it: `specials` had not been updated since `core.logAllRefUpdates` was turned on, so no log was ever started for it, and deleting a ref removes its log in any case. The commit is still there in the objects, unreachable, waiting for a `gc` that will not care.
 
 That is why deletion is the worse of the two. A rewrite leaves the branch behind, with a reflog entry naming what it held; a deletion leaves nothing but an object nobody is pointing at.
 
@@ -260,7 +260,7 @@ refs/heads/main  e5323c9  Note the compost day
 refs/heads/specials  7012ddc  Start the specials board
 ```
 
-A bundle is a remote, so this is a `fetch` — and because it is a fetch, the refspec is the ordinary kind: *take `refs/heads/specials` out of that file and write it to `refs/heads/specials` here*. The branch is back at the same commit, with the same objects behind it, and the repository does not know anything happened.
+A bundle is a remote, so this is a `fetch`, and because it is a fetch, the refspec is the ordinary kind: *take `refs/heads/specials` out of that file and write it to `refs/heads/specials` here*. The branch is back at the same commit, with the same objects behind it, and the repository does not know anything happened.
 
 ## Closing the second door
 
@@ -286,7 +286,7 @@ refs/heads/specials
 
 `(deletion prohibited)` is the refusal, and both ways of asking for a deletion get it: `--delete specials`, and the older `:specials`, which is the same request written as a refspec with nothing on the left. The branches are untouched.
 
-Now the pair is in place. On this repository a ref can only move forward, and no ref can be removed, by anybody pushing over any transport. Finer rules than that — *this* branch may not be rewritten but that one may, by these people and not those — are a `pre-receive` or `update` hook, which is what [[hooks-and-policy]] is about.
+Now the pair is in place. On this repository a ref can only move forward, and no ref can be removed, by anybody pushing over any transport. Finer rules than that (*this* branch may not be rewritten but that one may, by these people and not those) are a `pre-receive` or `update` hook, which is what [[hooks-and-policy]] is about.
 
 ## Losing the whole thing
 
@@ -312,7 +312,7 @@ core.bare=true
 remote.origin.url=/home/learner/lab/hosting-and-transports/deny/yard-backup.bundle
 ```
 
-`git clone --bare` from the bundle, and the repository is back: the same refs at the same object names, which is what the `diff` against the saved ref list proves. That is the test of a backup, and the only one worth trusting — not *does the file exist* but *does what came out match what went in*.
+`git clone --bare` from the bundle, and the repository is back: the same refs at the same object names, which is what the `diff` against the saved ref list proves. That is the test of a backup, and the only one worth trusting: not *does the file exist* but *does what came out match what went in*.
 
 Then read the last two commands, because they are the reason this block is here. `receive.denyDeletes` is gone. So is `receive.denyNonFastForwards`, so is `core.logAllRefUpdates`, and in their place is a `remote.origin.url` pointing at the bundle, left behind by the clone. **A bundle carries objects and refs. It does not carry the configuration, the hooks, the description, or anything else beside the history.** A restored repository is an unprotected repository until somebody puts the rules back.
 
@@ -504,7 +504,7 @@ goal: |
   Restore `refs/heads/specials` in the server repository from the bundle, without touching `main`.
 hints:
   - 'A bundle is a remote, and git fetch can read one.'
-  - 'A refspec says where to put what you fetch — source:destination.'
+  - 'A refspec says where to put what you fetch (source:destination).'
   - 'Run the fetch in the server repository, with git -C, so the branch lands there and not in a clone.'
 setup: |
   DENY_DIR=/home/learner/lab/hosting-and-transports/deny-lost

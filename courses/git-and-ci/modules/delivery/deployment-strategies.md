@@ -1,7 +1,7 @@
 ---
 id: deployment-strategies
 title: "Deployment strategies"
-summary: "A release that nobody is running is not deployed. This lesson takes the digest the previous lesson recorded and moves it into a running service three ways — rolling, blue-green and canary — with a router in front of two slots and a probe that counts what actually answers. It ends by rolling back to the digest that was live before, and by running the whole thing from the delivery workflow, where selecting one job still runs everything that job needs."
+summary: "A release that nobody is running is not deployed. This lesson takes the digest the previous lesson recorded and moves it into a running service three ways (rolling, blue-green and canary) with a router in front of two slots and a probe that counts what actually answers. It ends by rolling back to the digest that was live before, and by running the whole thing from the delivery workflow, where selecting one job still runs everything that job needs."
 minutes: 120
 objectives:
   - "Read a two-slot service: a router in front, slots behind, and the digest each slot is running"
@@ -36,7 +36,7 @@ resources:
 
 The last two lessons built an artifact from a commit and gave it a version and a digest. None of that is a deployment. A deployment is the moment something that was serving the old bytes starts serving the new ones, and the only interesting question about it is what happens to the requests that arrive while it is going on.
 
-This lesson has a real service to move: two slots, a router in front of them, and a front door you can measure. Everything is on this machine and the whole apparatus is nine short shell scripts, which is the point — the strategies are not features of a platform, they are three different answers to one question about traffic, and they fit in a page of shell.
+This lesson has a real service to move: two slots, a router in front of them, and a front door you can measure. Everything is on this machine and the whole apparatus is nine short shell scripts, which is the point: the strategies are not features of a platform, they are three different answers to one question about traffic, and they fit in a page of shell.
 
 ```console runnable
 $ sh tools/probe.sh 5
@@ -69,9 +69,9 @@ http {
 }
 ```
 
-One slot is running, the router points at it, and the front door answers `app 1.0.0 146f62c971a3` — a version and the commit it was built from. `probe.sh` makes a run of requests through the front door and counts the answers, so a deploy becomes something you can watch rather than something you hope about.
+One slot is running, the router points at it, and the front door answers `app 1.0.0 146f62c971a3`: a version and the commit it was built from. `probe.sh` makes a run of requests through the front door and counts the answers, so a deploy becomes something you can watch rather than something you hope about.
 
-`state/live.txt` is the record of what is live: a slot name, a version, and the digest that slot is running. The router's configuration is the whole of `nginx.conf` — one worker, one upstream with one server in it, and a `proxy_pass` to that upstream. One worker is deliberate: with several workers a weighted split divides unevenly between them and a run of twenty requests stops being reproducible.
+`state/live.txt` is the record of what is live: a slot name, a version, and the digest that slot is running. The router's configuration is the whole of `nginx.conf`: one worker, one upstream with one server in it, and a `proxy_pass` to that upstream. One worker is deliberate: with several workers a weighted split divides unevenly between them and a run of twenty requests stops being reproducible.
 
 ```console runnable
 $ cat tools/slot.sh
@@ -106,9 +106,9 @@ exit 1
 
 `slot.sh` starts one slot, and three things in it are worth more than the rest of the lesson.
 
-It refuses anything that is not a digest. A slot started from `app:1.3.0` is a slot nobody can describe later, because the tag may have moved since — the previous lesson moved one on purpose. `case $d in sha256:*)` is four words of shell and it makes every later question about what is running answerable.
+It refuses anything that is not a digest. A slot started from `app:1.3.0` is a slot nobody can describe later, because the tag may have moved since: the previous lesson moved one on purpose. `case $d in sha256:*)` is four words of shell and it makes every later question about what is running answerable.
 
-It starts the container and then **waits**, polling `/health` from inside the container until it answers, up to ten seconds. A deploy that routes traffic to a container the instant `docker run` returns is a deploy that serves errors for a second or two every time, and the fix is not a longer sleep — it is a check against the thing itself.
+It starts the container and then **waits**, polling `/health` from inside the container until it answers, up to ten seconds. A deploy that routes traffic to a container the instant `docker run` returns is a deploy that serves errors for a second or two every time, and the fix is not a longer sleep: it is a check against the thing itself.
 
 And when it gives up it says what it was waiting for and prints the container's last five log lines, because a deploy that fails silently at three in the morning is worse than one that fails loudly.
 
@@ -168,9 +168,9 @@ printf '%s\n' "$*" > state/route.txt
 printf 'route %s\n' "$*"
 ```
 
-The router's configuration is a template with one hole in it. `route.sh` fills the hole three ways — one server, two servers, or two servers with weights — and then does the part that matters: `nginx -t` **before** the reload. A configuration naming a slot that does not exist is a configuration nginx will not load, and finding that out from a test is finding it out while the old one is still serving.
+The router's configuration is a template with one hole in it. `route.sh` fills the hole three ways (one server, two servers, or two servers with weights) and then does the part that matters: `nginx -t` **before** the reload. A configuration naming a slot that does not exist is a configuration nginx will not load, and finding that out from a test is finding it out while the old one is still serving.
 
-The reload itself is `nginx -s reload`, which is not a restart: the master process starts a worker with the new configuration, hands it the listening socket, and asks the old worker to finish what it is doing and exit. For a brief moment both exist — which is why `route.sh` waits for the count of workers to come back to one before it returns. Without that wait the next probe measures a router that is half-way through changing its mind, and the numbers come out different every time. [[github-actions]] made the same point about jobs; it is true of every asynchronous thing you are about to measure.
+The reload itself is `nginx -s reload`, which is not a restart: the master process starts a worker with the new configuration, hands it the listening socket, and asks the old worker to finish what it is doing and exit. For a brief moment both exist, which is why `route.sh` waits for the count of workers to come back to one before it returns. Without that wait the next probe measures a router that is half-way through changing its mind, and the numbers come out different every time. [[github-actions]] made the same point about jobs; it is true of every asynchronous thing you are about to measure.
 
 ## One more version to deploy
 
@@ -284,11 +284,11 @@ slot-green 127.0.0.1:5000/app
 
 Rolling means replacing the slots one at a time, and the two probes tell the whole story. The new version comes up on green; the router is pointed at **both**; and a run of ten requests comes back `5 app 1.0.0` and `5 app v1.1.0`. Two versions are serving at the same time, to the same users, for as long as the roll takes.
 
-That is the cost, and it is not a small one. Anything that cannot tolerate it — a changed response format, a database migration that only one of the two versions understands, a session stored in one slot's memory — breaks here, intermittently, for half the requests. The other cost is capacity: while blue is being replaced, one slot is carrying everything, so a service sized with no headroom will be overloaded exactly when it is also deploying.
+That is the cost, and it is not a small one. Anything that cannot tolerate it (a changed response format, a database migration that only one of the two versions understands, a session stored in one slot's memory) breaks here, intermittently, for half the requests. The other cost is capacity: while blue is being replaced, one slot is carrying everything, so a service sized with no headroom will be overloaded exactly when it is also deploying.
 
 What rolling buys is that it needs no spare capacity and no extra machinery: two slots in, two slots out, and the router never points anywhere that is not serving. When the second slot comes up on the new version the mixture ends on its own, and the final probe is `10 app v1.1.0`.
 
-The second `route both blue green` looks like a no-op — the upstream is unchanged — and it is not. The slot was removed and recreated, so it has a new address, and the router resolved the old one when it last loaded its configuration. The reload is how the router learns where the slot went. Forget it and every request to blue fails until nginx gives up on it.
+The second `route both blue green` looks like a no-op (the upstream is unchanged) and it is not. The slot was removed and recreated, so it has a new address, and the router resolved the old one when it last loaded its configuration. The reload is how the router learns where the slot went. Forget it and every request to blue fails until nginx gives up on it.
 
 ## Blue-green
 
@@ -316,11 +316,11 @@ $ docker exec slot-blue wget -q -O - http://127.0.0.1/
 app v1.2.0 bd2984c8b07d
 ```
 
-Blue-green keeps both versions running and moves **all** the traffic at once. The new version comes up on the idle slot, and then — before any traffic — the deploy asks the slot itself what it is: `checked blue before any traffic: app v1.2.0 bd2984c8b07d`. That is the whole advantage. The new version is up, warm, and answering, and not one user has seen it yet, so there is a place to run checks that would be embarrassing to run in front of people.
+Blue-green keeps both versions running and moves **all** the traffic at once. The new version comes up on the idle slot, and then, before any traffic, the deploy asks the slot itself what it is: `checked blue before any traffic: app v1.2.0 bd2984c8b07d`. That is the whole advantage. The new version is up, warm, and answering, and not one user has seen it yet, so there is a place to run checks that would be embarrassing to run in front of people.
 
 Then `route to blue`, one reload, and the upstream has exactly one server in it. The probe is `10 app v1.2.0` with nothing mixed in: every request before the switch got the old version, every request after it got the new one, and no request got a version that was only half-deployed.
 
-The price is a second slot's worth of resources, permanently, because the old version keeps running. That is also the refund: the rollback is another `route to`, a single reload away, with no build, no pull and no wait — which is where this lesson ends up.
+The price is a second slot's worth of resources, permanently, because the old version keeps running. That is also the refund: the rollback is another `route to`, a single reload away, with no build, no pull and no wait, which is where this lesson ends up.
 
 ## Canary
 
@@ -351,9 +351,9 @@ blue 1.2.0 sha256:998fd336ad37f167ab378caa73e60f14d636ac408ed1e3fd4eff63f4661e95
 green 1.3.0 sha256:1ecaf7276f8f886752896f9e9d2de4b2bfe937fe7e6ff7d6ed9edbae05dbcb57
 ```
 
-A canary sends a small share of real traffic to the new version and leaves it there long enough to learn something. `weight=9` and `weight=1` in the upstream mean nine requests to the live slot for each one to the new one, and the probe says exactly that: `18 app v1.2.0` and `2 app v1.3.0` out of twenty. Then the weights go to `1` and `1` — `10` and `10` — and only then does everything move.
+A canary sends a small share of real traffic to the new version and leaves it there long enough to learn something. `weight=9` and `weight=1` in the upstream mean nine requests to the live slot for each one to the new one, and the probe says exactly that: `18 app v1.2.0` and `2 app v1.3.0` out of twenty. Then the weights go to `1` and `1` (`10` and `10`) and only then does everything move.
 
-The numbers are exact because there is one worker and nginx's weighted round-robin is deterministic; with several workers, or real traffic, the split is a ratio rather than a promise. What the weights really control is how many people see the new version before you decide, and the decision is the point. A canary is not a slower deploy; it is a deploy with a question attached — error rate, latency, a counter — and nobody is obliged to answer it in twenty requests.
+The numbers are exact because there is one worker and nginx's weighted round-robin is deterministic; with several workers, or real traffic, the split is a ratio rather than a promise. What the weights really control is how many people see the new version before you decide, and the decision is the point. A canary is not a slower deploy; it is a deploy with a question attached (error rate, latency, a counter) and nobody is obliged to answer it in twenty requests.
 
 Note what the canary shares with blue-green: both versions are running and the router chooses. The difference is only whether the choice is all-or-nothing or weighted, which is why one script can do both with the same `route.sh`.
 
@@ -389,7 +389,7 @@ $ sed -n "/upstream app/,/}/p" state/router/nginx.conf
 
 A strategy nobody implemented. A version nothing has been built for. A tag where a digest belongs. A slot that does not exist.
 
-The last of these is the one worth studying: `nginx -t` fails with `host not found in upstream "slot-purple:80"`, `route.sh` says the router is still serving the old configuration, puts the file back as it was, and exits 1. The probe right after it is `4 app v1.3.0` — unchanged — and the upstream on disk still names `slot-green`. Nothing was applied, nothing was half-applied, and the file on disk still describes what is running, which matters because the next person to read it will believe it.
+The last of these is the one worth studying: `nginx -t` fails with `host not found in upstream "slot-purple:80"`, `route.sh` says the router is still serving the old configuration, puts the file back as it was, and exits 1. The probe right after it is `4 app v1.3.0` (unchanged) and the upstream on disk still names `slot-green`. Nothing was applied, nothing was half-applied, and the file on disk still describes what is running, which matters because the next person to read it will believe it.
 
 Each refusal costs three lines of shell and a few seconds of thinking. Together they are the difference between a deploy script and a deploy script you would let a pipeline run unattended.
 
@@ -446,7 +446,7 @@ blue 1.2.0 sha256:998fd336ad37f167ab378caa73e60f14d636ac408ed1e3fd4eff63f4661e95
 
 The ledger's last two lines are the current release and the one before it, so a rollback is: take the previous line, start that digest on the idle slot, and point the router at it. `rollback to 1.2.0 sha256:998fd336ad37…`, the slot answers `app v1.2.0 bd2984c8b07d`, the router switches, and the probe is `6 app v1.2.0`.
 
-Nothing was rebuilt. There was no `git checkout`, no revert, no guessing which commit was the good one — the digest was written down when it was deployed, and `crane digest` shows the registry still serves the same bytes under `1.2.0`. Rolling back to a *version* means hoping the tag still means what it meant; rolling back to a *digest* means the bytes that were running are the bytes that will be running. Lesson [[signing-and-releases]] is what makes the record worth trusting; the record is what makes this one command.
+Nothing was rebuilt. There was no `git checkout`, no revert, no guessing which commit was the good one: the digest was written down when it was deployed, and `crane digest` shows the registry still serves the same bytes under `1.2.0`. Rolling back to a *version* means hoping the tag still means what it meant; rolling back to a *digest* means the bytes that were running are the bytes that will be running. Lesson [[signing-and-releases]] is what makes the record worth trusting; the record is what makes this one command.
 
 Also notice what the rollback did **not** do: slot-green is still running 1.3.0. It is simply getting no traffic. The bad version is still there to be looked at, with its logs intact, which is the difference between a rollback and a panic.
 
@@ -497,7 +497,7 @@ $ grep -E "Run Set up job|  \| |Job succeeded" ../buildonly.log
 [deliver/build] 🏁  Job succeeded
 ```
 
-The workflow has two jobs and `deploy` has `needs: build`, which `act push -l` shows as stages: `build` is stage 0, `deploy` is stage 1. Selecting one job with `--job build` runs that job alone — one `Set up job`, one `Job succeeded`, and the version is built and pushed and nothing is deployed.
+The workflow has two jobs and `deploy` has `needs: build`, which `act push -l` shows as stages: `build` is stage 0, `deploy` is stage 1. Selecting one job with `--job build` runs that job alone: one `Set up job`, one `Job succeeded`, and the version is built and pushed and nothing is deployed.
 
 ```console runnable
 $ act push --job deploy -P self-hosted=-self-hosted --env REPO="$PWD" > ../pipeline.log 2>&1; echo "act exit status $?"
@@ -547,7 +547,7 @@ slot-green 127.0.0.1:5000/app
 slot-blue 127.0.0.1:5000/app
 ```
 
-The front door answers `app v2.0.0 (debfe67bf33e)`, the ledger is a history of six promotions, and `state/releases.txt` lists every digest this repository has ever published, including `2.0.0` twice — once from each run — with the same digest both times.
+The front door answers `app v2.0.0 (debfe67bf33e)`, the ledger is a history of six promotions, and `state/releases.txt` lists every digest this repository has ever published, including `2.0.0` twice (once from each run) with the same digest both times.
 
 Two slots, one router and a counted probe are enough to practise every strategy a platform will offer you later under a longer name, and the thing worth taking from the exercise is the shape they share: bring the new version up somewhere nobody is looking, prove it answers, and only then decide what the router does. [[testing-in-pipelines]] is where the proving gets serious.
 
@@ -777,10 +777,10 @@ options:
   - text: "Both versions serving real traffic at the same time for as long as the roll takes, so every change must be compatible with the one before it, and the service must work with one slot's worth of capacity while the other is replaced"
     correct: true
   - text: "A brief outage between the two slot replacements, which the probe happened to miss because ten requests is too small a sample"
-  - text: "Nothing in particular — the mixture is an artifact of the lab's single worker, and a real router sends every request to the newest slot it knows about"
+  - text: "Nothing in particular: the mixture is an artifact of the lab's single worker, and a real router sends every request to the newest slot it knows about"
   - text: "Twice the resources of blue-green, because both slots run the new version while the old one is kept on standby for the rollback"
 explain: |
-  The mixture is not a flaw in the lab; it is what rolling *is*. Requests are being answered by two different builds of the software, chosen by whichever upstream the router picks next, and that is fine only if the two builds agree about everything a client can observe: the shape of the response, the meaning of the data, the schema underneath. The lesson's two versions differ by one character on the front page, so nothing breaks — a changed response format, a migration only one version understands, or state kept in a slot's memory would break for half the requests, intermittently, which is the worst kind of broken. The second commitment is capacity: for the length of the roll one slot carries everything. Answer **b** describes what rolling exists to avoid; the probe shows no failures because there were none. Answer **c** is wrong twice: the worker count affects how evenly the split lands, not whether there is one, and a router has no idea which slot is "newest" — it has an upstream list. Answer **d** has the resource story backwards: rolling needs no spare slot, and blue-green is the one paying for a second copy.
+  The mixture is not a flaw in the lab; it is what rolling *is*. Requests are being answered by two different builds of the software, chosen by whichever upstream the router picks next, and that is fine only if the two builds agree about everything a client can observe: the shape of the response, the meaning of the data, the schema underneath. The lesson's two versions differ by one character on the front page, so nothing breaks: a changed response format, a migration only one version understands, or state kept in a slot's memory would break for half the requests, intermittently, which is the worst kind of broken. The second commitment is capacity: for the length of the roll one slot carries everything. Answer **b** describes what rolling exists to avoid; the probe shows no failures because there were none. Answer **c** is wrong twice: the worker count affects how evenly the split lands, not whether there is one, and a router has no idea which slot is "newest". It has an upstream list. Answer **d** has the resource story backwards: rolling needs no spare slot, and blue-green is the one paying for a second copy.
 ```
 ```quiz
 id: dep-why-a-digest-not-a-tag
@@ -792,19 +792,19 @@ options:
   - text: "Because a tag can name a multi-platform index rather than an image, and a container can only be started from a single manifest"
   - text: "Because tags are not available over plain HTTP registries, so `127.0.0.1:5000` can only be addressed by digest"
 explain: |
-  The previous lesson moved a tag on purpose and watched the old image stay reachable by digest, and this is the consequence drawn out. `1.3.0` answers today; the question a deployment has to survive is "what is slot green running?", asked next week by someone holding only the ledger. If the ledger says a tag, the honest answer is "whatever `1.3.0` meant at the time", which is not an answer. If it says a digest, the answer is a specific set of bytes that the registry can still produce — which is what makes the rollback in this lesson one command and no rebuild. Answer **b** gets the mechanics wrong: both forms consult the registry, and a digest pull is not faster. Answer **c** describes a real thing that Docker handles by selecting a matching manifest from the index automatically; it is not why the tool refuses. Answer **d** is simply false — tags work fine here, which is how `crane digest` resolves one in the very next command.
+  The previous lesson moved a tag on purpose and watched the old image stay reachable by digest, and this is the consequence drawn out. `1.3.0` answers today; the question a deployment has to survive is "what is slot green running?", asked next week by someone holding only the ledger. If the ledger says a tag, the honest answer is "whatever `1.3.0` meant at the time", which is not an answer. If it says a digest, the answer is a specific set of bytes that the registry can still produce, which is what makes the rollback in this lesson one command and no rebuild. Answer **b** gets the mechanics wrong: both forms consult the registry, and a digest pull is not faster. Answer **c** describes a real thing that Docker handles by selecting a matching manifest from the index automatically; it is not why the tool refuses. Answer **d** is simply false: tags work fine here, which is how `crane digest` resolves one in the very next command.
 ```
 ```quiz
 id: dep-what-a-reload-is
 question: "`route.sh` runs `nginx -t` before `nginx -s reload`, and then waits for the number of worker processes to come back to one. What are those two steps protecting against?"
 options:
-  - text: "The test catches a configuration the router cannot load — a slot that does not exist, say — while the old one is still serving; the wait exists because a reload is not instant, and until the old worker exits it can still answer requests with the configuration being replaced"
+  - text: "The test catches a configuration the router cannot load (a slot that does not exist, say) while the old one is still serving; the wait exists because a reload is not instant, and until the old worker exits it can still answer requests with the configuration being replaced"
     correct: true
   - text: "The test checks the configuration's syntax and the wait is for nginx to reopen its log files, which is what the reload signal actually does"
   - text: "Both guard against the same thing: a reload replaces the master process, so the test makes sure the new master can start and the wait makes sure the old one has released the port"
   - text: "Neither is necessary with a single worker; they are there so the script behaves the same way when the worker count is raised"
 explain: |
-  `nginx -t` loads the configuration and reports what it finds without disturbing the running service, which is why the refused `route.sh to purple` leaves the probe answering normally — nginx never accepted the bad file, and the script put the old one back on disk so the file still describes what is running. The reload is the subtler half: the master keeps running and keeps the listening socket, starts a worker with the new configuration, and asks the old worker to finish its in-flight work and exit. Both are briefly alive, so a probe fired immediately after the reload measures a router in two minds — which is exactly how a weighted split comes out 7 to 3 instead of 5 to 5 and makes a lesson irreproducible. Answer **b** describes a different signal; `reload` is `SIGHUP` and reopening logs is `SIGUSR1`. Answer **c** invents a master replacement that does not happen, which is precisely why a reload has no downtime. Answer **d** is wrong in both directions: the race exists with one worker too, and the test has nothing to do with worker count.
+  `nginx -t` loads the configuration and reports what it finds without disturbing the running service, which is why the refused `route.sh to purple` leaves the probe answering normally: nginx never accepted the bad file, and the script put the old one back on disk so the file still describes what is running. The reload is the subtler half: the master keeps running and keeps the listening socket, starts a worker with the new configuration, and asks the old worker to finish its in-flight work and exit. Both are briefly alive, so a probe fired immediately after the reload measures a router in two minds, which is exactly how a weighted split comes out 7 to 3 instead of 5 to 5 and makes a lesson irreproducible. Answer **b** describes a different signal; `reload` is `SIGHUP` and reopening logs is `SIGUSR1`. Answer **c** invents a master replacement that does not happen, which is precisely why a reload has no downtime. Answer **d** is wrong in both directions: the race exists with one worker too, and the test has nothing to do with worker count.
 ```
 ```quiz
 id: dep-what-job-selects
@@ -816,5 +816,5 @@ options:
   - text: "A filter on the output rather than on execution: every job always runs, and `--job` only decides which one's logs are printed"
   - text: "The job to run last; earlier jobs run because they are earlier in the file, and reordering the two jobs would have run only the deploy"
 explain: |
-  `needs` is not documentation. It is the statement that this job's inputs are produced by another job, and a runner that honoured a request to skip it would be running a workflow whose arrows mean nothing — so `--job deploy` runs the build and then the deploy, and the digest the deploy promotes is the one the build just published. `act push -l` shows why in one line each: build is stage 0, deploy is stage 1. Answer **b** gets the right behaviour for the wrong reason, and the reason matters: a job in stage 0 that nothing in the selection depends on is not run. Answer **c** describes something no runner does — jobs cost real time and money, and nothing runs them speculatively to decide what to print. Answer **d** confuses file order with dependency order; jobs in a workflow file are a set, not a sequence, which is the whole reason `needs` exists.
+  `needs` is not documentation. It is the statement that this job's inputs are produced by another job, and a runner that honoured a request to skip it would be running a workflow whose arrows mean nothing, so `--job deploy` runs the build and then the deploy, and the digest the deploy promotes is the one the build just published. `act push -l` shows why in one line each: build is stage 0, deploy is stage 1. Answer **b** gets the right behaviour for the wrong reason, and the reason matters: a job in stage 0 that nothing in the selection depends on is not run. Answer **c** describes something no runner does: jobs cost real time and money, and nothing runs them speculatively to decide what to print. Answer **d** confuses file order with dependency order; jobs in a workflow file are a set, not a sequence, which is the whole reason `needs` exists.
 ```

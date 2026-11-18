@@ -1,7 +1,7 @@
 ---
 id: merging-with-namespaces
 title: "Merging with namespaces"
-summary: "A namespace shares its emit trick with the one genuinely useful thing namespaces still do: merging onto a value. Declare `namespace Vector` beside `class Vector` and its exported members become static-style members on the class — `Vector.zero`, `Vector.add` — and the same works on a function, giving `slug.maxLength` beside the callable `slug`. This lesson merges a namespace onto a class and a function, explains why the value and the namespace must emit code (so `tsx`, not `node file.ts`), and points to where the full merging rules live."
+summary: "A namespace shares its emit trick with the one genuinely useful thing namespaces still do: merging onto a value. Declare `namespace Vector` beside `class Vector` and its exported members become static-style members on the class (`Vector.zero`, `Vector.add`) and the same works on a function, giving `slug.maxLength` beside the callable `slug`. This lesson merges a namespace onto a class and a function, explains why the value and the namespace must emit code (so `tsx`, not `node file.ts`), and points to where the full merging rules live."
 minutes: 25
 objectives:
   - "Merge a namespace onto a class to add static-style members"
@@ -10,18 +10,18 @@ objectives:
   - "State why only `export`ed namespace members join the merged value"
   - "Run a merged file with `tsx` and know why `node file.ts` refuses it"
 sources:
-  - title: "TypeScript Handbook: Declaration Merging — Merging Namespaces with Classes, Functions, and Enums"
+  - title: "TypeScript Handbook: Declaration Merging (Merging Namespaces with Classes, Functions, and Enums)"
     url: https://www.typescriptlang.org/docs/handbook/declaration-merging.html#merging-namespaces-with-classes-functions-and-enums
   - title: "TypeScript Handbook: Namespaces"
     url: https://www.typescriptlang.org/docs/handbook/namespaces.html
-  - title: "Node.js: Modules — TypeScript"
+  - title: "Node.js: Modules (TypeScript)"
     url: https://nodejs.org/api/typescript.html
 resources:
   - title: "TypeScript Handbook: Declaration Merging"
     url: https://www.typescriptlang.org/docs/handbook/declaration-merging.html
     kind: docs
     note: "The full table of what merges with what. Namespace-onto-value is one row; the declaration-merging-and-augmentation module works through the rest, including interface merging and module augmentation."
-  - title: "MDN: static — class static members"
+  - title: "MDN: static (class static members)"
     url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Classes/static
     kind: reference
     note: "The `static` keyword is the modern way to put members on a class value. A namespace merge does the same job for members you would rather declare in a separate block; compare the two before reaching for the merge."
@@ -64,19 +64,19 @@ $ tsx vector.ts
 0 0
 ```
 
-`Vector` is now two things at once: a constructor you call with `new Vector(3, 0)`, and a container holding `Vector.zero` and `Vector.add`. The merged members sit on the class value exactly where `static` members would — `Vector.add` is reached the same way `Array.isArray` is. The distance from `(3, 0) + (0, 4) = (3, 4)` back through `length()` is `5`, and `Vector.zero` is the origin. One thing the namespace cannot do is reach into an instance: these are members of the *value*, not of each `new Vector`, so there is no `v.zero`.
+`Vector` is now two things at once: a constructor you call with `new Vector(3, 0)`, and a container holding `Vector.zero` and `Vector.add`. The merged members sit on the class value exactly where `static` members would. `Vector.add` is reached the same way `Array.isArray` is. The distance from `(3, 0) + (0, 4) = (3, 4)` back through `length()` is `5`, and `Vector.zero` is the origin. One thing the namespace cannot do is reach into an instance: these are members of the *value*, not of each `new Vector`, so there is no `v.zero`.
 
-Notice this merge could also be written with `static` members inside the class body. The merge earns its place when the extras are numerous, or when you want to keep a class's core small and its statics grouped separately — but for a handful of statics, `static` in the class body is plainer, and usually the better call.
+Notice this merge could also be written with `static` members inside the class body. The merge earns its place when the extras are numerous, or when you want to keep a class's core small and its statics grouped separately, but for a handful of statics, `static` in the class body is plainer, and usually the better call.
 
 ```quiz
 id: mwn-class-merge
 question: "A `namespace Vector` is declared beside `class Vector`, exporting `zero` and `add`. Where do `zero` and `add` live?"
 options:
-  - text: "On the class value as static-style members — `Vector.zero`, `Vector.add`"
+  - text: "On the class value as static-style members: `Vector.zero`, `Vector.add`"
     correct: true
   - "On every instance, reachable as `v.zero` and `v.add`"
   - "In a separate object that shadows the class"
-  - "Nowhere — a class and a namespace cannot share a name"
+  - "Nowhere: a class and a namespace cannot share a name"
 explain: "A namespace merges with a class of the same name, and its exported members attach to the class value, like `static` members. Instances are unaffected; `v.zero` does not exist. The class body is where per-instance members go."
 ```
 
@@ -105,7 +105,7 @@ hello-typescript-wor
 20
 ```
 
-`slug(...)` is callable, and it carries `slug.maxLength` — the function body even reads its own merged property to cap the result. `"Hello, TypeScript World!"` becomes `hello-typescript-world`, trimmed to 20 characters: `hello-typescript-wor`. This is the standard-library pattern again — `Array` is callable *and* holds `Array.isArray` — reproduced on a function of your own. As always, only `export`ed namespace members join the value; an unexported member stays private to the namespace and never appears on `slug`.
+`slug(...)` is callable, and it carries `slug.maxLength`, the function body even reads its own merged property to cap the result. `"Hello, TypeScript World!"` becomes `hello-typescript-world`, trimmed to 20 characters: `hello-typescript-wor`. This is the standard-library pattern again (`Array` is callable *and* holds `Array.isArray`), reproduced on a function of your own. As always, only `export`ed namespace members join the value; an unexported member stays private to the namespace and never appears on `slug`.
 
 ```quiz
 id: mwn-function-merge
@@ -121,13 +121,13 @@ explain: "Merging a namespace onto the function attaches `maxLength` to the `slu
 
 ## Why these files need tsx
 
-Both halves of a merge emit runtime code: the class builds a constructor, and the namespace builds its object and assigns the exported members onto the shared value. Node's type-stripping emits nothing, so a merged file with a namespace is rejected the same way any namespace is — `node file.ts` throws `ERR_UNSUPPORTED_TYPESCRIPT_SYNTAX`. Run merges with `tsx`, or compile with `tsc` and run the emitted `.js`. The merge mechanism here is one entry in a larger table; interface merging, module augmentation, and the rest are the subject of [[declaration-merging-and-augmentation]].
+Both halves of a merge emit runtime code: the class builds a constructor, and the namespace builds its object and assigns the exported members onto the shared value. Node's type-stripping emits nothing, so a merged file with a namespace is rejected the same way any namespace is: `node file.ts` throws `ERR_UNSUPPORTED_TYPESCRIPT_SYNTAX`. Run merges with `tsx`, or compile with `tsc` and run the emitted `.js`. The merge mechanism here is one entry in a larger table; interface merging, module augmentation, and the rest are the subject of [[declaration-merging-and-augmentation]].
 
 ```mistakes
 - **Expecting merged members on an instance.** They attach to the value (`Vector.zero`), not to instances (`v.zero`). Per-instance members come from the class body.
 - **Forgetting `export` inside the namespace.** An unexported member is private to the namespace and never joins the merged value. Only exported members merge out.
 - **Running a merged file with `node file.ts`.** The namespace half needs real emit, so stripping rejects it. Use `tsx`, or `tsc` then the `.js`.
-- **Reaching for a merge where `static` would do.** For a few statics, declare them `static` in the class body — it is plainer. Merge a namespace only when the extras are many or genuinely belong in their own block.
+- **Reaching for a merge where `static` would do.** For a few statics, declare them `static` in the class body, which is plainer. Merge a namespace only when the extras are many or genuinely belong in their own block.
 ```
 
 ## Practice

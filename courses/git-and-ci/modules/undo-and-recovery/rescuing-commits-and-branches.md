@@ -30,7 +30,7 @@ resources:
 
 ## Every move is written down
 
-A branch is a file holding one commit id. When you commit, rebase, reset or switch, Git overwrites that file — and before it does, it appends a line to that ref's **reflog**, recording the value the ref had, the value it is getting, who did it, when, and why.
+A branch is a file holding one commit id. When you commit, rebase, reset or switch, Git overwrites that file, and before it does, it appends a line to that ref's **reflog**, recording the value the ref had, the value it is getting, who did it, when, and why.
 
 That makes the reflog a complete history of where your branches have been, including the places they are no longer. A commit that no branch points at is unreachable, and `git log` will not show it, but it is still in the object store and the reflog still remembers its id. Recovery is almost always the same two steps: find the id in the reflog, then point a name at it.
 
@@ -140,15 +140,15 @@ Take the second line apart. `50c1f66 HEAD@{1}: checkout: moving from gate to mai
 
 `git reflog show gate` reads the reflog of a single branch. It is shorter and cleaner than the `HEAD` reflog, because it only records what happened to `gate`: two commits and the `branch: Created from HEAD` entry that made it. A branch's reflog starts the moment the branch is created.
 
-`git reflog --all` reads every reflog in the repository — `HEAD`, every branch, and every remote-tracking ref — and merges them in time order. That is why the same commit shows up twice, once as `refs/heads/gate@{0}` and once as `HEAD@{2}`: one entry for the branch moving, one for `HEAD` moving with it. The ordering is by timestamp, and in this fixture the commit dates were forced to September while creating the branch and switching to it happened just now, so the merged list interleaves in a way that looks shuffled. In a repository with real dates it reads top to bottom as the afternoon went.
+`git reflog --all` reads every reflog in the repository (`HEAD`, every branch, and every remote-tracking ref) and merges them in time order. That is why the same commit shows up twice, once as `refs/heads/gate@{0}` and once as `HEAD@{2}`: one entry for the branch moving, one for `HEAD` moving with it. The ordering is by timestamp, and in this fixture the commit dates were forced to September while creating the branch and switching to it happened just now, so the merged list interleaves in a way that looks shuffled. In a repository with real dates it reads top to bottom as the afternoon went.
 
 `git log -g` is the same data through the log machinery, which means every `git log` option works on it: `--oneline`, `-p`, `--since`, `--format`. Pick whichever you find easier to read; `git reflog` is `git log -g --abbrev-commit --pretty=reflog` with a shorter name.
 
-The last command is the point of all of it. `main@{1}` is not a branch, a tag or a commit id — it is the value `main` had one move ago, and `git rev-parse` resolves it to a real commit. Anywhere Git takes a commit, it takes this.
+The last command is the point of all of it. `main@{1}` is not a branch, a tag or a commit id: it is the value `main` had one move ago, and `git rev-parse` resolves it to a real commit. Anywhere Git takes a commit, it takes this.
 
 ## A branch you deleted
 
-`git branch -D` deletes a branch without asking whether its commits are merged anywhere. The commits are not deleted — nothing points at them any more, which is a different thing.
+`git branch -D` deletes a branch without asking whether its commits are merged anywhere. The commits are not deleted: nothing points at them any more, which is a different thing.
 
 ```console runnable
 $ cd ~/lab/undo-and-recovery/rescue
@@ -205,7 +205,7 @@ Four things happened there, and the order matters.
 
 The `HEAD` reflog survives, because `HEAD` was not deleted. It recorded every commit `HEAD` pointed at while you were working on `gate`, and `HEAD@{2}` is the branch's tip, `09aeb5c Note the bell`. Reading an id out of that list and handing it to `git branch` is the recovery: `git branch rescue 09aeb5c` creates a new branch at that commit, and `git log --oneline rescue` shows the two commits back where they were, on top of the shared history. The name is new; the commits are the originals, with the same ids.
 
-If the `HEAD` reflog does not help — because the branch was deleted by someone else's script, or you never checked it out on this machine — the commits are still in the object store until garbage collection runs, and `git fsck` can list them. That is the next lesson.
+If the `HEAD` reflog does not help (because the branch was deleted by someone else's script, or you never checked it out on this machine), the commits are still in the object store until garbage collection runs, and `git fsck` can list them. That is the next lesson.
 
 ## Commits you left behind
 
@@ -266,7 +266,7 @@ c299302 Add the night loaves list
 f49d96f Start the yard book
 ```
 
-`git switch --detach 50c1f66` says `HEAD is now at 50c1f66 Add the oven list`, and `git status --short --branch` reports `## HEAD (no branch)` instead of a branch name. The commit that follows is real — `c299302 Add the night loaves list` — and it is recorded nowhere else.
+`git switch --detach 50c1f66` says `HEAD is now at 50c1f66 Add the oven list`, and `git status --short --branch` reports `## HEAD (no branch)` instead of a branch name. The commit that follows is real, `c299302 Add the night loaves list`, and it is recorded nowhere else.
 
 Switching away produces one of the most useful warnings Git prints. It tells you how many commits you are leaving behind, lists them, and hands you the exact command that would keep them, including the id. `git switch main` still succeeds; the warning is a warning, not a refusal.
 
@@ -312,7 +312,7 @@ yard.md
 
 After `git reset --hard HEAD~2` the branch is on the first commit, `git log --oneline` shows one line, and `ls` shows one file: `oven.md` was added by the second commit and is gone from the worktree too.
 
-`git rev-parse --short ORIG_HEAD` prints `8bf5567`. `ORIG_HEAD` is a ref Git writes before any operation that moves `HEAD` by more than one ordinary commit — a reset, a merge, a rebase, a pull — and it holds the value `HEAD` had before that operation started. It is not a reflog; it is a single commit id in a file, and it is the quickest undo Git has.
+`git rev-parse --short ORIG_HEAD` prints `8bf5567`. `ORIG_HEAD` is a ref Git writes before any operation that moves `HEAD` by more than one ordinary commit (a reset, a merge, a rebase, a pull), and it holds the value `HEAD` had before that operation started. It is not a reflog; it is a single commit id in a file, and it is the quickest undo Git has.
 
 `git reset --hard ORIG_HEAD` moves the branch back, rewrites the index and refills the worktree. `ls` shows both files again. Nothing was recovered from a backup: the commits never left the object store, and the files came back out of their trees.
 
@@ -352,17 +352,17 @@ $ git log --oneline
 f49d96f Start the yard book
 ```
 
-Two resets in a row, one commit each. After them `ORIG_HEAD` is `50c1f66` — the value `HEAD` had before the **second** reset, which is the middle commit, not the tip you actually wanted. Resetting to `ORIG_HEAD` here would get you halfway and lose the rest.
+Two resets in a row, one commit each. After them `ORIG_HEAD` is `50c1f66`: the value `HEAD` had before the **second** reset, which is the middle commit, not the tip you actually wanted. Resetting to `ORIG_HEAD` here would get you halfway and lose the rest.
 
 The reflog has no such limit. `git reflog` lists every step: the two resets at `HEAD@{0}` and `HEAD@{1}`, the earlier `reset: moving to ORIG_HEAD` at `HEAD@{2}`, the first bad reset at `HEAD@{3}`, and the original commit at `HEAD@{4}`. Each line is an undo point.
 
-`git reset --hard main@{2}` uses the branch's own reflog instead of `HEAD`'s — `main@{2}` is the value `main` held two moves ago — and puts the branch back on `8bf5567` with all three commits. Either reflog would have worked; the branch one is usually easier to count, because it only records what happened to that branch.
+`git reset --hard main@{2}` uses the branch's own reflog instead of `HEAD`'s (`main@{2}` is the value `main` held two moves ago) and puts the branch back on `8bf5567` with all three commits. Either reflog would have worked; the branch one is usually easier to count, because it only records what happened to that branch.
 
 One thing neither recovers: work that was never committed. A `--hard` that discarded an unstaged edit removed content no ref and no reflog ever held. Everything in this section came back because it had been committed first.
 
 ## An amendment that ate a line
 
-`git commit --amend` replaces the last commit with a new one. The old commit is not modified — Git does not modify commits — it is simply left with nothing pointing at it, exactly like a deleted branch's tip.
+`git commit --amend` replaces the last commit with a new one. The old commit is not modified (Git does not modify commits); it is simply left with nothing pointing at it, exactly like a deleted branch's tip.
 
 ```console runnable
 $ cd ~/lab/undo-and-recovery/rescue
@@ -435,7 +435,7 @@ Reach for `restore` when the amendment was mostly right and swallowed something.
 
 ## A commit a rebase dropped
 
-A rebase replays commits onto a new base. `--onto` lets you choose a different starting point from the branch's own fork point, and anything between the two is simply not replayed — which is how commits get dropped, by design or by accident.
+A rebase replays commits onto a new base. `--onto` lets you choose a different starting point from the branch's own fork point, and anything between the two is simply not replayed, which is how commits get dropped, by design or by accident.
 
 ```console runnable
 $ cd ~/lab/undo-and-recovery/rescue
@@ -504,15 +504,15 @@ oven.md
 yard.md
 ```
 
-Before the rebase, `gate` has four commits. `git rebase --onto main gate~1 gate` says: take the commits after `gate~1` — that is, the tip alone — and replay them on `main`. The one commit between the fork point and `gate~1`, `Add the gate code`, is left out. The rebase reports `Successfully rebased and updated refs/heads/gate.`, which it was: it did exactly what it was told.
+Before the rebase, `gate` has four commits. `git rebase --onto main gate~1 gate` says: take the commits after `gate~1` (that is, the tip alone) and replay them on `main`. The one commit between the fork point and `gate~1`, `Add the gate code`, is left out. The rebase reports `Successfully rebased and updated refs/heads/gate.`, which it was: it did exactly what it was told.
 
 `git log --oneline` now shows `Note the bell` as a new commit `1345940` on top of `main`, and `Add the gate code` is nowhere. `ls` confirms it in the worktree: `gate.md` is missing.
 
-`git reflog show gate` is the record. `gate@{0}` is the rebase finishing, and it spells out what it did: `rebase (finish): refs/heads/gate onto 8bf55677d1fc533f2151b96bd3429783512cf53b`, with the new base written out in full. `gate@{1}` is the branch as it was a moment before the rebase started — `09aeb5c Note the bell`, the old tip.
+`git reflog show gate` is the record. `gate@{0}` is the rebase finishing, and it spells out what it did: `rebase (finish): refs/heads/gate onto 8bf55677d1fc533f2151b96bd3429783512cf53b`, with the new base written out in full. `gate@{1}` is the branch as it was a moment before the rebase started, `09aeb5c Note the bell`, the old tip.
 
 `git log --oneline gate@{1}` walks history from there, and the dropped commit is in it. A reflog selector works with `^` and `~` like any other revision, so `gate@{1}^` is the parent of the old tip: `git show --stat --oneline gate@{1}^` identifies `2841cd5 Add the gate code`, one file changed.
 
-`git cherry-pick gate@{1}^` applies that commit's change on top of where you are now and makes a new commit from it. The output names the branch and the new id — `[gate a45ec9b] Add the gate code` — and reports `Date: Tue Sep 22 07:00:00 2026 +0000`, because a cherry-pick keeps the original author and author date and gives the copy a new committer and a new committer date. The id is new; the change and the authorship are the original's.
+`git cherry-pick gate@{1}^` applies that commit's change on top of where you are now and makes a new commit from it. The output names the branch and the new id (`[gate a45ec9b] Add the gate code`) and reports `Date: Tue Sep 22 07:00:00 2026 +0000`, because a cherry-pick keeps the original author and author date and gives the copy a new committer and a new committer date. The id is new; the change and the authorship are the original's.
 
 Note what cherry-pick is not: it is not a move. The commit now sits on top of `Note the bell` rather than underneath it, which is where it would have been. If the order matters, rebase after picking.
 
@@ -550,7 +550,7 @@ The clone has every commit the original had, including `gate`'s two, as `git log
 
 `git reflog --all` in the clone shows the same single event three times, once for each ref that was created by it: `refs/heads/main`, `refs/remotes/origin/HEAD` and `HEAD`.
 
-Two consequences worth keeping. A colleague cannot look up your lost commit in their reflog, because their reflog only records their own moves — if the commit was never pushed, their clone does not have the object at all. And a reflog entry does not live forever: `git gc` expires reachable entries after 90 days and unreachable ones after 30 by default, through `gc.reflogExpire` and `gc.reflogExpireUnreachable`. The rescue window is wide, but it is not infinite, and once the entry goes the object becomes a candidate for collection.
+Two consequences worth keeping. A colleague cannot look up your lost commit in their reflog, because their reflog only records their own moves: if the commit was never pushed, their clone does not have the object at all. And a reflog entry does not live forever: `git gc` expires reachable entries after 90 days and unreachable ones after 30 by default, through `gc.reflogExpire` and `gc.reflogExpireUnreachable`. The rescue window is wide, but it is not infinite, and once the entry goes the object becomes a candidate for collection.
 
 ## Where that leaves things
 
@@ -597,7 +597,7 @@ Six copies of one repository, five of them broken on purpose and repaired. `yard
 
 A reflog is per ref. `HEAD` has one, every branch has one, and `git reflog --all` merges them all in time order.
 
-A reflog line is `<new value> <selector>: <operation>: <message>`. The selector — `HEAD@{2}`, `main@{1}`, `gate@{1}` — works anywhere Git takes a commit, and supports `^` and `~` like any other revision.
+A reflog line is `<new value> <selector>: <operation>: <message>`. The selector (`HEAD@{2}`, `main@{1}`, `gate@{1}`) works anywhere Git takes a commit, and supports `^` and `~` like any other revision.
 
 Deleting a branch deletes its reflog. The `HEAD` reflog survives and usually has the tip, and `git branch -D` prints the id as it deletes.
 
@@ -744,7 +744,7 @@ goal: |
 
   Put `yard.md` back to what the commit held before the amendment, as an unstaged change in the worktree.
 
-  Leave the branch exactly where it is — the amended commit stays the last commit — and do not stage anything.
+  Leave the branch exactly where it is (the amended commit stays the last commit) and do not stage anything.
 hints:
   - 'An amend leaves the commit it replaced one step back in the reflog.'
   - 'git restore takes a --source, and that source can be a reflog selector.'

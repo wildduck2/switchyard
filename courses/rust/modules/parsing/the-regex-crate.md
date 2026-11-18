@@ -1,7 +1,7 @@
 ---
 id: the-regex-crate
 title: "The regex crate"
-summary: "Regular expressions are the first tool most people reach for when text has to become data, and Rust's `regex` crate is an unusually good one: no backtracking, linear time on every input, and named captures that come back with their byte offsets. This lesson uses it to turn a line of a text log into the fields `logq` filters on — compiling each pattern once, matching many patterns in one pass, and escaping text somebody typed — and then shows the two sentences it cannot match, whatever you write."
+summary: "Regular expressions are the first tool most people reach for when text has to become data, and Rust's `regex` crate is an unusually good one: no backtracking, linear time on every input, and named captures that come back with their byte offsets. This lesson uses it to turn a line of a text log into the fields `logq` filters on (compiling each pattern once, matching many patterns in one pass, and escaping text somebody typed) and then shows the two sentences it cannot match, whatever you write."
 minutes: 50
 objectives:
   - "Add `regex` and read what `cargo add` says about its features"
@@ -91,7 +91,7 @@ logline v0.1.0 (/home/learner/lab/logline)
 └── regex v1.13.1
 ```
 
-One dependency, and `cargo add` printing the feature flags it turned on. The `unicode-*` ones are the character tables that make `\w` mean a word character in any script rather than in ASCII, and the `perf-*` ones are the optimisations — the literal prefilters, the one-pass engine, the lazy DFA. They are on by default and they are most of the crate's compile time, which is what `regex-lite` in the resources is for.
+One dependency, and `cargo add` printing the feature flags it turned on. The `unicode-*` ones are the character tables that make `\w` mean a word character in any script rather than in ASCII, and the `perf-*` ones are the optimisations: the literal prefilters, the one-pass engine, the lazy DFA. They are on by default and they are most of the crate's compile time, which is what `regex-lite` in the resources is for.
 
 ## One pattern, two pieces
 
@@ -120,7 +120,7 @@ level             not a condition
 
 `Regex::new` compiles the pattern and gives back a `Result`, because a pattern is a little program and it can be wrong. `r"..."` is a raw string, which is how every pattern in Rust should be written: a `\S` inside an ordinary string would have to be `\\S`, and the day you forget is the day the pattern silently means something else.
 
-`captures` runs the pattern and gives back `Option<Captures>` — the groups, or nothing when the pattern did not match. `&c[1]` and `&c[2]` are the two parenthesised groups, indexed from 1 because group 0 is the whole match. Indexing panics for a group that did not take part, which is why the groups that might not participate are read with `c.get(n)` instead.
+`captures` runs the pattern and gives back `Option<Captures>`: the groups, or nothing when the pattern did not match. `&c[1]` and `&c[2]` are the two parenthesised groups, indexed from 1 because group 0 is the whole match. Indexing panics for a group that did not take part, which is why the groups that might not participate are read with `c.get(n)` instead.
 
 Two things in that pattern are worth saying out loud. `^` and `$` anchor it to the ends of the string, and without them `=error` would match `=error` inside something larger. And `(.*)` is greedy: it takes everything to the end, which is what a value should be, so that `msg=the disk is full` is one field with spaces in it rather than a field and some rubbish.
 
@@ -164,7 +164,7 @@ the level is bytes 21..26 of the line
 
 `(?<ts>...)` is a named group, and `&c["ts"]` reads it. `(?x)` at the front is verbose mode: whitespace in the pattern is ignored and `#` starts a comment, which is what makes a four-field pattern readable on four lines. It is the single most useful flag in the crate, and almost nobody uses it.
 
-`c.name("level")` gives back a `Match` rather than a string, and a `Match` knows `start()` and `end()` — byte offsets into the line, the same kind of number the first lesson's spans were made of. That is the quiet thing a regex engine does for you: it reports where, not only whether, and an error message that wants to point at the input can use it.
+`c.name("level")` gives back a `Match` rather than a string, and a `Match` knows `start()` and `end()`: byte offsets into the line, the same kind of number the first lesson's spans were made of. That is the quiet thing a regex engine does for you: it reports where, not only whether, and an error message that wants to point at the input can use it.
 
 ## Everything that matches
 
@@ -199,7 +199,7 @@ $ cargo run -q
 without them: "the disk is full"
 ```
 
-`captures_iter` walks every non-overlapping match from left to right, and `c.get(0)` is the whole of each one, with the offsets to prove where it was. `find_iter` is the same walk when the groups do not matter, giving `Match`es rather than `Captures`, and it is faster for exactly that reason. `replace_all` rewrites every match — with the empty string here, which leaves the message with its pairs taken out, and that is how the program at the end of this lesson separates a message from the fields buried in it.
+`captures_iter` walks every non-overlapping match from left to right, and `c.get(0)` is the whole of each one, with the offsets to prove where it was. `find_iter` is the same walk when the groups do not matter, giving `Match`es rather than `Captures`, and it is faster for exactly that reason. `replace_all` rewrites every match, with the empty string here, which leaves the message with its pairs taken out, and that is how the program at the end of this lesson separates a message from the fields buried in it.
 
 ## Compile once
 
@@ -270,7 +270,7 @@ error: backreferences are not supported
 level|error compiles
 ```
 
-Look-around — `(?=...)`, `(?!...)` and their backwards forms — and backreferences, where `\1` means whatever group 1 matched, are both refused at compile time with a message that names them. They are not missing because nobody got to them. They are the two features that make an engine backtrack, and an engine that backtracks is an engine whose worst case is exponential.
+Look-around (`(?=...)`, `(?!...)` and their backwards forms) and backreferences, where `\1` means whatever group 1 matched, are both refused at compile time with a message that names them. They are not missing because nobody got to them. They are the two features that make an engine backtrack, and an engine that backtracks is an engine whose worst case is exponential.
 
 ## And what that buys
 
@@ -296,7 +296,7 @@ $ cargo run -q
 40 a's and no b: false, answered in 57.833µs
 ```
 
-`^(a+)+b$` against forty `a`s and no `b` is the input that makes a backtracking engine try every way of splitting the `a`s between the two loops — more than a trillion of them — which in Python or Java is minutes to hours. Here it is microseconds, because the automaton does not care how the match could have been divided, only whether a path through it exists.
+`^(a+)+b$` against forty `a`s and no `b` is the input that makes a backtracking engine try every way of splitting the `a`s between the two loops (more than a trillion of them) which in Python or Java is minutes to hours. Here it is microseconds, because the automaton does not care how the match could have been divided, only whether a path through it exists.
 
 That is not an academic matter. A pattern from a configuration file, or a pattern built from something a user typed, is a place where somebody else chooses the input; the name for what happens next in a backtracking engine is a denial of service, and whole frameworks have been taken down by one. With this crate it is a pattern that takes a little longer to compile.
 
@@ -322,7 +322,7 @@ bytes=900          matched by [2]
 all quiet          matched by []
 ```
 
-A `RegexSet` compiles them into one automaton and answers for all of them in a single pass over the line, giving back the indexes that matched. It cannot tell you where each one matched — for that you go back to the individual patterns — but for routing a line to a handler, or for counting how many lines mention a disk, one pass is the whole point.
+A `RegexSet` compiles them into one automaton and answers for all of them in a single pass over the line, giving back the indexes that matched. It cannot tell you where each one matched (for that you go back to the individual patterns) but for routing a line to a handler, or for counting how many lines mention a disk, one pass is the whole point.
 
 ## Text as a pattern
 
@@ -346,7 +346,7 @@ true
 false
 ```
 
-`regex::escape` puts a backslash in front of everything that means something in a pattern, so the text matches itself and nothing else. Without it, a message containing `(sda1)` is a group, a `.` is any character, and a `*` after something is a repetition — or, if the user is unlucky rather than malicious, a pattern that does not compile at all and a program that panics on an `unwrap`.
+`regex::escape` puts a backslash in front of everything that means something in a pattern, so the text matches itself and nothing else. Without it, a message containing `(sda1)` is a group, a `.` is any character, and a `*` after something is a repetition, or, if the user is unlucky rather than malicious, a pattern that does not compile at all and a program that panics on an `unwrap`.
 
 ## Where it stops
 
@@ -373,9 +373,9 @@ $ cargo run -q
   no match
 ```
 
-One pair of parentheses matches. Two do not, and no amount of work on that pattern will make them. Matching nested parentheses needs counting how many are open, and a regular expression has no memory to count with — that is what the word regular means, and it is a property of the language of patterns rather than a gap in this crate. The crate's own documentation says the same thing in one line: it does not support matching arbitrarily nested structures.
+One pair of parentheses matches. Two do not, and no amount of work on that pattern will make them. Matching nested parentheses needs counting how many are open, and a regular expression has no memory to count with: that is what the word regular means, and it is a property of the language of patterns rather than a gap in this crate. The crate's own documentation says the same thing in one line: it does not support matching arbitrarily nested structures.
 
-So the filter language of this module — `(level = error or level = warn) and bytes > 500` — is out of reach, and it is out of reach for every regular expression anybody will ever write. What regular expressions are for is the flat part of the job: a line's fixed shape, a field's `key=value`, a number inside a message. That is the job the program below does, and when the module needs a tree again, the next lesson builds one out of small parsers instead.
+So the filter language of this module, `(level = error or level = warn) and bytes > 500`, is out of reach, and it is out of reach for every regular expression anybody will ever write. What regular expressions are for is the flat part of the job: a line's fixed shape, a field's `key=value`, a number inside a message. That is the job the program below does, and when the module needs a tree again, the next lesson builds one out of small parsers instead.
 
 ## The program
 
@@ -455,7 +455,7 @@ service=api
 ts=yesterday
 ```
 
-`LINE` and `PAIR` are the two patterns, each compiled once in a `static`. `fields` runs the first one and gives up when it does not match — a line that is not a line is `None` rather than a half-filled map. Then it reads the three fixed fields, lowercases the level so that `ERROR` and `error` are the same field value, walks the pairs in the message with `captures_iter`, and puts what is left after `replace_all` in as `msg`.
+`LINE` and `PAIR` are the two patterns, each compiled once in a `static`. `fields` runs the first one and gives up when it does not match: a line that is not a line is `None` rather than a half-filled map. Then it reads the three fixed fields, lowercases the level so that `ERROR` and `error` are the same field value, walks the pairs in the message with `captures_iter`, and puts what is left after `replace_all` in as `msg`.
 
 The last run is the lesson's honest ending. `yesterday` is not a timestamp and the pattern took it anyway, because `\S+` means any run of non-space characters and a timestamp is a run of non-space characters. And `path="/var/log/syslog 2"` came apart in the middle, because `\S+` stops at the space inside the quotes and nothing in `PAIR` knows a quote from any other character. Both are the normal way a regular expression is wrong: not a failure, an answer that is almost right. Both are this lesson's tasks.
 
@@ -486,7 +486,7 @@ options:
     correct: false
   - text: "Anywhere: `Regex::new` caches compiled patterns internally"
     correct: false
-explain: "Compiling is the expensive part — about a hundred times the cost of the matching in the measurement above — and nothing caches it for you. `Regex` is `Send` and `Sync`, so one compiled pattern in a static serves every thread with no lock at all."
+explain: "Compiling is the expensive part (about a hundred times the cost of the matching in the measurement above) and nothing caches it for you. `Regex` is `Send` and `Sync`, so one compiled pattern in a static serves every thread with no lock at all."
 ```
 
 ```quiz
@@ -501,14 +501,14 @@ options:
     correct: false
   - text: "Text that is not valid UTF-8"
     correct: false
-explain: "A regular expression has a fixed amount of memory — the state it is in — and arbitrary nesting needs as much memory as the input is deep. Unicode is fine, groups are not limited to nine, and `regex::bytes` matches input that is not UTF-8."
+explain: "A regular expression has a fixed amount of memory (the state it is in) and arbitrary nesting needs as much memory as the input is deep. Unicode is fine, groups are not limited to nine, and `regex::bytes` matches input that is not UTF-8."
 ```
 
 ```quiz
 id: regex-escape
 question: "A pattern is built from text a person typed. What has to happen to that text first, and what is the analogy?"
 options:
-  - text: "`regex::escape`, which backslashes everything that means something in a pattern — the same shape of problem as SQL built with `format!` rather than bound parameters"
+  - text: "`regex::escape`, which backslashes everything that means something in a pattern: the same shape of problem as SQL built with `format!` rather than bound parameters"
     correct: true
   - text: "Nothing: a pattern built from text can only ever match that text"
     correct: false
@@ -523,7 +523,7 @@ explain: "Without the escape, a message containing `(sda1)` is a group and a `.`
 id: regex-set
 question: "A program needs to know which of twelve patterns a line matches. What does `RegexSet` do that twelve compiled patterns do not?"
 options:
-  - text: "Answers for all of them in a single pass over the line, giving back the indexes that matched — and it cannot say where each one matched"
+  - text: "Answers for all of them in a single pass over the line, giving back the indexes that matched, and it cannot say where each one matched"
     correct: true
   - text: "Compiles faster, and matches at the same speed as twelve patterns tried in turn"
     correct: false

@@ -1,7 +1,7 @@
 ---
 id: client-and-integration-tests
 title: "Client and integration tests"
-summary: "Five lessons have built a server that only `nc` has ever spoken to. This one writes the other half: a strict parser for the answers, a `Client` on `tokio-util`'s `LinesCodec` that keeps a refusal apart from a failure, a second binary that is one request and an exit code, and integration tests that start the real `kvd` on a port the operating system picks, read its own log to find out which port that was, drive it through the client, stop it with `SIGTERM` and check it exited 0 — including the one test the unit tests could never write, that what was set outlives the process."
+summary: "Five lessons have built a server that only `nc` has ever spoken to. This one writes the other half: a strict parser for the answers, a `Client` on `tokio-util`'s `LinesCodec` that keeps a refusal apart from a failure, a second binary that is one request and an exit code, and integration tests that start the real `kvd` on a port the operating system picks, read its own log to find out which port that was, drive it through the client, stop it with `SIGTERM` and check it exited 0, including the one test the unit tests could never write, that what was set outlives the process."
 minutes: 70
 objectives:
   - "Parse the answers as strictly as the server parses the requests, with their own error type"
@@ -28,11 +28,11 @@ sources:
 
 ## The half of the protocol nobody wrote
 
-Five lessons have built one direction. The server reads request lines and writes answer lines, and `Request::parse` is the only parser in the crate — the answers have a `Display` and nothing that reads one back. Every session so far has been `nc` and a pair of human eyes.
+Five lessons have built one direction. The server reads request lines and writes answer lines, and `Request::parse` is the only parser in the crate: the answers have a `Display` and nothing that reads one back. Every session so far has been `nc` and a pair of human eyes.
 
 A client is the mirror image. Sending is already done: `Request` has had a `Display` since lesson 1, and that text is the wire format, the same text the write-ahead log keeps. What is missing is reading an answer: turning `VALUE hello world` back into a `Response` that a program can match on.
 
-Where the symmetry stops is in how forgiving each side is. `Request::parse` takes the command word without its case and drops a trailing carriage return, because a person types requests into a terminal. Answers are written by a machine — this machine, in `src/proto.rs` — so the parser for them is strict: the words are uppercase, the shapes are exact, and anything else is an error rather than a guess. Being strict about input you control is how you find your own bugs instead of papering over them.
+Where the symmetry stops is in how forgiving each side is. `Request::parse` takes the command word without its case and drops a trailing carriage return, because a person types requests into a terminal. Answers are written by a machine (this machine, in `src/proto.rs`), so the parser for them is strict: the words are uppercase, the shapes are exact, and anything else is an error rather than a guess. Being strict about input you control is how you find your own bugs instead of papering over them.
 
 ## The answers, parsed
 
@@ -166,12 +166,12 @@ impl Response {
 
 - `BadResponse` is `BadRequest`'s opposite number, and its four shapes are the four ways a line can fail to be an answer: nothing on it, a first word that isn't one, a word that is one with the wrong shape after it, and a `COUNT` whose number isn't.
 - `bare` is the helper for the four answers that are a word on their own, and `taking` the helper for the two that carry something: between them the two guards are written once instead of six times, which is six chances to write the wrong error turned into two.
-- `taking` gives back a `String`, so the arm is `.map(Response::Value)` — a variant with one field is a function, and the whole arm is the shape of the answer and nothing else.
+- `taking` gives back a `String`, so the arm is `.map(Response::Value)`: a variant with one field is a function, and the whole arm is the shape of the answer and nothing else.
 - `VALUE` and `ERR` take the rest of the line in one piece, which is exactly why a value with spaces in it survives the round trip. Splitting on whitespace here would be a bug the server could never see.
 - The strictness is in the arms: there is no `to_ascii_uppercase` on the word, so `pong` is unknown rather than a `PONG`, and `PONG now` is a shape error rather than a `PONG` with something ignored after it.
 - The carriage return is dropped all the same, and the test says why: `parse` is public and takes a `&str`, so it has no idea whether the line came off a socket, out of a file or out of a test. The codec in the next section drops the carriage return too; a parser that only works downstream of one particular reader is a parser with a hidden dependency.
 - The doc test is the second in the crate, and it is three lines of the most useful kind: what a good line gives, what a line with spaces gives, and what the error says.
-- `every_answer_parses_back_from_its_own_line` is the test worth stealing. It builds one of each variant, prints it, parses it back, and asserts it is the same value — one loop that pins `Display` and `parse` as inverses for the whole type. The module on property testing would generate the values instead of listing them; with seven variants, listing them is honest and reads better.
+- `every_answer_parses_back_from_its_own_line` is the test worth stealing. It builds one of each variant, prints it, parses it back, and asserts it is the same value: one loop that pins `Display` and `parse` as inverses for the whole type. The module on property testing would generate the values instead of listing them; with seven variants, listing them is honest and reads better.
 
 ## A client
 
@@ -386,13 +386,13 @@ mod tests {
 }
 ```
 
-- `LinesCodec` comes from `tokio-util`, already a dependency since lesson 1, and it does the one thing the client needs: a line in, a line out. The server's codec is hand-written because the server cares about more than lines — its own size limit, its own error type, and an `Item` that carries a bad request through to be answered. The client cares about none of that, so it takes the general one.
+- `LinesCodec` comes from `tokio-util`, already a dependency since lesson 1, and it does the one thing the client needs: a line in, a line out. The server's codec is hand-written because the server cares about more than lines: its own size limit, its own error type, and an `Item` that carries a bad request through to be answered. The client cares about none of that, so it takes the general one.
 - `new_with_max_length(MAX_ANSWER)` is not optional care. The length-free constructor will buffer whatever arrives until a newline does, so a server that never sends one is a client that grows until the machine says no.
 - `send(request.to_string())` is the whole of the sending side: `LinesCodec` encodes anything that is `AsRef<str>` and adds the newline, and the `Display` from lesson 1 says what to write.
 - `ClientError` has three variants and the interesting thing about it is the fourth one, which does not exist. A server that answers `ERR` has answered: that is a `Response`, and a client that turned it into an error would be throwing away the difference between a key that is too long and a connection that fell over. The test is named for it.
-- The three ways there is no answer are exactly the three arms of `call`: the codec's own error from `line?`, a line that is not an answer from `Response::parse(..)?`, and `None` — the connection closed with nothing said. Two `From` impls let `?` do the conversion, which is what keeps the body of `call` to four lines.
-- The sugar — `ping`, `get`, `set`, `del`, `count`, `quit` — is one line each and it is what a program actually calls. `call` stays public because a program that has a `Request` in hand, from a parser or a queue, should not have to take it apart to send it.
-- The tests use the real server for the two cases the real server can produce: a whole session, and a refusal that is followed by another request on the same connection — which is the part that proves the refusal did not end anything.
+- The three ways there is no answer are exactly the three arms of `call`: the codec's own error from `line?`, a line that is not an answer from `Response::parse(..)?`, and `None` (the connection closed with nothing said). Two `From` impls let `?` do the conversion, which is what keeps the body of `call` to four lines.
+- The sugar (`ping`, `get`, `set`, `del`, `count`, `quit`) is one line each and it is what a program actually calls. `call` stays public because a program that has a `Request` in hand, from a parser or a queue, should not have to take it apart to send it.
+- The tests use the real server for the two cases the real server can produce: a whole session, and a refusal that is followed by another request on the same connection, which is the part that proves the refusal did not end anything.
 - `answers_with` is the stand-in for the two failures a real `kvd` never performs. It reads the request before it closes, and that is deliberate: closing a socket with bytes still unread sends a reset, and a reset would reach the client as a connection error rather than as the clean end-of-file this test is about. One `read` turns a flaky test into a certain one.
 - What the client is deliberately not used for is the server's own tests. Those still read their lines by hand, because a server test that went through the client would pass or fail on two things at once. The two ends meet here, and only here.
 
@@ -511,9 +511,9 @@ async fn main() -> ExitCode {
 - `src/bin/kv.rs` needs no manifest entry. Cargo discovers every file in `src/bin` as a binary named after the file, which is why this package now builds `kvd` from `src/main.rs` and `kv` from here.
 - The subcommands are clap's shape, not the protocol's, and `From<Command> for Request` is where that is admitted rather than hidden. It is also the only place in the program with a `match`.
 - `value: Vec<String>` with `required` is what lets `kv set greeting hello world` work without quotes: clap takes the rest of the line, and `join` puts it back together the way the protocol wants it.
-- The answer goes to standard output with `println!` and the troubles go to standard error with `eprintln!`, because this program's output is data: something is going to pipe it into something else. The server is the opposite — every line it writes is a log line, and lesson 5 made them all events.
+- The answer goes to standard output with `println!` and the troubles go to standard error with `eprintln!`, because this program's output is data: something is going to pipe it into something else. The server is the opposite: every line it writes is a log line, and lesson 5 made them all events.
 - Three exit codes, and each one is a different question answered: 0 the server answered, 1 the server refused, 2 there was no answer at all. A script can tell the three apart without reading the text, which is the whole point of an exit code.
-- There is no `quit` subcommand. One request and out means the program hangs up, and a hang-up is what lesson 2 taught the server to read as a client going away. A client that stayed — a shell, a REPL — would have something to say `QUIT` for.
+- There is no `quit` subcommand. One request and out means the program hangs up, and a hang-up is what lesson 2 taught the server to read as a client going away. A client that stayed (a shell, a REPL) would have something to say `QUIT` for.
 
 ## What the unit tests cannot reach
 
@@ -573,7 +573,7 @@ $ cargo tree -e features -i tokio | grep -c process
 ```
 
 - One feature, no new crates: `process` is already inside `tokio`, and what it switches on is `libc` and `signal-hook-registry`, both of which the `signal` feature from lesson 5 already brought. The add is a line of manifest and a relock.
-- The line it adds is a `[dev-dependencies]` entry for a crate that is already a normal dependency — the same crate twice, with different features. That is not a mistake: it is how you ask for something the tests need and the shipped program does not.
+- The line it adds is a `[dev-dependencies]` entry for a crate that is already a normal dependency: the same crate twice, with different features. That is not a mistake: it is how you ask for something the tests need and the shipped program does not.
 - The two trees are the proof. With the dev edges left out, nothing in the graph the server is built from asks for `process`; with them in, it is there five times over. This is the feature resolver that edition 2024 selects: features a dev-dependency turns on are not unified into a normal build, so `cargo build` produces a `kvd` that cannot spawn a process, while `cargo test` produces tests that can.
 - The habit worth taking: when something is needed only by the tests, say so in the manifest. A feature added to the normal dependency to make a test compile is a feature every user of the binary carries for ever.
 
@@ -743,11 +743,11 @@ async fn the_client_program_prints_the_answer_and_says_how_it_went() {
 }
 ```
 
-- `tests/end_to_end.rs` is a crate of its own. It depends on `kvd` the way anybody else would, so it can only touch what is public — which makes it a second opinion on the API, for free. Everything in it that is a helper is a helper because the tests needed it, not because the library wanted it.
+- `tests/end_to_end.rs` is a crate of its own. It depends on `kvd` the way anybody else would, so it can only touch what is public, which makes it a second opinion on the API, for free. Everything in it that is a helper is a helper because the tests needed it, not because the library wanted it.
 - `env!("CARGO_BIN_EXE_kvd")` is the piece that makes this possible: for an integration test, cargo sets an environment variable per binary in the package, holding the path to the one it just built. No `cargo build` inside a test, no guessing at a target directory, no hoping the right thing is on the PATH.
 - `--addr 127.0.0.1:0` and reading the server's own log is the whole of the port problem. Asking the operating system for a port and then telling the test is reliable; picking a number is a race with every other test and every other program on the machine, and binding a port to find a free one and then dropping it is the same race with extra steps.
 - `kill_on_drop(true)` is the safety net rather than the plan: a test that panics halfway leaves no server behind. The plan is `stop`, and it is the only way to find out whether lesson 5's work is real.
-- `Child::kill` sends `SIGKILL`, which is the one signal the server cannot handle — so a test about stopping cleanly has to send `SIGTERM` itself. That is either a dependency on `libc` for one call behind an `unsafe` block, or the program every Unix already has. This test shells out to `kill`, and asserts on the exit status that comes back, which is the thing lesson 5 promised and nothing has checked until now.
+- `Child::kill` sends `SIGKILL`, which is the one signal the server cannot handle, so a test about stopping cleanly has to send `SIGTERM` itself. That is either a dependency on `libc` for one call behind an `unsafe` block, or the program every Unix already has. This test shells out to `kill`, and asserts on the exit status that comes back, which is the thing lesson 5 promised and nothing has checked until now.
 - `what_was_set_outlives_the_server` is the test that could not be written before this file existed. It sets a key, stops the server for real, starts another one on the same log, and reads the key back. No unit test can do that, because the thing under test is a process ending.
 - The last test runs the other binary and asserts on what it printed and the code it exited with, refusal included. Between them, the three tests touch both programs, the socket, the log, the signal and the exit status: everything that is true only when the thing that ships is the thing being run.
 - `PATIENCE` is ten seconds here against the server tests' five. A test that waits for a process to start deserves more rope than one that waits for a task to be polled.
@@ -786,7 +786,7 @@ test client::tests::a_session_through_the_client ... ok
 ```
 
 - Five test binaries, and `cargo test` runs all of them: the library's 48 unit tests, the two programs with none, the integration crate's 3, and the 2 doc tests. The programs have no tests of their own because there is nothing in them that the integration tests do not run, and nothing that would be easier to check from the inside.
-- The whole suite, processes and all, is still well under a second — which is the real reason it gets run. A suite that takes a minute gets run before a commit; a suite that takes a quarter of a second gets run before a thought.
+- The whole suite, processes and all, is still well under a second, which is the real reason it gets run. A suite that takes a minute gets run before a commit; a suite that takes a quarter of a second gets run before a thought.
 - Naming matters more here than anywhere: in a year, a line that says a session against the server that was built is a line that tells you what broke without you opening the file.
 
 ## `kv` by hand
@@ -847,9 +847,9 @@ $ cat /var/tmp/kvd7.log
 ```
 
 - The same session as the first lesson's `nc`, with the protocol's words now in the program's own subcommands: no newlines to remember, no reading an `ERR` off the screen, and an exit code at each step.
-- `kv get` with a 65-byte key prints the server's refusal and exits 1 — the answer the key-length rule from lesson 1 has been giving all along, now in a form a shell can branch on.
+- `kv get` with a 65-byte key prints the server's refusal and exits 1: the answer the key-length rule from lesson 1 has been giving all along, now in a form a shell can branch on.
 - A server that isn't there is a different thing again: nothing on standard output, the operating system's own words on standard error, and exit 2.
-- `--help` is clap's, from the doc comments on the subcommands — the help text and the documentation are the same text, which is why they cannot disagree.
+- `--help` is clap's, from the doc comments on the subcommands: the help text and the documentation are the same text, which is why they cannot disagree.
 - And the server, stopped with a terminate, logs the four lines lesson 5 built and exits 0.
 
 ## Where the capstone ended up
@@ -884,7 +884,7 @@ $ wc -l src/*.rs src/bin/*.rs tests/*.rs Cargo.toml
 id: strict-answers
 question: "`Request::parse` reads its command word without case, and `Response::parse` does not. Why the difference?"
 options:
-  - text: "Requests are typed by people, and answers are written by this crate — so accepting a loose answer would hide the crate's own bugs instead of reporting them"
+  - text: "Requests are typed by people, and answers are written by this crate, so accepting a loose answer would hide the crate's own bugs instead of reporting them"
     correct: true
   - text: "Case-insensitive matching is slower, and the client is the side that cares about speed"
     why: "One `to_ascii_uppercase` on a word of at most five letters is nothing. The reason is about what the leniency would be hiding."
@@ -897,20 +897,20 @@ explain: "Be forgiving at the edge where humans are, and strict at the edge wher
 id: the-refusal
 question: "`client.get` on a key that is too long gives `Ok(Response::Err(..))` rather than `Err(ClientError::..)`. What would be lost by making a refusal an error?"
 options:
-  - text: "The difference between a server that answered and a server that didn't — and with it the ability to carry on using the connection, which a refusal leaves open"
+  - text: "The difference between a server that answered and a server that didn't, and with it the ability to carry on using the connection, which a refusal leaves open"
     correct: true
   - text: "Nothing, as long as `ClientError` keeps the message: either way the caller learns what went wrong"
     why: "The message survives, and the category does not. A caller that retries on a connection failure would then retry a request the server will refuse for ever."
   - text: "The `?` operator, which cannot be used on a `Response`"
     why: "`?` works on the `Result` either way. The question is what belongs on which side of it."
-explain: "`ERR` is the protocol working. Three things are the protocol not working: a broken connection, a closed one, and a line that isn't an answer — which is exactly the three variants `ClientError` has."
+explain: "`ERR` is the protocol working. Three things are the protocol not working: a broken connection, a closed one, and a line that isn't an answer, which is exactly the three variants `ClientError` has."
 ```
 
 ```quiz
 id: lines-codec
 question: "The client uses `tokio-util`'s `LinesCodec` while the server has a codec of its own. What does the server's codec do that the general one cannot?"
 options:
-  - text: "It carries a line that didn't parse through as an `Item` the server can answer, and it refuses a line over its own limit with its own error — a decoder for a protocol, not for lines"
+  - text: "It carries a line that didn't parse through as an `Item` the server can answer, and it refuses a line over its own limit with its own error: a decoder for a protocol, not for lines"
     correct: true
   - text: "It is faster, because it avoids allocating a `String` per line"
     why: "Both split a buffer and hand over owned data. The difference is in what the item means."
@@ -938,7 +938,7 @@ question: "The manifest now has `tokio` twice: in `[dependencies]` without `proc
 options:
   - text: "The tests can spawn processes while the binary that ships is built without that code, because features a dev-dependency turns on are not unified into a normal build"
     correct: true
-  - text: "Nothing — cargo unions the features of both entries, so the binary gets `process` too"
+  - text: "Nothing: cargo unions the features of both entries, so the binary gets `process` too"
     why: "That was the old resolver's behaviour, and the tree with the dev edges left out shows it is not this one's. Edition 2024 selects a resolver that keeps them apart."
   - text: "It pins a second copy of `tokio` for the tests, so a test can use a different version from the library"
     why: "One version is resolved for the whole graph. It is the feature set that differs, not the version."
@@ -952,7 +952,7 @@ options:
   - text: "The first avoids guessing where the build put the binary, and the second avoids a port number that another test, or another program, may already be using"
     correct: true
   - text: "The first avoids rebuilding the binary inside the test, and the second avoids the server needing an address argument at all"
-    why: "Cargo builds the binaries for an integration test either way; the variable only says where they are. And the server is told an address — port zero is a request for whichever one is free."
+    why: "Cargo builds the binaries for an integration test either way; the variable only says where they are. And the server is told an address: port zero is a request for whichever one is free."
   - text: "Both are about speed: starting a prebuilt binary is faster, and port zero skips the bind retry loop"
     why: "Neither is about speed. Both are about a test that cannot be made to fail by something else on the machine."
 explain: "Asking the operating system for a port and then being told which one is the only version of this with no race in it. Picking a number, or binding one and dropping it, both leave a window."
@@ -963,7 +963,7 @@ explain: "Asking the operating system for a port and then being told which one i
 id: the-answers
 title: Read what the server says
 goal: |
-  `~/lab/kvd` has both ends of the protocol, the client, the `kv` program and the tests that run them — except that `Response::parse` is a `todo!`, so everything that reads an answer panics: six tests in the library, all three integration tests, and the doc test on `parse` itself. Write it, without changing the tests.
+  `~/lab/kvd` has both ends of the protocol, the client, the `kv` program and the tests that run them, except that `Response::parse` is a `todo!`, so everything that reads an answer panics: six tests in the library, all three integration tests, and the doc test on `parse` itself. Write it, without changing the tests.
 
   - Every answer the server can send parses back from the line the server would write for it.
   - `BadResponse` says which of the four ways a line isn't an answer, and `bare` and `taking` are already there to be used.
@@ -974,7 +974,7 @@ hints:
   - "`line.split_once(' ').unwrap_or((line, \"\"))` is the same first move `Request::parse` makes: the word, and whatever follows it."
   - "`bare` is for the four answers that are a word on their own, and `taking` for the two that carry the rest of the line."
   - "`taking` gives a `Result<String, _>`, so `.map(Response::Value)` turns it into the answer: a variant with one field is a function."
-  - "`COUNT` is the only answer with a number in it, and `rest.parse()` is where it can fail — `BadResponse::Count` is waiting for the text that wasn't one."
+  - "`COUNT` is the only answer with a number in it, and `rest.parse()` is where it can fail: `BadResponse::Count` is waiting for the text that wasn't one."
 folder: /home/learner/lab/kvd
 setup: |
   @include shared/kv.sh
@@ -1048,7 +1048,7 @@ solution: |
 id: the-call
 title: One request, one answer
 goal: |
-  `~/lab/kvd` has the strict answer parser, the `Client` with its connect and all its sugar, the `kv` program and the integration tests — except that `Client::call` is a `todo!`, so forty-four of the library's forty-eight tests pass, the four that talk through the client do not, and `kv` panics the moment it is asked anything. Write it, without changing the tests.
+  `~/lab/kvd` has the strict answer parser, the `Client` with its connect and all its sugar, the `kv` program and the integration tests, except that `Client::call` is a `todo!`, so forty-four of the library's forty-eight tests pass, the four that talk through the client do not, and `kv` panics the moment it is asked anything. Write it, without changing the tests.
 
   - One request goes out, and the one answer comes back as a `Response`.
   - A server that refuses has answered: `ERR` comes back as `Ok`, and the connection is still good for the next request.

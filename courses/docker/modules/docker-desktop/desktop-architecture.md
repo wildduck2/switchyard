@@ -177,7 +177,7 @@ Each of these lines is a fact about the VM, not about the Mac:
 - **`HTTP Proxy: http.docker.internal:3128`**: the Engine pulls images through a proxy that Docker Desktop runs on the host, so pulls follow the Mac's proxy settings.
 - **`Insecure Registries: hubproxy.docker.internal:5555`**: an internal mirror of Docker Hub that Docker Desktop serves, allowed over plain HTTP. `No Proxy: hubproxy.docker.internal` keeps it out of the proxy.
 - **`cdi: docker.com/gpu=webgpu`**: a CDI device Docker Desktop offers containers on this Mac. GPUs are covered in the features lesson.
-- **`Runtimes: runc io.containerd.runc.v2`**: the two names that `--runtime` accepts, both the same runc. The **order is not stable** — run `docker info` twice and the two names swap, because the Engine iterates a map to print them. Nothing here is sorted unless the output says so, so match on the name you want rather than taking the first field.
+- **`Runtimes: runc io.containerd.runc.v2`**: the two names that `--runtime` accepts, both the same runc. The **order is not stable**: run `docker info` twice and the two names swap, because the Engine iterates a map to print them. Nothing here is sorted unless the output says so, so match on the name you want rather than taking the first field.
 
 ## The processes on the host
 

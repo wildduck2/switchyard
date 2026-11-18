@@ -1,7 +1,7 @@
 ---
 id: index-signatures
 title: Index signatures
-summary: "When you do not know an object's keys ahead of time — a dictionary of scores, a lookup by id — an index signature types them all at once: `{ [key: string]: number }` says every string key maps to a number. This lesson writes one, mixes it with known members (which must agree with it), and meets the sharp edge that reading a key the object does not have is typed as present but is `undefined` at runtime, and the flag that fixes it."
+summary: "When you do not know an object's keys ahead of time (a dictionary of scores, a lookup by id), an index signature types them all at once: `{ [key: string]: number }` says every string key maps to a number. This lesson writes one, mixes it with known members (which must agree with it), and meets the sharp edge that reading a key the object does not have is typed as present but is `undefined` at runtime, and the flag that fixes it."
 minutes: 20
 objectives:
   - "Type an object with arbitrary keys using an index signature"
@@ -29,7 +29,7 @@ resources:
 
 ## Typing keys you do not know yet
 
-Sometimes an object is a lookup table: the keys are data, not a fixed list you can write out. An **index signature** types them all in one line — the key's type in brackets, then the value type:
+Sometimes an object is a lookup table: the keys are data, not a fixed list you can write out. An **index signature** types them all in one line, the key's type in brackets, then the value type:
 
 ```console runnable
 $ mkdir -p ~/lab/objects-and-interfaces/index-signatures
@@ -46,11 +46,11 @@ $ node idx.ts
 90 85
 ```
 
-`[name: string]: number` reads as "any `string` key maps to a `number`." The name `name` is just documentation — it names nothing real. Now any string key is allowed: `s.ada`, `s["linus"]`, keys read from a file. The value is always typed `number`. The key type is usually `string`; it can also be `number` (for array-like objects) or `symbol`.
+`[name: string]: number` reads as "any `string` key maps to a `number`." The name `name` is just documentation: it names nothing real. Now any string key is allowed: `s.ada`, `s["linus"]`, keys read from a file. The value is always typed `number`. The key type is usually `string`; it can also be `number` (for array-like objects) or `symbol`.
 
 ## Known members must agree with the index
 
-You can mix a named member with an index signature, but the named member's type must be *assignable to the index value type* — otherwise a lookup by key could return something the signature promised it would not:
+You can mix a named member with an index signature, but the named member's type must be *assignable to the index value type*, otherwise a lookup by key could return something the signature promised it would not:
 
 ```console runnable
 $ cat > idxclash.ts <<'EOF'
@@ -64,7 +64,7 @@ $ tsc --noEmit idxclash.ts
 idxclash.ts(3,3): error TS2411: Property 'name' of type 'string' is not assignable to 'string' index type 'number'.
 ```
 
-`TS2411` catches the conflict: the index says every string key is a `number`, but `name` is a `string`, and `name` *is* a string key, so the two disagree. Make the named member's type fit the index — here, a `number` — and it is fine:
+`TS2411` catches the conflict: the index says every string key is a `number`, but `name` is a `string`, and `name` *is* a string key, so the two disagree. Make the named member's type fit the index (here, a `number`) and it is fine:
 
 ```console runnable
 $ cat > idxmixed.ts <<'EOF'
@@ -86,7 +86,7 @@ $ node idxmixed.ts
 id: is-clash
 question: "Why does `{ [key: string]: number; name: string }` error with TS2411?"
 options:
-  - text: "`name` is a string key, so its type must be assignable to the index's value type `number` — and `string` is not"
+  - text: "`name` is a string key, so its type must be assignable to the index's value type `number`, and `string` is not"
     correct: true
   - "You cannot mix named members with an index signature"
   - "`name` is a reserved word"
@@ -96,7 +96,7 @@ explain: "A named member is also covered by the index signature, so its type has
 
 ## The gap: reading a key that is not there
 
-Here is the unsound corner to know about. An index signature types *every* string key as present, so reading a key the object does not actually have type-checks fine — but at runtime you get `undefined`:
+Here is the unsound corner to know about. An index signature types *every* string key as present, so reading a key the object does not actually have type-checks fine, but at runtime you get `undefined`:
 
 ```console runnable
 $ cat > unchecked.ts <<'EOF'
@@ -110,7 +110,7 @@ $ node unchecked.ts
 undefined
 ```
 
-The compiler typed `v` as `number`, but `s.bob` was never set, so it is `undefined` — a `number` that is not a number. This is a deliberate hole: checking every lookup for existence would be noisy. When you want the compiler to be honest about it, turn on `noUncheckedIndexedAccess`, and every index read gains `| undefined`:
+The compiler typed `v` as `number`, but `s.bob` was never set, so it is `undefined`, a `number` that is not a number. This is a deliberate hole: checking every lookup for existence would be noisy. When you want the compiler to be honest about it, turn on `noUncheckedIndexedAccess`, and every index read gains `| undefined`:
 
 ```console runnable
 $ tsc --declaration --emitDeclarationOnly --noUncheckedIndexedAccess unchecked.ts
@@ -123,12 +123,12 @@ declare const s: Scores;
 declare const v: number | undefined;
 ```
 
-With the flag, `v` is `number | undefined`, and the compiler makes you handle the missing case — the honest type for a dynamic lookup. It is one of the most valuable strict-adjacent flags for code that reads objects by computed keys.
+With the flag, `v` is `number | undefined`, and the compiler makes you handle the missing case, the honest type for a dynamic lookup. It is one of the most valuable strict-adjacent flags for code that reads objects by computed keys.
 
 ```mistakes
 - **Trusting an index read to be present.** `s.bob` type-checks as `number` even when absent, then is `undefined` at runtime. Turn on `noUncheckedIndexedAccess` so the type says `number | undefined`.
 - **Clashing a named member with the index.** A named member must be assignable to the index value type (TS2411). Its type has to fit, because the index covers it too.
-- **Reaching for an index signature when the keys are known.** If the keys are a fixed set, a plain object type or a `Record` over a key union is safer — it catches a typo in a key, which an index signature cannot.
+- **Reaching for an index signature when the keys are known.** If the keys are a fixed set, a plain object type or a `Record` over a key union is safer: it catches a typo in a key, which an index signature cannot.
 - **Forgetting a `Map` exists.** For keys added and removed at runtime, or non-string keys, a `Map` is often cleaner than an indexed object.
 ```
 
@@ -167,7 +167,7 @@ solution: |
 id: is-clash-catch
 title: Catch an index clash
 goal: |
-  Still in `~/lab/objects-and-interfaces/index-signatures`, write `clash.ts` with an interface that has a `string` index signature over `number` values but also declares a member `label: string` — a type that cannot agree with the index. Run `tsc --noEmit clash.ts`, capture the output into `err.txt`, and confirm it reported `TS2411`.
+  Still in `~/lab/objects-and-interfaces/index-signatures`, write `clash.ts` with an interface that has a `string` index signature over `number` values but also declares a member `label: string`, a type that cannot agree with the index. Run `tsc --noEmit clash.ts`, capture the output into `err.txt`, and confirm it reported `TS2411`.
 setup: |
   mkdir -p /home/learner/lab/objects-and-interfaces/index-signatures
 hints:

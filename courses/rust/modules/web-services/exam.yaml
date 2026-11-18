@@ -35,7 +35,7 @@ questions:
       - "It is `async` and takes a `Request` and returns a `Response`, and nothing else"
       - "It is marked with an attribute that registers it with the router"
       - "It is `async` and returns `Result<Response, Box<dyn Error>>`"
-    explain: "`Handler` is implemented for functions whose arguments all implement the extractor traits and whose return implements `IntoResponse`. The attribute you sometimes see, `#[axum::debug_handler]`, changes nothing — it only makes the error message readable when one of those bounds is not met."
+    explain: "`Handler` is implemented for functions whose arguments all implement the extractor traits and whose return implements `IntoResponse`. The attribute you sometimes see, `#[axum::debug_handler]`, changes nothing: it only makes the error message readable when one of those bounds is not met."
 
   - id: ws-json-415
     question: "A client posts a perfectly good JSON body, and forgets the `content-type` header. A handler taking `Json<T>` gets the request. What is the status?"
@@ -95,7 +95,7 @@ questions:
       - "Nothing: holding a guard across an await is allowed and merely slow"
       - "The code does not compile because `Mutex` cannot be used in async code at all"
       - "It compiles, and deadlocks the first time two requests arrive together"
-    explain: "A `MutexGuard` is not `Send`, and a future holding one across an await point is not `Send` either, which is what axum requires. Take what you need, drop the guard, then await — or use a lock meant for async code."
+    explain: "A `MutexGuard` is not `Send`, and a future holding one across an await point is not `Send` either, which is what axum requires. Take what you need, drop the guard, then await, or use a lock meant for async code."
 
   - id: ws-from-ref
     question: "A service's state has two fields, and one handler wants only the second. How does it ask for it?"
@@ -148,7 +148,7 @@ questions:
     explain: "That is the reason to use `route_layer` for a guard: an unknown path answers the same 404 to everybody, rather than telling callers which paths exist by refusing them differently."
 
   - id: ws-extension
-    question: "A middleware makes a value — a request id, say — and a handler wants it. How does it get there?"
+    question: "A middleware makes a value (a request id, say) and a handler wants it. How does it get there?"
     options:
       - text: "The middleware puts it in the request's extensions, and the handler takes `Extension<T>`"
         correct: true
@@ -175,7 +175,7 @@ questions:
       - "The service's JSON 413, because the handler checks the length"
       - "Both: the layer's status with the service's body"
       - "A 400, since the body was cut off"
-    explain: "A layer that refuses answers by itself, and nothing inside it runs. Which 413 came back tells you which part refused — worth knowing when a client reports an error your handler never logged."
+    explain: "A layer that refuses answers by itself, and nothing inside it runs. Which 413 came back tells you which part refused, worth knowing when a client reports an error your handler never logged."
 
   - id: ws-send-ok
     question: "A client sends a request and the service answers 500. What does `send().await` give back?"
@@ -255,7 +255,7 @@ questions:
       - "401, with a `www-authenticate` header"
       - "403, because no credential means no access"
       - "422, as for a body of the wrong shape"
-    explain: "A typed header extractor knows how the header is written, not which tokens this service accepts. A 401 is a decision, and it is yours to make — in a guard, or in an extractor of your own."
+    explain: "A typed header extractor knows how the header is written, not which tokens this service accepts. A 401 is a decision, and it is yours to make: in a guard, or in an extractor of your own."
 
   - id: ws-401-header
     question: "A guard refuses a request with 401. What should go with it?"
@@ -265,7 +265,7 @@ questions:
       - "An `allow` header listing the methods the route takes"
       - "A `retry-after` header, so the client knows when to try again"
       - "Nothing: a 401 says everything by itself"
-    explain: "A 401 without `www-authenticate` tells a client it is unwelcome without telling it what would have worked. The header is where the scheme — Bearer here — is named."
+    explain: "A 401 without `www-authenticate` tells a client it is unwelcome without telling it what would have worked. The header is where the scheme (Bearer here) is named."
 
   - id: ws-cors-not-a-guard
     question: "A service allows one origin with `CorsLayer`. curl sends a request with an origin that is not the allowed one. What comes back?"
@@ -275,7 +275,7 @@ questions:
       - "403 Forbidden, refused by the layer"
       - "200 with an empty body"
       - "The answer, with no access-control headers at all"
-    explain: "CORS tells a browser which pages may read an answer. It refuses nobody at the service, and a program that is not a browser ignores it entirely. Access control is a guard or an extractor — something that reads a credential and decides."
+    explain: "CORS tells a browser which pages may read an answer. It refuses nobody at the service, and a program that is not a browser ignores it entirely. Access control is a guard or an extractor: something that reads a credential and decides."
 
   - id: ws-oneshot-covers
     question: "A test drives a router with `oneshot`. What does that test not exercise?"
@@ -308,7 +308,7 @@ questions:
     explain: "Tests run on several threads at once, and a fixed port makes two of them fight over it. Port 0 asks for one nobody is using, and `local_addr` is how the test learns the address to call."
 
 practical:
-  intro: Starting resets the sandbox, which empties `~/lab`. The three folders are three sides of one service — the service itself, the client that calls it, and the tests that would have caught it being wrong.
+  intro: Starting resets the sandbox, which empties `~/lab`. The three folders are three sides of one service (the service itself, the client that calls it, and the tests that would have caught it being wrong).
   tasks:
     - id: p-notes
       title: A service from a spec
@@ -537,7 +537,7 @@ practical:
     - id: p-ctl
       title: The client that talks to it
       goal: |
-        `~/lab/exam_ctl` is a client for a notes service at `http://127.0.0.1:3000` — the one in the task before, or any service that behaves the same. Make it do three things, and say what happened in these words exactly:
+        `~/lab/exam_ctl` is a client for a notes service at `http://127.0.0.1:3000` (the one in the task before, or any service that behaves the same). Make it do three things, and say what happened in these words exactly:
 
         - `exam_ctl keep TEXT` posts `{"text": TEXT}` to `/n` with the token `labtoken`, and on a 201 prints `kept as ID`.
         - `exam_ctl get ID` prints the note's text, as the service sent it, with no line added and none taken away.

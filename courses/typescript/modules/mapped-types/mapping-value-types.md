@@ -63,13 +63,13 @@ type NUser = Nullable<User>;
 type BUser = Boxed<User>;
 ```
 
-`Nullable<User>` keeps the keys but makes each value `T[K] | null` — so `id` is `number | null` and `name` is `string | null`. `Boxed<User>` makes each value an array of the original — `id` is `number[]`, `name` is `string[]`. The key loop is unchanged; only the value expression differs.
+`Nullable<User>` keeps the keys but makes each value `T[K] | null`, so `id` is `number | null` and `name` is `string | null`. `Boxed<User>` makes each value an array of the original: `id` is `number[]`, `name` is `string[]`. The key loop is unchanged; only the value expression differs.
 
 ```quiz
 id: mt-value-expr
 question: "In `{ [K in keyof T]: T[K][] }`, what is each value's type?"
 options:
-  - text: "An array of the original value type — `number` becomes `number[]`"
+  - text: "An array of the original value type: `number` becomes `number[]`"
     correct: true
   - "The original value type, unchanged"
   - "`any[]`"
@@ -93,10 +93,10 @@ $ tsc --noEmit --strict nullable.ts
 nullable.ts(4,38): error TS2322: Type 'undefined' is not assignable to type 'string | null'.
 ```
 
-The first line is fine — `id: null` fits `number | null`. The second fails: `name` was transformed to `string | null`, and `undefined` is neither a `string` nor `null`. The error even prints the resolved value type, `string | null`, confirming the transform reached `name`. A value map derives a new type precisely, member by member.
+The first line is fine: `id: null` fits `number | null`. The second fails: `name` was transformed to `string | null`, and `undefined` is neither a `string` nor `null`. The error even prints the resolved value type, `string | null`, confirming the transform reached `name`. A value map derives a new type precisely, member by member.
 
 ```mistakes
-- **Dropping `T[K]` and hard-coding a type.** `{ [K in keyof T]: string | null }` makes *every* value `string | null`, losing the original types. Keep `T[K]` in the expression — `T[K] | null` — to preserve each member's own type.
+- **Dropping `T[K]` and hard-coding a type.** `{ [K in keyof T]: string | null }` makes *every* value `string | null`, losing the original types. Keep `T[K]` in the expression (`T[K] | null`) to preserve each member's own type.
 - **Confusing `T[K][]` with `T[][K]`.** `T[K][]` is an array of the member type. `T[]` is an array of the whole type; indexing it is something else entirely. Put the `[]` at the end of the member expression.
 - **Expecting `| null` to also allow `undefined`.** Under strict, `null` and `undefined` are distinct. A `| null` transform does not admit `undefined`; add `| undefined` as well if you need both.
 - **Transforming values but forgetting the keys stay the same.** A value map does not rename keys. If you need new names too, add an `as` clause alongside the value transform.

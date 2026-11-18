@@ -32,7 +32,7 @@ resources:
 
 ## One configuration, several working trees
 
-The previous lesson took a worktree apart and found that very little belongs to it: HEAD, the index, a reflog. Everything else — objects, branches, hooks and **configuration** — comes from the one repository.
+The previous lesson took a worktree apart and found that very little belongs to it: HEAD, the index, a reflog. Everything else (objects, branches, hooks and **configuration**) comes from the one repository.
 
 Shared configuration is usually what you want. Sometimes it is not: one working tree is for release work and should sign with a different address; one is narrowed to a corner of the repository and the others are not.
 
@@ -61,7 +61,7 @@ extension worktreeConfig is enabled. Please read "CONFIGURATION FILE"
 section in "git help worktree" for details
 ```
 
-Three lines, and the middle one is the instruction: a repository extension has to be enabled first. Git refuses rather than guessing, because the alternative — writing a value that only some of the working trees can see — is the kind of surprise that takes an afternoon to find.
+Three lines, and the middle one is the instruction: a repository extension has to be enabled first. Git refuses rather than guessing, because the alternative (writing a value that only some of the working trees can see) is the kind of surprise that takes an afternoon to find.
 
 The refusal is specific about *multiple* working trees. In a repository with only one, `git config set --worktree` quietly writes to the ordinary local configuration, because there is nothing to distinguish it from.
 
@@ -165,7 +165,7 @@ gate@yard.example
 
 `third` was created while `book` had `day@yard.example` in its `config.worktree`, so it starts with a copy of it. Changing `book` afterwards does not reach into `third`: these are separate files, copied once at creation, not a chain of references.
 
-That is worth remembering in both directions. A worktree created before you set anything — `night`, in this lab — starts with no file at all; one created afterwards starts with whatever the parent had at that moment.
+That is worth remembering in both directions. A worktree created before you set anything (`night`, in this lab) starts with no file at all; one created afterwards starts with whatever the parent had at that moment.
 
 ## The setting this was built for
 
@@ -197,13 +197,13 @@ bakery
 yard
 ```
 
-`git sparse-checkout` wrote `core.sparseCheckout` and `core.sparseCheckoutCone` into `third`'s own file, under the identity it inherited. The main worktree is unaffected and does not even have the setting — `git config get` exits non-zero and prints nothing, which is Git's way of saying the name is not set anywhere.
+`git sparse-checkout` wrote `core.sparseCheckout` and `core.sparseCheckoutCone` into `third`'s own file, under the identity it inherited. The main worktree is unaffected and does not even have the setting: `git config get` exits non-zero and prints nothing, which is Git's way of saying the name is not set anywhere.
 
 Without the extension, `core.sparseCheckout` would be a repository-wide setting and every working tree would be narrowed at once. With it, the sparse-checkout file in `info/sparse-checkout` is per-worktree as well, so each tree gets its own cone.
 
 ## Refs that belong to one tree
 
-Branches and tags are shared — that is the whole point of a worktree. A handful of ref namespaces are not: `refs/bisect/`, `refs/rewritten/` and `refs/worktree/`. The last one is yours to use.
+Branches and tags are shared: that is the whole point of a worktree. A handful of ref namespaces are not: `refs/bisect/`, `refs/rewritten/` and `refs/worktree/`. The last one is yours to use.
 
 ```console runnable
 $ cd ../night
@@ -273,7 +273,7 @@ $ git -C ../night restore yard/open.md
 
 The lock Git failed to take is inside `worktrees/night`, and the message names the exact file to delete when you are certain nothing is running. Meanwhile the main worktree staged a file without noticing anything, because its lock is elsewhere.
 
-What is *not* per-worktree is the lock on a ref. Committing takes a lock on the branch in the shared repository, which is why two worktrees committing to the same branch at the same instant are serialised rather than interleaved — and why the next section is a bad idea.
+What is *not* per-worktree is the lock on a ref. Committing takes a lock on the branch in the shared repository, which is why two worktrees committing to the same branch at the same instant are serialised rather than interleaved, and why the next section is a bad idea.
 
 ## Two trees, one branch
 
@@ -317,7 +317,7 @@ $ git diff --stat HEAD
  1 file changed, 1 deletion(-)
 ```
 
-Nothing failed, and that is the problem. The branch moved under `night`, so its HEAD is the new commit while its index still holds the old content — and `git status` describes the difference in the only way it can, as a staged modification. Committing from here would produce a commit that undoes the second shift, with no conflict and no warning.
+Nothing failed, and that is the problem. The branch moved under `night`, so its HEAD is the new commit while its index still holds the old content, and `git status` describes the difference in the only way it can, as a staged modification. Committing from here would produce a commit that undoes the second shift, with no conflict and no warning.
 
 ## Putting it back
 
@@ -399,7 +399,7 @@ worktree	user.email=night@yard.example
 
 Four working trees, three configurations, one repository. The two listings at the end are the whole lesson in six lines: the same local value underneath, a different worktree value on top of it in each tree.
 
-Per-worktree configuration is a small extension with one real job — letting sparse checkouts differ — and a few pleasant side uses. The hazard is not the configuration, it is the branch: shared refs mean a branch has one tip, and a working tree that is not looking at it will not be told. For the sparse checkouts themselves see [[sparse-and-partial]], and for what else lives under `refs/` see [[refs-and-storage]].
+Per-worktree configuration is a small extension with one real job (letting sparse checkouts differ) and a few pleasant side uses. The hazard is not the configuration, it is the branch: shared refs mean a branch has one tip, and a working tree that is not looking at it will not be told. For the sparse checkouts themselves see [[sparse-and-partial]], and for what else lives under `refs/` see [[refs-and-storage]].
 
 ## Practice
 
@@ -409,7 +409,7 @@ title: Give one working tree its own address
 goal: |
   Work in `~/lab/monorepo-operations/cfg-set`, which holds `book` and a second working tree, `night`, on the `nightwork` branch. Both use `day@yard.example`.
 
-  Turn per-worktree configuration on, and give `night` — and only `night` — the address `night@yard.example`.
+  Turn per-worktree configuration on, and give `night`, and only `night`, the address `night@yard.example`.
 hints:
   - 'The extension is an ordinary local setting: `git config set extensions.worktreeConfig true`.'
   - '`git config set --worktree <name> <value>` writes the per-worktree value, and it has to be run in the worktree it is for.'
@@ -491,7 +491,7 @@ goal: |
   In each of them, pin the commit that tree has checked out as `refs/worktree/pinned`. Because that namespace is per-worktree, the two pins should hold different commits and neither should see the other.
 hints:
   - '`git update-ref <refname> <commit>` writes a ref; `HEAD` is a perfectly good commit to give it.'
-  - 'Run it once in each working tree — the same command, the same name.'
+  - 'Run it once in each working tree: the same command, the same name.'
   - '`git for-each-ref refs/worktree` lists what the tree you are standing in can see.'
 checks:
   - name: The night tree pinned its own commit
@@ -612,5 +612,5 @@ options:
   - text: "An error saying the branch is checked out elsewhere"
   - text: "The tree is behind the branch and needs a pull"
 explain: |
-  HEAD in that tree is the branch, and the branch moved, so HEAD now names a commit whose content the index has never seen. Git describes the difference the only way it can — as changes staged for commit — and committing from there would produce a commit that undoes the other tree's work. `git reset --hard` brings the index and files back in line with the branch, and nothing is lost because the content is already committed.
+  HEAD in that tree is the branch, and the branch moved, so HEAD now names a commit whose content the index has never seen. Git describes the difference the only way it can (as changes staged for commit), and committing from there would produce a commit that undoes the other tree's work. `git reset --hard` brings the index and files back in line with the branch, and nothing is lost because the content is already committed.
 ```

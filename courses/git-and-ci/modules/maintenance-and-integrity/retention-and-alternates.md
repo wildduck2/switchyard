@@ -67,7 +67,7 @@ $ test "$(stat -c %i donor/.git/objects/pack/*.pack)" = "$(stat -c %i plain/.git
 same file 0
 ```
 
-A clone from a path on the same filesystem does not copy object files. It hardlinks them: the pack in the clone and the pack in the donor are the same inode, so the second copy cost nothing but a directory entry. There is no alternates file — `objects/info` holds only `packs` — and the two repositories are independent all the same. Delete anything in the donor and the pack survives, because a file does not go away while another name points at it.
+A clone from a path on the same filesystem does not copy object files. It hardlinks them: the pack in the clone and the pack in the donor are the same inode, so the second copy cost nothing but a directory entry. There is no alternates file (`objects/info` holds only `packs`) and the two repositories are independent all the same. Delete anything in the donor and the pack survives, because a file does not go away while another name points at it.
 
 This is the cheap sharing nobody has to configure, and it is why a local `git clone` of a large repository is nearly instant. It stops working across filesystems and across machines, and it is not what `--shared` does.
 
@@ -103,7 +103,7 @@ $ git -C borrower cat-file -t "$S"
 commit
 ```
 
-`--shared` writes one line into `objects/info/alternates`: the absolute path of the donor's object directory. The clone has no objects at all — zero loose, zero packs — and yet ten commits of history read fine, and it can see all thirty-four objects.
+`--shared` writes one line into `objects/info/alternates`: the absolute path of the donor's object directory. The clone has no objects at all (zero loose, zero packs) and yet ten commits of history read fine, and it can see all thirty-four objects.
 
 Look at the last command. The borrower has no branch, no tag and no remote-tracking ref pointing at the donor's `spare` commit, and it reads that commit anyway. An alternates entry is not a subset of what you cloned: it makes the whole donor store readable, including objects that are unreachable there.
 
@@ -133,9 +133,9 @@ dangling commit a7fb7bf28ba69f09cf4d952163612ffbe4a45b56
 status 0
 ```
 
-`--reference` is the version that still fetches. The source here is `upstream`, one commit ahead of the donor, over a `file://` URL so the clone negotiates the way it would with any remote rather than hardlinking — the distinction [[hosting-and-transports]] draws between a path and a URL.
+`--reference` is the version that still fetches. The source here is `upstream`, one commit ahead of the donor, over a `file://` URL so the clone negotiates the way it would with any remote rather than hardlinking, the distinction [[hosting-and-transports]] draws between a path and a URL.
 
-The result is three objects of its own: the commit, the tree and the blob that the donor did not already have. Thirty-seven are visible, which is the donor's thirty-four plus those three. This is what `--reference` is for — a mirror of a big project on a build machine, cloned once, with every later clone transferring only the new commits.
+The result is three objects of its own: the commit, the tree and the blob that the donor did not already have. Thirty-seven are visible, which is the donor's thirty-four plus those three. This is what `--reference` is for: a mirror of a big project on a build machine, cloned once, with every later clone transferring only the new commits.
 
 `git fsck` reports `dangling commit` for the donor's `spare` tip. Nothing is wrong: the borrower can see that commit through the alternates link and has no ref for it, which is the definition of dangling. Expect noise like this in any repository that borrows.
 
@@ -186,7 +186,7 @@ $ git -C keeper fsck; print "status $?"
 status 0
 ```
 
-A repository that already borrows can be made independent at any time. `git repack -a -d` packs everything the repository can reach — including objects that came from the alternates — into one new pack, and then the alternates file is just a line pointing at a directory nothing needs any more. Remove it and `git fsck` is still silent.
+A repository that already borrows can be made independent at any time. `git repack -a -d` packs everything the repository can reach, including objects that came from the alternates, into one new pack, and then the alternates file is just a line pointing at a directory nothing needs any more. Remove it and `git fsck` is still silent.
 
 Order matters: remove the file first and the repack has nothing to read.
 
@@ -255,7 +255,7 @@ $ git -C borrower log --oneline | wc -l
 
 Here the loss was survivable. `git show-ref` refuses to list anything while one ref is unreadable, which is the loudest symptom. `git remote prune origin` deletes the remote-tracking refs that no longer exist on the other side, the broken pointer goes with them, and the repository is clean.
 
-It worked because the missing objects were only ever reachable through a remote-tracking ref. Had the borrower committed its own work on top of a borrowed commit, that commit would be gone and no amount of pruning refs would bring it back — only a copy from somewhere else. Before you depend on a borrowed store, decide which of the two situations you are in.
+It worked because the missing objects were only ever reachable through a remote-tracking ref. Had the borrower committed its own work on top of a borrowed commit, that commit would be gone and no amount of pruning refs would bring it back: only a copy from somewhere else. Before you depend on a borrowed store, decide which of the two situations you are in.
 
 ## Practice
 
@@ -445,9 +445,9 @@ solution: |
 id: alt-shared-scope
 question: "A `--shared` clone is made of a repository that holds an unreachable commit left over from an abandoned branch. Can the clone read that commit?"
 options:
-  - text: "Yes — an alternates entry makes the donor's entire object directory readable, reachable or not"
+  - text: "Yes: an alternates entry makes the donor's entire object directory readable, reachable or not"
     correct: true
-  - text: "No — the clone can only read objects reachable from the refs it copied"
+  - text: "No: the clone can only read objects reachable from the refs it copied"
   - text: "Only after `git fetch origin`, which imports the missing objects"
   - text: "Only if the donor has run `git gc`, which moves unreachable objects into a cruft pack the clone can index"
 explain: |
@@ -471,24 +471,24 @@ explain: |
 id: alt-cut-order
 question: "You remove `objects/info/alternates` from a borrowing repository and then run `git repack -a -d`. What is the result?"
 options:
-  - text: "A repository that cannot see most of its history — the repack had nothing to pack, because the link it needed was already gone"
+  - text: "A repository that cannot see most of its history: the repack had nothing to pack, because the link it needed was already gone"
     correct: true
   - text: "The same as doing it in the other order; `git repack` rereads the donor path from the config"
   - text: "An error from `git repack`, which refuses to run when refs point at missing objects"
   - text: "A working repository, since `-a` re-fetches missing objects from `origin` before packing"
 explain: |
-  The repack is what copies borrowed objects into the local store, and it can only read them while the alternates entry is still there. Pack first, then remove the file, then check with `git fsck`. If the order was wrong, restoring the alternates line puts everything back — the donor has not changed.
+  The repack is what copies borrowed objects into the local store, and it can only read them while the alternates entry is still there. Pack first, then remove the file, then check with `git fsck`. If the order was wrong, restoring the alternates line puts everything back: the donor has not changed.
 ```
 
 ```quiz
 id: alt-prune-damage
 question: "A donor prunes objects a `--shared` borrower was using. In which case is the borrower's loss permanent?"
 options:
-  - text: "When the borrower had its own commits built on the pruned objects — those parents exist nowhere else now"
+  - text: "When the borrower had its own commits built on the pruned objects: those parents exist nowhere else now"
     correct: true
   - text: "Whenever `git fsck` exits non-zero in the borrower, since a non-zero status means objects were destroyed"
   - text: "Only if the donor also deleted its reflogs; otherwise the objects are still recoverable from the borrower"
-  - text: "Never — the borrower can always re-fetch from the donor, which is still the authority for that history"
+  - text: "Never: the borrower can always re-fetch from the donor, which is still the authority for that history"
 explain: |
   If the only pointers into the hole were remote-tracking refs, `git remote prune` tidies them up and nothing of the borrower's own work is gone. If the borrower built on top of borrowed objects, those objects were never anywhere else, and a prune in a repository that did not know it had borrowers has destroyed them. That asymmetry is the reason to prefer `--dissociate`, or to cut the cord with `git repack -a -d` as soon as the borrower starts holding work of its own.
 ```

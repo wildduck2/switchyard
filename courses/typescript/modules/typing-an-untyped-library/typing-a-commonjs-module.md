@@ -1,7 +1,7 @@
 ---
 id: typing-a-commonjs-module
 title: "Typing a CommonJS module"
-summary: "A CommonJS library sets `module.exports = value`, and the declaration that mirrors it is `export =`, not `export default` — the TypeScript syntax for a module whose whole value is one thing. This lesson types a real CommonJS module with `export =`, then consumes it: a plain default import works, because TypeScript 7 made CommonJS/ES-module interop always on and removed the switch to turn it off (`esModuleInterop=false` is now `TS5108`), while the old `import x = require()` form is a hard `TS1202` against the default ES-module target. The upshot is simpler than it ever was — a default import is the one move you need."
+summary: "A CommonJS library sets `module.exports = value`, and the declaration that mirrors it is `export =`, not `export default`, the TypeScript syntax for a module whose whole value is one thing. This lesson types a real CommonJS module with `export =`, then consumes it: a plain default import works, because TypeScript 7 made CommonJS/ES-module interop always on and removed the switch to turn it off (`esModuleInterop=false` is now `TS5108`), while the old `import x = require()` form is a hard `TS1202` against the default ES-module target. The upshot is simpler than it ever was: a default import is the one move you need."
 minutes: 27
 objectives:
   - "Mirror `module.exports = value` with an `export =` declaration"
@@ -20,7 +20,7 @@ resources:
   - title: "Node.js: CommonJS modules"
     url: https://nodejs.org/api/modules.html
     kind: reference
-    note: "What `module.exports`, `exports` and `require` actually do at runtime — the runtime shape an `export =` declaration describes."
+    note: "What `module.exports`, `exports` and `require` actually do at runtime, the runtime shape an `export =` declaration describes."
   - title: "TSConfig reference: module"
     url: https://www.typescriptlang.org/tsconfig/#module
     kind: reference
@@ -39,7 +39,7 @@ module.exports = {
 }
 ```
 
-The whole module *is* that object — not a namespace of named exports, one value. TypeScript has a dedicated declaration syntax for exactly this shape: `export =`. It says "the export of this module is this one thing," matching `module.exports = ...` precisely. `export default` is a different thing (an ES-module named `default` export) and does **not** describe a CommonJS `module.exports =` assignment.
+The whole module *is* that object, not a namespace of named exports, one value. TypeScript has a dedicated declaration syntax for exactly this shape: `export =`. It says "the export of this module is this one thing," matching `module.exports = ...` precisely. `export default` is a different thing (an ES-module named `default` export) and does **not** describe a CommonJS `module.exports =` assignment.
 
 Set up the module and its declaration:
 
@@ -65,7 +65,7 @@ export = numfmt
 EOF
 ```
 
-The `declare namespace numfmt { ... }` describes the object's shape — a `pad` taking a `string` and a `number`, returning a `string` — and `export = numfmt` says the module's value is that whole object. A namespace is the usual partner for `export =` because it can hold several members while still being exported as one value.
+The `declare namespace numfmt { ... }` describes the object's shape (a `pad` taking a `string` and a `number`, returning a `string`) and `export = numfmt` says the module's value is that whole object. A namespace is the usual partner for `export =` because it can hold several members while still being exported as one value.
 
 ## Consuming it: a default import just works
 
@@ -91,13 +91,13 @@ $ tsx app.ts
 007
 ```
 
-`pad("7", 3)` pads `"7"` to width 3 with leading zeros — `007`. The default import resolved the CommonJS value at runtime because the same interop that satisfies the compiler is what the runtime loader does too.
+`pad("7", 3)` pads `"7"` to width 3 with leading zeros: `007`. The default import resolved the CommonJS value at runtime because the same interop that satisfies the compiler is what the runtime loader does too.
 
 ```quiz
 id: tcm-export-equals
 question: "A CommonJS library does `module.exports = { parse, stringify }`. Which declaration form describes it?"
 options:
-  - text: "`export = ...` — it mirrors a direct `module.exports =` assignment"
+  - text: "`export = ...`: it mirrors a direct `module.exports =` assignment"
     correct: true
   - "`export default { parse, stringify }`"
   - "`export { parse, stringify }`"
@@ -120,18 +120,18 @@ $ tsc --noEmit req.ts
 req.ts(1,1): error TS1202: Import assignment cannot be used when targeting ECMAScript modules. Consider using 'import * as ns from "mod"', 'import {a} from "mod"', 'import d from "mod"', or another module format instead.
 ```
 
-`TS1202` — `import = require()` is a CommonJS-emit construct, and the default module target is an ES-module format, so it has no meaning. The error even lists the replacements, and for an `export =` module the one you want is the default import (`import d from "mod"`) you already used. You will still see `import = require()` in older codebases and in `.d.ts` files targeting CommonJS, but in new code the default import replaces it.
+`TS1202`: `import = require()` is a CommonJS-emit construct, and the default module target is an ES-module format, so it has no meaning. The error even lists the replacements, and for an `export =` module the one you want is the default import (`import d from "mod"`) you already used. You will still see `import = require()` in older codebases and in `.d.ts` files targeting CommonJS, but in new code the default import replaces it.
 
 ## Interop is no longer optional
 
-In older TypeScript you could set `esModuleInterop: false` to opt out of the interop helpers. The native compiler removed that switch entirely — interop is always on, and asking to disable it is an error:
+In older TypeScript you could set `esModuleInterop: false` to opt out of the interop helpers. The native compiler removed that switch entirely. Interop is always on, and asking to disable it is an error:
 
 ```console runnable
 $ tsc --esModuleInterop false --noEmit app.ts
 error TS5108: Option 'esModuleInterop=false' has been removed. Please remove it from your configuration.
 ```
 
-`TS5108` — the option is gone. This is a deliberate simplification: the single most common source of CommonJS-import confusion was interop being off, so a default import of a CommonJS module not working. With interop always on, the default import is reliable, and there is one fewer setting to get wrong. The practical rule for consuming a CommonJS dependency is now short: write `import x from "pkg"` and type the module with `export =`.
+`TS5108`: the option is gone. This is a deliberate simplification: the single most common source of CommonJS-import confusion was interop being off, so a default import of a CommonJS module not working. With interop always on, the default import is reliable, and there is one fewer setting to get wrong. The practical rule for consuming a CommonJS dependency is now short: write `import x from "pkg"` and type the module with `export =`.
 
 ```quiz
 id: tcm-interop-removed
@@ -149,7 +149,7 @@ explain: "The native compiler made CommonJS/ES-module interop non-optional and r
 - **Using `export default` for a `module.exports =` library.** That describes an ES-module `default` export, not a CommonJS whole-module assignment. Use `export =`, and let the always-on interop give consumers a default import.
 - **Reaching for `import x = require()` in new code.** It is `TS1202` against the ES-module target. Use a default import instead; the `import = require()` form belongs to CommonJS-targeted code and older declarations.
 - **Trying to disable interop to fix an import.** `esModuleInterop=false` is gone (`TS5108`). If a default import is not giving you what you expect, the declaration's `export =` shape is the thing to check, not an interop toggle.
-- **Mixing named imports with an `export =` module.** `import { pad } from "./numfmt"` does not work for a module whose value is one object — import the whole value by default and reach members off it (`numfmt.pad`).
+- **Mixing named imports with an `export =` module.** `import { pad } from "./numfmt"` does not work for a module whose value is one object: import the whole value by default and reach members off it (`numfmt.pad`).
 ```
 
 ## Practice
@@ -169,7 +169,7 @@ setup: |
   mkdir -p /home/learner/lab/typing-an-untyped-library/commonjs
 hints:
   - 'The declaration is `declare namespace casing { function shout(s: string): string }` then `export = casing`.'
-  - 'Consume it with `import casing from "./casing"` — a default import, no `require`.'
+  - 'Consume it with `import casing from "./casing"`, a default import, no `require`.'
   - 'Run with `tsx main.ts`.'
 checks:
   - name: The default import runs

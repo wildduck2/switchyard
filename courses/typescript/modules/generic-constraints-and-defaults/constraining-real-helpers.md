@@ -1,7 +1,7 @@
 ---
 id: constraining-real-helpers
 title: "Constraining real helpers"
-summary: "This lesson puts the module's pieces to work on two helpers you would actually write — a `pluck` that reads one field from every object in an array, and a `merge` that combines two objects — and shows how the right constraint turns a vague error into a precise one. `pluck<T, K extends keyof T>` keeps each column's exact type and rejects a misspelled field with a message that lists the real keys; `merge<T extends object, U extends object>` returns the intersection `T & U` and refuses a primitive before it becomes a silent bug. The through-line: a good constraint is not red tape, it is what makes the compiler's errors worth reading."
+summary: "This lesson puts the module's pieces to work on two helpers you would actually write (a `pluck` that reads one field from every object in an array, and a `merge` that combines two objects) and shows how the right constraint turns a vague error into a precise one. `pluck<T, K extends keyof T>` keeps each column's exact type and rejects a misspelled field with a message that lists the real keys; `merge<T extends object, U extends object>` returns the intersection `T & U` and refuses a primitive before it becomes a silent bug. The through-line: a good constraint is not red tape, it is what makes the compiler's errors worth reading."
 minutes: 25
 objectives:
   - "Write a `pluck<T, K extends keyof T>(items, key)` that keeps the field's exact type"
@@ -27,7 +27,7 @@ resources:
 
 ## pluck: one column, exact types
 
-A `pluck` helper reads a single field from every object in an array — the names out of a list of users, say. The constraint that makes it type-safe is the same `K extends keyof T` from earlier in this module, now earning its keep on a real function. The key must be a real key of the element type, and the result is an array of exactly that field's type:
+A `pluck` helper reads a single field from every object in an array, the names out of a list of users, say. The constraint that makes it type-safe is the same `K extends keyof T` from earlier in this module, now earning its keep on a real function. The key must be a real key of the element type, and the result is an array of exactly that field's type:
 
 ```console runnable
 $ mkdir -p ~/lab/generic-constraints-and-defaults/helpers
@@ -47,7 +47,7 @@ Ada, Grace
 81
 ```
 
-The return type `T[K][]` is "an array of the type at key `K`." So `pluck(users, "name")` is `string[]` and `pluck(users, "age")` is `number[]` — which is why `names.join(", ")` and `ages.reduce(...)` both type-check without a cast: `join` is a string-array method, `reduce` adds numbers. The constraint carried each column's real type all the way to the result. Confirm the types in a declaration:
+The return type `T[K][]` is "an array of the type at key `K`." So `pluck(users, "name")` is `string[]` and `pluck(users, "age")` is `number[]`, which is why `names.join(", ")` and `ages.reduce(...)` both type-check without a cast: `join` is a string-array method, `reduce` adds numbers. The constraint carried each column's real type all the way to the result. Confirm the types in a declaration:
 
 ```console runnable
 $ tsc --declaration --emitDeclarationOnly pluck.ts
@@ -79,15 +79,15 @@ $ tsc --noEmit typo.ts
 typo.ts(5,14): error TS2345: Argument of type '"email"' is not assignable to parameter of type '"age" | "name"'.
 ```
 
-`"email"` is not assignable to `"age" | "name"` — the message names the valid keys. With `key: string`, `"email"` would compile and `pluck` would return an array of `undefined`, a bug you would chase at runtime. The constraint converted a silent runtime failure into a compile error that tells you the fix. That is the measure of a good constraint.
+`"email"` is not assignable to `"age" | "name"`. The message names the valid keys. With `key: string`, `"email"` would compile and `pluck` would return an array of `undefined`, a bug you would chase at runtime. The constraint converted a silent runtime failure into a compile error that tells you the fix. That is the measure of a good constraint.
 
 ```quiz
 id: gc-pluck-return
 question: "What is the result type of `pluck(users, \"age\")` for `pluck<T, K extends keyof T>(items: T[], key: K): T[K][]`, where `users` is `{ name: string; age: number }[]`?"
 options:
-  - text: "`number[]` — an array of the `age` field's type"
+  - text: "`number[]`: an array of the `age` field's type"
     correct: true
-  - "`(string | number)[]` — the union of all field types"
+  - "`(string | number)[]`: the union of all field types"
   - "`string[]`"
   - "`unknown[]`"
 explain: "`T[K][]` is an array of the type at the chosen key. With `K` inferred as `\"age\"`, that is `number[]`, so array-of-number methods work on the result without a cast."
@@ -109,7 +109,7 @@ $ node merge.ts
 Ada 36
 ```
 
-`merge({ name: "Ada" }, { age: 36 })` returns a value typed `{ name: string } & { age: number }`, so `full.name` and `full.age` both exist — the intersection carries every member of both inputs. The declaration shows the combined type verbatim:
+`merge({ name: "Ada" }, { age: 36 })` returns a value typed `{ name: string } & { age: number }`, so `full.name` and `full.age` both exist. The intersection carries every member of both inputs. The declaration shows the combined type verbatim:
 
 ```console runnable
 $ tsc --declaration --emitDeclarationOnly merge.ts
@@ -137,7 +137,7 @@ $ tsc --noEmit badmerge.ts
 badmerge.ts(4,24): error TS2345: Argument of type 'number' is not assignable to parameter of type 'object'.
 ```
 
-`42` is not an `object`, so the call is rejected where it is written. The constraint encodes the helper's real precondition — *these must be objects* — and the compiler enforces it with a clear message. A constraint is documentation the compiler checks: it says what the function needs, and it turns a violation into an error you can act on instead of a value you have to debug.
+`42` is not an `object`, so the call is rejected where it is written. The constraint encodes the helper's real precondition, *these must be objects*, and the compiler enforces it with a clear message. A constraint is documentation the compiler checks: it says what the function needs, and it turns a violation into an error you can act on instead of a value you have to debug.
 
 ```quiz
 id: gc-merge-intersection

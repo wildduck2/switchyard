@@ -16,8 +16,8 @@ intro: |
   typed `T | null` and read through a wrapper that throws on `null` hands the
   rest of the app a non-null value. A generic component infers its type
   parameter from a prop, with the `<T,>` trailing comma the only wrinkle a
-  `.tsx` file adds. And React's handlers get synthetic events —
-  `ChangeEvent`, `FormEvent`, `MouseEvent` over their element — inferred for
+  `.tsx` file adds. And React's handlers get synthetic events:
+  `ChangeEvent`, `FormEvent`, `MouseEvent` over their element, inferred for
   an inline handler and annotated for an extracted one.
 
   The questions check that you can predict an inferred type, read the error a
@@ -31,7 +31,7 @@ questions:
   - id: e-tr-component-shape
     question: "To the type system, what is a React function component?"
     options:
-      - text: "A function that takes one argument — the props object — and returns an element"
+      - text: "A function that takes one argument (the props object) and returns an element"
         correct: true
       - "A class with a `render` method"
       - "A function that returns a string of HTML"
@@ -49,7 +49,7 @@ questions:
   - id: e-tr-wrong-prop
     question: "Given `function Tag({ text }: { text: string })`, what does `<Tag text={99} />` produce?"
     options:
-      - text: "A `TS2322` error — `number` is not assignable to `string`"
+      - text: "A `TS2322` error: `number` is not assignable to `string`"
         correct: true
       - "A runtime warning only"
       - "Nothing; props are not checked"
@@ -58,10 +58,10 @@ questions:
   - id: e-tr-missing-prop
     question: "What error does leaving out a required prop, like `<Greeting count={3} />` when `name` is required, give?"
     options:
-      - text: "`TS2741` — property 'name' is missing but required"
+      - text: "`TS2741`: property 'name' is missing but required"
         correct: true
-      - "`TS2322` — type mismatch"
-      - "`TS2345` — argument not assignable"
+      - "`TS2322`: type mismatch"
+      - "`TS2345`: argument not assignable"
       - "No error; missing props default to `undefined`"
     explain: "A missing required prop is `TS2741`, which names the absent property and the type that required it. An optional prop (`count?`) may be omitted; a required one may not."
   - id: e-tr-fc-skip
@@ -76,16 +76,16 @@ questions:
   - id: e-tr-children-type
     question: "What type is the `children` prop?"
     options:
-      - text: "`ReactNode` — any renderable value: elements, strings, numbers, arrays, `null`"
+      - text: "`ReactNode`: any renderable value: elements, strings, numbers, arrays, `null`"
         correct: true
-      - "`JSX.Element` — exactly one element"
+      - "`JSX.Element`: exactly one element"
       - "`string`"
       - "`any`"
     explain: "`children` is typed `ReactNode`, the broad renderable type. `JSX.Element` is narrower (one element) and would reject a string or array of children."
   - id: e-tr-leaf-children
     question: "A component declares only `{ label: string }`. What happens when you pass it children?"
     options:
-      - text: "A `TS2322` error — `children` is a prop it never declared"
+      - text: "A `TS2322` error: `children` is a prop it never declared"
         correct: true
       - "The children are silently ignored"
       - "They are passed as `props.children` anyway"
@@ -94,14 +94,14 @@ questions:
   - id: e-tr-propswithchildren
     question: "What does `PropsWithChildren<{ heading: string }>` give you?"
     options:
-      - text: "`{ heading: string } & { children?: ReactNode }` — your props plus an optional `children`"
+      - text: "`{ heading: string } & { children?: ReactNode }`: your props plus an optional `children`"
         correct: true
       - "Only `{ children: ReactNode }`, dropping your props"
       - "A component type, not a props type"
       - "Required `children` with no other props"
     explain: "`PropsWithChildren<P>` adds an optional `children?: ReactNode` to your props `P`. It is a convenience; declaring `children` by hand is equivalent, and lets you make it required."
   - id: e-tr-render-prop
-    question: "How do you type a render prop — a prop that is a function returning renderable content?"
+    question: "How do you type a render prop (a prop that is a function returning renderable content)?"
     options:
       - text: "`(arg: A) => ReactNode`"
         correct: true
@@ -112,7 +112,7 @@ questions:
   - id: e-tr-usestate-tuple
     question: "What does `useState(0)` return, by type?"
     options:
-      - text: "`[number, Dispatch<SetStateAction<number>>]` — the value and a setter, inferred from `0`"
+      - text: "`[number, Dispatch<SetStateAction<number>>]`: the value and a setter, inferred from `0`"
         correct: true
       - "`number`"
       - "`[any, any]`"
@@ -130,7 +130,7 @@ questions:
   - id: e-tr-useref-null
     question: "What is the type of `useRef<HTMLInputElement>(null)`?"
     options:
-      - text: "`RefObject<HTMLInputElement | null>` — nullable until React attaches the node"
+      - text: "`RefObject<HTMLInputElement | null>`: nullable until React attaches the node"
         correct: true
       - "`HTMLInputElement`, never null"
       - "`RefObject<HTMLInputElement>` with no null"
@@ -139,7 +139,7 @@ questions:
   - id: e-tr-setstate-wrong
     question: "What does calling `setCount(\"three\")` do, where `const [count, setCount] = useState(0)`?"
     options:
-      - text: "A `TS2345` error — `string` is not a `SetStateAction<number>`"
+      - text: "A `TS2345` error: `string` is not a `SetStateAction<number>`"
         correct: true
       - "Sets the count to the string"
       - "A `TS2322` error on the state"
@@ -157,7 +157,7 @@ questions:
   - id: e-tr-dispatch-bad
     question: "With actions `{ type: \"increment\" } | { type: \"add\"; by: number }`, what does `dispatch({ type: \"add\" })` give?"
     options:
-      - text: "A `TS2345` error — the required `by` is missing"
+      - text: "A `TS2345` error: the required `by` is missing"
         correct: true
       - "No error; `by` defaults to 0"
       - "A `TS18047` null error"
@@ -184,12 +184,12 @@ questions:
   - id: e-tr-context-null
     question: "What does reading `user.name` directly on `const user = useContext(UserContext)` give, where the context is `User | null`?"
     options:
-      - text: "A `TS18047` error — `user` is possibly `null`"
+      - text: "A `TS18047` error: `user` is possibly `null`"
         correct: true
       - "No error; context values are never null"
       - "A `TS2322` type mismatch"
       - "A runtime crash with no compile error"
-    explain: "The context value is `User | null`, so reading a property is `TS18047` under strict null checking. Narrow it — ideally in a wrapper hook that throws on `null` and returns a non-null `User`."
+    explain: "The context value is `User | null`, so reading a property is `TS18047` under strict null checking. Narrow it, ideally in a wrapper hook that throws on `null` and returns a non-null `User`."
   - id: e-tr-generic-infer
     question: "In `<List items={users} render={(u) => u.name} />` with a generic `List<T>`, how is `u` typed?"
     options:
@@ -211,7 +211,7 @@ questions:
   - id: e-tr-synthetic-event
     question: "What type does a React `onChange` handler on an `<input>` receive?"
     options:
-      - text: "`ChangeEvent<HTMLInputElement>` — a synthetic event generic over the element"
+      - text: "`ChangeEvent<HTMLInputElement>`: a synthetic event generic over the element"
         correct: true
       - "`Event`, the raw DOM event"
       - "`InputEvent` with no element parameter"
@@ -220,7 +220,7 @@ questions:
   - id: e-tr-inline-infer
     question: "When can you leave a React event handler's parameter unannotated?"
     options:
-      - text: "When it is written inline in the JSX — the attribute's type flows into the handler"
+      - text: "When it is written inline in the JSX: the attribute's type flows into the handler"
         correct: true
       - "Never; handlers always need an annotation"
       - "Only when the handler is extracted into a named function"

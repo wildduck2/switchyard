@@ -253,7 +253,7 @@ userId
 wc.dat
 ```
 
-`settings-store.json` is the one to read. The rest is Docker Desktop's own bookkeeping — telemetry state, a feature-flag cache, an installation identifier — and none of it is meant to be edited by hand. Edit settings in the dashboard, or through Settings Management, and treat this folder as read-only when you are diagnosing.
+`settings-store.json` is the one to read. The rest is Docker Desktop's own bookkeeping (telemetry state, a feature-flag cache, an installation identifier) and none of it is meant to be edited by hand. Edit settings in the dashboard, or through Settings Management, and treat this folder as read-only when you are diagnosing.
 
 The Engine's own settings are separate. **Settings > Docker Engine** edits `$HOME/.docker/daemon.json`, which Docker Desktop passes to `dockerd` in the VM. On this Mac it holds the defaults Docker Desktop writes:
 

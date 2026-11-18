@@ -273,7 +273,7 @@ a7b64e5 Raise the sourdough order
 M	recipes.txt
 ```
 
-**`HEAD~2:recipes.txt`** is the revision, a colon, then the path — the same spelling *The working tree, the index and HEAD* used for `HEAD:menu.txt`. The output is the file's whole content at that commit, not a patch. This is the command for *what did this look like before*, and it never changes your working file.
+**`HEAD~2:recipes.txt`** is the revision, a colon, then the path (the same spelling *The working tree, the index and HEAD* used for `HEAD:menu.txt`). The output is the file's whole content at that commit, not a patch. This is the command for *what did this look like before*, and it never changes your working file.
 
 **`--name-status`** replaces the patch with one row per path and a letter: **`M	recipes.txt`** for modified, with **`A`** for added and **`D`** for deleted in other commits. With `--oneline` it is a compact answer to *which files did this commit touch*.
 
@@ -298,7 +298,7 @@ a7b64e5e (John Doe    2026-10-19 20:00:56 +0000 1) sourdough 14
 
 The useful reading is the differences. Line 1 belongs to `a7b64e5`, `Raise the sourdough order`, not to the commit that first wrote the sourdough line: blame reports the last change, and that line was edited from `12` to `14`. Lines 2 to 4 have never been touched since the first commit. Line 5 is the only line by `Night Baker`.
 
-Blame is about one file at a time, and it has nothing to say about a line that was deleted — that line is not in the file any more. For deletions, the pickaxe in the next section is the right tool.
+Blame is about one file at a time, and it has nothing to say about a line that was deleted: that line is not in the file any more. For deletions, the pickaxe in the next section is the right tool.
 
 Narrow it when the file is long, and make it machine-readable when a script needs it:
 
@@ -323,14 +323,14 @@ filename recipes.txt
 	sourdough 14
 ```
 
-**`-L 1,2`** limits the output to a line range. The names are padded less here, because padding is computed for the lines actually printed — `Night Baker` is not among them. A column width is a display choice, not data.
+**`-L 1,2`** limits the output to a line range. The names are padded less here, because padding is computed for the lines actually printed: `Night Baker` is not among them. A column width is a display choice, not data.
 
 **`--porcelain`** prints the same information as labelled fields, which is what to parse in a script:
 
 - **The first row** is the commit's full name, then the line's number in the original commit, its number in the final file, and how many lines this group covers.
 - **`author`, `author-mail`, `author-time`, `author-tz`** are the author's name, address, Unix timestamp and zone offset, with the same four fields for the committer.
 - **`summary`** is the commit's subject line.
-- **`previous 5251d17a... recipes.txt`** names the commit and filename this line's history continues from — the reference blame would follow to keep going back.
+- **`previous 5251d17a... recipes.txt`** names the commit and filename this line's history continues from, the reference blame would follow to keep going back.
 - **`filename`** is the path in that commit, and the final tab-indented row is the line's content.
 
 ## Which commit touched this string
@@ -358,7 +358,7 @@ The second and third commands look like the same question with the same word, an
 - **`-S`** reports commits where the **number of occurrences** of the string changed. `890ba46` created the sourdough line, taking the count from zero to one. `7eea8ca` added `sourdough,3.20` to `prices.csv`, taking it from one to two.
 - **`-G`** reports commits whose **patch text contains a match** anywhere. Its answer includes `a7b64e5`, `Raise the sourdough order`, which `-S` left out.
 
-`a7b64e5` changed `sourdough 12` to `sourdough 14`. That patch removes one line containing `sourdough` and adds another containing `sourdough`, so the number of occurrences before and after is the same — one. `-S` is designed to skip exactly that kind of churn, which is what makes it good at finding where a string came from. `-G` is the one to use when you want every patch that mentions something, including an edit within a line.
+`a7b64e5` changed `sourdough 12` to `sourdough 14`. That patch removes one line containing `sourdough` and adds another containing `sourdough`, so the number of occurrences before and after is the same: one. `-S` is designed to skip exactly that kind of churn, which is what makes it good at finding where a string came from. `-G` is the one to use when you want every patch that mentions something, including an edit within a line.
 
 Add a patch to see why a result matched:
 

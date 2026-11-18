@@ -1,7 +1,7 @@
 ---
 id: zsh-completion-and-prompts
 title: "Git in Zsh"
-summary: "Zsh does not use Git's shell libraries. Its completion for `git` is an eight-thousand-line function maintained inside Zsh itself, and its prompt support is `vcs_info`, a generic version-control reporter with a Git backend among eleven others. This lesson loads both, compares the completion's hard-coded command catalogue with what `git help -a` reports on this machine, drives `vcs_info` through every field it can fill — branch, repository, subdirectory, revision, staged, unstaged, action — adds an untracked marker with a hook, and pins the branch down with `git symbolic-ref --short HEAD` on a branch and off one."
+summary: "Zsh does not use Git's shell libraries. Its completion for `git` is an eight-thousand-line function maintained inside Zsh itself, and its prompt support is `vcs_info`, a generic version-control reporter with a Git backend among eleven others. This lesson loads both, compares the completion's hard-coded command catalogue with what `git help -a` reports on this machine, drives `vcs_info` through every field it can fill (branch, repository, subdirectory, revision, staged, unstaged, action), adds an untracked marker with a hook, and pins the branch down with `git symbolic-ref --short HEAD` on a branch and off one."
 minutes: 100
 objectives:
   - "Load Zsh's completion system with `compinit` and find which function handles `git`"
@@ -80,7 +80,7 @@ $ cd shop; git log --oneline; git branch -a
 
 Zsh is where the previous lesson's arrangement stops applying. Git ships a Bash completion script and a prompt library; Zsh ignores both and has its own.
 
-The completion is `_git`, eight and a half thousand lines of it, maintained inside the Zsh distribution rather than by the Git project. The first line is the `#compdef` tag that tells the completion system which commands this file handles — `git` and seven others, including `tig`, which is not part of Git at all. The second file in that listing is the copy of Git's own Zsh completion that ships inside this machine's Oh My Zsh, two hundred and seventy-four lines, because it is a thin wrapper that loads the Bash script and translates. Both exist; which one you get depends on which directory comes first in `fpath`.
+The completion is `_git`, eight and a half thousand lines of it, maintained inside the Zsh distribution rather than by the Git project. The first line is the `#compdef` tag that tells the completion system which commands this file handles: `git` and seven others, including `tig`, which is not part of Git at all. The second file in that listing is the copy of Git's own Zsh completion that ships inside this machine's Oh My Zsh, two hundred and seventy-four lines, because it is a thin wrapper that loads the Bash script and translates. Both exist; which one you get depends on which directory comes first in `fpath`.
 
 Prompt support is `vcs_info`, and its backend directory is the clue to what it is: twelve version-control systems, of which Git is one. It is not a Git feature that Zsh adopted, it is a Zsh feature that supports Git.
 
@@ -101,7 +101,7 @@ $ print -l ${^fpath}/_git(N)
 /usr/share/zsh/functions/Completion/Unix/_git
 ```
 
-`compinit` is the function that scans `fpath` for completion definitions and builds the table. The `-d` option names the cache file it writes, and `-u` tells it to use the definitions it found without the interactive security check that complains about group-writable directories — convenient here, and the reason most dotfiles that call `compinit -u` have never had their `fpath` audited.
+`compinit` is the function that scans `fpath` for completion definitions and builds the table. The `-d` option names the cache file it writes, and `-u` tells it to use the definitions it found without the interactive security check that complains about group-writable directories, convenient here, and the reason most dotfiles that call `compinit -u` have never had their `fpath` audited.
 
 Afterwards the association `_comps` maps a command to the function that completes it. For `git` that is `_git`, and `whence -v` says where that function will be loaded from. The glob at the end searches every `fpath` entry for a file of that name and finds exactly one, which answers the question the previous section raised: the Oh My Zsh copy is not on this shell's `fpath`, so Zsh's own implementation wins.
 
@@ -132,11 +132,11 @@ http-push	shell		upload-pack
 parse-remote	subtree
 ```
 
-The Bash completion asks Git for its command list at completion time. Zsh's does not — it carries one, written out by hand in a function called `_git_commands`, with a description beside each name. That is why the completion can describe a command in the candidate list and Bash's cannot, and it is also why the list can be wrong.
+The Bash completion asks Git for its command list at completion time. Zsh's does not: it carries one, written out by hand in a function called `_git_commands`, with a description beside each name. That is why the completion can describe a command in the candidate list and Bash's cannot, and it is also why the list can be wrong.
 
 Pulling both lists out and comparing them takes two shell functions and `comm`. The first extracts every `name:description` entry from that function; the second extracts the command names from the sections of `git help -a` that list commands, stopping before the sections that list file formats and interfaces. The equals-sign form of process substitution is Zsh's: it writes each function's output to a temporary file and passes the filename, which is what `comm` wants.
 
-A hundred and forty-one against a hundred and fifty-one. The eighteen the completion has never heard of are mostly commands added to Git after this version of Zsh was released — `scalar`, `replay`, `backfill`, `diagnose`, `last-modified`, `diff-pairs`, `repo` — together with the credential helpers and a couple of scripts. The eight it lists that this Git does not advertise are the other direction: transport helpers and `subtree`, which exist but are not in the sections we compared.
+A hundred and forty-one against a hundred and fifty-one. The eighteen the completion has never heard of are mostly commands added to Git after this version of Zsh was released: `scalar`, `replay`, `backfill`, `diagnose`, `last-modified`, `diff-pairs`, `repo`, together with the credential helpers and a couple of scripts. The eight it lists that this Git does not advertise are the other direction: transport helpers and `subtree`, which exist but are not in the sections we compared.
 
 Neither list is wrong exactly; they are maintained by different people on different schedules. If a new Git command does not complete, that is the explanation, and [[debugging-and-automation]] has the command that always knows the truth.
 
@@ -156,7 +156,7 @@ $ vcs_info; print -r -- "[$vcs_info_msg_0_]"
 [main]
 ```
 
-`vcs_info` is a function you autoload and then call. Calling it sets a variable, `vcs_info_msg_0_`, and does nothing else — it does not print, and it does not touch your prompt. Everything after that is your business.
+`vcs_info` is a function you autoload and then call. Calling it sets a variable, `vcs_info_msg_0_`, and does nothing else: it does not print, and it does not touch your prompt. Everything after that is your business.
 
 Called with no configuration it uses a default format that nobody keeps: the backend name, a dash, the branch in square brackets, another dash. Two styles fix that. The `enable` style limits the backends it will try, which matters because by default it probes for all twelve on every call and eleven of those probes are wasted. The `formats` style is the template, and `%b` is the branch.
 
@@ -183,11 +183,11 @@ $ vcs_info; print -r -- "[$vcs_info_msg_0_]"
 $ zstyle ":vcs_info:git:*" get-revision false
 ```
 
-`%s` is the backend name, `%r` the repository — the basename of its root — and `%S` the path from the root to where you are, which is a dot at the top. Those three are what let a prompt say which project you are in as well as which branch, and `%S` is the one people miss: it is the only piece that changes as you move around inside the repository.
+`%s` is the backend name, `%r` the repository (the basename of its root) and `%S` the path from the root to where you are, which is a dot at the top. Those three are what let a prompt say which project you are in as well as which branch, and `%S` is the one people miss: it is the only piece that changes as you move around inside the repository.
 
 `%i` is the revision, and it only works once `get-revision` is switched on, because filling it costs a `git rev-parse`. It is the full object id rather than an abbreviation; truncating it is your job.
 
-That pattern — a field that is empty until you pay for it with a style — is the whole design. `vcs_info` runs before every prompt, so every field it fills is a cost paid several times a minute, and the defaults are set accordingly.
+That pattern (a field that is empty until you pay for it with a style) is the whole design. `vcs_info` runs before every prompt, so every field it fills is a cost paid several times a minute, and the defaults are set accordingly.
 
 ## Staged and unstaged
 
@@ -219,7 +219,7 @@ $ git commit -q -m "a local change"; vcs_info; print -r -- "[$vcs_info_msg_0_]"
 
 `check-for-changes` is the expensive style, and it is the one everybody turns on. With it enabled, `%c` expands to `stagedstr` when the index differs from HEAD and `%u` to `unstagedstr` when the working tree differs from the index; both are empty otherwise. Setting the two strings to a space and a symbol gives the familiar marker pair.
 
-Watch what the third command does, or rather does not do. Creating an untracked file changes nothing: the markers stay as they were. `git status --short` sees it — there is the question mark pair against `scratch.txt` — but `vcs_info` has no untracked field, because `check-for-changes` is defined in terms of the index and HEAD, and an untracked file is in neither. Committing clears both markers and leaves the untracked file exactly where it was.
+Watch what the third command does, or rather does not do. Creating an untracked file changes nothing: the markers stay as they were. `git status --short` sees it (there is the question mark pair against `scratch.txt`) but `vcs_info` has no untracked field, because `check-for-changes` is defined in terms of the index and HEAD, and an untracked file is in neither. Committing clears both markers and leaves the untracked file exactly where it was.
 
 This is the single most common complaint about `vcs_info`, and the manual's answer is the next section.
 
@@ -271,7 +271,7 @@ $ git merge --abort; git branch -q -D side; vcs_info; print -r -- "[$vcs_info_ms
 [main]
 ```
 
-When Git is in the middle of something, `vcs_info` switches from `formats` to `actionformats` — a second template, used only then, with one extra escape. `%a` is the name of the action, chosen by the backend from the state files it finds: `merge` here, and `rebase`, `rebase-i`, `rebase-m`, `am`, `am/rebase`, `bisect`, `cherry` and `cherry-or-revert` elsewhere.
+When Git is in the middle of something, `vcs_info` switches from `formats` to `actionformats`, a second template, used only then, with one extra escape. `%a` is the name of the action, chosen by the backend from the state files it finds: `merge` here, and `rebase`, `rebase-i`, `rebase-m`, `am`, `am/rebase`, `bisect`, `cherry` and `cherry-or-revert` elsewhere.
 
 Setting `formats` and leaving `actionformats` at its default is the mistake to avoid, because the default is the same unkeepable string the first section showed and your careful prompt will turn into something else at the worst moment. Set both or set neither.
 
@@ -305,9 +305,9 @@ exit 0
 
 `git symbolic-ref --short HEAD` is the direct question: what branch does HEAD point at? On a branch it answers with the name and exits zero.
 
-Detached, there is no answer, and the command says so in the strongest terms it has — a fatal error, exit status 128. That is correct and it is also inconvenient, which is what `-q` is for: with it the command prints nothing and exits 1, the ordinary way for a shell to say no. A prompt function that does not use `-q` writes a fatal error into your terminal every time you check out a tag.
+Detached, there is no answer, and the command says so in the strongest terms it has: a fatal error, exit status 128. That is correct and it is also inconvenient, which is what `-q` is for: with it the command prints nothing and exits 1, the ordinary way for a shell to say no. A prompt function that does not use `-q` writes a fatal error into your terminal every time you check out a tag.
 
-The alternatives disagree politely. `git rev-parse --abbrev-ref HEAD` prints the word HEAD, which is a name rather than an error but is not a branch. Short status says there is no branch. And `vcs_info` names the tag, because its Git backend falls back to describing the commit — useful in a prompt, useless to a script that wanted a branch name. For a script, `symbolic-ref -q` is the one that answers the question asked; [[refs-and-storage]] is where symbolic refs themselves live.
+The alternatives disagree politely. `git rev-parse --abbrev-ref HEAD` prints the word HEAD, which is a name rather than an error but is not a branch. Short status says there is no branch. And `vcs_info` names the tag, because its Git backend falls back to describing the commit (useful in a prompt, useless to a script that wanted a branch name). For a script, `symbolic-ref -q` is the one that answers the question asked; [[refs-and-storage]] is where symbolic refs themselves live.
 
 ## Putting it in PROMPT
 
@@ -334,7 +334,7 @@ Three pieces. `prompt_subst` lets a prompt string contain parameter expansions t
 
 The last two commands are a trick for this lesson rather than something you would type: `print -P` applies prompt escapes like `%1~`, and the `(e)` expansion flag performs the parameter expansion that `prompt_subst` would have done at prompt time. Together they print exactly what the prompt would look like, which is how a lesson can show you a prompt without a terminal.
 
-Three lines of configuration and a hook, and the result is the same information the Bash prompt gave — branch, staged, unstaged, untracked — assembled by a different machine.
+Three lines of configuration and a hook, and the result is the same information the Bash prompt gave (branch, staged, unstaged, untracked) assembled by a different machine.
 
 ## What the manual says
 
@@ -379,7 +379,7 @@ $ MANWIDTH=78 man zshcontrib 2>/dev/null | col -bx | sed -n "/^       set-messag
 
 The loading instructions are two words, and the sentence after them is the design statement: it can be used in any existing prompt, because it does not require any specific prompt variables to be available. That is why it sets a plain parameter and leaves the rest to you.
 
-The entry for `check-for-changes` names the two escapes it enables and the two styles that supply their text, and admits which backends implement it — Git, Mercurial and Bazaar, the last two unstaged only.
+The entry for `check-for-changes` names the two escapes it enables and the two styles that supply their text, and admits which backends implement it: Git, Mercurial and Bazaar, the last two unstaged only.
 
 `actionformats` is defined as the list used when there is a special action going on, with an interactive rebase and a merge conflict as the examples.
 
@@ -396,7 +396,7 @@ goal: |
   Load `vcs_info` in a Zsh shell and record what it reports as you change the format and the tree. Write four files in the lab directory, not in the clone, each holding the message `vcs_info` set:
 
   - `branch.txt`: the branch alone;
-  - `where.txt`: the backend name, then the repository and the subdirectory separated by a slash, then the word `on` and the branch — recorded from inside `docs`;
+  - `where.txt`: the backend name, then the repository and the subdirectory separated by a slash, then the word `on` and the branch, recorded from inside `docs`;
   - `markers.txt`: the branch followed by the unstaged and staged escapes, with `core.txt` modified;
   - `staged.txt`: the same format once that modification is staged.
 
@@ -652,7 +652,7 @@ options:
   - text: "The prompt keeps your format, because `actionformats` only applies to an interactive rebase"
   - text: "The message becomes empty until the merge is finished"
 explain: |
-  `formats` and `actionformats` are two separate templates and `vcs_info` picks between them: the second whenever the backend finds an operation in progress. Leaving the second at its default means your prompt changes shape at exactly the moment you most want it readable — and the default is the backend name, the branch, the action and the change escapes wrapped in brackets and dashes. Set both. The only extra escape the second one has is `%a`, the action name, which the Git backend fills from the state files it finds: merge, bisect, am, and several spellings of rebase and cherry-pick.
+  `formats` and `actionformats` are two separate templates and `vcs_info` picks between them: the second whenever the backend finds an operation in progress. Leaving the second at its default means your prompt changes shape at exactly the moment you most want it readable, and the default is the backend name, the branch, the action and the change escapes wrapped in brackets and dashes. Set both. The only extra escape the second one has is `%a`, the action name, which the Git backend fills from the state files it finds: merge, bisect, am, and several spellings of rebase and cherry-pick.
 ```
 
 ```quiz
@@ -665,5 +665,5 @@ options:
   - text: "`-q` makes the command read the ref file directly instead of starting a full Git process"
   - text: "Without `-q` the command follows the symbolic ref recursively, which is slow on large repositories"
 explain: |
-  Checking out a tag or a commit leaves HEAD holding an object id rather than a reference to a branch, and the question the command was asked then has no answer. Its default way of saying so is a fatal error on standard error and status 128 — correct, and unusable in something that runs before every prompt. The quiet option turns that into silence and status 1, which is the ordinary shell convention for a question answered no. The alternatives answer different questions: `git rev-parse --abbrev-ref HEAD` prints the word HEAD, and `vcs_info` describes the commit instead.
+  Checking out a tag or a commit leaves HEAD holding an object id rather than a reference to a branch, and the question the command was asked then has no answer. Its default way of saying so is a fatal error on standard error and status 128. Correct, and unusable in something that runs before every prompt. The quiet option turns that into silence and status 1, which is the ordinary shell convention for a question answered no. The alternatives answer different questions: `git rev-parse --abbrev-ref HEAD` prints the word HEAD, and `vcs_info` describes the commit instead.
 ```

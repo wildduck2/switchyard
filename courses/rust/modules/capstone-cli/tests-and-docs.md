@@ -100,7 +100,7 @@ test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fini
 - `Doc-tests logq` is the examples in the library's doc comments, run as tests. There are no examples yet either.
 - The hash after each target's path is Cargo's name for that build of it, and differs from one machine to the next.
 - The `Run` of lesson 4 is generic over where it writes, which is what makes it testable: `Run::new(Vec::new())` collects the lines in memory instead of sending them to a terminal.
-- `LOG` is a byte string, because `&[u8]` is a `BufRead` — the same trait a `File` and standard input reach, so `read` takes it as it is.
+- `LOG` is a byte string, because `&[u8]` is a `BufRead`, the same trait a `File` and standard input reach, so `read` takes it as it is.
 - `over_the_log` returns the three things a test wants to know: what was printed, how many records were kept, and whether anything went wrong. Every test then reads like the spec: this filter over that log prints this.
 - `prints_the_records_it_keeps` covers three rules at once: the level filter keeps `warn` and above, the text line is the spec's, and the line that isn't a record is a failure, so the status would be 2.
 - `counts_without_printing_anything` is the `count` format's whole job: nothing on the way, the number at the end.
@@ -292,13 +292,13 @@ running 10 tests
 test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
 ```
 
-- A file in `tests/` is an integration test: its own crate, built into its own binary, which sees only the library's public interface — and, through an environment variable, the built command.
+- A file in `tests/` is an integration test: its own crate, built into its own binary, which sees only the library's public interface and, through an environment variable, the built command.
 - `env!("CARGO_BIN_EXE_logq")` is that variable, read at compile time: Cargo sets `CARGO_BIN_EXE_<name>` for every binary in the package when it builds a test, so the path is exactly the binary this test was built with. No `cargo install`, no guessing at `target/debug`, no extra crate.
 - `Command::new(path)` builds the run; `.args(args)` adds the options; the three `Stdio::piped()` calls say that the test wants to write the input and read both outputs.
 - `.env("LOGQ_FORMAT", value)` sets one variable and keeps the rest of the environment; `.env_remove` takes one away, which the other tests use so that a variable left over in a shell can't change what they see.
-- `spawn` starts it. `child.stdin.take()` takes the pipe out of the child, `write_all` fills it, and `drop(stdin)` closes it — which is what tells the program its input has ended. Without the drop, both sides would wait for the other.
+- `spawn` starts it. `child.stdin.take()` takes the pipe out of the child, `write_all` fills it, and `drop(stdin)` closes it, which is what tells the program its input has ended. Without the drop, both sides would wait for the other.
 - `wait_with_output` waits and collects everything: `stdout`, `stderr` and the status, in one `Output`.
-- `out`, `err` and `code` are three lines each so the tests below can say what they mean. `output.status.code()` is an `Option`, because a process can end without a status of its own — killed by a signal, say — and `Some(2)` is the spec's.
+- `out`, `err` and `code` are three lines each so the tests below can say what they mean. `output.status.code()` is an `Option`, because a process can end without a status of its own (killed by a signal, say), and `Some(2)` is the spec's.
 - `reads_standard_input_when_there_is_no_file` is the spec's default: no FILE means standard input. It checks the count and the first line, not all six, because the text format has its own test in the library.
 - `level_keeps_that_level_and_above` compares the whole output against a string with a `\` at the end of the first line, which is how a Rust string literal continues on the next line without a newline in it.
 - `a_time_range_is_counted` builds its arguments from two slices with `concat`, which is tidier than one long line.
@@ -405,7 +405,7 @@ all doctests ran in 0.28s; merged doctests compilation took 0.28s
 ```
 
 - The example goes in the doc comment, inside a fenced block. rustdoc compiles each one as its own tiny crate, with `logq` as a dependency, and runs it.
-- `use logq::record::{Level, Record};` is in the example because a doctest is a program on its own: it sees the crate from outside, the way a user of the library does. That's what makes a doctest worth more than a comment — it proves the public interface is enough to do the thing.
+- `use logq::record::{Level, Record};` is in the example because a doctest is a program on its own: it sees the crate from outside, the way a user of the library does. That's what makes a doctest worth more than a comment: it proves the public interface is enough to do the thing.
 - `unwrap` is fine here: a doctest that panics is a test that failed, and the point is the three `assert_eq!` lines below it.
 - `record.fields["ms"]` is a `BTreeMap`'s `Index`, which panics for a missing field. In an example it reads better than `get("ms").unwrap()`, and the field is right there in the line above.
 - The second example, on `Filter::matches`, shows both answers: a filter that keeps the record and one that doesn't. An example with only the happy path teaches half.
@@ -491,7 +491,7 @@ sidebar-items.js
 - `#![doc = include_str!("../README.md")]` reads the file at compile time and makes it part of the crate's documentation, right after the `//!` lines. One description, in two places it's needed: the repository's front page and `cargo doc`.
 - The Rust block in the README is now a doctest too, so the example on the front page can't rot: `cargo test --doc` runs 3 tests instead of 2, and the third is the README's.
 - The `console` block is left alone, because rustdoc only runs blocks it thinks are Rust. A block marked `console`, `text` or `sh` is shown and not run.
-- `cargo doc --no-deps` builds the pages for this crate alone — `target/doc/logq/index.html` and a folder per module — which is what `docs.rs` serves for a published crate.
+- `cargo doc --no-deps` builds the pages for this crate alone (`target/doc/logq/index.html` and a folder per module), which is what `docs.rs` serves for a published crate.
 
 ## Everything, together
 
@@ -524,7 +524,7 @@ $ wc -l src/*.rs tests/cli.rs README.md
 - Clippy with `-D warnings` and rustfmt are clean, over the tests as well: `--all-targets` is what makes Clippy look at `tests/cli.rs` and at the test modules.
 - 969 lines, of which 167 are the integration tests and 45 the README.
 
-The tool works, says what it does, and proves it. What's left is giving it away: a release build, the package's metadata, and `cargo publish` — which is lesson 6.
+The tool works, says what it does, and proves it. What's left is giving it away: a release build, the package's metadata, and `cargo publish`, which is lesson 6.
 
 ## Check yourself
 
@@ -622,7 +622,7 @@ hints:
   - "`Run::new(Vec::new())` is the whole trick for the unit tests: `run.out` is a `Vec<u8>`, so `String::from_utf8(run.out)` is what the run printed."
   - "`const LOG: &[u8] = br#\"…\"#;` is a raw byte string, and `&[u8]` is already a `BufRead`, so it can be passed to `read` as it is."
   - "`Command::new(env!(\"CARGO_BIN_EXE_logq\"))` is the binary Cargo built for this test. `env!` reads the variable at compile time, so there's nothing to set up."
-  - "`.stdin(Stdio::piped())`, then `child.stdin.take()`, `write_all` and `drop` — the drop is what tells the program its input has ended."
+  - "`.stdin(Stdio::piped())`, then `child.stdin.take()`, `write_all` and `drop`. The drop is what tells the program its input has ended."
   - "`child.wait_with_output()` gives an `Output` with `stdout`, `stderr` and `status`. `output.status.code()` is an `Option<i32>`, so the assertion is against `Some(2)`."
   - "`.env_remove(\"LOGQ_FORMAT\")` in the helper keeps a variable left over in a shell from changing what the tests see."
 folder: /home/learner/lab/logq
@@ -898,7 +898,7 @@ title: The docs, and a README that is a test
 goal: |
   `~/lab/logq` has no README, and nothing checks that its public items are documented. Both, and an example that can't rot.
 
-  - `#![warn(missing_docs)]` at the top of `src/lib.rs`. With the project's `-D warnings` it finds ten items — `Level`'s five variants and `Record`'s five fields — and each one gets a line saying what it's for.
+  - `#![warn(missing_docs)]` at the top of `src/lib.rs`. With the project's `-D warnings` it finds ten items (`Level`'s five variants and `Record`'s five fields) and each one gets a line saying what it's for.
   - An example in the doc comment on `Record::parse` and another on `Filter::matches`, each one a program of its own that uses the crate from outside, with assertions rather than printed output. `Filter::matches` shows a filter that keeps the record and one that doesn't.
   - `README.md` with the tool's name, a `console` block of a real run, and `## Usage`, `## Options` and `## Exit codes` sections, then a Rust example of the library.
   - `#![doc = include_str!("../README.md")]` so the README is the crate's front page, which makes its Rust block a doctest too: `cargo test --doc` runs three.

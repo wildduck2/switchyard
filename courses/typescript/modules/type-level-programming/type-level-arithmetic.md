@@ -1,7 +1,7 @@
 ---
 id: type-level-arithmetic
 title: "Type-level arithmetic"
-summary: "TypeScript's type system has no `+` on number literals, yet you can still add, subtract and count at the type level — by representing a number as the *length* of a tuple, building a tuple of that length by tail recursion, and reading lengths back with the `[\"length\"]` indexed access. This lesson builds the counting primitive, derives `Add` by concatenating two tuples and `Subtract` by pattern-matching one tuple off the front of another, confirms each result with the error probe, and then runs straight into the hard wall every tuple counter shares: the `TS2589` depth cap at a length of 1000."
+summary: "TypeScript's type system has no `+` on number literals, yet you can still add, subtract and count at the type level, by representing a number as the *length* of a tuple, building a tuple of that length by tail recursion, and reading lengths back with the `[\"length\"]` indexed access. This lesson builds the counting primitive, derives `Add` by concatenating two tuples and `Subtract` by pattern-matching one tuple off the front of another, confirms each result with the error probe, and then runs straight into the hard wall every tuple counter shares: the `TS2589` depth cap at a length of 1000."
 minutes: 27
 objectives:
   - "Represent a number as the length of a tuple, read back with `T[\"length\"]`"
@@ -18,7 +18,7 @@ resources:
   - title: "TypeScript 4.0 release notes: Variadic Tuple Types"
     url: https://www.typescriptlang.org/docs/handbook/release-notes/typescript-4-0.html#variadic-tuple-types
     kind: reference
-    note: "`[...A, ...B]` — the tuple spread that `Add` uses to concatenate — arrived here. The lesson's addition is a spread followed by a length lookup."
+    note: "`[...A, ...B]` (the tuple spread that `Add` uses to concatenate) arrived here. The lesson's addition is a spread followed by a length lookup."
   - title: "TypeScript 4.5 release notes: Tail-recursion elimination on conditional types"
     url: https://www.typescriptlang.org/docs/handbook/release-notes/typescript-4-5.html#tail-recursion-elimination-on-conditional-types
     kind: reference
@@ -29,7 +29,7 @@ resources:
 
 You cannot add two number literals in the type system. There is no `2 + 3` that yields the type `5`; the `+` operator does not exist at the type level. What the type system *does* have is tuples, and a tuple knows its own length as a literal type. That one fact is the whole foundation of type-level arithmetic: **represent the number `N` as a tuple with `N` elements, and read the number back with `T["length"]`.**
 
-First, the counting primitive — a tail-recursive type that builds a tuple of `N` elements by appending one at a time until its length reaches `N`:
+First, the counting primitive, a tail-recursive type that builds a tuple of `N` elements by appending one at a time until its length reaches `N`:
 
 ```console runnable
 $ mkdir -p ~/lab/type-level-programming
@@ -72,7 +72,7 @@ $ tsc --noEmit add.ts
 add.ts(8,7): error TS2322: Type '99' is not assignable to type '5'.
 ```
 
-The error probe reports it: `Add<2, 3>` is `5`. The concatenation `[...BuildTuple<2>, ...BuildTuple<3>]` is a five-element tuple, and its `["length"]` is the literal `5`. There is no addition happening anywhere — only tuple building and a length lookup — but the result is exactly addition. Larger operands work the same way, and you can read the value back at runtime because the length is a real number literal:
+The error probe reports it: `Add<2, 3>` is `5`. The concatenation `[...BuildTuple<2>, ...BuildTuple<3>]` is a five-element tuple, and its `["length"]` is the literal `5`. There is no addition happening anywhere, only tuple building and a length lookup, but the result is exactly addition. Larger operands work the same way, and you can read the value back at runtime because the length is a real number literal:
 
 ```console runnable
 $ cat > add2.ts <<'EOF'
@@ -107,7 +107,7 @@ explain: "Type-level arithmetic encodes a number as the length of a tuple. Build
 
 ## Subtraction is pattern-matching off the front
 
-Subtraction reverses the idea. To compute `A - B`, build a tuple of length `A`, then use a conditional type with `infer` to match `B`-many elements off the front and capture the rest — the rest's length is the difference:
+Subtraction reverses the idea. To compute `A - B`, build a tuple of length `A`, then use a conditional type with `infer` to match `B`-many elements off the front and capture the rest. The rest's length is the difference:
 
 ```console runnable
 $ cat > sub.ts <<'EOF'
@@ -143,7 +143,7 @@ $ tsc --noEmit sub2.ts
 sub2.ts(6,7): error TS2322: Type '7' is not assignable to type '6'.
 ```
 
-The probe confirms it: the expected type is `6`. You now have the three operations — count, add, subtract — that most type-level arithmetic is built from. Multiplication is repeated addition, comparison is "can I subtract without going negative," and so on, each one more recursion stacked on these primitives.
+The probe confirms it: the expected type is `6`. You now have the three operations (count, add, subtract) that most type-level arithmetic is built from. Multiplication is repeated addition, comparison is "can I subtract without going negative," and so on, each one more recursion stacked on these primitives.
 
 ## The hard wall: TS2589
 
@@ -162,7 +162,7 @@ $ tsc --noEmit cap.ts
 cap.ts(4,12): error TS2589: Type instantiation is excessively deep and possibly infinite.
 ```
 
-`TS2589` is the compiler refusing to recurse further — the same safety limit covered in depth in [[recursive-and-variadic-types]]. For arithmetic it means every operand must stay under the cap: `Add<A, B>` needs `A` and `B` each below 1000 just to build their tuples, and an operation that recurses *per unit* rather than per operand (a naive multiply) blows the cap at far smaller numbers. Back the count off by one and it is fine — 999 builds cleanly — but the lesson is that tuple arithmetic is **bounded**. It is exact for small numbers and simply unavailable for large ones.
+`TS2589` is the compiler refusing to recurse further, the same safety limit covered in depth in [[recursive-and-variadic-types]]. For arithmetic it means every operand must stay under the cap: `Add<A, B>` needs `A` and `B` each below 1000 just to build their tuples, and an operation that recurses *per unit* rather than per operand (a naive multiply) blows the cap at far smaller numbers. Back the count off by one and it is fine: 999 builds cleanly, but the lesson is that tuple arithmetic is **bounded**. It is exact for small numbers and simply unavailable for large ones.
 
 ```quiz
 id: tla-cap
@@ -173,11 +173,11 @@ options:
   - "Large number literals are not valid TypeScript types"
   - "The arithmetic is wrong above 255 and the compiler detects the overflow"
   - "`[\"length\"]` returns `number` instead of a literal above 1000"
-explain: "Building a tuple of length `N` takes `N` levels of recursive instantiation. The compiler's depth cap (`TS2589`) stops that around 1000, so tuple arithmetic is exact only for small operands. There is no overflow and no wrong answer — the computation is refused, not mis-evaluated."
+explain: "Building a tuple of length `N` takes `N` levels of recursive instantiation. The compiler's depth cap (`TS2589`) stops that around 1000, so tuple arithmetic is exact only for small operands. There is no overflow and no wrong answer. The computation is refused, not mis-evaluated."
 ```
 
 ```mistakes
-- **Reaching for type-level arithmetic when a runtime number would do.** If you only need the sum at runtime, write `a + b`. Tuple arithmetic exists to make the *type* of a value depend on a count — a fixed-length tuple, a padded string — not to replace ordinary math.
+- **Reaching for type-level arithmetic when a runtime number would do.** If you only need the sum at runtime, write `a + b`. Tuple arithmetic exists to make the *type* of a value depend on a count (a fixed-length tuple, a padded string) not to replace ordinary math.
 - **Forgetting the operand cap.** `Add<900, 900>` fails because each operand must first be built as a tuple, and 900 is already most of the way to the limit. Design type-level counts to stay in the low hundreds.
 - **Writing a non-tail counter.** `[unknown, ...BuildTuple<...>]` wraps the recursive call and forfeits tail-recursion elimination, so it hits `TS2589` near 50 instead of 1000. Keep the recursive call the whole branch and thread the accumulator.
 - **Expecting negative or fractional results.** Tuples have non-negative integer lengths. `Subtract<4, 10>` cannot build a negative-length tuple; the pattern fails to match and the type falls through to `never`. Model only the number range tuples can represent.

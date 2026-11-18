@@ -1,7 +1,7 @@
 ---
 id: distributive-conditionals
 title: "Distributive conditionals"
-summary: "When the type you test in a conditional is a bare type parameter and you hand it a union, the conditional does not run once on the whole union — it runs once per member and unions the results. So `ToArray<string | number>` is `string[] | number[]`, not `(string | number)[]`. This behaviour, called distribution, is the engine behind `Exclude` and `Extract`, and it is also a trap when you did not want it. This lesson watches a conditional distribute, turns distribution off by wrapping both sides in a one-tuple, and meets the two edge cases every TypeScript user eventually hits: `never` and `boolean`."
+summary: "When the type you test in a conditional is a bare type parameter and you hand it a union, the conditional does not run once on the whole union. It runs once per member and unions the results. So `ToArray<string | number>` is `string[] | number[]`, not `(string | number)[]`. This behaviour, called distribution, is the engine behind `Exclude` and `Extract`, and it is also a trap when you did not want it. This lesson watches a conditional distribute, turns distribution off by wrapping both sides in a one-tuple, and meets the two edge cases every TypeScript user eventually hits: `never` and `boolean`."
 minutes: 26
 objectives:
   - "Explain that a conditional over a naked type parameter distributes across a union"
@@ -27,7 +27,7 @@ resources:
 
 ## One test per member
 
-A conditional whose checked type is a **bare type parameter** — just `T`, not `T[]` or `[T]` — behaves specially when `T` is a union. Instead of testing the whole union at once, the compiler splits the union apart, applies the conditional to each member separately, and joins the results back into a union. That splitting is called **distribution**.
+A conditional whose checked type is a **bare type parameter** (just `T`, not `T[]` or `[T]`) behaves specially when `T` is a union. Instead of testing the whole union at once, the compiler splits the union apart, applies the conditional to each member separately, and joins the results back into a union. That splitting is called **distribution**.
 
 Watch it. `ToArray<T>` wraps a type in an array; feed it a union:
 
@@ -45,15 +45,15 @@ $ tsc --noEmit dist.ts
 dist.ts(2,7): error TS2322: Type 'number' is not assignable to type 'string[] | number[]'.
 ```
 
-The result is `string[] | number[]`, not `(string | number)[]`. The compiler ran `ToArray` on `string` to get `string[]`, ran it on `number` to get `number[]`, and unioned them. The condition `T extends unknown` is always true — `unknown` accepts everything — so this conditional does nothing but *distribute*; its only job is to split the union. That "do-nothing conditional to trigger distribution" is a common idiom.
+The result is `string[] | number[]`, not `(string | number)[]`. The compiler ran `ToArray` on `string` to get `string[]`, ran it on `number` to get `number[]`, and unioned them. The condition `T extends unknown` is always true (`unknown` accepts everything), so this conditional does nothing but *distribute*; its only job is to split the union. That "do-nothing conditional to trigger distribution" is a common idiom.
 
 ```quiz
 id: dc-result
 question: "With `type ToArray<T> = T extends unknown ? T[] : never`, what is `ToArray<string | number>`?"
 options:
-  - text: "`string[] | number[]` — the conditional runs on each member and the results are unioned"
+  - text: "`string[] | number[]`: the conditional runs on each member and the results are unioned"
     correct: true
-  - "`(string | number)[]` — the whole union is wrapped once"
+  - "`(string | number)[]`: the whole union is wrapped once"
   - "`string[] & number[]`"
   - "`unknown[]`"
 explain: "Because `T` is a bare type parameter, the conditional distributes over the union: it produces `string[]` from `string` and `number[]` from `number`, then unions them into `string[] | number[]`."
@@ -73,7 +73,7 @@ $ tsc --noEmit wrap.ts
 wrap.ts(2,7): error TS2322: Type 'number' is not assignable to type '(string | number)[]'.
 ```
 
-Now the result is `(string | number)[]` — the whole union wrapped once. The only change was `[T] extends [unknown]` instead of `T extends unknown`. The one-tuple is the standard way to say "test this union as a single type, do not split it." Reach for it whenever distribution would give the wrong answer, which happens most often when you are comparing a union against another union.
+Now the result is `(string | number)[]`, the whole union wrapped once. The only change was `[T] extends [unknown]` instead of `T extends unknown`. The one-tuple is the standard way to say "test this union as a single type, do not split it." Reach for it whenever distribution would give the wrong answer, which happens most often when you are comparing a union against another union.
 
 ## The never edge case
 
@@ -93,7 +93,7 @@ empty.ts(2,7): error TS2322: Type '1' is not assignable to type 'never'.
 
 ## The boolean edge case
 
-`boolean` is secretly a union — `true | false` — so a conditional over a bare `boolean` distributes into two branches and unions the answers:
+`boolean` is secretly a union, `true | false`, so a conditional over a bare `boolean` distributes into two branches and unions the answers:
 
 ```console runnable
 $ cat > bool.ts <<'EOF'
@@ -105,7 +105,7 @@ $ tsc --noEmit bool.ts
 bool.ts(2,7): error TS2322: Type '1' is not assignable to type '"n" | "y"'.
 ```
 
-`IsTrue<boolean>` is `"n" | "y"`, not one or the other. The compiler tested `true` (giving `"y"`) and `false` (giving `"n"`) and unioned them. If you meant to ask "is this type exactly `boolean`?", distribution defeats you — wrap it in `[T] extends [true]` to test the whole thing at once.
+`IsTrue<boolean>` is `"n" | "y"`, not one or the other. The compiler tested `true` (giving `"y"`) and `false` (giving `"n"`) and unioned them. If you meant to ask "is this type exactly `boolean`?", distribution defeats you. Wrap it in `[T] extends [true]` to test the whole thing at once.
 
 ## Exclude is just distribution
 

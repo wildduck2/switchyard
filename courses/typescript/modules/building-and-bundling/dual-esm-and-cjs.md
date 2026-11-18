@@ -1,7 +1,7 @@
 ---
 id: dual-esm-and-cjs
 title: "Dual ESM and CJS"
-summary: "Some consumers `import` your package and some `require` it, and a library that wants to serve both ships its code twice — once as ES modules, once as CommonJS — from a single source. This lesson builds both formats by running `tsc` with two configs that differ only in `module`, reads the two very different outputs (`export function` versus `exports.add = add`), marks each output folder with its own `package.json` type, and wires up the `exports` map whose `import`, `require`, and `types` conditions send each consumer to the right file. It ends on the dual-package hazard — the reason to reach for this only when you truly need it."
+summary: "Some consumers `import` your package and some `require` it, and a library that wants to serve both ships its code twice (once as ES modules, once as CommonJS) from a single source. This lesson builds both formats by running `tsc` with two configs that differ only in `module`, reads the two very different outputs (`export function` versus `exports.add = add`), marks each output folder with its own `package.json` type, and wires up the `exports` map whose `import`, `require`, and `types` conditions send each consumer to the right file. It ends on the dual-package hazard, the reason to reach for this only when you truly need it."
 minutes: 26
 objectives:
   - "Explain why a library might ship both ESM and CommonJS"
@@ -11,7 +11,7 @@ objectives:
   - "Route consumers with the `exports` map's `import`, `require`, and `types` conditions"
   - "Weigh the dual-package hazard before shipping two formats"
 sources:
-  - title: "Node.js: Packages — Conditional exports"
+  - title: "Node.js: Packages (Conditional exports)"
     url: https://nodejs.org/api/packages.html#conditional-exports
   - title: "Node.js: Dual CommonJS/ES module packages"
     url: https://nodejs.org/api/packages.html#dual-commonjses-module-packages
@@ -21,7 +21,7 @@ resources:
   - title: "Node.js: Determining module system"
     url: https://nodejs.org/api/packages.html#determining-module-system
     kind: docs
-    note: "How Node decides whether a `.js` file is ESM or CJS — the nearest `package.json` `type` field — which is why each output folder here gets its own."
+    note: "How Node decides whether a `.js` file is ESM or CJS (the nearest `package.json` `type` field), which is why each output folder here gets its own."
   - title: "TSConfig reference: declaration"
     url: https://www.typescriptlang.org/tsconfig/#declaration
     kind: reference
@@ -32,7 +32,7 @@ resources:
 
 JavaScript has two module systems in active use. **ES modules** use `import` and `export` and are the standard; **CommonJS** uses `require` and `module.exports` and is what Node ran for a decade. Most new code is ESM, but a great deal of installed code still `require`s its dependencies. A library author who wants to be usable from both worlds has a choice: ship ESM only and leave CommonJS consumers out, or ship **both formats** from one source so either `import` or `require` works.
 
-Shipping both is more work and carries a real hazard, covered at the end — but when you need it, the mechanism is the same every time: compile the source twice with different `module` settings, put each build in its own folder, and let the `package.json` `exports` map hand each consumer the right one.
+Shipping both is more work and carries a real hazard, covered at the end, but when you need it, the mechanism is the same every time: compile the source twice with different `module` settings, put each build in its own folder, and let the `package.json` `exports` map hand each consumer the right one.
 
 ## Build it twice
 
@@ -83,7 +83,7 @@ $ cat > tsconfig.cjs.json <<'EOF'
 EOF
 ```
 
-Run each config in turn — `-p` points `tsc` at a named project file:
+Run each config in turn. `-p` points `tsc` at a named project file:
 
 ```console runnable
 $ tsc -p tsconfig.esm.json
@@ -122,11 +122,11 @@ The ESM build kept `export function`. The CommonJS build turned it into an assig
 id: dual-one-option
 question: "You build the same source twice to get ESM and CommonJS. Which compiler option differs between the two builds?"
 options:
-  - text: "`module` — `esnext` keeps import/export, `commonjs` rewrites to require/exports"
+  - text: "`module`: `esnext` keeps import/export, `commonjs` rewrites to require/exports"
     correct: true
-  - "`target` — one build targets ES5, the other ES2022"
-  - "`strict` — CommonJS needs it off"
-  - "`declaration` — only ESM can emit `.d.ts`"
+  - "`target`: one build targets ES5, the other ES2022"
+  - "`strict`: CommonJS needs it off"
+  - "`declaration`: only ESM can emit `.d.ts`"
 explain: "The format of the emitted modules is controlled by `module`. Set it to `esnext` for ES modules and `commonjs` for CommonJS, keep everything else the same, and point each build at its own `outDir`."
 ```
 
@@ -181,7 +181,7 @@ One `import`, one `require`, both reaching the same function through the format 
 id: dual-exports-conditions
 question: "In the `exports` map, what decides whether a consumer gets `dist/esm/index.js` or `dist/cjs/index.js`?"
 options:
-  - text: "The condition they match — `import` for an ESM `import`, `require` for a CommonJS `require`"
+  - text: "The condition they match: `import` for an ESM `import`, `require` for a CommonJS `require`"
     correct: true
   - "The alphabetical order of the file paths"
   - "The file extension the consumer asks for"
@@ -191,9 +191,9 @@ explain: "`exports` conditions route by how the package is loaded. An `import` s
 
 ## The dual-package hazard
 
-Shipping both formats has a subtle cost. If a single program ends up loading *both* your ESM build and your CommonJS build — say one dependency imports you and another requires you — it gets **two separate copies** of your module, with two separate sets of state. Any module-level variable, cache, or `instanceof` check now exists twice and the two do not agree. This is the **dual-package hazard**, and it is why dual publishing is something to do deliberately, not by default.
+Shipping both formats has a subtle cost. If a single program ends up loading *both* your ESM build and your CommonJS build (say one dependency imports you and another requires you), it gets **two separate copies** of your module, with two separate sets of state. Any module-level variable, cache, or `instanceof` check now exists twice and the two do not agree. This is the **dual-package hazard**, and it is why dual publishing is something to do deliberately, not by default.
 
-The honest modern advice: if you can, ship **ESM only** and let the ecosystem's shift to ES modules carry you. Reach for a dual build when you have real CommonJS consumers you cannot drop — and when you do, keep any shared state out of module scope so the two copies cannot diverge. [[publishing-a-package]] weighs this choice as part of preparing a real release.
+The honest modern advice: if you can, ship **ESM only** and let the ecosystem's shift to ES modules carry you. Reach for a dual build when you have real CommonJS consumers you cannot drop, and when you do, keep any shared state out of module scope so the two copies cannot diverge. [[publishing-a-package]] weighs this choice as part of preparing a real release.
 
 ```mistakes
 - **Forgetting the per-folder `package.json`.** Without `{ "type": "commonjs" }` in `dist/cjs`, Node reads those files as ESM (if the root is `type: module`) and the `require` build fails to load. Mark each output folder.

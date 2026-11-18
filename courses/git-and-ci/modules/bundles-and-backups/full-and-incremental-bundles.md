@@ -62,7 +62,7 @@ count: 0
 in-pack: 10
 ```
 
-`yard` is the repository as it stands: six entries on `main`, a `topic` branch that left after the third, and an annotated tag on the second. `old` is a copy somebody took home when `main` was only three entries long — three commits, ten objects, one pack, and no knowledge of anything since.
+`yard` is the repository as it stands: six entries on `main`, a `topic` branch that left after the third, and an annotated tag on the second. `old` is a copy somebody took home when `main` was only three entries long (three commits, ten objects, one pack, and no knowledge of anything since).
 
 That gap is the whole subject. A bundle can carry everything, in which case anyone can use it, or it can carry only what happened since some point, in which case it is smaller and only some repositories can use it. The second kind is where the interesting failures live, and `old` is the repository that will produce them.
 
@@ -94,9 +94,9 @@ $ ls -l all.bundle | awk "{ print \$5 }"
 
 `git bundle create <file> --all` writes a pack of every object reachable from every ref, with a header naming the refs. The arguments after the filename are given to `git rev-list`, which is why the command reads like a history query rather than a backup tool: whatever `rev-list` would walk is what you get.
 
-`git bundle verify` prints more than its name suggests. It names the refs — four of them here, because `--all` includes `HEAD` alongside the two branches and the tag — then the two lines that matter for planning: the bundle records a complete history, and the hash algorithm is sha1. A complete history means no prerequisites, which means any repository, including an empty one, can take this file.
+`git bundle verify` prints more than its name suggests. It names the refs (four of them here, because `--all` includes `HEAD` alongside the two branches and the tag), then the two lines that matter for planning: the bundle records a complete history, and the hash algorithm is sha1. A complete history means no prerequisites, which means any repository, including an empty one, can take this file.
 
-`git bundle list-heads` prints the ref list alone. It needs no repository and no prerequisites to be satisfied, which makes it the right command for *what is in this file* when you have only the file. Eighteen hundred-odd bytes for seven commits, three refs and the objects under them — a bundle is a pack with a text header, and it is as small as the pack.
+`git bundle list-heads` prints the ref list alone. It needs no repository and no prerequisites to be satisfied, which makes it the right command for *what is in this file* when you have only the file. Eighteen hundred-odd bytes for seven commits, three refs and the objects under them: a bundle is a pack with a text header, and it is as small as the pack.
 
 ## Only what happened since
 
@@ -122,9 +122,9 @@ $ ls -l inc.bundle | awk "{ print \$5 }"
 619
 ```
 
-Two commits of history, and the file is a third of the size. The arguments are an ordinary revision range, so `main~2..main` means *the commits reachable from main that are not reachable from main~2* — exactly what `git rev-list` would list.
+Two commits of history, and the file is a third of the size. The arguments are an ordinary revision range, so `main~2..main` means *the commits reachable from main that are not reachable from main~2*, exactly what `git rev-list` would list.
 
-Verify says two new things. The bundle contains one ref, `main`, pointing at the tip. And the bundle *requires* one ref: the object name of `main~2`, with no name beside it. That is a **prerequisite** — a commit the bundle does not contain and expects the receiving repository to have. It is the price of the smaller file, and the line to read before you carry one anywhere.
+Verify says two new things. The bundle contains one ref, `main`, pointing at the tip. And the bundle *requires* one ref: the object name of `main~2`, with no name beside it. That is a **prerequisite**: a commit the bundle does not contain and expects the receiving repository to have. It is the price of the smaller file, and the line to read before you carry one anywhere.
 
 ## The header says so
 
@@ -152,7 +152,7 @@ status 128
 
 The header is plain text, three lines of it here. The first names the format. The second starts with a minus sign, and that is the prerequisite: the object name, then the subject of the commit, so that a person reading the file can tell what is expected without a repository to hand. The third is the ref the bundle carries.
 
-Then the refusal. Run the same verify inside `old` and it fails: the repository lacks these prerequisite commits, the missing object name is listed, and the status is 1. Nothing was unpacked and nothing was damaged — verify is the question you ask *before* trying. The full bundle verifies happily in the same repository, because a complete history needs nothing, and the last command confirms the diagnosis from the other side: `git cat-file` in `old` cannot find that object at all.
+Then the refusal. Run the same verify inside `old` and it fails: the repository lacks these prerequisite commits, the missing object name is listed, and the status is 1. Nothing was unpacked and nothing was damaged: verify is the question you ask *before* trying. The full bundle verifies happily in the same repository, because a complete history needs nothing, and the last command confirms the diagnosis from the other side: `git cat-file` in `old` cannot find that object at all.
 
 That is the rule for incremental bundles, and it is the same rule as a fetch: history must join up. [[hosting-and-transports]] made a complete bundle as a backup; this is what it takes to make a small one and still be sure it will land.
 
@@ -179,7 +179,7 @@ $ git bundle list-heads weekall.bundle
 
 `--since` is a `rev-list` option like any other, and it produces a prerequisite of its own: the newest commit *before* the cutoff becomes the boundary, and the bundle requires it. A dated bundle is an incremental bundle with the boundary chosen by the calendar instead of by a revision.
 
-The second command shows the warning worth knowing about. With `--all`, every ref is a starting point, but `topic` has nothing after the cutoff, so there is no commit to carry for it — Git says the ref is excluded by the rev-list options and leaves it out. The bundle then holds `main` and `HEAD` and no `topic`, which is a quiet way to lose a branch from a backup. If a bundle is your backup, read what `list-heads` says is in it rather than what you meant to put in it.
+The second command shows the warning worth knowing about. With `--all`, every ref is a starting point, but `topic` has nothing after the cutoff, so there is no commit to carry for it: Git says the ref is excluded by the rev-list options and leaves it out. The bundle then holds `main` and `HEAD` and no `topic`, which is a quiet way to lose a branch from a backup. If a bundle is your backup, read what `list-heads` says is in it rather than what you meant to put in it.
 
 ## What the selectors take
 
@@ -198,7 +198,7 @@ $ git -C yard bundle create ../head.bundle HEAD; git bundle list-heads head.bund
 9bb9d2935ab5278f900b83e50fa41c5a11c4856f HEAD
 ```
 
-Four ways to choose, and the differences bite. `--tags` takes the tags and nothing else — one ref here. `--branches` takes the branches and nothing else: `main` and `topic`, no tag and no `HEAD`. A plain `main` takes that one ref. `HEAD` takes a bundle whose only ref is `HEAD`, which is what `git clone` reads to decide what to check out, and the reason `--all` includes it.
+Four ways to choose, and the differences bite. `--tags` takes the tags and nothing else (one ref here). `--branches` takes the branches and nothing else: `main` and `topic`, no tag and no `HEAD`. A plain `main` takes that one ref. `HEAD` takes a bundle whose only ref is `HEAD`, which is what `git clone` reads to decide what to check out, and the reason `--all` includes it.
 
 So `--all` is `--branches` plus `--tags` plus `HEAD`, and anything narrower is a decision you are making about what the other end will be able to do. A bundle of `--branches` alone clones, but with no tags; a bundle of `--tags` alone has no branch to check out.
 
@@ -233,11 +233,11 @@ Delta compression using up to 4 threads
 Compressing objects: 100% (14/14), done.
 ```
 
-Three creation options, and one rule that explains the first error. `--version=3` writes a version 3 header: a capability line, `@object-format=sha1`, between the format line and the refs. Version 2 has no room for capabilities, which is why version 3 exists — a repository hashing with sha256 can only be bundled this way — and here it costs twenty bytes. Verify reports the same complete history and the same algorithm either way.
+Three creation options, and one rule that explains the first error. `--version=3` writes a version 3 header: a capability line, `@object-format=sha1`, between the format line and the refs. Version 2 has no room for capabilities, which is why version 3 exists (a repository hashing with sha256 can only be bundled this way) and here it costs twenty bytes. Verify reports the same complete history and the same algorithm either way.
 
 Then the same option at the end of the line is rejected as an unrecognised argument. That is the rule: everything after the filename is handed to `git rev-list`, so an option that belongs to `git bundle` must come before the file it is making. The error comes from the revision parser, not from `git bundle`, which is why it reads the way it does.
 
-`-q` silences the writing. `--progress` does the opposite, and what it prints is the pack being built — enumerating, counting, compressing — the same phases a push reports from the far end, because it is the same pack-writing code. [[packs-and-performance]] is where those phases are taken apart; here they are a reminder of what a bundle is.
+`-q` silences the writing. `--progress` does the opposite, and what it prints is the pack being built (enumerating, counting, compressing), the same phases a push reports from the far end, because it is the same pack-writing code. [[packs-and-performance]] is where those phases are taken apart; here they are a reminder of what a bundle is.
 
 ## What each file costs
 
@@ -290,9 +290,9 @@ in-pack: 22
 
 Cut the bundle in half and verify still says it is okay. That is not a bug, it is the contract: `git bundle verify` reads the header and checks the prerequisites against the current repository. The pack is not read, so a file that was truncated mid-transfer, or an incomplete download, passes.
 
-The proof is the next command. Cloning from the truncated file fails with an early end-of-file, `index-pack` dies, and the transport reports the error — the same trio a cut-off fetch produces, because a bundle is read over the same machinery. The whole file clones without a word and arrives at entry 6.
+The proof is the next command. Cloning from the truncated file fails with an early end-of-file, `index-pack` dies, and the transport reports the error: the same trio a cut-off fetch produces, because a bundle is read over the same machinery. The whole file clones without a word and arrives at entry 6.
 
-So verify answers *will this bundle apply here*, and only a read of the pack answers *is this bundle intact*. For a backup you care about, record the size and a checksum beside it, and test a restore. [[maintenance-and-integrity]] is the module for that habit; here the lesson is narrower — the word okay from verify is about prerequisites, not about bytes.
+So verify answers *will this bundle apply here*, and only a read of the pack answers *is this bundle intact*. For a backup you care about, record the size and a checksum beside it, and test a restore. [[maintenance-and-integrity]] is the module for that habit; here the lesson is narrower: the word okay from verify is about prerequisites, not about bytes.
 
 ## Three refusals
 
@@ -323,7 +323,7 @@ $ ls *.bundle | wc -l
 
 A bundle with nothing in it is refused outright: `main..main` is an empty range, and rather than write a file that cannot be used, Git stops with status 128. A ref that does not exist is refused by `rev-list` before the bundle is started, with the ambiguous-argument message you get from any revision parser.
 
-And a file that is not a bundle is rejected by both readers with the same complaint — it does not look like a v2 or v3 bundle file — and a status of 1 rather than 128, because this is a bad input rather than a bad invocation. Note which readers those are: `verify` needed a repository and `list-heads` did not, and both got the same answer, because the complaint comes from reading the first line of the file. The count at the end is what the lesson actually produced — thirteen files, twelve of them bundles that `list-heads` will describe without a repository in sight.
+And a file that is not a bundle is rejected by both readers with the same complaint (it does not look like a v2 or v3 bundle file) and a status of 1 rather than 128, because this is a bad input rather than a bad invocation. Note which readers those are: `verify` needed a repository and `list-heads` did not, and both got the same answer, because the complaint comes from reading the first line of the file. The count at the end is what the lesson actually produced: thirteen files, twelve of them bundles that `list-heads` will describe without a repository in sight.
 
 ## Practice
 
@@ -375,7 +375,7 @@ title: Bundle two days and name what it needs
 goal: |
   `~/lab/bundles-and-backups/range` holds the same `yard`.
 
-  Bundle only the last two commits of `main` and then read the prerequisite out of the file twice over — once from `git bundle verify` and once from the header itself. Write four files in the lab directory:
+  Bundle only the last two commits of `main` and then read the prerequisite out of the file twice over: once from `git bundle verify` and once from the header itself. Write four files in the lab directory:
 
   - `commits.txt`: how many commits are in the range you bundled;
   - `refs.txt`: how many refs the bundle lists;
@@ -516,27 +516,27 @@ options:
   - text: "The bundle deletes that commit from the receiving repository when applied"
   - text: "It is the oldest commit the bundle carries"
 explain: |
-  Lines in the header that start with a minus sign are the prerequisites — the boundary of the range the bundle was made from. `git bundle verify` reports them as the refs the bundle requires, and a repository missing any of them refuses the bundle with a status of 1. A complete bundle, made with `--all` and no range, has no such lines.
+  Lines in the header that start with a minus sign are the prerequisites: the boundary of the range the bundle was made from. `git bundle verify` reports them as the refs the bundle requires, and a repository missing any of them refuses the bundle with a status of 1. A complete bundle, made with `--all` and no range, has no such lines.
 ```
 
 ```quiz
 id: fib-verify-scope
 question: "`git bundle verify` says a file is okay. What has it actually checked?"
 options:
-  - text: "The header: that the file looks like a bundle, and that every prerequisite is present in the repository you ran it in — the pack is never read, so a truncated bundle still passes"
+  - text: "The header: that the file looks like a bundle, and that every prerequisite is present in the repository you ran it in. The pack is never read, so a truncated bundle still passes"
     correct: true
   - text: "Every object in the pack, against its checksum"
   - text: "That the bundle can be cloned, by doing a dry-run clone into a temporary directory"
   - text: "Nothing beyond the file being readable"
 explain: |
-  Verify answers one question — will this bundle apply here — and it needs a repository to answer it, which is why `list-heads` exists for when you only have the file. Integrity is a separate question: cut a bundle short and verify still says okay, while a clone from the same file dies with an early end-of-file. Record a size and a checksum beside a backup, and test a restore.
+  Verify answers one question (will this bundle apply here) and it needs a repository to answer it, which is why `list-heads` exists for when you only have the file. Integrity is a separate question: cut a bundle short and verify still says okay, while a clone from the same file dies with an early end-of-file. Record a size and a checksum beside a backup, and test a restore.
 ```
 
 ```quiz
 id: fib-selectors
 question: "You bundle a repository with `--branches` instead of `--all`. What is missing from the file?"
 options:
-  - text: "The tags and `HEAD` — so a clone from it has the branches but no tags, and nothing recorded about which branch to check out"
+  - text: "The tags and `HEAD`, so a clone from it has the branches but no tags, and nothing recorded about which branch to check out"
     correct: true
   - text: "Nothing: `--branches` and `--all` are synonyms"
   - text: "The commit objects, which `--branches` replaces with prerequisites"
@@ -549,7 +549,7 @@ explain: |
 id: fib-dated-bundle
 question: "`git bundle create week.bundle --since=2026-09-04T12:00:00+00:00 --all` warns that a branch is excluded by the rev-list options. What happened, and why does it matter?"
 options:
-  - text: "That branch has no commits after the cutoff, so there was nothing to carry for it and the ref was left out — a backup made this way is missing a branch unless you check `list-heads`"
+  - text: "That branch has no commits after the cutoff, so there was nothing to carry for it and the ref was left out: a backup made this way is missing a branch unless you check `list-heads`"
     correct: true
   - text: "The branch was deleted from the repository by the bundle command"
   - text: "The branch is older than the bundle format supports"

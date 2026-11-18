@@ -1,7 +1,7 @@
 ---
 id: submodule-moves-removal-and-recovery
 title: "Moving, removing and recovering submodules"
-summary: "Three pieces of state make a submodule work, and every move or removal touches a different subset of them. A changed URL needs a sync, a changed path needs `git mv`, and a removal leaves a repository behind under `.git/modules` — which is a trap and, more often, a rescue."
+summary: "Three pieces of state make a submodule work, and every move or removal touches a different subset of them. A changed URL needs a sync, a changed path needs `git mv`, and a removal leaves a repository behind under `.git/modules`, which is a trap and, more often, a rescue."
 minutes: 95
 objectives:
   - "Fix a dependency whose server moved, with `.gitmodules` and `git submodule sync --recursive`"
@@ -77,7 +77,7 @@ Please make sure you have the correct access rights
 and the repository exists.
 ```
 
-The dependency's server is somewhere else now, and the checkout still points at where it used to be. Nothing is broken locally — the commits are all there — but it cannot fetch.
+The dependency's server is somewhere else now, and the checkout still points at where it used to be. Nothing is broken locally (the commits are all there), but it cannot fetch.
 
 ```console runnable
 $ git config set --file .gitmodules submodule.deps/yardlib.url ../store/yardlib.git
@@ -117,7 +117,7 @@ $ git commit -q -a -m "deps: yardlib moved to the store"
 
 Notice it fixed two places: `submodule.deps/yardlib.url` in `.git/config`, and `remote.origin.url` inside the submodule's own repository. Both were copies of the same original, and both were stale.
 
-The commit records the new URL for everybody else. They will each need their own `git submodule sync` — the commit cannot reach into their `.git/config`. [[hosting-and-transports]] has more on relative URLs, which are the way to avoid this problem entirely.
+The commit records the new URL for everybody else. They will each need their own `git submodule sync`: the commit cannot reach into their `.git/config`. [[hosting-and-transports]] has more on relative URLs, which are the way to avoid this problem entirely.
 
 ## The path moved
 
@@ -173,7 +173,7 @@ benchkit
 yardlib
 ```
 
-`git submodule deinit` is the opposite of `git submodule init`: it empties the working directory and removes the entry from `.git/config`. The gitlink is untouched and `.gitmodules` is untouched, so the submodule is still part of the project — this clone has simply stopped carrying it. The status goes back to `-`.
+`git submodule deinit` is the opposite of `git submodule init`: it empties the working directory and removes the entry from `.git/config`. The gitlink is untouched and `.gitmodules` is untouched, so the submodule is still part of the project. This clone has simply stopped carrying it. The status goes back to `-`.
 
 What it does **not** remove is `.git/modules/deps/benchkit`. The repository is still there.
 
@@ -212,7 +212,7 @@ $ git submodule status deps/benchkit
 -d45e941d78a3470d1e692d2ba354cb809a915f93 deps/benchkit
 ```
 
-A commit in the submodule that has not been pushed anywhere, and then the directory is gone — the thing that happens at the end of a long day with a careless `rm -rf`.
+A commit in the submodule that has not been pushed anywhere, and then the directory is gone: the thing that happens at the end of a long day with a careless `rm -rf`.
 
 The superproject reports the path as deleted and the submodule as uninitialised. It looks exactly like the work is gone.
 
@@ -238,9 +238,9 @@ $ git submodule status deps/benchkit
 
 It is not. `git submodule update --init` rebuilt the checkout from `.git/modules/deps/benchkit`, which `rm -rf deps/benchkit` never touched.
 
-The checkout comes back at the pin, detached, because that is what `update` does — so the first `git log` looks disappointing. Asking for `main` finds the commit, and switching to it brings the work back, with the superproject reporting `+` because the branch is ahead of the pin again.
+The checkout comes back at the pin, detached, because that is what `update` does, so the first `git log` looks disappointing. Asking for `main` finds the commit, and switching to it brings the work back, with the superproject reporting `+` because the branch is ahead of the pin again.
 
-This is the real reason for the `.git/modules` layout from the earlier lesson: a submodule's history is kept outside the directory people delete. A submodule whose repository still lives inside its own directory — an old layout, or a clone made by hand — loses everything in the same accident. [[undo-and-recovery]] covers the rest of the rescue toolkit.
+This is the real reason for the `.git/modules` layout from the earlier lesson: a submodule's history is kept outside the directory people delete. A submodule whose repository still lives inside its own directory (an old layout, or a clone made by hand) loses everything in the same accident. [[undo-and-recovery]] covers the rest of the rescue toolkit.
 
 ## Refusals worth reading
 
@@ -257,7 +257,7 @@ error: the following file has local modifications:
 (use --cached to keep the file, or -f to force removal)
 ```
 
-Both commands check first. The submodule is ahead of its pin, and neither `deinit` nor `rm` will throw that away without being told to. `local modifications` here means the submodule as a whole is not at its recorded commit — the dirty thing is the gitlink, not a file.
+Both commands check first. The submodule is ahead of its pin, and neither `deinit` nor `rm` will throw that away without being told to. `local modifications` here means the submodule as a whole is not at its recorded commit: the dirty thing is the gitlink, not a file.
 
 ## Removing it properly
 
@@ -329,7 +329,7 @@ $ git submodule status
  9a9474f7df1411afe04d5dce31b79cc845e090b0 vendor/yardlib (heads/main)
 ```
 
-And the working tree is clean, with nothing to commit — removing a submodule and adding the same commit back at the same path is, as far as the tree is concerned, no change at all.
+And the working tree is clean, with nothing to commit: removing a submodule and adding the same commit back at the same path is, as far as the tree is concerned, no change at all.
 
 ## Practice
 
@@ -509,7 +509,7 @@ options:
     correct: true
   - text: "`.git/modules/yardlib`, which is the basename."
   - text: "It has no directory until the next `git submodule update`."
-explain: "Name and path are different things that usually start out equal. `git mv` changes the path — in the index, in `.gitmodules` and on disk — and leaves the name alone, which is why the `.git` file still points at the old-looking directory. `git submodule add --name` is what chooses a name that differs from the start."
+explain: "Name and path are different things that usually start out equal. `git mv` changes the path (in the index, in `.gitmodules` and on disk) and leaves the name alone, which is why the `.git` file still points at the old-looking directory. `git submodule add --name` is what chooses a name that differs from the start."
 ```
 
 ```quiz
@@ -517,11 +517,11 @@ id: moves-deinit-keeps
 question: "What does `git submodule deinit <path>` leave in place?"
 options:
   - text: "Nothing; it is a complete removal."
-  - text: "The gitlink, the `.gitmodules` entry and the repository under `.git/modules` — only the checkout and the local config entry go."
+  - text: "The gitlink, the `.gitmodules` entry and the repository under `.git/modules`: only the checkout and the local config entry go."
     correct: true
   - text: "Only the `.gitmodules` entry."
   - text: "The checkout, but not the configuration."
-explain: "`deinit` is the exact opposite of `init`: it removes this clone's decision to carry the submodule, and the files that decision produced. The project still records the submodule, and the history is still on disk — which is why putting it back needs no network."
+explain: "`deinit` is the exact opposite of `init`: it removes this clone's decision to carry the submodule, and the files that decision produced. The project still records the submodule, and the history is still on disk, which is why putting it back needs no network."
 ```
 
 ```quiz
@@ -533,5 +533,5 @@ options:
     correct: true
   - text: "The URL is wrong."
   - text: "`.gitmodules` still has an entry for the path."
-explain: "`git rm` removes the gitlink and the `.gitmodules` section but never touches `.git/modules`, deliberately — that directory may hold unpushed commits. Adding the same name again finds it and stops. `--force` reuses it, `--name` sidesteps it, and `rm -rf` of that directory is the clean slate."
+explain: "`git rm` removes the gitlink and the `.gitmodules` section but never touches `.git/modules`, deliberately. That directory may hold unpushed commits. Adding the same name again finds it and stops. `--force` reuses it, `--name` sidesteps it, and `rm -rf` of that directory is the clean slate."
 ```

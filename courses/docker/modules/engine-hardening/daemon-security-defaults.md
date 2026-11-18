@@ -47,7 +47,7 @@ Other daemon settings with a security side have their own lessons: `userns-remap
 
 ## no-new-privileges for every container
 
-A setuid program runs with its owner's rights, not the caller's. An image that ships one — `sudo`, `su`, or a careless copy of a shell marked `chmod 4755` — hands any user inside the container a path to the file's owner, usually root:
+A setuid program runs with its owner's rights, not the caller's. An image that ships one (`sudo`, `su`, or a careless copy of a shell marked `chmod 4755`) hands any user inside the container a path to the file's owner, usually root:
 
 ```dockerfile
 FROM alpine:3.22
@@ -66,7 +66,7 @@ $ docker info -f '{{json .SecurityOptions}}'; cat /etc/docker/daemon.json
 }
 ```
 
-Merge the key in with `jq` — keeping the sandbox's socket and mirror, never replacing the file — and restart:
+Merge the key in with `jq` (keeping the sandbox's socket and mirror, never replacing the file) and restart:
 
 ```console runnable
 $ jq '. + {"no-new-privileges": true, "icc": false}' /etc/docker/daemon.json > /tmp/daemon.json && sudo cp /tmp/daemon.json /etc/docker/daemon.json && cat /etc/docker/daemon.json
@@ -108,7 +108,7 @@ services:
       - no-new-privileges:false
 ```
 
-The daemon's default is not part of a container's configuration. `docker inspect -f '{{.HostConfig.SecurityOpt}}'` shows `[]` for a container that asked for nothing and `[no-new-privileges=false]` only for one that opted out — in both the flag itself, never the daemon default. The real state is `NoNewPrivs` in the process's `/proc/<pid>/status`:
+The daemon's default is not part of a container's configuration. `docker inspect -f '{{.HostConfig.SecurityOpt}}'` shows `[]` for a container that asked for nothing and `[no-new-privileges=false]` only for one that opted out: in both the flag itself, never the daemon default. The real state is `NoNewPrivs` in the process's `/proc/<pid>/status`:
 
 ```console runnable
 $ docker run -d --name plain alpine:3.22 sleep 600 >/dev/null && docker run -d --name optout --security-opt no-new-privileges=false alpine:3.22 sleep 600 >/dev/null && for c in plain optout; do echo "$c $(docker inspect -f '{{.HostConfig.SecurityOpt}}' $c) nnp=$(docker exec $c awk '/^NoNewPrivs/{print $2}' /proc/1/status)"; done
@@ -211,7 +211,7 @@ $ docker run -d --name web -p 8081:80 nginx:alpine >/dev/null && docker port web
 80/tcp -> 127.0.0.1:8081
 ```
 
-The node reaches it on `127.0.0.1`, but nothing on the node's routable address does — so another container asking for the node's address is refused where, with the default `0.0.0.0`, it would have connected:
+The node reaches it on `127.0.0.1`, but nothing on the node's routable address does, so another container asking for the node's address is refused where, with the default `0.0.0.0`, it would have connected:
 
 ```console runnable
 $ wget -qO- -T 3 http://127.0.0.1:8081 | grep -o '<title>.*</title>'
@@ -246,7 +246,7 @@ In the sandbox, a port on `127.0.0.1` answers on the node but not in your browse
 
 ## A daemon-wide seccomp profile
 
-`"seccomp-profile"` replaces the profile every container gets. Start from Docker's own, an allowlist that denies by default — `SCMP_ACT_ERRNO` — and allows the calls ordinary programs need, then take away what your workloads never use. Download it and count the names it allows:
+`"seccomp-profile"` replaces the profile every container gets. Start from Docker's own, an allowlist that denies by default (`SCMP_ACT_ERRNO`) and allows the calls ordinary programs need, then take away what your workloads never use. Download it and count the names it allows:
 
 ```console runnable
 $ sudo mkdir -p /etc/docker/seccomp && cd /etc/docker/seccomp && sudo curl -fsSLo default.json https://raw.githubusercontent.com/moby/profiles/main/seccomp/default.json && jq '.defaultAction' default.json && jq '[.syscalls[].names[]] | length' default.json
@@ -254,7 +254,7 @@ $ sudo mkdir -p /etc/docker/seccomp && cd /etc/docker/seccomp && sudo curl -fsSL
 469
 ```
 
-Here `mkdir` goes, as in [[security]], only because the effect is easy to see — two names leave the allowlist:
+Here `mkdir` goes, as in [[security]], only because the effect is easy to see. Two names leave the allowlist:
 
 ```console runnable
 $ cd /etc/docker/seccomp && jq '(.syscalls[].names) -= ["mkdir", "mkdirat"]' default.json | sudo tee strict.json >/dev/null && jq '[.syscalls[].names[]] | length' strict.json && grep -c '"mkdir"' default.json strict.json
@@ -304,7 +304,7 @@ A container the profile does not fit chooses another one:
 | `seccomp=/path/profile.json` | that file |
 | `seccomp=unconfined` | none |
 
-`seccomp=builtin` is the fix for a container the daemon's profile breaks — it gets Docker's default, with `mkdir` back and the rest of the default's protections intact:
+`seccomp=builtin` is the fix for a container the daemon's profile breaks. It gets Docker's default, with `mkdir` back and the rest of the default's protections intact:
 
 ```console runnable
 $ docker run --rm --security-opt seccomp=builtin alpine:3.22 mkdir /tmp/x && echo builtin-made-dir
@@ -313,7 +313,7 @@ builtin-made-dir
 
 `--privileged` also runs without a profile, and `seccomp=unconfined` takes Docker's protection away entirely.
 
-A file of your own **replaces** the builtin profile; it does not add to it. That is why `docker info` warns about any non-builtin profile: a profile with `"defaultAction": "SCMP_ACT_ALLOW"` that blocks only a call or two hands back the forty-odd calls the default denies — `keyctl`, `add_key`, the kernel-module calls, and the rest. Derive yours from the default with `jq` so the allowlist stays intact.
+A file of your own **replaces** the builtin profile; it does not add to it. That is why `docker info` warns about any non-builtin profile: a profile with `"defaultAction": "SCMP_ACT_ALLOW"` that blocks only a call or two hands back the forty-odd calls the default denies (`keyctl`, `add_key`, the kernel-module calls, and the rest). Derive yours from the default with `jq` so the allowlist stays intact.
 
 The daemon reads the file once, when it starts, and parses those bytes into a filter each time a container starts. Two things can go wrong, at two different moments:
 
@@ -324,7 +324,7 @@ $ sudo sandbox-dockerd stop && sudo dockerd
 failed to start daemon: opening seccomp profile (/etc/docker/seccomp/nope.json) failed: open /etc/docker/seccomp/nope.json: no such file or directory
 ```
 
-- **Broken JSON** is read as bytes at startup, so the daemon comes up — then every container fails when those bytes are parsed:
+- **Broken JSON** is read as bytes at startup, so the daemon comes up, then every container fails when those bytes are parsed:
 
 ```console runnable
 $ docker run --rm alpine:3.22 echo hi

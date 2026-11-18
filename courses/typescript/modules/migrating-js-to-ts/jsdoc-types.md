@@ -1,7 +1,7 @@
 ---
 id: jsdoc-types
 title: "JSDoc types"
-summary: "You do not have to rename a file to type it. The compiler reads type information from JSDoc comments, so a `.js` file can gain real, enforced types while staying byte-for-byte runnable JavaScript — no build step, no syntax the engine rejects. This lesson types a function's parameters with `@param`, a variable with `@type`, and an object shape with `@typedef`/`@property`, watches `checkJs` enforce every one of them at the call site, quiets the implicit-`any` flood from the previous lesson, and emits a real `.d.ts` from the JSDoc to prove the types are the genuine article and not a weaker dialect."
+summary: "You do not have to rename a file to type it. The compiler reads type information from JSDoc comments, so a `.js` file can gain real, enforced types while staying byte-for-byte runnable JavaScript, no build step, no syntax the engine rejects. This lesson types a function's parameters with `@param`, a variable with `@type`, and an object shape with `@typedef`/`@property`, watches `checkJs` enforce every one of them at the call site, quiets the implicit-`any` flood from the previous lesson, and emits a real `.d.ts` from the JSDoc to prove the types are the genuine article and not a weaker dialect."
 minutes: 25
 objectives:
   - "Type function parameters and returns with `@param` and `@returns`"
@@ -20,7 +20,7 @@ resources:
   - title: "TypeScript Handbook: Creating .d.ts Files from .js files"
     url: https://www.typescriptlang.org/docs/handbook/declaration-files/dts-from-js.html
     kind: docs
-    note: "The workflow this lesson ends on — turning JSDoc-annotated JavaScript into shipped declaration files with `--declaration`, so a JS library can publish accurate types."
+    note: "The workflow this lesson ends on, turning JSDoc-annotated JavaScript into shipped declaration files with `--declaration`, so a JS library can publish accurate types."
   - title: "JSDoc: @typedef"
     url: https://jsdoc.app/tags-typedef.html
     kind: reference
@@ -29,9 +29,9 @@ resources:
 
 ## Types without changing the code
 
-A JSDoc comment is just a comment — `/** ... */` above a declaration. The JavaScript engine ignores it completely, so the file runs exactly as before. But the TypeScript compiler *reads* it, and the type tags inside become real types it enforces. That is the whole idea: you add types to JavaScript without writing any TypeScript syntax, so the file never stops being valid JavaScript and never needs a build step to run.
+A JSDoc comment is just a comment: `/** ... */` above a declaration. The JavaScript engine ignores it completely, so the file runs exactly as before. But the TypeScript compiler *reads* it, and the type tags inside become real types it enforces. That is the whole idea: you add types to JavaScript without writing any TypeScript syntax, so the file never stops being valid JavaScript and never needs a build step to run.
 
-This matters in a migration because it decouples two things that feel joined: *typing* your code and *renaming* it to `.ts`. With JSDoc you can type a `.js` file fully, catch bugs, get editor autocomplete — all while the file stays plain JavaScript that Node runs directly. The rename, when it comes, is then a formality.
+This matters in a migration because it decouples two things that feel joined: *typing* your code and *renaming* it to `.ts`. With JSDoc you can type a `.js` file fully, catch bugs, get editor autocomplete, all while the file stays plain JavaScript that Node runs directly. The rename, when it comes, is then a formality.
 
 Start with the untyped function from the last lesson, the one `checkJs` could not help because it had no parameter types:
 
@@ -56,14 +56,14 @@ console.log(area(3, "four"))
 EOF
 ```
 
-The `@param {number} width` lines give `width` and `height` real types, and `@returns {number}` types the result. Now the bug at the bottom — a string passed where a number belongs — is a type error the compiler can see:
+The `@param {number} width` lines give `width` and `height` real types, and `@returns {number}` types the result. Now the bug at the bottom (a string passed where a number belongs) is a type error the compiler can see:
 
 ```console
 $ tsc --allowJs --noEmit area.js
 area.js(12,21): error TS2345: Argument of type 'string' is not assignable to parameter of type 'number'.
 ```
 
-`TS2345` at the call site, from a `.js` file. The JSDoc did two jobs at once: it silenced the implicit-`any` errors those untyped parameters used to raise, *and* it turned `area(3, "four")` into the caught mistake it always was. Notice `checkJs` is not even set — `// @ts-check` opted the file in, exactly as the previous lesson showed.
+`TS2345` at the call site, from a `.js` file. The JSDoc did two jobs at once: it silenced the implicit-`any` errors those untyped parameters used to raise, *and* it turned `area(3, "four")` into the caught mistake it always was. Notice `checkJs` is not even set: `// @ts-check` opted the file in, exactly as the previous lesson showed.
 
 ```quiz
 id: jd-runnable
@@ -79,7 +79,7 @@ explain: "A JSDoc comment is a comment: the JavaScript engine skips it entirely,
 
 ## @type for variables, @typedef for shapes
 
-`@param` and `@returns` cover functions. For a variable, the tag is `@type`, written on the line above it. And when you need a named object shape — the JSDoc equivalent of an `interface` — you build it with `@typedef` and one `@property` line per member:
+`@param` and `@returns` cover functions. For a variable, the tag is `@type`, written on the line above it. And when you need a named object shape (the JSDoc equivalent of an `interface`), you build it with `@typedef` and one `@property` line per member:
 
 ```console runnable
 $ cat > shapes.js <<'EOF'
@@ -111,11 +111,11 @@ shapes.js(10,28): error TS2322: Type 'string' is not assignable to type 'number'
 shapes.js(17,19): error TS2741: Property 'age' is missing in type '{ name: string; }' but required in type 'User'.
 ```
 
-`TS2322` flags `age: "36"` — a string where the `User` typedef said `number`. `TS2741` flags the call `label({ name: "Grace" })` — an object missing the required `age` property. The `@typedef` created a reusable named type, and both the `@type` annotation and the `@param` referenced it by name, just as two `.ts` declarations would share an `interface`. This is a complete object shape, enforced everywhere it is used, defined entirely in comments.
+`TS2322` flags `age: "36"`: a string where the `User` typedef said `number`. `TS2741` flags the call `label({ name: "Grace" })`, an object missing the required `age` property. The `@typedef` created a reusable named type, and both the `@type` annotation and the `@param` referenced it by name, just as two `.ts` declarations would share an `interface`. This is a complete object shape, enforced everywhere it is used, defined entirely in comments.
 
 ## Quieting the flood
 
-Recall the implicit-`any` avalanche from the previous lesson — the untyped shopping cart that raised four errors the moment `checkJs` looked at it. JSDoc is the surgical fix: annotate the parameters and the growing array, and the noise disappears while the real checking stays on.
+Recall the implicit-`any` avalanche from the previous lesson: the untyped shopping cart that raised four errors the moment `checkJs` looked at it. JSDoc is the surgical fix: annotate the parameters and the growing array, and the noise disappears while the real checking stays on.
 
 ```console runnable
 $ cat > cart.js <<'EOF'
@@ -151,7 +151,7 @@ $ echo "exit $?"
 exit 0
 ```
 
-Silent. The `@type {Item[]}` gave the array a real element type, so `item.price` inside `reduce` is a `number` and `total` is a `number` — no implicit `any` anywhere. And it runs as the JavaScript it always was:
+Silent. The `@type {Item[]}` gave the array a real element type, so `item.price` inside `reduce` is a `number` and `total` is a `number`, no implicit `any` anywhere. And it runs as the JavaScript it always was:
 
 ```console runnable
 $ tsx cart.js
@@ -174,7 +174,7 @@ explain: "`@typedef {object} Name` declares the type and each `@property {T} fie
 
 ## Proof the types are real: emit a .d.ts
 
-It is fair to wonder whether JSDoc types are a weaker, second-class dialect. They are not — they are the same type system, parsed from a different place. The proof is that the compiler can generate a declaration file from JSDoc-annotated JavaScript, and the output is an ordinary `.d.ts`:
+It is fair to wonder whether JSDoc types are a weaker, second-class dialect. They are not. They are the same type system, parsed from a different place. The proof is that the compiler can generate a declaration file from JSDoc-annotated JavaScript, and the output is an ordinary `.d.ts`:
 
 ```console runnable
 $ cat > name.js <<'EOF'
@@ -199,12 +199,12 @@ $ cat name.d.ts
 export declare function fullName(first: string, last: string): string;
 ```
 
-The emitted `name.d.ts` has a fully typed signature — `fullName(first: string, last: string): string` — generated from nothing but the JSDoc. This is exactly how a JavaScript library ships accurate types to its TypeScript consumers without being rewritten: annotate with JSDoc, emit with `--declaration`, publish the `.d.ts`. The declaration-files story is the subject of [[declaration-files]]; here the point is narrower and settled — a type written in a comment is a real TypeScript type.
+The emitted `name.d.ts` has a fully typed signature (`fullName(first: string, last: string): string`) generated from nothing but the JSDoc. This is exactly how a JavaScript library ships accurate types to its TypeScript consumers without being rewritten: annotate with JSDoc, emit with `--declaration`, publish the `.d.ts`. The declaration-files story is the subject of [[declaration-files]]; here the point is narrower and settled: a type written in a comment is a real TypeScript type.
 
 ```mistakes
 - **Thinking JSDoc types are weaker than annotations.** They compile to the same types and emit the same `.d.ts`. Prefer `.ts` syntax when a file is already `.ts`, but in a `.js` file JSDoc is the full type system, not a lesser one.
 - **Writing `@param name {number}` instead of `@param {number} name`.** The type goes in braces *first*, then the parameter name. The reversed order is silently ignored and the parameter stays `any`.
-- **Expecting the comment to do anything at runtime.** JSDoc is erased-by-default — it is already just a comment. It changes what the compiler knows, never what the program does; a wrong `@type` is a compile error, not a runtime guard.
+- **Expecting the comment to do anything at runtime.** JSDoc is erased-by-default. It is already just a comment. It changes what the compiler knows, never what the program does; a wrong `@type` is a compile error, not a runtime guard.
 - **Forgetting `@typedef` members are `@property`, not `@param`.** `@param` is for function parameters. An object shape's fields are `@property` lines under the `@typedef`.
 ```
 
@@ -275,7 +275,7 @@ solution: |
 id: jd-typedef-shape
 title: Describe an object with @typedef
 goal: |
-  Still in `~/lab/migrating-js-to-ts/practice-jsdoc`, write two files, each with `// @ts-check`, a `@typedef {object} Point` with `@property {number} x` and `@property {number} y`, and a function `/** @param {Point} p */ function show(p) { return p.x + "," + p.y }`. In `point.js` the call is `show({ x: 1 })` — missing `y`; in `good.js` it is `show({ x: 1, y: 2 })`. Confirm `point.js` is caught as `TS2741` and `good.js` type-checks and runs.
+  Still in `~/lab/migrating-js-to-ts/practice-jsdoc`, write two files, each with `// @ts-check`, a `@typedef {object} Point` with `@property {number} x` and `@property {number} y`, and a function `/** @param {Point} p */ function show(p) { return p.x + "," + p.y }`. In `point.js` the call is `show({ x: 1 })`, missing `y`; in `good.js` it is `show({ x: 1, y: 2 })`. Confirm `point.js` is caught as `TS2741` and `good.js` type-checks and runs.
 
   Running `tsx good.js` must print:
 

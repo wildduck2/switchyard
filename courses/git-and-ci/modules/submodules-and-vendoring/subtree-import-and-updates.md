@@ -85,7 +85,7 @@ yardlib.md
 
 Three things happened. Git fetched the dependency, built a single commit holding its content (`Squashed 'vendor/yardlib/' content from commit 957bef7`), and merged that commit into the project under the prefix.
 
-Look at `git ls-tree`: `vendor/yardlib/yardlib.md` is a blob, like any other file. There is no mode `160000` anywhere, and no `.gitmodules` — the project simply has more files than it did.
+Look at `git ls-tree`: `vendor/yardlib/yardlib.md` is a blob, like any other file. There is no mode `160000` anywhere, and no `.gitmodules`. The project simply has more files than it did.
 
 ## Importing with the history
 
@@ -189,7 +189,7 @@ The gate is locked at nine.
 The side gate opens at six.
 ```
 
-`git subtree pull` fetches, squashes the new commits into one, and merges that under the prefix. The squash commit names the range it covers — `changes from 957bef7..521c3fc` — which is the record of what was taken and when.
+`git subtree pull` fetches, squashes the new commits into one, and merges that under the prefix. The squash commit names the range it covers: `changes from 957bef7..521c3fc`, which is the record of what was taken and when.
 
 `git subtree pull` finishes with a merge, so run from a terminal it stops to open an editor for the message. `GIT_MERGE_AUTOEDIT=no` in front of the command takes the default `Merge commit ...` subject, which is what is shown here; `-m` would name it yourself, as in [[advanced-git]].
 
@@ -229,7 +229,7 @@ $ git ls-tree fromtheyard
 100644 blob 4e57dccdb423f52fa4e1017ea3b5f9c4a6b2e513	yardlib.md
 ```
 
-`git subtree split` is the clever half of the tool. It walks the project's history, picks out every commit that touched the prefix, and builds a parallel history in which the prefix is the root — look at `git ls-tree`, there is no `vendor/yardlib/` any more, just `yardlib.md`.
+`git subtree split` is the clever half of the tool. It walks the project's history, picks out every commit that touched the prefix, and builds a parallel history in which the prefix is the root. Look at `git ls-tree`, there is no `vendor/yardlib/` any more, just `yardlib.md`.
 
 And it recognised the squash commits: the branch it produced sits on top of the dependency's real commits, rather than restarting from nothing. The commit that only touched `README.md` is not in it. The commit id it printed is the tip it created.
 
@@ -267,7 +267,7 @@ benchkit
 yardlib
 ```
 
-The project keeps one history, with both imports merged into it and the local work on top. [[monorepo-operations]] takes the same idea further — several projects in one repository, with tooling to keep them apart.
+The project keeps one history, with both imports merged into it and the local work on top. [[monorepo-operations]] takes the same idea further: several projects in one repository, with tooling to keep them apart.
 
 ## Subtree or submodule
 

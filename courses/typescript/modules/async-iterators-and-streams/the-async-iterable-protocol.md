@@ -1,7 +1,7 @@
 ---
 id: the-async-iterable-protocol
 title: "The async iterable protocol"
-summary: "Where a synchronous iterable carries `[Symbol.iterator]`, an *asynchronous* iterable carries `[Symbol.asyncIterator]` — one method that returns an async iterator whose `next()` hands back a `Promise` of `{ value, done }` instead of the plain object. This lesson writes that method by hand, drives it with `for await...of`, confirms that async generators and web `ReadableStream`s already carry it while an array and a number do not, and reads the one error a missing method gives: `TS2504` at compile time."
+summary: "Where a synchronous iterable carries `[Symbol.iterator]`, an *asynchronous* iterable carries `[Symbol.asyncIterator]`, one method that returns an async iterator whose `next()` hands back a `Promise` of `{ value, done }` instead of the plain object. This lesson writes that method by hand, drives it with `for await...of`, confirms that async generators and web `ReadableStream`s already carry it while an array and a number do not, and reads the one error a missing method gives: `TS2504` at compile time."
 minutes: 26
 objectives:
   - "State the one method a value needs to be async-iterable"
@@ -12,7 +12,7 @@ objectives:
 sources:
   - title: "MDN: Symbol.asyncIterator"
     url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Symbol/asyncIterator
-  - title: "MDN: Iteration protocols — the async iterator and async iterable protocols"
+  - title: "MDN: Iteration protocols (the async iterator and async iterable protocols)"
     url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Iteration_protocols#the_async_iterator_and_async_iterable_protocols
   - title: "TypeScript Handbook: Iterators and Generators"
     url: https://www.typescriptlang.org/docs/handbook/iterators-and-generators.html
@@ -29,9 +29,9 @@ resources:
 
 ## A sequence that arrives over time
 
-A synchronous iterable (the module [[iterators-and-generators]]) answers one question: *give me the next value, now.* But some sequences cannot answer *now* — lines read from a file, rows streamed from a database, messages arriving on a socket. Each next value is a `Promise`, settled whenever the data turns up. That is what an **async iterable** is for.
+A synchronous iterable (the module [[iterators-and-generators]]) answers one question: *give me the next value, now.* But some sequences cannot answer *now*: lines read from a file, rows streamed from a database, messages arriving on a socket. Each next value is a `Promise`, settled whenever the data turns up. That is what an **async iterable** is for.
 
-The contract mirrors the synchronous one exactly, shifted by one `Promise`. A value is async-iterable if it has a method keyed by the built-in symbol `Symbol.asyncIterator`. That method returns an **async iterator** — an object with a `next()` that returns a `Promise<IteratorResult<T>>` rather than a bare `IteratorResult<T>`. The consumer awaits each `next()`, reads `value`, and stops at `done: true`, just as before.
+The contract mirrors the synchronous one exactly, shifted by one `Promise`. A value is async-iterable if it has a method keyed by the built-in symbol `Symbol.asyncIterator`. That method returns an **async iterator**: an object with a `next()` that returns a `Promise<IteratorResult<T>>` rather than a bare `IteratorResult<T>`. The consumer awaits each `next()`, reads `value`, and stops at `done: true`, just as before.
 
 ## Writing one by hand
 
@@ -79,9 +79,9 @@ $ node ticker.ts
 3
 ```
 
-`for await (const n of ticker)` called `ticker[Symbol.asyncIterator]()`, then awaited each `next()` in turn — printing `1`, `2`, `3`, and stopping when `next()` resolved to `{ done: true }`. Two details carry the whole protocol: the method's return type is `AsyncIterator<number>`, and each `next()` returns a `Promise<IteratorResult<number>>`. Drop the `Promise` and you are back to a synchronous iterator; wrap it and you have the asynchronous one.
+`for await (const n of ticker)` called `ticker[Symbol.asyncIterator]()`, then awaited each `next()` in turn, printing `1`, `2`, `3`, and stopping when `next()` resolved to `{ done: true }`. Two details carry the whole protocol: the method's return type is `AsyncIterator<number>`, and each `next()` returns a `Promise<IteratorResult<number>>`. Drop the `Promise` and you are back to a synchronous iterator; wrap it and you have the asynchronous one.
 
-Note the class uses an explicit `this.max = max` assignment rather than a `constructor(private max: number)` parameter property — that keeps the file runnable under a bare `node ticker.ts`, which strips types but cannot synthesize a parameter property's hidden field.
+Note the class uses an explicit `this.max = max` assignment rather than a `constructor(private max: number)` parameter property. That keeps the file runnable under a bare `node ticker.ts`, which strips types but cannot synthesize a parameter property's hidden field.
 
 ```quiz
 id: aip-which-method
@@ -92,7 +92,7 @@ options:
   - "A `[Symbol.iterator]()` method that returns a synchronous iterator"
   - "A `.then()` method, so the value is a promise"
   - "A `.next()` method that returns a bare `{ value, done }` object"
-explain: "Async iterability is one method keyed by `Symbol.asyncIterator`, returning an async iterator. Its `next()` returns a *promise* of the result, which `for await...of` awaits each step. (A sync `[Symbol.iterator]` also works in `for await`, as a fallback — but the async method is the protocol this lesson is about.)"
+explain: "Async iterability is one method keyed by `Symbol.asyncIterator`, returning an async iterator. Its `next()` returns a *promise* of the result, which `for await...of` awaits each step. (A sync `[Symbol.iterator]` also works in `for await`, as a fallback, but the async method is the protocol this lesson is about.)"
 ```
 
 ## What carries the method
@@ -118,11 +118,11 @@ function
 function
 ```
 
-An async generator object (`gen()`) carries `[Symbol.asyncIterator]` — that is the next lesson. A plain array does **not**: its second line is `undefined`. But an array *does* carry the synchronous `[Symbol.iterator]` (third line, `function`), which is why `for await` can still consume it as a fallback. And a web `ReadableStream` carries `[Symbol.asyncIterator]` (fourth line) — streaming data is async-iterable, the subject of a later lesson. The `as any` on each line only silences the type checker so you can ask the raw runtime question.
+An async generator object (`gen()`) carries `[Symbol.asyncIterator]`. That is the next lesson. A plain array does **not**: its second line is `undefined`. But an array *does* carry the synchronous `[Symbol.iterator]` (third line, `function`), which is why `for await` can still consume it as a fallback. And a web `ReadableStream` carries `[Symbol.asyncIterator]` (fourth line). Streaming data is async-iterable, the subject of a later lesson. The `as any` on each line only silences the type checker so you can ask the raw runtime question.
 
 ## The error a missing method gives
 
-Point `for await...of` at a value that is neither async-iterable nor iterable — a number — and the compiler refuses:
+Point `for await...of` at a value that is neither async-iterable nor iterable, a number, and the compiler refuses:
 
 ```console runnable
 $ cat > err-noniter.ts <<'EOF'
@@ -145,18 +145,18 @@ err-noniter.ts(3,25): error TS2504: Type '42' must have a '[Symbol.asyncIterator
 id: aip-ts2504
 question: "`for await (const v of 42)` fails to compile with which error?"
 options:
-  - text: "`TS2504` — the type must have a `[Symbol.asyncIterator]()` method that returns an async iterator"
+  - text: "`TS2504`: the type must have a `[Symbol.asyncIterator]()` method that returns an async iterator"
     correct: true
-  - "`TS2488` — the type must have a `[Symbol.iterator]()` method"
-  - "`TS2322` — type mismatch"
+  - "`TS2488`: the type must have a `[Symbol.iterator]()` method"
+  - "`TS2322`: type mismatch"
   - "No error; any value can follow `for await`"
 explain: "`TS2504` is the async-iteration counterpart of `TS2488`. It says the value needs `[Symbol.asyncIterator]` (or a sync `[Symbol.iterator]` fallback). A number has neither. `TS2488` is the error the *synchronous* `for...of` gives."
 ```
 
 ```mistakes
-- **Returning a bare `{ value, done }` from an async iterator's `next()`.** An async iterator's `next()` must return a `Promise<IteratorResult<T>>`. Returning the plain object makes it a *synchronous* iterator — valid, but not the async protocol.
+- **Returning a bare `{ value, done }` from an async iterator's `next()`.** An async iterator's `next()` must return a `Promise<IteratorResult<T>>`. Returning the plain object makes it a *synchronous* iterator. Valid, but not the async protocol.
 - **Confusing a promise with an async iterable.** A `Promise<T[]>` resolves to a whole array at once; an `AsyncIterable<T>` yields values one at a time, each awaited. `await` a promise; `for await` an async iterable.
-- **Expecting an array to carry `[Symbol.asyncIterator]`.** It does not — only the synchronous `[Symbol.iterator]`. `for await` consumes an array through that sync fallback, not an async method.
+- **Expecting an array to carry `[Symbol.asyncIterator]`.** It does not: only the synchronous `[Symbol.iterator]`. `for await` consumes an array through that sync fallback, not an async method.
 - **Writing `[Symbol.asyncIterator]` as a string key.** The key is the symbol, in computed-property brackets `[Symbol.asyncIterator]()`. A method named `"Symbol.asyncIterator"` does nothing.
 ```
 
@@ -166,7 +166,7 @@ explain: "`TS2504` is the async-iteration counterpart of `TS2488`. It says the v
 id: aip-make-async-iterable
 title: Make a class async-iterable
 goal: |
-  Work in `~/lab/async-iterators-and-streams`. Write `pager.ts` with a class `Pager` that stores a private `pages: string[]` set in its constructor (use an explicit `this.pages = pages` assignment), and is async-iterable by giving it a `[Symbol.asyncIterator]()` method that returns an async iterator. The iterator's `next()` returns a `Promise<IteratorResult<string>>` — resolved with `{ value, done: false }` while pages remain, then `{ value: undefined, done: true }`.
+  Work in `~/lab/async-iterators-and-streams`. Write `pager.ts` with a class `Pager` that stores a private `pages: string[]` set in its constructor (use an explicit `this.pages = pages` assignment), and is async-iterable by giving it a `[Symbol.asyncIterator]()` method that returns an async iterator. The iterator's `next()` returns a `Promise<IteratorResult<string>>`, resolved with `{ value, done: false }` while pages remain, then `{ value: undefined, done: true }`.
 
   Construct a `Pager` over `["p1", "p2"]`, consume it with `for await...of`, and print each page on its own line:
 

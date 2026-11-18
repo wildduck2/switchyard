@@ -1,7 +1,7 @@
 ---
 id: remotes
 title: Remotes
-summary: "A remote is a name for another copy of the same repository. This lesson turns one person's repository into a shared one with git clone --bare, clones it twice over file://, and then uses those two clones to see exactly what git fetch, git pull --ff-only and git push -u each do — including the moment both sides have moved and a fast-forward is no longer possible."
+summary: "A remote is a name for another copy of the same repository. This lesson turns one person's repository into a shared one with git clone --bare, clones it twice over file://, and then uses those two clones to see exactly what git fetch, git pull --ff-only and git push -u each do, including the moment both sides have moved and a fast-forward is no longer possible."
 minutes: 55
 objectives:
   - "Create a shared copy of a repository with git clone --bare and say what it has instead of a working directory"
@@ -98,7 +98,7 @@ yard
 yard.git
 ```
 
-Both clones use a `file://` URL rather than a plain path. The difference matters: given a path on the same filesystem, Git takes a shortcut and hardlinks the object files instead of transferring them. A `file://` URL turns that off and makes Git talk to the other repository the way it would over SSH or HTTP — the same negotiation, the same pack transfer, the same output. For a lab on one machine, that is what you want to see.
+Both clones use a `file://` URL rather than a plain path. The difference matters: given a path on the same filesystem, Git takes a shortcut and hardlinks the object files instead of transferring them. A `file://` URL turns that off and makes Git talk to the other repository the way it would over SSH or HTTP: the same negotiation, the same pack transfer, the same output. For a lab on one machine, that is what you want to see.
 
 Two clones of the same bare repository is the whole model of distributed Git. `day` and `night` are two people's machines.
 
@@ -123,7 +123,7 @@ e709e20 Note the gate hour
 
 Three pieces of configuration came from the clone, and the rest of the lesson is about them.
 
-`git remote -v` prints the remote. Its name is `origin`, which is just the default name for the place you cloned from, and it has a URL for fetching and one for pushing — the same URL here, but they can differ.
+`git remote -v` prints the remote. Its name is `origin`, which is just the default name for the place you cloned from, and it has a URL for fetching and one for pushing (the same URL here, but they can differ).
 
 `git branch -vv` shows the local branch `main` with `[origin/main]` beside it. That is the upstream: the ref this branch compares itself against and the one `git push` and `git pull` use when you give them no arguments.
 
@@ -189,7 +189,7 @@ $ git diff --stat main origin/main
 
 `git fetch` downloads whatever the server has that you do not, and updates the remote-tracking refs. The line `e709e20..f2eaa2b main -> origin/main` is Git saying it moved `origin/main`, not `main`. Your branch and your working directory are untouched; a fetch cannot cost you anything.
 
-Now `git status -sb` says `[behind 1]`, and the two-dot range `main..origin/main` lists exactly what is on the other side and not yours: the delivery window commit. `git diff --stat main origin/main` shows the file it changed. This is the habit worth building — fetch, look, then decide.
+Now `git status -sb` says `[behind 1]`, and the two-dot range `main..origin/main` lists exactly what is on the other side and not yours: the delivery window commit. `git diff --stat main origin/main` shows the file it changed. This is the habit worth building: fetch, look, then decide.
 
 ## Fast-forwarding
 
@@ -263,7 +263,7 @@ $ git -C ../yard.git branch -v
 * main    f2eaa2b Add the delivery window
 ```
 
-`git push -u origin cooling` pushes the branch and records the upstream in one step — `-u` is short for `--set-upstream`. The server reports `* [new branch]`, Git confirms `branch 'cooling' set up to track 'origin/cooling'`, and `git branch -vv` now shows the pairing. From here on, `git push` and `git pull` on `cooling` need no arguments.
+`git push -u origin cooling` pushes the branch and records the upstream in one step: `-u` is short for `--set-upstream`. The server reports `* [new branch]`, Git confirms `branch 'cooling' set up to track 'origin/cooling'`, and `git branch -vv` now shows the pairing. From here on, `git push` and `git pull` on `cooling` need no arguments.
 
 In the bare repository, `git branch -v` lists both branches. The server has no opinion about which of them matters.
 
@@ -315,7 +315,7 @@ fatal: Not possible to fast-forward, aborting.
 
 The night baker pushes a commit to `main`. The day baker, who has not fetched since, makes a commit of their own on `main`. Now each side has one commit the other does not, and neither branch is an ancestor of the other.
 
-`git pull --ff-only` fetches — the output shows `origin/main` moving — and then stops: `fatal: Not possible to fast-forward, aborting`. Nothing has been changed in the working directory, and the hint lists the two ways out.
+`git pull --ff-only` fetches (the output shows `origin/main` moving) and then stops: `fatal: Not possible to fast-forward, aborting`. Nothing has been changed in the working directory, and the hint lists the two ways out.
 
 ## Settling it
 
@@ -365,7 +365,7 @@ $ git -C yard log --oneline -1
 e709e20 Note the gate hour
 ```
 
-The bare repository has both branches and the merged `main`. The night clone is where it was: it has not fetched since its own push, so it has no idea any of this happened — and that is the normal state of a distributed system between fetches.
+The bare repository has both branches and the merged `main`. The night clone is where it was: it has not fetched since its own push, so it has no idea any of this happened, and that is the normal state of a distributed system between fetches.
 
 The original `yard` repository is still sitting on the first commit of all, with no remote and no idea the others exist. It was the source of the clone and nothing has pushed to it since.
 
@@ -551,7 +551,7 @@ title: Settle a divergence with a merge
 goal: |
   In `~/lab/remotes-and-collaboration/both-moved` the shared repository has a commit the `day` clone has not seen, and `day` has a commit of its own that has not been pushed. A fast-forward is not possible in either direction.
 
-  In `day`, bring the two together with a merge — not a rebase — and publish the result, so that the shared repository's `main` holds both commits and `day` reports that it agrees with its upstream.
+  In `day`, bring the two together with a merge, not a rebase, and publish the result, so that the shared repository's `main` holds both commits and `day` reports that it agrees with its upstream.
 hints:
   - 'git status -sb tells you how far ahead and behind you are.'
   - 'git merge origin/main merges what the fetch brought in.'

@@ -1,7 +1,7 @@
 ---
 id: web-frontends-and-hosted-options
 title: GitWeb, GitLab and hosted options
-summary: "A hosting service is five separate things stacked on one repository: a transport, a browser, an issue tracker, a review tool and an access list. Only the first is Git. This lesson takes the stack apart on one machine — it reads GitWeb's own page table and the files it reads, runs the command behind each of its pages, invents the review refs a service invents, presses the merge button by hand, and shows what a mirror of the repository does and does not carry."
+summary: "A hosting service is five separate things stacked on one repository: a transport, a browser, an issue tracker, a review tool and an access list. Only the first is Git. This lesson takes the stack apart on one machine: it reads GitWeb's own page table and the files it reads, runs the command behind each of its pages, invents the review refs a service invents, presses the merge button by hand, and shows what a mirror of the repository does and does not carry."
 minutes: 50
 objectives:
   - "Separate the five layers a hosting service offers and say which of them Git provides"
@@ -35,7 +35,7 @@ Paste a repository URL into a browser and you get a page with the commits on it,
 
 It is five separate things, and they come apart cleanly:
 
-- the **transport**, which moves objects and refs — SSH, HTTP, the Git protocol, a filesystem path;
+- the **transport**, which moves objects and refs: SSH, HTTP, the Git protocol, a filesystem path;
 - **browsing**, a program that reads the repository and renders pages;
 - **issues**, which are rows in the service's database and have nothing to do with the repository;
 - **review**, which is a comparison of two refs, plus comments that again live in the database;
@@ -72,7 +72,7 @@ objects
 refs
 ```
 
-One bare repository, and `git ls-remote` is the whole of what the transport exposes: a `HEAD`, two branches, a tag and the commit the tag points at. No issues, no reviews, no users, no description of what the project is — none of that is a ref, so none of it can come down a transport.
+One bare repository, and `git ls-remote` is the whole of what the transport exposes: a `HEAD`, two branches, a tag and the commit the tag points at. No issues, no reviews, no users, no description of what the project is: none of that is a ref, so none of it can come down a transport.
 
 Inside, the seven entries every bare repository has. Everything a front end knows comes from these, which is why any front end can read any repository.
 
@@ -139,9 +139,9 @@ BEGIN failed--compilation aborted.
 
 The table is the front end. Every page GitWeb can produce is a key in `%actions`, and the key is the `a=` parameter in the URL: `?p=yard.git;a=summary` is the summary page, `a=shortlog` the commit list, `a=blob_plain` a file as it is, `a=snapshot` a tarball, `a=atom` a feed. Thirty-two pages, and not one of them writes anything.
 
-`git instaweb` is the command that puts it in front of a repository — it writes a configuration for lighttpd, Apache or one of the others, points it at `gitweb.cgi`, and opens a browser. It needs one of those web servers installed, and GitWeb itself needs Perl's `CGI` module, which this machine does not have; that is what the last command says. On a host you would install the distribution's `gitweb` package, which brings the module with it, and serve `gitweb.cgi` as a CGI program the same way the previous two lessons served `git-http-backend`.
+`git instaweb` is the command that puts it in front of a repository: it writes a configuration for lighttpd, Apache or one of the others, points it at `gitweb.cgi`, and opens a browser. It needs one of those web servers installed, and GitWeb itself needs Perl's `CGI` module, which this machine does not have; that is what the last command says. On a host you would install the distribution's `gitweb` package, which brings the module with it, and serve `gitweb.cgi` as a CGI program the same way the previous two lessons served `git-http-backend`.
 
-So instead of running it, read it. Everything below is a page of GitWeb's, and the command underneath it — which you can run on any repository, with no web server at all.
+So instead of running it, read it. Everything below is a page of GitWeb's, and the command underneath it, which you can run on any repository, with no web server at all.
 
 ## What the project list reads
 
@@ -186,7 +186,7 @@ $ grep -n 'cloneurl' /usr/share/gitweb/gitweb.cgi
 
 The `description` file is the one every repository starts with, holding the sentence that asks you to replace it. That sentence is on thousands of public project pages, and this is why: nobody edited the file.
 
-GitWeb's own code says where each field comes from. `git_get_file_or_project_config` opens a file named after the field inside the repository, and if there is no such file it falls back to the configuration — and `git_get_project_config` strips a `gitweb.` prefix, so the key for `owner` is `gitweb.owner`. `cloneurl` is a file too, one URL per line, which is what fills the *clone this* box. None of it affects a single object: a front end that shows the wrong description still serves the right history.
+GitWeb's own code says where each field comes from. `git_get_file_or_project_config` opens a file named after the field inside the repository, and if there is no such file it falls back to the configuration, and `git_get_project_config` strips a `gitweb.` prefix, so the key for `owner` is `gitweb.owner`. `cloneurl` is a file too, one URL per line, which is what fills the *clone this* box. None of it affects a single object: a front end that shows the wrong description still serves the right history.
 
 ## The pages, and the commands behind them
 
@@ -210,7 +210,7 @@ $ git -C /srv/git/web/yard.git shortlog -sne main specials
 
 Four pages, four commands. The summary page is `git log` with a format; the heads page and the tags page are `git for-each-ref` over one namespace each; the contributors list is `git shortlog -sne`, which groups by author and counts.
 
-That is the whole trick of a browsing front end. It does not have an index of your project, and it does not keep a copy — it runs the same commands you would run, on the same repository, and turns the output into HTML. A page that is slow is a command that is slow, which is why hosted services keep caches in front of exactly these.
+That is the whole trick of a browsing front end. It does not have an index of your project, and it does not keep a copy: it runs the same commands you would run, on the same repository, and turns the output into HTML. A page that is slow is a command that is slow, which is why hosted services keep caches in front of exactly these.
 
 ## The tree and the file
 
@@ -227,7 +227,7 @@ $ git -C /srv/git/web/yard.git cat-file -s main:yard.md
 52
 ```
 
-`a=tree` is `git ls-tree`, and `a=blob_plain` is `git show <rev>:<path>` — the raw file at a revision, which is what *raw* links give you and what a build script downloads. The size is `git cat-file -s`, read from the object header rather than by measuring the file, because nothing was ever written to disk.
+`a=tree` is `git ls-tree`, and `a=blob_plain` is `git show <rev>:<path>`, the raw file at a revision, which is what *raw* links give you and what a build script downloads. The size is `git cat-file -s`, read from the object header rather than by measuring the file, because nothing was ever written to disk.
 
 Note what the revision is: a commit, not a branch tip that might move while you read it. A link to a file on a branch means something different tomorrow; a link to a file at a commit never changes. Every front end offers both, and the second is the one to paste into an issue.
 
@@ -246,7 +246,7 @@ Deck oven: 40 minutes
 Rack oven: 25 minutes
 ```
 
-`a=snapshot` is `git archive`, and so is every *Download ZIP* and *Download tar.gz* on every hosting service. `--prefix` is the directory the files unpack into, which is why a downloaded tarball of a project expands into one folder rather than over your working directory. The content is the tree at that revision, with no `.git` — an export, not a clone, and not something you can push back from.
+`a=snapshot` is `git archive`, and so is every *Download ZIP* and *Download tar.gz* on every hosting service. `--prefix` is the directory the files unpack into, which is why a downloaded tarball of a project expands into one folder rather than over your working directory. The content is the tree at that revision, with no `.git`: an export, not a clone, and not something you can push back from.
 
 That makes a snapshot the right thing for a build input and the wrong thing for development: no history, no refs, no way to make a commit.
 
@@ -268,9 +268,9 @@ $ git -C /srv/git/web/yard.git rev-parse main
 de89a7547f7265cea3ddbcb0de8d3681aa58dfa2
 ```
 
-A review page is two of these. The commit list is `main..specials` — *commits on specials that are not on main* — and the diff is `main...specials` with three dots, which diffs the branch against the point the two histories last agreed on rather than against the current tip of `main`. The last two commands show why those are different ideas: the merge base is where `specials` left `main`, and here it happens to be `main`'s tip, because nothing has landed on `main` since.
+A review page is two of these. The commit list is `main..specials` (*commits on specials that are not on main*) and the diff is `main...specials` with three dots, which diffs the branch against the point the two histories last agreed on rather than against the current tip of `main`. The last two commands show why those are different ideas: the merge base is where `specials` left `main`, and here it happens to be `main`'s tip, because nothing has landed on `main` since.
 
-Once `main` moves on, three dots keeps showing the branch's own work and two dots starts showing other people's as well. The three-dot diff is what a hosted service shows you, and it is the one you want when you are reviewing — *what does this branch change?*, not *what is different between these two tips?*
+Once `main` moves on, three dots keeps showing the branch's own work and two dots starts showing other people's as well. The three-dot diff is what a hosted service shows you, and it is the one you want when you are reviewing: *what does this branch change?*, not *what is different between these two tips?*
 
 ## The refs a service invents
 
@@ -319,11 +319,11 @@ refs/pull/7/head
 refs/tags/v1
 ```
 
-Those two commands are what a hosting service does when somebody opens a request. GitHub writes `refs/pull/<n>/head` — and `refs/pull/<n>/merge`, a test merge it makes for you; GitLab writes `refs/merge-requests/<n>/head`. There is nothing clever in them: they are refs, written with the same `git update-ref` you just used, and `git ls-remote` lists them beside the branches.
+Those two commands are what a hosting service does when somebody opens a request. GitHub writes `refs/pull/<n>/head`, and `refs/pull/<n>/merge`, a test merge it makes for you; GitLab writes `refs/merge-requests/<n>/head`. There is nothing clever in them: they are refs, written with the same `git update-ref` you just used, and `git ls-remote` lists them beside the branches.
 
-What makes them special is where they are not. A clone's default refspec is `refs/heads/*`, plus tags, so a plain clone brings main, specials and `v1` — and nothing from `refs/pull`. That is deliberate: a repository with four thousand closed requests would otherwise hand every clone four thousand refs. You can still ask for one by name, and `FETCH_HEAD` is where it lands — which is exactly how you check out somebody's proposed change without adding their repository as a remote.
+What makes them special is where they are not. A clone's default refspec is `refs/heads/*`, plus tags, so a plain clone brings main, specials and `v1`, and nothing from `refs/pull`. That is deliberate: a repository with four thousand closed requests would otherwise hand every clone four thousand refs. You can still ask for one by name, and `FETCH_HEAD` is where it lands, which is exactly how you check out somebody's proposed change without adding their repository as a remote.
 
-A mirror is the other case. `--mirror` maps every ref to the same name locally, so it takes the review refs too. That is the difference between a backup of a hosted project and a clone of it, and [[bundles-and-backups]] is where that matters. The namespaces themselves — who may write what under `refs/` — are [[refs-and-storage]].
+A mirror is the other case. `--mirror` maps every ref to the same name locally, so it takes the review refs too. That is the difference between a backup of a hosted project and a clone of it, and [[bundles-and-backups]] is where that matters. The namespaces themselves (who may write what under `refs/`) are [[refs-and-storage]].
 
 ## The merge button
 
@@ -351,7 +351,7 @@ $ git ls-remote /srv/git/web/yard.git refs/heads/main
 b6e3e1171d3a90b13c1b92c2104aa13ca96d47ac	refs/heads/main
 ```
 
-That is the button. `--no-ff` is the part that matters: `main` could have been fast-forwarded to `specials`, since nothing had landed on it, and a fast-forward would have left no record that these two commits arrived together. The merge commit has two parents, which is what the `%p` format shows, and a hosted service's *Create a merge commit* option is this command with a generated message — `Merge pull request #7 from …` instead of this one.
+That is the button. `--no-ff` is the part that matters: `main` could have been fast-forwarded to `specials`, since nothing had landed on it, and a fast-forward would have left no record that these two commits arrived together. The merge commit has two parents, which is what the `%p` format shows, and a hosted service's *Create a merge commit* option is this command with a generated message: `Merge pull request #7 from …` instead of this one.
 
 The push is a push. Nothing about the merge needed the service: a merge button is a `git merge` run on the server's copy, by a program that was allowed to write to it.
 
@@ -535,7 +535,7 @@ title: Press the merge button by hand
 goal: |
   The lab folder holds `work`, a clone of `/srv/git/web-merge/yard.git` with a local branch for each of the two on the server. `specials` is two commits ahead of `main`.
 
-  Land `specials` on `main` the way a *Create a merge commit* button does — a merge commit even though a fast-forward is possible, with the message `Merge request 4 from specials` — and push `main` to the server.
+  Land `specials` on `main` the way a *Create a merge commit* button does (a merge commit even though a fast-forward is possible, with the message `Merge request 4 from specials`) and push `main` to the server.
 hints:
   - 'A fast-forward is what you do not want here; git merge has a flag that refuses it.'
   - 'git merge takes the message with -m, like a commit.'

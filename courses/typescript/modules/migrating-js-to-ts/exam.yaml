@@ -2,25 +2,25 @@ id: migrating-js-to-ts-exam
 title: "Exam: [[migrating-js-to-ts]]"
 intro: |
   Six lessons on moving a JavaScript codebase onto TypeScript without a flag
-  day. The two foundation flags — `allowJs` admits `.js` files into the program
+  day. The two foundation flags: `allowJs` admits `.js` files into the program
   so they compile beside your `.ts`, `checkJs` turns the type checker loose on
   them, and neither works without the other; a stray `.js` root with no
   `allowJs` is `TS6504`, and `checkJs` catches real bugs from inference alone
   while flooding untyped parameters with implicit-`any`. Typing JavaScript in
-  place — JSDoc `@param`, `@returns`, `@type`, and `@typedef`/`@property` give a
+  place: JSDoc `@param`, `@returns`, `@type`, and `@typedef`/`@property` give a
   `.js` file real, enforced types that emit a genuine `.d.ts` and still run
-  unchanged in Node, because the types live in comments. Renaming — a `.ts` file
+  unchanged in Node, because the types live in comments. Renaming: a `.ts` file
   is always checked with no flag, so the extension alone surfaces implicit-`any`,
   and CommonJS `module.exports` becomes `TS2591` against the ES-module target
-  the native compiler assumes. The strictness ratchet — `strict` is a bundle of
+  the native compiler assumes. The strictness ratchet: `strict` is a bundle of
   members you enable one at a time, `noImplicitAny` catching `TS7006` and
   `strictNullChecks` catching `TS2322`/`TS18048`, each fixed with a guard rather
-  than an assertion before the next flag goes on. Containing debt — `@ts-expect-error`
+  than an assertion before the next flag goes on. Containing debt: `@ts-expect-error`
   self-cleans with `TS2578` when its error is gone while `@ts-ignore` stays
   silent, and `unknown` beats `any` for external data because it forces a check
   before use. And the plan that ties them together: a loose `allowJs` baseline,
   tightened to `checkJs` and `strict` to generate a precise worklist, closed
-  with JSDoc — every stage green and shippable.
+  with JSDoc: every stage green and shippable.
 
   The questions check that you can read each diagnostic, pick the right tool for
   each stage, and keep every step reversible. The practical gives you a sandbox:
@@ -33,7 +33,7 @@ questions:
   - id: e-mj-two-flags
     question: "What is the relationship between `allowJs` and `checkJs`?"
     options:
-      - text: "`allowJs` admits `.js` files into the program; `checkJs` type-checks them — and `checkJs` does nothing without `allowJs`"
+      - text: "`allowJs` admits `.js` files into the program; `checkJs` type-checks them, and `checkJs` does nothing without `allowJs`"
         correct: true
       - "`allowJs` checks loosely, `checkJs` checks strictly; either works alone"
       - "They are two names for the same setting"
@@ -51,18 +51,18 @@ questions:
   - id: e-mj-checkjs-inference
     question: "With `allowJs` and `checkJs` on, `checkJs` reports `TS2551: Property 'toUppercase' does not exist ... Did you mean 'toUpperCase'?` in a `.js` file that has no type annotations. How?"
     options:
-      - text: "The compiler infers types from the JavaScript — a `const` string literal has known methods — so it catches the typo without any annotations"
+      - text: "The compiler infers types from the JavaScript (a `const` string literal has known methods), so it catches the typo without any annotations"
         correct: true
       - "The file secretly contains JSDoc types"
       - "`checkJs` only works on files that were once `.ts`"
       - "It is a false positive; `checkJs` cannot check untyped code"
-    explain: "`checkJs` type-checks using inference. A `const` assigned a string literal is typed precisely enough to know its methods, so a misspelled method is a real error — bugs caught from plain JavaScript with no annotations."
+    explain: "`checkJs` type-checks using inference. A `const` assigned a string literal is typed precisely enough to know its methods, so a misspelled method is a real error: bugs caught from plain JavaScript with no annotations."
   - id: e-mj-ts-check-pragma
     question: "`checkJs` is off for the project. You add `// @ts-check` to the top of one `.js` file. What happens?"
     options:
       - text: "That single file is type-checked, overriding the project setting; the rest stay unchecked"
         correct: true
-      - "Nothing — a pragma cannot override a disabled `checkJs`"
+      - "Nothing: a pragma cannot override a disabled `checkJs`"
       - "The whole project switches to `checkJs`"
       - "The file is excluded from the build"
     explain: "`// @ts-check` opts one file into checking regardless of the project `checkJs` setting. It is the per-file switch that lets a migration light up checking from the bottom of the codebase upward."
@@ -74,7 +74,7 @@ questions:
       - "Add it to `exclude`, which also removes it from the build"
       - "Rename it to `.jsx`"
       - "Wrap its contents in `declare`"
-    explain: "`// @ts-nocheck` opts a single file out of checking even when `checkJs` is on — the escape hatch for a file the migration has not reached. Use it sparingly; each one marks unfinished work."
+    explain: "`// @ts-nocheck` opts a single file out of checking even when `checkJs` is on, the escape hatch for a file the migration has not reached. Use it sparingly; each one marks unfinished work."
   - id: e-mj-flood
     question: "The first `checkJs` run on a large untyped codebase produces thousands of `TS7006` implicit-`any` errors. Why, and what is the fix?"
     options:
@@ -101,15 +101,15 @@ questions:
       - "`@type {User}` listing the fields inline"
       - "`@interface User` with `@field` lines"
       - "`@param {object} User` for each property"
-    explain: "`@typedef {object} Name` declares the type and each `@property {T} field` adds a member — the JSDoc analogue of an `interface`. `@type` *uses* a type; `@param` types a function parameter; neither declares a reusable shape."
+    explain: "`@typedef {object} Name` declares the type and each `@property {T} field` adds a member, the JSDoc analogue of an `interface`. `@type` *uses* a type; `@param` types a function parameter; neither declares a reusable shape."
   - id: e-mj-jsdoc-real
     question: "Are types written in JSDoc comments weaker than `.ts` annotations?"
     options:
-      - text: "No — they compile to the same types and the compiler can emit a real `.d.ts` from them with `--declaration`"
+      - text: "No: they compile to the same types and the compiler can emit a real `.d.ts` from them with `--declaration`"
         correct: true
-      - "Yes — JSDoc types are suggestions the compiler does not enforce"
-      - "Yes — JSDoc types only work in the editor, not in `tsc`"
-      - "Yes — JSDoc cannot express object types"
+      - "Yes: JSDoc types are suggestions the compiler does not enforce"
+      - "Yes: JSDoc types only work in the editor, not in `tsc`"
+      - "Yes: JSDoc cannot express object types"
     explain: "JSDoc types are the same type system parsed from a different place. The proof is that `--declaration` emits an ordinary typed `.d.ts` from JSDoc-annotated JavaScript, which is how a JS library ships accurate types."
   - id: e-mj-jsdoc-runs
     question: "Why can a `.js` file typed with JSDoc still run unchanged in Node?"
@@ -128,7 +128,7 @@ questions:
       - "The rename corrupted the file's encoding"
       - "`.ts` files load a stricter `tsconfig` than `.js` files"
       - "You must add `// @ts-check` to `.ts` files too"
-    explain: "There is no `checkTs` flag because a `.ts` file is checked unconditionally. Renaming subjects the file to the full checker — which is the point of renaming, and why the rename is not merely cosmetic."
+    explain: "There is no `checkTs` flag because a `.ts` file is checked unconditionally. Renaming subjects the file to the full checker, which is the point of renaming, and why the rename is not merely cosmetic."
   - id: e-mj-module-exports
     question: "After renaming a CommonJS file to `.ts`, `module.exports = ...` reports `TS2591: Cannot find name 'module'`. What is the migration-minded fix?"
     options:
@@ -141,7 +141,7 @@ questions:
   - id: e-mj-leaf-first
     question: "What is the safe order for renaming files during a migration?"
     options:
-      - text: "One at a time, leaves first — rename a file few others depend on, fix its fallout, commit, then move up the graph"
+      - text: "One at a time, leaves first: rename a file few others depend on, fix its fallout, commit, then move up the graph"
         correct: true
       - "All at once, so the whole project is `.ts` in a single commit"
       - "Entry points first, then work down to the leaves"
@@ -150,7 +150,7 @@ questions:
   - id: e-mj-strict-bundle
     question: "What is `strict: true` in a `tsconfig`?"
     options:
-      - text: "A bundle that enables a family of checks — `noImplicitAny`, `strictNullChecks`, and others — each also settable on its own"
+      - text: "A bundle that enables a family of checks (`noImplicitAny`, `strictNullChecks`, and others), each also settable on its own"
         correct: true
       - "A single check that is only ever on or off as a whole"
       - "An alias for `noImplicitAny`"
@@ -168,12 +168,12 @@ questions:
   - id: e-mj-strictnullchecks
     question: "Under `strictNullChecks`, reading an optional property `c.timeout` (declared `timeout?: number`) as a number reports `TS18048: 'c.timeout' is possibly 'undefined'`. What is the right fix?"
     options:
-      - text: "Handle the missing case — a guard, a default such as `c.timeout ?? 0`, or narrowing — rather than asserting it away"
+      - text: "Handle the missing case (a guard, a default such as `c.timeout ?? 0`, or narrowing), rather than asserting it away"
         correct: true
       - "Add a `!` non-null assertion: `c.timeout!`"
       - "Turn `strictNullChecks` back off"
       - "Make the property required by removing the `?`"
-    explain: "`timeout?` means `number | undefined`. A `!` assertion just promises the value is present — a promise the first caller who omits it breaks. The honest fix supplies a default or narrows, so the absent case is actually handled."
+    explain: "`timeout?` means `number | undefined`. A `!` assertion just promises the value is present, a promise the first caller who omits it breaks. The honest fix supplies a default or narrows, so the absent case is actually handled."
   - id: e-mj-expect-vs-ignore
     question: "Why prefer `@ts-expect-error` over `@ts-ignore` for a suppression you intend to remove later?"
     options:
@@ -182,38 +182,38 @@ questions:
       - "`@ts-expect-error` fixes the error while `@ts-ignore` only hides it"
       - "`@ts-ignore` is deprecated and no longer works"
       - "`@ts-expect-error` suppresses the whole file at once"
-    explain: "Both suppress the next line's error. The difference is lifecycle: `@ts-expect-error` errors when it has nothing to suppress, so it cannot go stale, while `@ts-ignore` is silent either way — letting an old directive mask a new bug."
+    explain: "Both suppress the next line's error. The difference is lifecycle: `@ts-expect-error` errors when it has nothing to suppress, so it cannot go stale, while `@ts-ignore` is silent either way, letting an old directive mask a new bug."
   - id: e-mj-suppress-not-fix
     question: "You put `@ts-expect-error` over `const count: number = \"twelve\"` and the build goes green. What is the state of the program?"
     options:
-      - text: "The compiler error is silenced but the bug remains — at runtime `count` still holds the string `\"twelve\"`"
+      - text: "The compiler error is silenced but the bug remains: at runtime `count` still holds the string `\"twelve\"`"
         correct: true
       - "The value is coerced to a number at runtime"
       - "The line is removed from the compiled output"
       - "`count` becomes `undefined`"
-    explain: "A suppression silences the checker, not the bug. The runtime value is unchanged — still a string where a number was declared. A suppression is a promise to come back, never a fix."
+    explain: "A suppression silences the checker, not the bug. The runtime value is unchanged: still a string where a number was declared. A suppression is a promise to come back, never a fix."
   - id: e-mj-any-spreads
     question: "What is the particular danger of an explicit `any` in otherwise-typed code?"
     options:
-      - text: "It switches off checking for that value and spreads — the result of an `any` expression is `any`, flowing downstream and silently un-typing what it touches"
+      - text: "It switches off checking for that value and spreads: the result of an `any` expression is `any`, flowing downstream and silently un-typing what it touches"
         correct: true
       - "It is a syntax error under `strict`"
       - "It converts the value to `unknown` at runtime"
       - "It is forbidden by `noImplicitAny`"
     explain: "`any` disables checking for a value and propagates: its results are `any`, infecting the next variable and function. `noImplicitAny` forbids only the *implicit* kind; an explicit `any` is allowed, which is why you must contain it deliberately."
   - id: e-mj-unknown
-    question: "A value is external data of unknown shape — a parsed payload crossing the migration boundary. What type is the safer default than `any`?"
+    question: "A value is external data of unknown shape, a parsed payload crossing the migration boundary. What type is the safer default than `any`?"
     options:
-      - text: "`unknown` — it accepts any value but permits nothing until you narrow it with a real runtime check"
+      - text: "`unknown`: it accepts any value but permits nothing until you narrow it with a real runtime check"
         correct: true
       - "`any`, so the value flows freely through the code"
       - "A type assertion to the shape you expect"
       - "`object`, which covers all data"
-    explain: "`unknown` contains the untyped edge: it takes any value in but forces a check — `typeof`, `in`, `instanceof` — before use. `any` throws that safety away; a bare assertion claims a shape you never verified."
+    explain: "`unknown` contains the untyped edge: it takes any value in but forces a check (`typeof`, `in`, `instanceof`) before use. `any` throws that safety away; a bare assertion claims a shape you never verified."
   - id: e-mj-plan-baseline
     question: "Why does the migration plan's first `tsconfig` set `allowJs: true` but `strict: false` and `checkJs: false`?"
     options:
-      - text: "To get a working, green baseline — the JavaScript is visible to the compiler, and the loose settings guarantee the build passes before you tighten"
+      - text: "To get a working, green baseline: the JavaScript is visible to the compiler, and the loose settings guarantee the build passes before you tighten"
         correct: true
       - "Because `allowJs` cannot be used with `strict` or `checkJs`"
       - "To make the compiler emit output faster"
@@ -227,7 +227,7 @@ questions:
       - "Never enable `strict`; leave the project loosely typed"
       - "Rename every file before changing any compiler flag"
       - "Do the whole migration in a single commit to keep history clean"
-    explain: "A flag day — rename everything and enable full `strict` at once — produces a wall of errors and a branch red for a week. The plan instead makes every stage a green, shippable edit you can revert alone if it goes badly."
+    explain: "A flag day (rename everything and enable full `strict` at once) produces a wall of errors and a branch red for a week. The plan instead makes every stage a green, shippable edit you can revert alone if it goes badly."
 practical:
   intro: |
     Starting resets the sandbox and empties `~/lab`, so the task builds its

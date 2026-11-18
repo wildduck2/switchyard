@@ -2,8 +2,8 @@ id: running-typescript-exam
 title: "Exam: [[running-typescript]]"
 intro: |
   Six lessons about getting TypeScript to run and getting it to tell you
-  what is wrong. The compiler that does two separable jobs — type-checking
-  and emitting JavaScript — and the flag that asks for the first without the
+  what is wrong. The compiler that does two separable jobs: type-checking
+  and emitting JavaScript, and the flag that asks for the first without the
   second. The three ways to run a file: compile then run, strip the types
   with Node and run, or hand it to tsx; and the one thing none of the
   runners do, which is check. The target that rewrites a modern operator
@@ -60,7 +60,7 @@ questions:
   - id: e-rt-tsx-no-check
     question: "Does `tsx file.ts` type-check the file before running it?"
     options:
-      - text: No — tsx transforms and runs, but does not type-check
+      - text: "No: tsx transforms and runs, but does not type-check"
         correct: true
       - Yes, tsx is a type-checker and a runner
       - Only if you pass --check
@@ -76,7 +76,7 @@ questions:
       - node cannot run any TypeScript
     explain: "Type stripping only deletes; it cannot create the object an enum needs at runtime, so Node's strip-only mode refuses it. tsx transforms the code and emits the enum object."
   - id: e-rt-erasable
-    question: "Which of these is NOT erasable — it cannot simply be deleted by Node's type stripping?"
+    question: "Which of these is NOT erasable (it cannot simply be deleted by Node's type stripping)?"
     options:
       - text: An enum declaration
         correct: true
@@ -128,11 +128,11 @@ questions:
       - "`node --inspect file.ts`"
       - "`tsc --noEmit file.ts`"
       - "`node file.ts`"
-    explain: "`--declaration` emits a `.d.ts` of every value's type; `--emitDeclarationOnly` skips the JavaScript. That file is the inferred types in writing — the same thing the Playground shows on hover."
+    explain: "`--declaration` emits a `.d.ts` of every value's type; `--emitDeclarationOnly` skips the JavaScript. That file is the inferred types in writing, the same thing the Playground shows on hover."
   - id: e-rt-error-location
     question: "In `greet.ts(4,8): error TS2345: ...`, what is `(4,8)`?"
     options:
-      - text: The location — line 4, column 8 — of the problem
+      - text: The location (line 4, column 8) of the problem
         correct: true
       - The error code
       - The number of errors
@@ -182,7 +182,7 @@ questions:
       - It is a typo that happens to work
       - TypeScript cannot import .ts files at all
       - .js is faster to load
-    explain: "With nodenext, the path must match what will exist when the code runs — the compiled `.js`. The compiler keeps the path as written, and `helper.js` is what sits in the output folder."
+    explain: "With nodenext, the path must match what will exist when the code runs (the compiled `.js`). The compiler keeps the path as written, and `helper.js` is what sits in the output folder."
   - id: e-rt-rootdir-outdir
     question: "Why set `rootDir` to `src` and `outDir` to `dist`?"
     options:
@@ -200,7 +200,7 @@ questions:
       - "`node file.ts` alone"
       - "`tsx file.ts` alone"
       - "`tsc file.ts`, since compiling also runs it"
-    explain: "Runners execute by erasing types and never check; `tsc --noEmit` checks and never runs. You need both. `tsc file.ts` only emits JavaScript — it does not run the program."
+    explain: "Runners execute by erasing types and never check; `tsc --noEmit` checks and never runs. You need both. `tsc file.ts` only emits JavaScript. It does not run the program."
 practical:
   intro: |
     Starting resets the sandbox and empties `~/lab`, so the task builds its
@@ -217,7 +217,7 @@ practical:
 
         - `package.json` with `"type": "module"` (a `build` script is welcome but not graded).
         - `tsconfig.json` whose `compilerOptions` set `rootDir` to `src`, `outDir` to `dist`, `module` to `nodenext`, `target` to `es2022`, and `strict` on.
-        - `src/format.ts` exporting a function `label` that takes a `number` `id` and a `string` `name` with a default of `"anon"`, and returns the string `#<id> <name>` — for example `label(7, "duck")` returns `#7 duck` and `label(3)` returns `#3 anon`.
+        - `src/format.ts` exporting a function `label` that takes a `number` `id` and a `string` `name` with a default of `"anon"`, and returns the string `#<id> <name>`, for example `label(7, "duck")` returns `#7 duck` and `label(3)` returns `#3 anon`.
         - `src/index.ts` that imports `label` (remember the `.js` extension) and prints two lines: `label(7, "duck")` then `label(3)`.
 
         The project must type-check cleanly under `strict`. Compile with a

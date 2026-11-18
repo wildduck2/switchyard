@@ -37,7 +37,7 @@ The other two are the server's, and this lesson is both of them:
 
 Neither of these is about speed. A cap of 128 is not there because the 129th connection would be slow; it is there because ten thousand idle connections are ten thousand sockets, buffers and tasks that the machine pays for whether the clients ever send anything or not, and because the cheapest way to take a server down is to open connections and go away. The idle limit is the other half of the same thing: a connection nobody is using is a connection nobody will close, unless the server does it.
 
-Both limits are told to the client. A silent close is a server that looks broken; `ERR too many connections, the limit is 1` is a server that is working as designed and says so. The protocol already had the line for it — `Response::Err` from lesson 1 — and using it means the refusal goes out through the same encoder as everything else.
+Both limits are told to the client. A silent close is a server that looks broken; `ERR too many connections, the limit is 1` is a server that is working as designed and says so. The protocol already had the line for it, `Response::Err` from lesson 1, and using it means the refusal goes out through the same encoder as everything else.
 
 ## Two more features
 
@@ -88,7 +88,7 @@ tokio-util = { version = "0.7.20", features = ["codec"] }
 ```
 
 - `time` and `sync` in one `cargo add`, and the manifest's `tokio` line now names seven features. `time` is the timers: `tokio::time::timeout`, `sleep`, `interval`, and the clock the runtime drives them with. `sync` is the locks and channels: `Mutex`, `Semaphore`, `mpsc`, `oneshot`, `watch`.
-- `+ sync` is interesting, because the last lesson used `tokio::sync::Mutex` and its own output listed `sync` as off. It compiled anyway: `tokio-util`, which this project depends on for `codec`, depends on `tokio` with `sync` on, and cargo unifies features — a dependency enabled for anyone in the graph is enabled for everyone. The code worked because of a choice another crate made.
+- `+ sync` is interesting, because the last lesson used `tokio::sync::Mutex` and its own output listed `sync` as off. It compiled anyway: `tokio-util`, which this project depends on for `codec`, depends on `tokio` with `sync` on, and cargo unifies features. A dependency enabled for anyone in the graph is enabled for everyone. The code worked because of a choice another crate made.
 - That is a bad place to leave a program. Naming `sync` in our own manifest costs nothing, compiles to exactly the same binary, and means the project keeps building the day `tokio-util` stops needing it. A feature your code uses is a feature your manifest asks for.
 - `time` is genuinely new, and nothing in the graph had turned it on. It is also what makes a timeout cheap: a timer in tokio is an entry in a hierarchical wheel the runtime already turns once per tick, not a thread and not a syscall per deadline, which is why a hundred thousand connections each with a five-minute idle timer is an affordable thing to ask for.
 - Still off after this: `signal`, `process`, `test-util`, `tracing`. Two of those are the next lesson.
@@ -362,26 +362,26 @@ mod tests {
 }
 ```
 
-- `Limits` is the whole configuration of the server in one `Copy` struct: a count and a `Duration`. It is `Copy` because the accept loop needs it in every iteration — a type that moved would be gone after the first connection — and copying sixteen bytes per accept is not a cost worth thinking about.
+- `Limits` is the whole configuration of the server in one `Copy` struct: a count and a `Duration`. It is `Copy` because the accept loop needs it in every iteration (a type that moved would be gone after the first connection), and copying sixteen bytes per accept is not a cost worth thinking about.
 - `Default` is written out rather than derived, because the defaults are 128 and 300 seconds and a derived default is zero of everything: no connections served and no patience at all. Writing it by hand also puts the spec's two numbers in one place a reader can find.
 - `serve` takes the limits by value and makes one `Semaphore` with `limits.connections` permits. A semaphore is a counter with a queue: permits go out, permits come back, and a task that asks when there are none either waits or is told there are none. This one is wrapped in an `Arc` because every connection task needs to hold one of its permits, and tokio's owned permits are the shape that allows it.
 - `Arc::clone(&connections).try_acquire_owned()` is the whole cap. `try_acquire_owned` takes `self: Arc<Self>`, which is why the clone is on the calling side rather than inside: the permit it gives back owns a share of the semaphore, so the semaphore cannot be dropped while a permit is out, and the permit can be moved into a task that outlives this iteration of the loop.
-- `try_` is the important half of the name. `acquire_owned` would wait for a permit, and a waiting accept loop is a server that stops accepting — the client over the cap would get a connection that goes quiet rather than an answer, and so would the next hundred. `try_acquire_owned` returns straight away, either with a permit or with the news that there are none.
+- `try_` is the important half of the name. `acquire_owned` would wait for a permit, and a waiting accept loop is a server that stops accepting: the client over the cap would get a connection that goes quiet rather than an answer, and so would the next hundred. `try_acquire_owned` returns straight away, either with a permit or with the news that there are none.
 - `Err(_)` covers both of `TryAcquireError`: `NoPermits`, which is the cap, and `Closed`, which is a semaphore somebody closed. Nothing in this program ever closes it, so the two are one case here, and the underscore says that honestly rather than pretending to tell them apart.
-- The refusal is spawned, not written inline. Writing it in the accept loop would hold the loop for as long as the write took, which for a client that has stopped reading is as long as the kernel's send buffer takes to fill — the one slow client would stop every other client being accepted. A task costs a few dozen bytes; the loop goes back to accepting.
+- The refusal is spawned, not written inline. Writing it in the accept loop would hold the loop for as long as the write took, which for a client that has stopped reading is as long as the kernel's send buffer takes to fill. The one slow client would stop every other client being accepted. A task costs a few dozen bytes; the loop goes back to accepting.
 - `refuse` is three lines and uses the protocol: a `Framed` over the socket, one `Response::Err` sent through the same encoder as every other answer, and then the function ends, which drops the `Framed`, which closes the socket. The `let _ =` is there because a client that has already gone away is not an error worth reporting on the way to dropping its socket.
-- Note what `refuse` never does: read. The refusal is written without looking at anything the client sent, because at this point the server has decided not to serve it. That has one consequence worth knowing about: closing a socket while bytes the client sent are still sitting unread in its receive queue resets the connection rather than closing it politely, and a reset throws away whatever the client had not yet read — including, sometimes, the refusal. A client that connects and listens is always told; a client that fires a request and then reads may be reset first. That is why the demo below connects without saying anything, and why the test reads before it writes.
-- The permit is moved into the connection's task, and `drop(permit)` is the last line of that task. It would be dropped there anyway, by the end of the block, so the line adds nothing to the program — it adds the sentence a reader needs, which is that the slot comes back here, after the connection is finished with, and nowhere else. An `OwnedSemaphorePermit` returns its permit when it is dropped; a task that panicked still drops it; forgetting one on purpose takes a method called `forget`.
-- Tying the permit to the task rather than to a counter you increment and decrement is the point. There is no path out of that block — a clean end, an error, a panic — that leaks a slot, because the compiler is the one that writes the decrement.
+- Note what `refuse` never does: read. The refusal is written without looking at anything the client sent, because at this point the server has decided not to serve it. That has one consequence worth knowing about: closing a socket while bytes the client sent are still sitting unread in its receive queue resets the connection rather than closing it politely, and a reset throws away whatever the client had not yet read, including, sometimes, the refusal. A client that connects and listens is always told; a client that fires a request and then reads may be reset first. That is why the demo below connects without saying anything, and why the test reads before it writes.
+- The permit is moved into the connection's task, and `drop(permit)` is the last line of that task. It would be dropped there anyway, by the end of the block, so the line adds nothing to the program. It adds the sentence a reader needs, which is that the slot comes back here, after the connection is finished with, and nowhere else. An `OwnedSemaphorePermit` returns its permit when it is dropped; a task that panicked still drops it; forgetting one on purpose takes a method called `forget`.
+- Tying the permit to the task rather than to a counter you increment and decrement is the point. There is no path out of that block (a clean end, an error, a panic) that leaks a slot, because the compiler is the one that writes the decrement.
 - `connection` is the same function as the last lesson's with one thing changed: the read is wrapped. `timeout(idle, frames.next()).await` gives `Result<Option<...>, Elapsed>`, and the three arms of the match are the three things that can happen to a read. `Ok(Some(frame))` is a line. `Ok(None)` is the client hanging up, which ends the connection without a word, because there is nobody to say it to. `Err(_elapsed)` is the limit, which gets the `ERR` line and then ends.
 - The message puts the limit in with `{idle:?}`, which leans on `Duration`'s own `Debug`: it prints 300s for five minutes and 200ms for a fifth of a second. The alternative is `as_secs`, which would tell a test with a two-hundred-millisecond limit that it waited zero seconds. A message that is right for both the server and its tests is worth the `:?`.
 - Giving up on `frames.next()` does not lose data. The future being dropped holds a borrow of the `Framed`, not the bytes: anything read from the socket is already in the `Framed`'s own buffer, and a half-received line is still there when the next read starts. A timeout around a read whose partial state lived in the future would be a corrupt-stream bug; this one is safe because tokio-util keeps the buffer on the outside.
 - The timer runs per read, not per connection. A client that sends something every second is never let go, however long it stays; the limit is on silence.
 - `PATIENCE` and the three test helpers are the other half of this lesson. `hear` is a read with a ceiling: a server that ought to have answered and did not makes the test fail in five seconds rather than hang until something kills it. `ask` is a write and a `hear`. `gone` is the assertion that the server has closed, with the same ceiling and a message that prints what it said instead.
 - Every read in this module now goes through one of those three, which is what makes the tasks at the end of this lesson safe to grade. A test that hangs is worse than a test that fails: it tells you nothing, and it takes the whole suite with it.
-- `a_client_over_the_cap_is_told_so` builds its own limits with `Limits { connections: 1, ..Limits::default() }` — struct update syntax, one field changed and the rest taken from the default. It then takes the only slot with a client that proves it is being served, connects a second, and reads the refusal and the close. The `PING` first matters: without it the test would race the server's accept.
+- `a_client_over_the_cap_is_told_so` builds its own limits with `Limits { connections: 1, ..Limits::default() }`: struct update syntax, one field changed and the rest taken from the default. It then takes the only slot with a client that proves it is being served, connects a second, and reads the refusal and the close. The `PING` first matters: without it the test would race the server's accept.
 - `a_connection_that_says_nothing_is_let_go` sets the idle limit to two hundred milliseconds and says nothing at all. The message it expects is the `Duration` one, which is how the test also pins the formatting.
-- `the_slot_comes_back_when_a_client_leaves` is the one that cannot assert immediately. The permit is dropped when the connection's task ends, which is a moment after the client reads `BYE` — the socket closes first, the task ends after. So the test tries, up to a hundred times, ten milliseconds apart, and panics with what never happened if the slot never comes back. A fixed sleep would be a bet on a loaded machine; a bounded poll is the same test without the bet.
+- `the_slot_comes_back_when_a_client_leaves` is the one that cannot assert immediately. The permit is dropped when the connection's task ends, which is a moment after the client reads `BYE`: the socket closes first, the task ends after. So the test tries, up to a hundred times, ten milliseconds apart, and panics with what never happened if the slot never comes back. A fixed sleep would be a bet on a loaded machine; a bounded poll is the same test without the bet.
 
 ## The binary
 
@@ -485,7 +485,7 @@ exit 2
 ```
 
 - Two arguments, and the interesting part of both is the `value_parser`. `clap::value_parser!(u16).range(1..)` parses into a `u16` and refuses anything outside 1 to 65535, which is where the error below comes from: clap rejects the value before `main` runs, prints the usage line, and exits 2.
-- A cap of zero is a server that refuses everyone, and an idle limit of zero is a server that lets go of every client the moment it connects. Both are configurations with no use, and the cheapest place to say so is the parser — one attribute, no `if` in `main`, and the message names the flag and the range.
+- A cap of zero is a server that refuses everyone, and an idle limit of zero is a server that lets go of every client the moment it connects. Both are configurations with no use, and the cheapest place to say so is the parser: one attribute, no `if` in `main`, and the message names the flag and the range.
 - `u16` for a connection cap is a deliberate ceiling of 65535, which is also roughly the number of ports one client address has. A cap above that is a number somebody typed by accident.
 - `usize::from(args.max_connections)` rather than `as`: a `u16` fits in a `usize` on every platform Rust supports, so the conversion is infallible and `From` is the way to spell an infallible conversion. `as` would compile just as well and would also compile if the type ever changed to something that truncates.
 - `Duration::from_secs(args.idle_timeout)` turns the seconds into the type the server wants, in `main`, which is where the outside world's units are turned into the program's.
@@ -513,9 +513,9 @@ BYE
 
 - A server with `--max-connections 1`, and the `limits:` line says so: one connection, 300 seconds of patience.
 - The first client sends `PING`, gets `PONG`, and then holds the connection open for six seconds doing nothing. That is the one slot taken, and the shell waits for the `PONG` to appear in the file rather than sleeping a guessed amount of time.
-- The second client connects while the first is still there and is told: `ERR too many connections, the limit is 1`. It sends nothing — as the code above explains, a client that has already pushed a request can be reset before it reads the refusal — and `nc -q 2` is what makes it wait a moment for an answer after its own end of the conversation is finished.
+- The second client connects while the first is still there and is told: `ERR too many connections, the limit is 1`. It sends nothing (as the code above explains, a client that has already pushed a request can be reset before it reads the refusal), and `nc -q 2` is what makes it wait a moment for an answer after its own end of the conversation is finished.
 - Then the first client's six seconds are up, its `nc` ends, the connection closes, the task ends, the permit goes back. The third client gets `PONG` and `BYE` from the same server that refused the second one, on the same port, a second later. The cap is on connections at once, not on connections ever.
-- What the server does not print is the refusal. A line per refused client would be a log a client can fill at will — which is the next lesson's subject, where the server gets a proper way to say what it is doing.
+- What the server does not print is the refusal. A line per refused client would be a log a client can fill at will, which is the next lesson's subject, where the server gets a proper way to say what it is doing.
 
 ## Two seconds of silence
 
@@ -535,7 +535,7 @@ ERR nothing said for 2s
 ```
 
 - A server with `--idle-timeout 2`, which is the same limit as the default except in units a demo can wait for.
-- The client connects and says nothing. The line comes back two seconds later — the shell timestamps each line as it reads it, so the two is measured, not asserted — and it says `ERR nothing said for 2s`, which is `Duration`'s own `Debug` and the number the server was started with.
+- The client connects and says nothing. The line comes back two seconds later (the shell timestamps each line as it reads it, so the two is measured, not asserted), and it says `ERR nothing said for 2s`, which is `Duration`'s own `Debug` and the number the server was started with.
 - `nc` itself does not end there. Its stdin is a `sleep 5`, so it sits for three more seconds with a socket the server has already closed before it notices. That is a client bug and a useful one to see: the server let go at two seconds whatever the client thought, which is the whole point of a server-side limit.
 - The client that says `PING`, waits one second, and says `PING` again gets both answers and its `BYE`. One second is under the limit, and the limit is per read: a connection that keeps talking is never let go, however long it lives.
 - The client that waits three seconds between the two gets the first `PONG`, then `ERR nothing said for 2s`, and never an answer to its second `PING`. The server had let it go a second before it spoke, and the line it sent after that went to a socket with nobody at the other end.
@@ -596,7 +596,7 @@ $ wc -l src/*.rs Cargo.toml
 id: the-sync-feature
 question: "The last lesson used `tokio::sync::Mutex` while its own `cargo add` output listed `sync` as off, and it compiled. Why, and why name `sync` in the manifest now?"
 options:
-  - text: "`tokio-util` depends on `tokio` with `sync` on, and cargo unifies features across the graph — so the code was relying on another crate's choice, which naming it ends"
+  - text: "`tokio-util` depends on `tokio` with `sync` on, and cargo unifies features across the graph, so the code was relying on another crate's choice, which naming it ends"
     correct: true
   - text: "`sync` is part of tokio's default features, and the `cargo add` list only shows the ones named explicitly"
     why: "The list shows every feature with a plus or a minus, and `sync` had a minus. Defaults appear as on."
@@ -609,7 +609,7 @@ explain: "Feature unification is a build-wide union, so a feature anyone enables
 id: why-try
 question: "`serve` uses `try_acquire_owned` rather than `acquire_owned`. What would waiting for a permit in the accept loop cost?"
 options:
-  - text: "The loop would stop accepting, so the client over the cap would get a connection that goes silent instead of a refusal — and so would every client after it"
+  - text: "The loop would stop accepting, so the client over the cap would get a connection that goes silent instead of a refusal, and so would every client after it"
     correct: true
   - text: "It would deadlock, because the permit can only be given back by a task the loop has not spawned yet"
     why: "The tasks already spawned give theirs back, so it would resume eventually. The cost is what happens in the meantime."
@@ -622,7 +622,7 @@ explain: "A server at its limit should still be able to say so. That needs an ac
 id: the-permit
 question: "What does moving an `OwnedSemaphorePermit` into the connection's task buy over incrementing and decrementing a counter?"
 options:
-  - text: "There is no way out of the task — clean end, error, or panic — that leaks a slot, because the drop is what gives it back"
+  - text: "There is no way out of the task (clean end, error, or panic) that leaks a slot, because the drop is what gives it back"
     correct: true
   - text: "It makes the count atomic, which a counter would not be"
     why: "A counter can be atomic too. The difference is who remembers to decrement it."
@@ -653,7 +653,7 @@ options:
   - text: "`timeout` finishes the read before it returns the error, so no read is ever actually cancelled"
     why: "It drops the future. That is what cancelling is, and it is why this question has an answer worth knowing."
   - text: "The connection ends after the timeout, so a corrupt buffer would never be read"
-    why: "True here, and it would stop being true the moment the timeout did anything but break — which is why the real reason is the one about where the buffer lives."
+    why: "True here, and it would stop being true the moment the timeout did anything but break, which is why the real reason is the one about where the buffer lives."
 explain: "This is what cancel safety means in practice: a future you may stop polling must keep its partial state somewhere that outlives it."
 ```
 
@@ -676,7 +676,7 @@ explain: "A fixed sleep would pass on an idle machine and fail on a loaded one. 
 id: the-cap
 title: A cap on the clients at once
 goal: |
-  `~/lab/kvd` has the limits, the idle timeout, `refuse` and all thirty-eight tests, and `serve` accepts and spawns the way the last lesson left it — so the project builds, thirty-seven tests pass, and the one that says a client over the cap is told so does not. Make it pass, without changing the tests.
+  `~/lab/kvd` has the limits, the idle timeout, `refuse` and all thirty-eight tests, and `serve` accepts and spawns the way the last lesson left it, so the project builds, thirty-seven tests pass, and the one that says a client over the cap is told so does not. Make it pass, without changing the tests.
 
   - One semaphore for the whole server, with as many permits as the limits ask for.
   - A connection there is room for is served, and the slot it took comes back when its task ends, whatever ends it.
@@ -768,7 +768,7 @@ solution: |
 id: the-idle
 title: Let go of a client that says nothing
 goal: |
-  `~/lab/kvd` has the cap, the limits and all thirty-eight tests, and the read in `connection` waits for ever the way the last lesson left it — so the project builds, thirty-seven tests pass, and the one that says a silent client is let go does not. Make it pass, without changing the tests.
+  `~/lab/kvd` has the cap, the limits and all thirty-eight tests, and the read in `connection` waits for ever the way the last lesson left it, so the project builds, thirty-seven tests pass, and the one that says a silent client is let go does not. Make it pass, without changing the tests.
 
   - A read waits no longer than the idle limit the connection was given.
   - A client that has said nothing for that long is told so in the protocol's own words, and then let go.
@@ -777,7 +777,7 @@ goal: |
   - `cargo clippy --all-targets -- -D warnings` stays clean, which also means no import and no argument left unused.
 hints:
   - "`timeout(idle, frames.next()).await` gives `Result<Option<..>, Elapsed>`, which is three things that can come back and three arms to write."
-  - "The message the test is waiting for prints the `Duration` itself with `:?` — 200ms for the test's limit, 300s for the server's default."
+  - "The message the test is waiting for prints the `Duration` itself with `:?`: 200ms for the test's limit, 300s for the server's default."
   - "`as_secs` would tell a test with a limit under a second that it waited no time at all."
   - "The timeout belongs around the read inside the loop, which is what makes it a limit on silence rather than on the connection's life."
 folder: /home/learner/lab/kvd

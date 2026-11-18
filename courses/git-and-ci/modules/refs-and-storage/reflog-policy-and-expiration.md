@@ -20,7 +20,7 @@ sources:
     url: https://git-scm.com/docs/git-reflog
   - title: "gitrevisions(7)"
     url: https://git-scm.com/docs/gitrevisions
-  - title: "git-config(1) — core.logAllRefUpdates"
+  - title: "git-config(1): core.logAllRefUpdates"
     url: https://git-scm.com/docs/git-config#Documentation/git-config.txt-corelogAllRefUpdates
 resources:
   - title: "gitrepository-layout(5)"
@@ -35,7 +35,7 @@ resources:
 
 ## Two logs, not one
 
-A ref is a name holding one object name. When it moves, the old value is gone — unless something wrote it down. Something does: every update to `HEAD` and to a branch appends a line to a log under `.git/logs`, and `git reflog` reads those lines back.
+A ref is a name holding one object name. When it moves, the old value is gone, unless something wrote it down. Something does: every update to `HEAD` and to a branch appends a line to a log under `.git/logs`, and `git reflog` reads those lines back.
 
 The repository below is a small book with three commits on `main`, a branch called `night` carrying one more, a switch back, two resets, and a branch called `winter` made by hand.
 
@@ -60,9 +60,9 @@ d382c36 main@{2}: commit: book: the mill
 
 Two different logs, printed by two different commands with the same output format.
 
-`git reflog` with no arguments is `git reflog show HEAD`. The `HEAD` log records every move of the current position, whatever caused it: a commit, a checkout, a reset, a merge. Reading it from the bottom up is the session as it happened — the initial commit, two more commits, a switch to `night`, a commit there, a switch back to `main`, a reset two commits back, and a reset to `ORIG_HEAD` that undid it. Eight moves, eight lines, newest first.
+`git reflog` with no arguments is `git reflog show HEAD`. The `HEAD` log records every move of the current position, whatever caused it: a commit, a checkout, a reset, a merge. Reading it from the bottom up is the session as it happened: the initial commit, two more commits, a switch to `night`, a commit there, a switch back to `main`, a reset two commits back, and a reset to `ORIG_HEAD` that undid it. Eight moves, eight lines, newest first.
 
-`git reflog show main` is a different file. It holds only the moves of `main` itself, so the two checkouts are missing — switching branches does not move `main`. Five entries: three commits and the two resets, which moved `main` because `main` was checked out at the time.
+`git reflog show main` is a different file. It holds only the moves of `main` itself, so the two checkouts are missing. Switching branches does not move `main`. Five entries: three commits and the two resets, which moved `main` because `main` was checked out at the time.
 
 The `main@{0}` spelling in the second column is both a label and an address. It means the value `main` had zero moves ago, which is its current value; `main@{1}` is the value before the most recent move, and so on back through the file. The object name in the first column is the value the ref took in that entry, and the text after the colon is the reason, written by whichever command did the move.
 
@@ -86,7 +86,7 @@ d382c36 main@{2026-09-03}: commit: book: the mill
 
 With `--date=iso` the second column becomes `main@{2026-09-07 07:00:00 +0000}`, the moment the entry was written, with the offset of the timezone it was written in. These are real addresses as well as labels: anything that takes a revision takes that spelling. `--date=short` trims it to the day, and `-n 3` limits the output to the newest three entries the way it does for `git log`.
 
-The timestamp belongs to the log entry, not to the commit. An entry written by a reset carries the time of the reset, while the commit it points at keeps the date it was authored and committed — which is why the reset entries above are dated the sixth and seventh while the commit they moved to was made on the third.
+The timestamp belongs to the log entry, not to the commit. An entry written by a reset carries the time of the reset, while the commit it points at keeps the date it was authored and committed, which is why the reset entries above are dated the sixth and seventh while the commit they moved to was made on the third.
 
 ## The fields, and where they come from
 
@@ -102,7 +102,7 @@ $ git log -g --format="%gD|%gn|%ge|%gs" -1 main
 main@{0}|Day Baker|day@yard.example|reset: moving to ORIG_HEAD
 ```
 
-Four placeholders carry the reflog fields. `%gd` is the short selector, `main@{0}`, honouring whatever `--date` is in force; `%gD` is the long form that spells the ref out in full. `%gn` and `%ge` are the name and address of the person who made the move — the identity in the log line, not the author of the commit. `%gs` is the subject: the reason text. Everything else in a format string still refers to the commit the entry points at, so `%h` is that commit's abbreviated name and `%s` would be its message, not the reflog reason.
+Four placeholders carry the reflog fields. `%gd` is the short selector, `main@{0}`, honouring whatever `--date` is in force; `%gD` is the long form that spells the ref out in full. `%gn` and `%ge` are the name and address of the person who made the move, the identity in the log line, not the author of the commit. `%gs` is the subject: the reason text. Everything else in a format string still refers to the commit the entry points at, so `%h` is that commit's abbreviated name and `%s` would be its message, not the reflog reason.
 
 ## The files behind it
 
@@ -125,9 +125,9 @@ d382c36e2247d971aa504b7b5f0682a4f3c95608 56494d86e21d9cbc61c1971192bfd813d732ea6
 
 Four files: one for `HEAD`, one per branch. A tag has no log, because a tag is not expected to move; `refs/remotes` logs exist only once a fetch has written one.
 
-One line per move, oldest first — the opposite order from the command, which reads the file and prints it backwards. Each line is five fields: the object name before the move, the object name after it, the identity, the time as seconds since the epoch with a timezone offset, and then a tab followed by the reason. The first line's old value is forty zeros, the spelling Git uses for nothing at all, because before the initial commit the ref did not exist.
+One line per move, oldest first, the opposite order from the command, which reads the file and prints it backwards. Each line is five fields: the object name before the move, the object name after it, the identity, the time as seconds since the epoch with a timezone offset, and then a tab followed by the reason. The first line's old value is forty zeros, the spelling Git uses for nothing at all, because before the initial commit the ref did not exist.
 
-Reading the pairs down the file reconstructs the chain: each line's old value is the previous line's new value. The fourth line goes from the mill commit back to the opening page, which is the reset two commits back; the fifth goes forward again, which is the reset to `ORIG_HEAD`. Nothing is deleted when a ref moves backwards — a line is appended.
+Reading the pairs down the file reconstructs the chain: each line's old value is the previous line's new value. The fourth line goes from the mill commit back to the opening page, which is the reset two commits back; the fifth goes forward again, which is the reset to `ORIG_HEAD`. Nothing is deleted when a ref moves backwards. A line is appended.
 
 ## Addressing through the log
 
@@ -148,7 +148,7 @@ warning: log for 'main' only goes back to Tue, 1 Sep 2026 07:00:00 +0000
 56494d86e21d9cbc61c1971192bfd813d732ea61
 ```
 
-`main@{1}` resolves to the full object name of the value before the last move. `git show -s --format=%s` on `main@{3}` prints the subject of the commit that entry points at. A date in the braces asks a different question — where was this ref at that moment — and Git answers with the value from the newest entry written at or before that time.
+`main@{1}` resolves to the full object name of the value before the last move. `git show -s --format=%s` on `main@{3}` prints the subject of the commit that entry points at. A date in the braces asks a different question (where was this ref at that moment) and Git answers with the value from the newest entry written at or before that time.
 
 Ask for a time before the log starts and Git still answers, with the oldest value it has, after warning that the log for `main` only goes back to the first of September. That warning is the important half: the answer is a guess bounded by what was recorded, not a fact about the repository. Note also that the warning went to standard error and the object name to standard output, so a script that captures the output of the command gets the object name alone.
 
@@ -192,7 +192,7 @@ keep commit: bakery: cakes on friday
 keep book: winter opens here
 ```
 
-Here the two expiry rules are both switched off, so every entry is kept and the run is a listing: sixteen entries across four logs, in file order — the eight of `HEAD`, the five of `main`, the two of `night`, and the single hand-made entry on `winter`. The opposite setting prunes all of them.
+Here the two expiry rules are both switched off, so every entry is kept and the run is a listing: sixteen entries across four logs, in file order (the eight of `HEAD`, the five of `main`, the two of `night`, and the single hand-made entry on `winter`). The opposite setting prunes all of them.
 
 ```console runnable
 $ git reflog expire --dry-run --verbose --expire=now --all
@@ -217,7 +217,7 @@ $ git reflog show main | wc -l
 5
 ```
 
-`--expire=now` means entries older than this instant, which is all of them. The wording is the tell that nothing happened: a dry run over `--all` says it would prune, and the count after it is still five, unchanged. The same preview on a single named ref says prune rather than would prune, which looks alarming and is still a dry run — `--dry-run` is honoured either way, and only the verb differs.
+`--expire=now` means entries older than this instant, which is all of them. The wording is the tell that nothing happened: a dry run over `--all` says it would prune, and the count after it is still five, unchanged. The same preview on a single named ref says prune rather than would prune, which looks alarming and is still a dry run. `--dry-run` is honoured either way, and only the verb differs.
 
 ## The default is not the one you expect
 
@@ -234,7 +234,7 @@ prune reset: moving to ORIG_HEAD
 
 It does not. Asked with no expiry and no configuration, the command marks every entry for pruning. The ninety-day and thirty-day numbers are what `git gc` passes in when it runs the expiry on your behalf; typed by hand with neither an option nor a configured value, `git reflog expire` has no age to compare against and takes everything.
 
-Two habits follow. Always pass `--dry-run --verbose` first and read the verdict, and never run the expiry without saying what you mean — either an explicit `--expire=<time>` on the command line, or a `gc.reflogExpire` in the configuration, which the next section sets.
+Two habits follow. Always pass `--dry-run --verbose` first and read the verdict, and never run the expiry without saying what you mean: either an explicit `--expire=<time>` on the command line, or a `gc.reflogExpire` in the configuration, which the next section sets.
 
 ## Reachable and unreachable
 
@@ -261,7 +261,7 @@ d382c36 book: the mill
 56494d8 book: the opening page
 ```
 
-A commit, then a reset one commit back. `main` is where it was, the scrapped commit is in the branch log as `main@{1}`, and `git log --oneline --all` does not list it — no branch, no tag and no `HEAD` reaches it. The reflog is holding it.
+A commit, then a reset one commit back. `main` is where it was, the scrapped commit is in the branch log as `main@{1}`, and `git log --oneline --all` does not list it: no branch, no tag and no `HEAD` reaches it. The reflog is holding it.
 
 ```console runnable
 $ git reflog expire --dry-run --verbose --expire=never --expire-unreachable=now refs/heads/main
@@ -287,9 +287,9 @@ commit
 status 0
 ```
 
-`--expire=never` turns off the rule for entries whose commits are still reachable from the tip, and `--expire-unreachable=now` takes the others immediately. The preview is explicit: five keeps and two prunes, and the two are exactly the scrapped commit and the reset that abandoned it — the reset entry goes too, because its old value is the commit being dropped.
+`--expire=never` turns off the rule for entries whose commits are still reachable from the tip, and `--expire-unreachable=now` takes the others immediately. The preview is explicit: five keeps and two prunes, and the two are exactly the scrapped commit and the reset that abandoned it. The reset entry goes too, because its old value is the commit being dropped.
 
-After the real run `main` has its original five entries back and the scrapped commit is unaddressable. The object itself is still in the object store, as `git cat-file -t` confirms, because expiring a reflog entry does not delete objects. That happens later, when `git gc` prunes objects that nothing reaches — and the reflog entry was the thing that reached it. Recovering a commit after the entry is gone means `git fsck --lost-found`, which [[undo-and-recovery]] covers; recovering it after the prune means a backup.
+After the real run `main` has its original five entries back and the scrapped commit is unaddressable. The object itself is still in the object store, as `git cat-file -t` confirms, because expiring a reflog entry does not delete objects. That happens later, when `git gc` prunes objects that nothing reaches, and the reflog entry was the thing that reached it. Recovering a commit after the entry is gone means `git fsck --lost-found`, which [[undo-and-recovery]] covers; recovering it after the prune means a backup.
 
 ## Policy in the config
 
@@ -384,7 +384,7 @@ $ find ../bare.git/logs -type f | sort
 
 `core.logAllRefUpdates` is unset in the fresh bare clone, and unset means on for a repository with a working tree and off for a bare one. The `logs` directory is absent and stays absent through a ref update: no log, nothing recorded. Set the key to true and the next update creates the directory and the file.
 
-The reasoning is that a bare repository is a destination. It is written by pushes from elsewhere, each of which is recorded on the client that pushed, and the reflog of a server-side ref has no one to read it. Hosting services turn the key on anyway, because the reflog is how a force-push is undone — [[maintenance-and-integrity]] returns to this with the retention side of it.
+The reasoning is that a bare repository is a destination. It is written by pushes from elsewhere, each of which is recorded on the client that pushed, and the reflog of a server-side ref has no one to read it. Hosting services turn the key on anyway, because the reflog is how a force-push is undone. [[maintenance-and-integrity]] returns to this with the retention side of it.
 
 The last entry in that listing also shows what a log entry looks like when nobody wrote a reason: `git update-ref` without `-m` records the move with an empty message.
 
@@ -412,7 +412,7 @@ $ git rev-parse --short main
 56494d8
 ```
 
-The entry at `main@{0}` is gone and everything below it has shifted up by one. Two options change what else happens. `--rewrite` repairs the chain: the entry that is now on top has its old value rewritten to match the entry that now precedes it, so the file stays a connected sequence rather than a broken one. `--updateref` moves the ref itself to the value of the new top entry — which is why `main` now points at the opening-page commit rather than the mill.
+The entry at `main@{0}` is gone and everything below it has shifted up by one. Two options change what else happens. `--rewrite` repairs the chain: the entry that is now on top has its old value rewritten to match the entry that now precedes it, so the file stays a connected sequence rather than a broken one. `--updateref` moves the ref itself to the value of the new top entry, which is why `main` now points at the opening-page commit rather than the mill.
 
 That combination is a blunt instrument, and the reason to know it is that `git reflog delete --updateref --rewrite HEAD@{1}` is sometimes suggested as a way to make an action disappear. It does not undo the action; it removes the evidence and moves the ref, which is a different and usually worse thing. Prefer a reset to a named object, which leaves a log entry of its own.
 
@@ -473,7 +473,7 @@ solution: |
 id: reflog-preview-the-expiry
 title: Preview before pruning
 goal: |
-  Work in `~/lab/refs-and-storage/preview/book`. Run no expiry for real — every command in this task is a dry run.
+  Work in `~/lab/refs-and-storage/preview/book`. Run no expiry for real: every command in this task is a dry run.
 
   Write four files in the directory above the book:
 
@@ -585,7 +585,7 @@ goal: |
 hints:
   - 'The per-ref key is `gc.refs/heads/night.reflogExpire`; quote it, it contains slashes.'
   - '`git config set --local` writes to this repository only.'
-  - 'Run the dry run once and tee it, or run it twice — it changes nothing either way.'
+  - 'Run the dry run once and tee it, or run it twice. It changes nothing either way.'
 checks:
   - name: The protected branch was kept
     run: "cd /home/learner/lab/refs-and-storage/policy && cat kept.txt"
@@ -629,7 +629,7 @@ options:
   - text: "Only the log of the branch you switched to"
   - text: "Neither, because no object name changed"
 explain: |
-  A checkout moves `HEAD` and nothing else, so it is recorded in `.git/logs/HEAD` alone. The branch logs record moves of the branches themselves — a commit, a reset, a merge, a `git update-ref`. This is why the `HEAD` log in the lesson has eight entries where `main` has five: the two checkouts belong to `HEAD` only.
+  A checkout moves `HEAD` and nothing else, so it is recorded in `.git/logs/HEAD` alone. The branch logs record moves of the branches themselves: a commit, a reset, a merge, a `git update-ref`. This is why the `HEAD` log in the lesson has eight entries where `main` has five: the two checkouts belong to `HEAD` only.
 ```
 
 ```quiz
@@ -655,7 +655,7 @@ options:
   - text: "The commit it points at has no parent in common with the tip"
   - text: "The entry was written by a command other than `git commit`"
 explain: |
-  Reachability here is the ordinary graph question, asked from the tip of that one ref. An entry recording a commit that is still an ancestor of the tip is covered by `--expire`; an entry recording a commit the tip can no longer reach — an amended commit, a dropped commit, the far side of a reset — is covered by `--expire-unreachable`, which usually has the shorter lifetime because those entries are the ones holding objects alive.
+  Reachability here is the ordinary graph question, asked from the tip of that one ref. An entry recording a commit that is still an ancestor of the tip is covered by `--expire`; an entry recording a commit the tip can no longer reach (an amended commit, a dropped commit, the far side of a reset) is covered by `--expire-unreachable`, which usually has the shorter lifetime because those entries are the ones holding objects alive.
 ```
 
 ```quiz
@@ -665,7 +665,7 @@ options:
   - text: "Setting `core.logAllRefUpdates` to true; unset means on for a repository with a working tree and off for a bare one"
     correct: true
   - text: "Creating the `logs` directory by hand, after which Git writes to it"
-  - text: "Nothing — a bare repository cannot keep reflogs"
+  - text: "Nothing: a bare repository cannot keep reflogs"
   - text: "Setting `gc.reflogExpire` to never"
 explain: |
   The key is three-valued in effect: unset follows the kind of repository, false disables logging everywhere, and true enables it under `refs/heads`, `refs/remotes`, `refs/notes` and for `HEAD`. Hosting services set it to true on bare repositories precisely so that a force-push can be walked back; the expiry policy then decides how long that window stays open.

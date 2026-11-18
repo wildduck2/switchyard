@@ -1,7 +1,7 @@
 ---
 id: visual-studio-and-vscode
 title: "Visual Studio and VS Code"
-summary: "An editor's source-control view is a front end for commands you already know. This lesson takes the four things it offers — stage, unstage, discard and stage selected ranges — and runs each one directly, then opens a conflict and reads it the way the three-way merge editor does: as three blobs in the index, stages one, two and three, which `git show :2:path` will print. It ends by resolving the merge, committing it, and writing the handful of editor settings that change what the front end does."
+summary: "An editor's source-control view is a front end for commands you already know. This lesson takes the four things it offers (stage, unstage, discard and stage selected ranges) and runs each one directly, then opens a conflict and reads it the way the three-way merge editor does: as three blobs in the index, stages one, two and three, which `git show :2:path` will print. It ends by resolving the merge, committing it, and writing the handful of editor settings that change what the front end does."
 minutes: 100
 objectives:
   - "Name the command behind each button in an editor's source-control view"
@@ -51,7 +51,7 @@ $ git status --short
  M poster.txt
 ```
 
-The editor in this sandbox is a server build of VS Code, and the important thing about its Git support is how little of it is Git. The extension finds the `git` executable on your machine — the same `/usr/bin/git` the terminal uses — and shells out to it. Every row in the source-control view is a command, every button runs one, and when something goes wrong the output you need is the output of that command.
+The editor in this sandbox is a server build of VS Code, and the important thing about its Git support is how little of it is Git. The extension finds the `git` executable on your machine (the same `/usr/bin/git` the terminal uses) and shells out to it. Every row in the source-control view is a command, every button runs one, and when something goes wrong the output you need is the output of that command.
 
 So the useful way to learn an editor's Git panel is to learn which command each part of it runs. That also transfers: Visual Studio, the JetBrains IDEs and Sublime Merge all drive the same binary, so the mapping below is the same mapping, with different icons on top.
 
@@ -78,7 +78,7 @@ $ git diff --stat
 
 Three buttons, three commands.
 
-The plus beside a changed file is `git add <path>`. Afterwards short status reports `M ` with the letter in the first column — the index column — because the change now lives in the index.
+The plus beside a changed file is `git add <path>`. Afterwards short status reports `M ` with the letter in the first column (the index column) because the change now lives in the index.
 
 The minus beside a staged file is `git restore --staged <path>`. The letter moves back to the second column. Nothing has been lost; the index entry has simply been reset to what HEAD holds.
 
@@ -149,9 +149,9 @@ $ git restore --staged list.txt; git status --short
  M list.txt
 ```
 
-The one source-control feature that looks like magic is staging part of a file — select some lines, choose Stage Selected Ranges, and only those lines move to the index. It is not magic. The editor builds a patch containing just the hunks you chose and pipes it to `git apply --cached`.
+The one source-control feature that looks like magic is staging part of a file: select some lines, choose Stage Selected Ranges, and only those lines move to the index. It is not magic. The editor builds a patch containing just the hunks you chose and pipes it to `git apply --cached`.
 
-You can do it by hand in three steps. Ask for the diff with little context — `-U1` keeps one line either side — and write it to a file. Trim it to the hunks you want; the first hunk of this patch is the first nine lines, four of header and five of hunk. Then `git apply --cached` applies it to the index and leaves the working tree untouched, which is exactly what `--cached` means.
+You can do it by hand in three steps. Ask for the diff with little context (`-U1` keeps one line either side) and write it to a file. Trim it to the hunks you want; the first hunk of this patch is the first nine lines, four of header and five of hunk. Then `git apply --cached` applies it to the index and leaves the working tree untouched, which is exactly what `--cached` means.
 
 The result is `MM`: the first edit is staged, the second is not, and `git diff --cached` and `git diff` show one each. This is the same state `git add -p` produces, reached a different way, and it is worth knowing both. `git add -p` is better when you are deciding interactively; a patch and `git apply --cached` is better in a script, because it is not interactive at all.
 
@@ -202,7 +202,7 @@ closes: nine
 staff: two
 ```
 
-Now the merge. `git merge evening` fails, which is the normal start of a conflict: `show.txt` is reported as `UU` — unmerged on both sides.
+Now the merge. `git merge evening` fails, which is the normal start of a conflict: `show.txt` is reported as `UU`, unmerged on both sides.
 
 Here is the part worth internalising, because the three-way merge editor is built directly on it. A conflicted path does not have one entry in the index; it has three, and `git ls-files -u` prints them with their stage numbers. Stage 1 is the common ancestor, stage 2 is your side, stage 3 is the side being merged. `gitrevisions(7)` gives you the syntax to read each one: `:1:show.txt`, `:2:show.txt`, `:3:show.txt`.
 
@@ -263,11 +263,11 @@ staff: two
 
 The working-tree file is a rendering, and `git checkout --conflict` re-renders it from those three stages as many times as you like. Nothing is lost by doing this; the stages stay in the index until the path is resolved.
 
-`diff3` adds the base between the two sides, under a `|||||||` marker. It is the honest view, and it is what lets you answer the only question that matters in a conflict: which side actually changed this line? Here base says five, ours says seven, theirs says nine — both sides moved, so a human has to choose.
+`diff3` adds the base between the two sides, under a `|||||||` marker. It is the honest view, and it is what lets you answer the only question that matters in a conflict: which side actually changed this line? Here base says five, ours says seven, theirs says nine. Both sides moved, so a human has to choose.
 
-`zdiff3` is the same with one improvement. Lines that both sides share at the beginning or the end of the region are pulled out of the conflict, so `staff: two` moves below the final marker where it belongs — both sides added it, it is not in dispute, and there is no reason to make you read it twice. That is the style a merge editor shows you, and it is worth setting as your default.
+`zdiff3` is the same with one improvement. Lines that both sides share at the beginning or the end of the region are pulled out of the conflict, so `staff: two` moves below the final marker where it belongs: both sides added it, it is not in dispute, and there is no reason to make you read it twice. That is the style a merge editor shows you, and it is worth setting as your default.
 
-`--ours` and `--theirs` take one whole side with no markers at all. They are the two buttons at the top of the merge editor — Accept Current and Accept Incoming — and the caution is the same one the editor's wording hides: these take the entire file from that stage, not just the conflicting hunk. If the file had a second, cleanly merged change elsewhere, taking one side would throw it away.
+`--ours` and `--theirs` take one whole side with no markers at all. They are the two buttons at the top of the merge editor (Accept Current and Accept Incoming) and the caution is the same one the editor's wording hides: these take the entire file from that stage, not just the conflicting hunk. If the file had a second, cleanly merged change elsewhere, taking one side would throw it away.
 
 `--merge` puts the default markers back, which is how you undo an exploration.
 
@@ -305,7 +305,7 @@ $ git log --oneline --graph -4
 
 Resolution is writing the file you want and staging it. There is no special command; `git add` on a conflicted path is what tells Git the dispute is settled.
 
-The evidence that it worked is in two places. `git ls-files -u` prints nothing, so no path has stages any more — that is the real test, and it is the one to use in a script. And short status moves `show.txt` to the index column.
+The evidence that it worked is in two places. `git ls-files -u` prints nothing, so no path has stages any more. That is the real test, and it is the one to use in a script. And short status moves `show.txt` to the index column.
 
 `git diff --cached --stat` is worth a look before committing: one line changed. That is the whole of a merge commit's own content here, because everything else came cleanly from one side or the other. A merge commit's diff is only the conflict resolution, which is why a reviewer can read even a large merge quickly if they know to ask for it.
 
@@ -334,7 +334,7 @@ $ rm -rf .vscode ../all.patch ../one.patch; git status --short
  M list.txt
 ```
 
-A handful of settings change what the editor does with Git, and they live in a JSON file the editor reads — `.vscode/settings.json` inside the project, or your own user settings outside it.
+A handful of settings change what the editor does with Git, and they live in a JSON file the editor reads: `.vscode/settings.json` inside the project, or your own user settings outside it.
 
 `git.path` tells the extension which `git` executable to use. Set it when you have more than one installed, or when Git is somewhere unusual; it is the first thing to check when the panel says Git is not found.
 
@@ -344,7 +344,7 @@ A handful of settings change what the editor does with Git, and they live in a J
 
 `git.enableSmartCommit` makes a commit with nothing staged commit all changes instead. It saves a keystroke and it is how people accidentally commit files they had not looked at, which is why it is off here.
 
-Note what the file does to the repository: it is untracked, and short status reports `.vscode/` as a directory rather than listing the file inside it, which is what Git does for any untracked directory until you ask for more detail. Whether that directory belongs in the repository is a team decision — shared settings are useful, personal ones are noise.
+Note what the file does to the repository: it is untracked, and short status reports `.vscode/` as a directory rather than listing the file inside it, which is what Git does for any untracked directory until you ask for more detail. Whether that directory belongs in the repository is a team decision: shared settings are useful, personal ones are noise.
 
 ## What the manual says
 
@@ -406,11 +406,11 @@ Five passages.
 
 `git-ls-files(1)` on `-u`: show information about unmerged files and nothing else, forcing `--stage`.
 
-`gitrevisions(7)` on `:<n>:<path>`, which is the authoritative statement of the stage numbering — a missing stage number names a stage 0 entry, and during a merge stage 1 is the common ancestor, stage 2 is the target branch's version, and stage 3 is the version from the branch being merged.
+`gitrevisions(7)` on `:<n>:<path>`, which is the authoritative statement of the stage numbering: a missing stage number names a stage 0 entry, and during a merge stage 1 is the common ancestor, stage 2 is the target branch's version, and stage 3 is the version from the branch being merged.
 
 And `git-apply(1)` on `--cached`: apply the patch to just the index, without touching the working tree.
 
-The next lesson takes the same mapping to the other editors people arrive with — the JetBrains IDEs and Sublime Text — and to the operations their panels name differently.
+The next lesson takes the same mapping to the other editors people arrive with (the JetBrains IDEs and Sublime Text) and to the operations their panels name differently.
 
 ```task
 id: vsc-stage-a-range
@@ -602,20 +602,20 @@ options:
   - text: "`git add` on a temporary copy of the file that contains only the selected lines"
   - text: "`git update-index --cacheinfo` with a blob built from the selected lines"
 explain: |
-  The editor has the diff already, so it trims it to the hunks you chose and applies that patch to the index. `--cached` is the option that makes `git apply` touch the index and leave the working tree alone, which is exactly the half of the operation a partial stage wants. You can do the same by hand: `git diff -U1 <path>` into a file, cut it down to the hunks you want, then `git apply --cached`. The result is a file with changes on both sides — `MM` in short status — which is the same state `git add -p` produces by a different route.
+  The editor has the diff already, so it trims it to the hunks you chose and applies that patch to the index. `--cached` is the option that makes `git apply` touch the index and leave the working tree alone, which is exactly the half of the operation a partial stage wants. You can do the same by hand: `git diff -U1 <path>` into a file, cut it down to the hunks you want, then `git apply --cached`. The result is a file with changes on both sides (`MM` in short status), which is the same state `git add -p` produces by a different route.
 ```
 
 ```quiz
 id: vsc-stage-numbers
 question: "During a conflicted merge, `git show :3:show.txt` prints a version of the file. Which one?"
 options:
-  - text: "The version from the branch being merged in — stage 3 is theirs, stage 2 is yours and stage 1 is the common ancestor"
+  - text: "The version from the branch being merged in: stage 3 is theirs, stage 2 is yours and stage 1 is the common ancestor"
     correct: true
   - text: "The third conflicting hunk of the file"
   - text: "The version three commits back on the current branch"
   - text: "The merged result Git produced before it gave up"
 explain: |
-  A conflicted path has three index entries instead of one, and `gitrevisions(7)` fixes the numbering: a missing stage number names a stage 0 entry, and during a merge stage 1 is the common ancestor, stage 2 is the target branch's version — typically the branch you are on — and stage 3 is the version from the branch being merged. `git ls-files -u` lists them with their object ids. Those three blobs are the three panes of a merge editor, and reading them is the fastest way to answer the question that actually decides a conflict: which side changed this line, and which side left it alone?
+  A conflicted path has three index entries instead of one, and `gitrevisions(7)` fixes the numbering: a missing stage number names a stage 0 entry, and during a merge stage 1 is the common ancestor, stage 2 is the target branch's version (typically the branch you are on) and stage 3 is the version from the branch being merged. `git ls-files -u` lists them with their object ids. Those three blobs are the three panes of a merge editor, and reading them is the fastest way to answer the question that actually decides a conflict: which side changed this line, and which side left it alone?
 ```
 
 ```quiz
@@ -641,5 +641,5 @@ options:
   - text: "An error, because the path has unmerged entries"
   - text: "Your side of every hunk, staged and ready to commit"
 explain: |
-  `--ours` and `--theirs` work on the path, not on the hunk: they write out stage 2 or stage 3 of the index in full. Stage 2 is your branch's version of the whole file as it stood before the merge, so anything the other side contributed — including changes Git had already merged without complaint — is gone. Nothing is staged either; the path still has its three stages until you `git add` it. When a file has one conflict among several changes, edit the markers instead, or re-render with `git checkout --conflict=zdiff3` and resolve the one region by hand.
+  `--ours` and `--theirs` work on the path, not on the hunk: they write out stage 2 or stage 3 of the index in full. Stage 2 is your branch's version of the whole file as it stood before the merge, so anything the other side contributed (including changes Git had already merged without complaint) is gone. Nothing is staged either; the path still has its three stages until you `git add` it. When a file has one conflict among several changes, edit the markers instead, or re-render with `git checkout --conflict=zdiff3` and resolve the one region by hand.
 ```

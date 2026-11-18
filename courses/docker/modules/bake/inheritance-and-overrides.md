@@ -171,7 +171,7 @@ $ docker buildx bake -f multi.hcl --print ba | jq -c '.target.ba | {args, tags}'
 {"args":{"A":"a","B":"b","X":"a"},"tags":["a:1"]}
 ```
 
-`A` and `B` are in both results because no one competes for them; `X` and `tags` follow whichever parent is last. Inheritance chains too — a target that inherits `ab` gets everything `ab` got, and can add to it:
+`A` and `B` are in both results because no one competes for them; `X` and `tags` follow whichever parent is last. Inheritance chains too. A target that inherits `ab` gets everything `ab` got, and can add to it:
 
 ```console runnable
 $ docker buildx bake -f multi.hcl --print chain | jq -c '.target.chain | {args, tags}'
@@ -273,7 +273,7 @@ ERROR: could not find any target matching 'all'
 
 - The key for platforms is **`platform`**, singular, even though the value is a list and `--print` shows it back as `platforms`.
 - `+=` works on lists only; a map needs the key named, `app.args.X=1`.
-- The pattern matches targets, not groups — `all` here is a group. `*` reaches the same targets:
+- The pattern matches targets, not groups. `all` here is a group. `*` reaches the same targets:
 
 ```console runnable
 $ docker buildx bake --set '*.args.MODE=x' --print all | jq -c '[.target | to_entries[] | {(.key): .value.args.MODE}]'

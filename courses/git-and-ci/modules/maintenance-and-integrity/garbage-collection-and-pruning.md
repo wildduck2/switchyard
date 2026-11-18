@@ -51,7 +51,7 @@ status 1
 $ cp -r ../yard ../spare
 ```
 
-Thirty-three loose objects, no packs, three loose refs, and no `gc.auto` set — the query exits 1 because the key is absent, not because it is false. A copy is taken now for the last two sections, while everything is still loose.
+Thirty-three loose objects, no packs, three loose refs, and no `gc.auto` set. The query exits 1 because the key is absent, not because it is false. A copy is taken now for the last two sections, while everything is still loose.
 
 ## An object nothing points at
 
@@ -84,7 +84,7 @@ status 0
 
 `git prune -n` names it, with the type, and deletes nothing. The second run is the interesting one: `--expire=2.weeks.ago` prints nothing at all, because the blob was written seconds ago and the expiry date is a floor on age. An unreachable object younger than the date is kept.
 
-Plain `git prune` has no grace period — it deletes every unreachable loose object it finds, whatever its age.
+Plain `git prune` has no grace period: it deletes every unreachable loose object it finds, whatever its age.
 
 ```console runnable
 $ git prune; print "status $?"
@@ -103,7 +103,7 @@ Gone, with `git cat-file` reporting a fatal error and a status of 128, and the s
 
 ## What holds an object back
 
-Unreachability is not what most people think it is. A commit that has been reset away is still reachable — from the reflog.
+Unreachability is not what most people think it is. A commit that has been reset away is still reachable, from the reflog.
 
 ```console runnable
 $ printf "stray\n" >> ledger.md; git commit -qam "yard: a stray entry"
@@ -126,7 +126,7 @@ status 128
 
 The stray commit is reset away and still readable, and `git prune -n` has nothing to say about it. Reflog entries are references for this purpose, exactly as [[undo-and-recovery]] relies on. Expire them and the same command names three objects: the commit, its tree and the changed blob. Then `git prune` takes all three.
 
-This is the whole answer to *why is this object still here*: something points at it. The manual page's list is worth memorising — branches and tags, the index, remote-tracking branches, reflogs, and anything else under `refs/`.
+This is the whole answer to *why is this object still here*: something points at it. The manual page's list is worth memorising: branches and tags, the index, remote-tracking branches, reflogs, and anything else under `refs/`.
 
 ## One collection run
 
@@ -149,7 +149,7 @@ commit-graph
 packs
 ```
 
-A silent success, and four things happened at once: the loose objects went into a single pack, the three loose refs went into `packed-refs`, a commit-graph was written, and the reflog was expired under its own ninety-day rule. `git gc` is a front end for all of that, which is why its name undersells it — most of what it does is packing, not collecting.
+A silent success, and four things happened at once: the loose objects went into a single pack, the three loose refs went into `packed-refs`, a commit-graph was written, and the reflog was expired under its own ninety-day rule. `git gc` is a front end for all of that, which is why its name undersells it. Most of what it does is packing, not collecting.
 
 In a terminal the run prints progress as it counts and compresses; what matters here is the state afterwards and the exit status.
 
@@ -177,7 +177,7 @@ $ git cat-file -t "$D"
 blob
 ```
 
-A second dangling blob, another `git gc`, and look where it went: two packs now, thirty-four objects in them, and one `.mtimes` file. The unreachable blob was written into a cruft pack — the mechanism from [[packs-and-performance]] — with its modification time recorded so the grace period can still be applied to it later. It is no longer loose, which is why `git prune -n` has nothing to delete: prune only ever looks at loose objects.
+A second dangling blob, another `git gc`, and look where it went: two packs now, thirty-four objects in them, and one `.mtimes` file. The unreachable blob was written into a cruft pack (the mechanism from [[packs-and-performance]]) with its modification time recorded so the grace period can still be applied to it later. It is no longer loose, which is why `git prune -n` has nothing to delete: prune only ever looks at loose objects.
 
 So after a collection, the unreachable objects are not gone. They are packed, dated, and waiting for a run that is allowed to drop them.
 
@@ -242,7 +242,7 @@ $ find .git/refs -type f | wc -l
 3
 ```
 
-The copy still has its thirty-three loose objects, and `git gc --auto` leaves every one of them alone. The default threshold is 6700 loose objects, so that is unsurprising — but the wording in the manual page is the part to notice: *approximately* more than this many. Git does not count the store. It counts one fan-out directory, `objects/17`, and multiplies by 256, which is why a threshold of five is crossed here by two files in that one directory.
+The copy still has its thirty-three loose objects, and `git gc --auto` leaves every one of them alone. The default threshold is 6700 loose objects, so that is unsurprising, but the wording in the manual page is the part to notice: *approximately* more than this many. Git does not count the store. It counts one fan-out directory, `objects/17`, and multiplies by 256, which is why a threshold of five is crossed here by two files in that one directory.
 
 With the threshold lowered, the run fires, announces itself and packs the repository. One thing it does not do: the three loose refs are still loose. The automatic path is the light-weight one, and it leaves work for the real `git gc`.
 
@@ -288,9 +288,9 @@ status 128
 
 The manual page is direct about the risk, and about the two things that make it survivable: an object newer than the prune date is kept along with everything reachable from it, and most operations that write an existing object refresh its modification time.
 
-The demonstration is the second half of the block. A fresh loose object is immune to `--expire=2.weeks.ago`. Backdate that one file by three weeks with `touch` and the same command names it, then deletes it — nothing about the object changed, only the timestamp the grace period reads.
+The demonstration is the second half of the block. A fresh loose object is immune to `--expire=2.weeks.ago`. Backdate that one file by three weeks with `touch` and the same command names it, then deletes it. Nothing about the object changed, only the timestamp the grace period reads.
 
-That is the whole mechanism, and it is why `--prune=now` is a different kind of command from `git gc`. It removes the only protection a concurrent writer has: a process that has written a blob and not yet referenced it — an `add` in progress, a push being received, a merge building a tree — loses that object. On a repository nobody else is touching, `--prune=now` is just tidying. On a live one, it is the documented way to corrupt it.
+That is the whole mechanism, and it is why `--prune=now` is a different kind of command from `git gc`. It removes the only protection a concurrent writer has: a process that has written a blob and not yet referenced it (an `add` in progress, a push being received, a merge building a tree) loses that object. On a repository nobody else is touching, `--prune=now` is just tidying. On a live one, it is the documented way to corrupt it.
 
 ## Practice
 
@@ -502,33 +502,33 @@ options:
   - text: "The blob became reachable when it was packed"
   - text: "`git prune -n` only reports objects older than two weeks"
 explain: |
-  `git gc` writes unreachable objects into a cruft pack — a pack with a `.mtimes` file recording each object's age — rather than deleting them, so the grace period can still be honoured later. Once they are packed, `git prune` cannot see them: it walks the loose object directories and nothing else. Dropping them is `git gc --prune=now`, or a repack with a cruft expiration.
+  `git gc` writes unreachable objects into a cruft pack (a pack with a `.mtimes` file recording each object's age) rather than deleting them, so the grace period can still be honoured later. Once they are packed, `git prune` cannot see them: it walks the loose object directories and nothing else. Dropping them is `git gc --prune=now`, or a repack with a cruft expiration.
 ```
 
 ```quiz
 id: gc-reflog-keeps-it
 question: "A commit you reset away is not prunable. What is the first thing to check?"
 options:
-  - text: "The reflog — its entries count as references, so the commit stays until they are expired"
+  - text: "The reflog: its entries count as references, so the commit stays until they are expired"
     correct: true
   - text: "The commit's modification time, which must be older than two weeks"
   - text: "Whether `gc.pruneExpire` has been set to never"
   - text: "Whether the commit was signed; signed commits are never pruned"
 explain: |
-  Reflogs are in the manual page's list of things that keep an object alive, along with branches and tags, the index, remote-tracking branches and anything under `refs/`. `git reflog expire --expire=now --all` drops the entries, and only then does the commit — with its tree and blob — become prunable. The modification time matters too, but only once nothing references the object.
+  Reflogs are in the manual page's list of things that keep an object alive, along with branches and tags, the index, remote-tracking branches and anything under `refs/`. `git reflog expire --expire=now --all` drops the entries, and only then does the commit (with its tree and blob) become prunable. The modification time matters too, but only once nothing references the object.
 ```
 
 ```quiz
 id: gc-auto-estimate
 question: "A repository has 33 loose objects. `git gc --auto` with `gc.auto` set to 5 packs it; with `gc.auto` set to 5000 it does nothing. What is being compared?"
 options:
-  - text: "The number of files in `objects/17` against the threshold divided by 256 — an estimate, not a count"
+  - text: "The number of files in `objects/17` against the threshold divided by 256: an estimate, not a count"
     correct: true
   - text: "The total number of loose objects against the threshold"
   - text: "The size of the loose objects in kilobytes against the threshold"
   - text: "The number of fan-out directories that exist against the threshold"
 explain: |
-  Counting every loose object would mean reading 256 directories on every porcelain command that calls `git gc --auto`, so Git samples one — `objects/17` — and treats it as one 256th of the store. The manual page's wording is *approximately* more than this many loose objects. A repository can sit well above a low threshold and never trigger, simply because that one directory happens to be empty.
+  Counting every loose object would mean reading 256 directories on every porcelain command that calls `git gc --auto`, so Git samples one (`objects/17`) and treats it as one 256th of the store. The manual page's wording is *approximately* more than this many loose objects. A repository can sit well above a low threshold and never trigger, simply because that one directory happens to be empty.
 ```
 
 ```quiz
@@ -541,5 +541,5 @@ options:
   - text: "It rewrites existing packs, so readers holding them open get corrupt data"
   - text: "It skips `git fsck`, so corruption goes unnoticed"
 explain: |
-  Git's two mitigations for concurrent collection are both about time: an object newer than the prune date is kept along with everything reachable from it, and operations that write an object already present refresh its modification time. `--prune=now` sets the date to this instant, so neither mitigation applies. A process that has written a blob and is about to reference it — an `add`, an incoming push, a merge building a tree — can have that object deleted underneath it.
+  Git's two mitigations for concurrent collection are both about time: an object newer than the prune date is kept along with everything reachable from it, and operations that write an object already present refresh its modification time. `--prune=now` sets the date to this instant, so neither mitigation applies. A process that has written a blob and is about to reference it (an `add`, an incoming push, a merge building a tree) can have that object deleted underneath it.
 ```

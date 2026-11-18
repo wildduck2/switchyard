@@ -1,16 +1,16 @@
 id: resource-management-exam
 title: "Exam: [[resource-management]]"
 intro: |
-  Six lessons on explicit resource management. The `Disposable` interface —
+  Six lessons on explicit resource management. The `Disposable` interface:
   a `[Symbol.dispose]()` method, the `--lib esnext` requirement that a bare
   `tsc` makes you add (`TS2550`), and `TS2741` when a value is not
-  disposable. The `using` declaration — deterministic cleanup at block exit,
+  disposable. The `using` declaration: deterministic cleanup at block exit,
   last-in-first-out, on every exit path including an early return or a
-  throw, and `TS2850` when the initializer has no disposer. Async disposal —
+  throw, and `TS2850` when the initializer has no disposer. Async disposal:
   `[Symbol.asyncDispose]()`, `await using`, the `AsyncDisposable` type, and
-  `TS2852` outside an async context. `DisposableStack` — collecting
+  `TS2852` outside an async context. `DisposableStack`: collecting
   runtime-decided resources with `.use()` and `.defer()`, and `.move()` to
-  hand ownership out of a builder. Ordering and errors — disposal firing
+  hand ownership out of a builder. Ordering and errors: disposal firing
   during a throw, and `SuppressedError`, whose `.error` holds the newest
   failure and `.suppressed` the one it displaced. And the judgment: where
   `using` replaces `try`/`finally`, and the one trap of a resource that
@@ -37,7 +37,7 @@ questions:
   - id: e-rm-ts2550
     question: "A bare `tsc --noEmit` on a file that uses `Symbol.dispose` fails with `TS2550`. What does it want?"
     options:
-      - text: "A wider `lib` — add `esnext` (and `dom` for `console`) via `--lib` or `tsconfig.json`"
+      - text: "A wider `lib`: add `esnext` (and `dom` for `console`) via `--lib` or `tsconfig.json`"
         correct: true
       - "A newer version of Node"
       - "An explicit `import` of `Disposable`"
@@ -46,7 +46,7 @@ questions:
   - id: e-rm-ts2741
     question: "You annotate a plain object `{ name: string }` as `Disposable`. Which error do you get?"
     options:
-      - text: "`TS2741` — the `[Symbol.dispose]` property is missing"
+      - text: "`TS2741`: the `[Symbol.dispose]` property is missing"
         correct: true
       - "`TS2550`"
       - "`TS2850`"
@@ -69,29 +69,29 @@ questions:
       - "Calls `[Symbol.dispose]()` immediately after the declaration line"
       - "Schedules disposal for the next event-loop tick"
       - "Disposes the resource only if you call `.dispose()` yourself"
-    explain: "`using` binds the resource and registers its disposer to run automatically at the end of the block — on normal completion, an early return, or a throw."
+    explain: "`using` binds the resource and registers its disposer to run automatically at the end of the block: on normal completion, an early return, or a throw."
   - id: e-rm-lifo
     question: "Two resources are declared `using a = ...` then `using b = ...` in one block. In what order are they disposed?"
     options:
-      - text: "`b` then `a` — last declared is disposed first (LIFO)"
+      - text: "`b` then `a`: last declared is disposed first (LIFO)"
         correct: true
-      - "`a` then `b` — in declaration order"
+      - "`a` then `b`: in declaration order"
       - "Both at once, order undefined"
       - "Whichever finished its work first"
     explain: "Disposal is last-in-first-out, mirroring nested cleanup: the most recently acquired resource is released first, so dependencies declared earlier are still alive while later ones clean up."
   - id: e-rm-early-return
     question: "A function declares `using lock = ...`, then hits an early `return` before the block ends. Is the lock disposed?"
     options:
-      - text: "Yes — `using` disposes on every exit path, including an early return"
+      - text: "Yes: `using` disposes on every exit path, including an early return"
         correct: true
-      - "No — disposal only happens if the block runs to its last line"
+      - "No: disposal only happens if the block runs to its last line"
       - "Only if you add a `finally`"
       - "Only if the function is `async`"
     explain: "The guarantee of `using` is cleanup on any exit: normal fall-through, `return`, `break`, `continue`, or a thrown error. The early return still triggers disposal."
   - id: e-rm-ts2850
     question: "`using n = 42` produces which error?"
     options:
-      - text: "`TS2850` — a `using` initializer must be disposable, or `null`/`undefined`"
+      - text: "`TS2850`: a `using` initializer must be disposable, or `null`/`undefined`"
         correct: true
       - "`TS2741`"
       - "`TS2550`"
@@ -100,9 +100,9 @@ questions:
   - id: e-rm-using-undefined
     question: "Is `using maybe = flag ? openThing() : undefined` legal?"
     options:
-      - text: "Yes — `using` accepts `null`/`undefined`, and disposing them does nothing"
+      - text: "Yes: `using` accepts `null`/`undefined`, and disposing them does nothing"
         correct: true
-      - "No — the initializer must always be disposable"
+      - "No: the initializer must always be disposable"
       - "Only if `openThing()` is `async`"
       - "Only with a non-null assertion"
     explain: "`using` allows `null` and `undefined` precisely so a conditionally-acquired resource is easy to write. When the value is absent, disposal is a safe no-op."
@@ -127,7 +127,7 @@ questions:
   - id: e-rm-ts2852
     question: "`await using s = ...` inside a plain (non-async) function gives which error?"
     options:
-      - text: "`TS2852` — `await using` is allowed only in async functions and at module top level"
+      - text: "`TS2852`: `await using` is allowed only in async functions and at module top level"
         correct: true
       - "`TS2850`"
       - "`TS2741`"
@@ -138,14 +138,14 @@ questions:
     options:
       - text: "It falls back to the synchronous `[Symbol.dispose]()`"
         correct: true
-      - "It is a compile error — `await using` requires `[Symbol.asyncDispose]`"
+      - "It is a compile error: `await using` requires `[Symbol.asyncDispose]`"
       - "The resource is never disposed"
       - "It throws at runtime"
     explain: "`await using` prefers `[Symbol.asyncDispose]()` but falls back to `[Symbol.dispose]()` when only the synchronous one exists, so an async-aware block still cleans up a synchronous resource."
   - id: e-rm-stack-purpose
     question: "When is a `DisposableStack` the right tool instead of plain `using` declarations?"
     options:
-      - text: "When the number of resources is decided at runtime — a loop or a conditional acquisition"
+      - text: "When the number of resources is decided at runtime: a loop or a conditional acquisition"
         correct: true
       - "When you have exactly one resource with a known type"
       - "When the resource never needs cleanup"
@@ -163,10 +163,10 @@ questions:
   - id: e-rm-stack-lifo
     question: "A stack has `.use(a)`, `.use(b)`, then `.defer(fn)` registered in that order. What runs first at disposal?"
     options:
-      - text: "`fn` — the stack disposes last-registered first"
+      - text: "`fn`: the stack disposes last-registered first"
         correct: true
-      - "`a` — registration order"
-      - "`b` — the last `.use()`"
+      - "`a`: registration order"
+      - "`b`: the last `.use()`"
       - "All three simultaneously"
     explain: "A `DisposableStack` disposes in reverse registration order. `fn` was registered last, so it runs first, then `b`, then `a`."
   - id: e-rm-move
@@ -195,13 +195,13 @@ questions:
       - "The disposer is skipped because the block did not complete"
       - "The error is swallowed so cleanup can run"
       - "Disposal waits for the next tick"
-    explain: "`using` disposes on every exit path, including a throw. The disposer fires as the stack unwinds, and then the original error continues outward — you get both cleanup and the error."
+    explain: "`using` disposes on every exit path, including a throw. The disposer fires as the stack unwinds, and then the original error continues outward, so you get both cleanup and the error."
   - id: e-rm-suppressed-fields
     question: "A block's body throws, and then its disposer throws too. In the resulting `SuppressedError`, which field holds the body's error?"
     options:
-      - text: "`.suppressed` — the disposer's error is newer, so it takes `.error`"
+      - text: "`.suppressed`: the disposer's error is newer, so it takes `.error`"
         correct: true
-      - "`.error` — the body threw first"
+      - "`.error`: the body threw first"
       - "Both fields hold it"
       - "Neither; the body error is discarded"
     explain: "`.error` is always the most recently thrown error, which during an unwind is the disposer's. The earlier body error is displaced into `.suppressed`, so nothing is lost."
@@ -217,12 +217,12 @@ questions:
   - id: e-rm-when
     question: "Which resource is the WRONG fit for a `using` declaration?"
     options:
-      - text: "One a factory returns for the caller to keep using — it would be disposed before the caller gets it"
+      - text: "One a factory returns for the caller to keep using: it would be disposed before the caller gets it"
         correct: true
       - "A file handle open for the length of one read"
       - "A lock held across one critical section"
       - "A temp directory that exists for one test"
-    explain: "Disposal is tied to the block, so a resource meant to outlive it — returned or stored — is closed too early. Let the caller `using` it, or `move()` it out of a `DisposableStack`. The other three are block-scoped, the ideal case."
+    explain: "Disposal is tied to the block, so a resource meant to outlive it (returned or stored) is closed too early. Let the caller `using` it, or `move()` it out of a `DisposableStack`. The other three are block-scoped, the ideal case."
 practical:
   intro: |
     Starting resets the sandbox and empties `~/lab`, so the task builds its
@@ -265,7 +265,7 @@ practical:
         mkdir -p /home/learner/lab/exam-resources
       hints:
         - 'The constructor prints `open <name>`; the disposer prints `close <name>`. Store `name` on the instance so the disposer can read it.'
-        - 'Build onto a local `using stack` and `return stack.move()` — returning `stack` directly would close everything before the caller runs.'
+        - 'Build onto a local `using stack` and `return stack.move()`: returning `stack` directly would close everything before the caller runs.'
         - 'The closes come out LIFO: `queue`, then `cache`, then `db`, when the caller''s block ends.'
       checks:
         - name: It type-checks cleanly with the esnext lib

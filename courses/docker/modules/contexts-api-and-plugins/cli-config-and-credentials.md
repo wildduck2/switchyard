@@ -126,7 +126,7 @@ X-From-Config: yes
 Accept-Encoding: gzip
 ```
 
-Two requests, because the client pings before it asks anything: `HEAD /_ping` is how it learns the API version to use, and `/v1.56/version` is that version in the path. Without the header, those requests carry only `Host` and `User-Agent` — and `Accept-Encoding` on the one with a body to come back.
+Two requests, because the client pings before it asks anything: `HEAD /_ping` is how it learns the API version to use, and `/v1.56/version` is that version in the path. Without the header, those requests carry only `Host` and `User-Agent`, and `Accept-Encoding` on the one with a body to come back.
 
 **`DOCKER_CUSTOM_HEADERS`** is the same thing without a file, as `name=value` pairs separated by commas:
 
@@ -160,7 +160,7 @@ User-Agent: Docker-Client/29.8.1 (linux)
 X-From-Env: yes
 ```
 
-`X-From-Config` is gone, though nothing asked for it to be. The variable is not merged with the file key per header name; it stands in for it. So a shell that exports `DOCKER_CUSTOM_HEADERS` for one purpose silently drops whatever `HttpHeaders` was there for — and if that was how a proxy authenticated, the symptom is a rejected request with nothing in it to say why.
+`X-From-Config` is gone, though nothing asked for it to be. The variable is not merged with the file key per header name; it stands in for it. So a shell that exports `DOCKER_CUSTOM_HEADERS` for one purpose silently drops whatever `HttpHeaders` was there for, and if that was how a proxy authenticated, the symptom is a rejected request with nothing in it to say why.
 
 ### Headers the client will not let you set
 
@@ -177,7 +177,7 @@ Host: 127.0.0.1:PORT
 User-Agent: Docker-Client/29.8.1 (linux)
 ```
 
-`User-Agent` stays the client's own, and `Host` stays the address actually dialled — it has to, since that is what the connection was made to. Neither is an error; both are ignored. If a proxy needs to see a particular `Host`, that is a job for the proxy's own configuration, not for this.
+`User-Agent` stays the client's own, and `Host` stays the address actually dialled. It has to, since that is what the connection was made to. Neither is an error; both are ignored. If a proxy needs to see a particular `Host`, that is a job for the proxy's own configuration, not for this.
 
 ## Where a login goes
 

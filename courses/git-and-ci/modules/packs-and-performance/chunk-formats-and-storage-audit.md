@@ -35,7 +35,7 @@ resources:
 
 ## Seven formats, documented on the machine
 
-Everything this module has built — packs, indexes, reverse indexes, commit-graphs, multi-pack-indexes — is a binary file with a published layout, and the layouts are installed next to Git itself.
+Everything this module has built (packs, indexes, reverse indexes, commit-graphs, multi-pack-indexes) is a binary file with a published layout, and the layouts are installed next to Git itself.
 
 ```console runnable
 $ man -k gitformat
@@ -61,9 +61,9 @@ $ MANPAGER=cat MANWIDTH=80 git help format-chunk | grep -A2 "final entry in the 
        for the end of the chunk-based data.
 ```
 
-Seven manual pages in section 5, found with `man -k` rather than with `git help -g`: they are file-format pages, not concept guides, which is why the grep over the guide list comes back empty with a status of 1. The names all begin with `gitformat-`, and `git help` adds that prefix for you — `git help format-chunk` opens `gitformat-chunk(5)`.
+Seven manual pages in section 5, found with `man -k` rather than with `git help -g`: they are file-format pages, not concept guides, which is why the grep over the guide list comes back empty with a status of 1. The names all begin with `gitformat-`, and `git help` adds that prefix for you: `git help format-chunk` opens `gitformat-chunk(5)`.
 
-Two sentences from that page govern every chunk-based file below. The table of contents is `(C+1)` rows of twelve bytes, where C is the number of chunks: four bytes of chunk ID and eight bytes of offset. And the final row's ID is four zero bytes, which both ends the table and gives the offset where the chunk data stops — so the last chunk's length is computable like all the others.
+Two sentences from that page govern every chunk-based file below. The table of contents is `(C+1)` rows of twelve bytes, where C is the number of chunks: four bytes of chunk ID and eight bytes of offset. And the final row's ID is four zero bytes, which both ends the table and gives the offset where the chunk data stops, so the last chunk's length is computable like all the others.
 
 ## The store under audit
 
@@ -112,7 +112,7 @@ $ MANPAGER=cat MANWIDTH=80 git help format-pack | grep "signature is"
                The signature is: {'M', 'I', 'D', 'X'}
 ```
 
-Twelve bytes of header, and `od -t x1` is enough to read all of it: `50 41 43 4b` is `PACK` in ASCII, `00 00 00 02` is the version, and `00 00 00 21` is the object count — hexadecimal 21, so thirty-three objects. The inspector prints the same three facts, and the manual page confirms both signatures you will meet in `gitformat-pack(5)`: one for a pack, one for the multi-pack-index that indexes several.
+Twelve bytes of header, and `od -t x1` is enough to read all of it: `50 41 43 4b` is `PACK` in ASCII, `00 00 00 02` is the version, and `00 00 00 21` is the object count, hexadecimal 21, so thirty-three objects. The inspector prints the same three facts, and the manual page confirms both signatures you will meet in `gitformat-pack(5)`: one for a pack, one for the multi-pack-index that indexes several.
 
 Nothing here required Git. A header this simple is the reason a corrupted pack can be identified by its first four bytes even when no Git command will touch it.
 
@@ -144,9 +144,9 @@ $ wc -c < "$R"
 
 The pack index's signature is not letters: `ff 74 4f 63` is the four bytes `\377tOc`, chosen because it cannot be mistaken for the version-1 index format that had no signature at all. Version two follows.
 
-The object count is not in the header — it is the last slot of the fanout table. The fanout is 256 four-byte counts, one per leading byte of the object name, each holding the number of objects whose first byte is less than or equal to that value. So the 256th entry is the total, which the inspector reads at byte 1028: eight bytes of header plus 255 four-byte slots. Thirty-three, the same number `git show-index` counts and the same number the pack header declares.
+The object count is not in the header: it is the last slot of the fanout table. The fanout is 256 four-byte counts, one per leading byte of the object name, each holding the number of objects whose first byte is less than or equal to that value. So the 256th entry is the total, which the inspector reads at byte 1028: eight bytes of header plus 255 four-byte slots. Thirty-three, the same number `git show-index` counts and the same number the pack header declares.
 
-The reverse index is the smallest file in the store. `RIDX`, version one, hash version one, and then four bytes per object giving pack order for each index position. A hundred and eighty-four bytes for thirty-three objects: twelve of header, a hundred and thirty-two of data, and two twenty-byte checksums — one for the pack it belongs to, one for itself.
+The reverse index is the smallest file in the store. `RIDX`, version one, hash version one, and then four bytes per object giving pack order for each index position. A hundred and eighty-four bytes for thirty-three objects: twelve of header, a hundred and thirty-two of data, and two twenty-byte checksums, one for the pack it belongs to, one for itself.
 
 ## A chunk table instead of a fixed layout
 
@@ -200,12 +200,12 @@ Six chunks, and every length accounts for itself against twenty commits:
 
 - `OIDF` is 1024 bytes: the same 256-slot fanout the pack index uses.
 - `OIDL` is 400: twenty commit IDs at twenty bytes each.
-- `CDAT` is 720: thirty-six bytes per commit — the root tree, two parent positions, the committer date and the generation number.
+- `CDAT` is 720: thirty-six bytes per commit (the root tree, two parent positions, the committer date and the generation number).
 - `GDA2` is 80: four bytes per commit of generation data, the corrected commit dates that make ancestry questions cheap.
 - `BIDX` is 80: four bytes per commit, the index into the Bloom data.
 - `BDAT` is 61: the Bloom filters themselves, written because the graph was built with `--changed-paths`.
 
-The table ends at 2457, and the file is 2477 bytes — twenty bytes more, the trailing hash over everything before it. Delete `BIDX` and `BDAT` from the picture and the file still works, with one fewer acceleration; that is the whole point of a chunk format.
+The table ends at 2457, and the file is 2477 bytes: twenty bytes more, the trailing hash over everything before it. Delete `BIDX` and `BDAT` from the picture and the file still works, with one fewer acceleration; that is the whole point of a chunk format.
 
 ## The same table over two packs
 
@@ -234,7 +234,7 @@ Four chunks, two packs, and the arithmetic again:
 
 - `PNAM` is 100 bytes: two pack names at fifty bytes each, which is `pack-`, forty hexadecimal characters, `.idx` and a terminating zero.
 - `OIDF` is 1024: the fanout, as everywhere.
-- `OIDL` is 1380: sixty-nine object IDs at twenty bytes — and sixty-nine is exactly what the store reports.
+- `OIDL` is 1380: sixty-nine object IDs at twenty bytes, and sixty-nine is exactly what the store reports.
 - `OOFF` is 552: eight bytes per object, a pack number and an offset into it.
 
 Eight bytes per object rather than four, because an offset must reach anywhere in a pack of any size; packs larger than two gigabytes push their offsets into a further `LOFF` chunk that this file does not need. The file ends at 3128 with the same twenty-byte trailer.
@@ -265,7 +265,7 @@ $ MANPAGER=cat MANWIDTH=80 git help format-index | grep -B1 dircache
                  The signature is { 'D', 'I', 'R', 'C' } (stands for "dircache")
 ```
 
-`DIRC`, for dircache, version two, three entries — and the entry count is not a cache of anything. It is the staging area, so it follows what you stage: four entries after a `git add`, three again when the file is removed from the index. The layout is the subject of [[index-and-tree-plumbing]]; what matters here is that it is the one file in this lesson you cannot delete and rebuild from the objects, because it holds the state of your next commit.
+`DIRC`, for dircache, version two, three entries. And the entry count is not a cache of anything. It is the staging area, so it follows what you stage: four entries after a `git add`, three again when the file is removed from the index. The layout is the subject of [[index-and-tree-plumbing]]; what matters here is that it is the one file in this lesson you cannot delete and rebuild from the objects, because it holds the state of your next commit.
 
 ## The audit
 
@@ -298,7 +298,7 @@ $ wc -c .git/objects/pack/* .git/objects/info/commit-graph .git/index | sed "s|.
 
 Four verifiers, four zeroes, and a byte tally of every file the store keeps. That is the whole audit, and it is worth knowing by hand because each answer tells you something different: `git verify-pack` reads a pack against its index, `git commit-graph verify` and `git multi-pack-index verify` check a cache against the objects it claims to describe, and `git fsck --connectivity-only` ignores all of them and walks the real graph.
 
-When one of the caches fails, the fix is to delete the file and write it again — the commit-graph, the multi-pack-index, the reverse indexes and the bitmaps are all derived, and none of them holds anything the packs do not. When a pack fails, nothing in this lesson will save you, and the recovery belongs to [[maintenance-and-integrity]] and to whatever copy of the repository you still have.
+When one of the caches fails, the fix is to delete the file and write it again: the commit-graph, the multi-pack-index, the reverse indexes and the bitmaps are all derived, and none of them holds anything the packs do not. When a pack fails, nothing in this lesson will save you, and the recovery belongs to [[maintenance-and-integrity]] and to whatever copy of the repository you still have.
 
 ## Practice
 
@@ -527,13 +527,13 @@ explain: |
 id: audit-last-chunk-length
 question: "A chunk table has six chunk rows. How long is the sixth chunk?"
 options:
-  - text: "The seventh row's offset minus the sixth's — the final row has a zero ID and exists to supply that offset"
+  - text: "The seventh row's offset minus the sixth's: the final row has a zero ID and exists to supply that offset"
     correct: true
   - text: "The file size minus the sixth row's offset"
   - text: "It is in a length field beside the offset in each row"
   - text: "Unknown; the last chunk must be read until the data stops making sense"
 explain: |
-  Every row is four bytes of ID and eight bytes of offset, with no length field, so a chunk's length is always the next row's offset minus its own. That is why the table has `(C+1)` rows: the final row's four zero bytes end the table and its offset marks where the chunk data stops. The file size would give the wrong answer, because the trailing hash — twenty bytes for SHA-1 — comes after the chunks.
+  Every row is four bytes of ID and eight bytes of offset, with no length field, so a chunk's length is always the next row's offset minus its own. That is why the table has `(C+1)` rows: the final row's four zero bytes end the table and its offset marks where the chunk data stops. The file size would give the wrong answer, because the trailing hash (twenty bytes for SHA-1) comes after the chunks.
 ```
 
 ```quiz
@@ -546,14 +546,14 @@ options:
   - text: "It covers sixty-nine packs, one name per pack"
   - text: "Nothing: `OIDL` is a lookup table whose size depends on the fanout, not on the object count"
 explain: |
-  `OIDL` is the object ID list: every object the index covers, in lexicographic order, at the repository's hash length. 1380 divided by 20 is 69, which is exactly the `in-pack` count the store reports. The fanout chunk `OIDF` is the one with a fixed size — 256 slots of four bytes, 1024 bytes, whatever the object count.
+  `OIDL` is the object ID list: every object the index covers, in lexicographic order, at the repository's hash length. 1380 divided by 20 is 69, which is exactly the `in-pack` count the store reports. The fanout chunk `OIDF` is the one with a fixed size: 256 slots of four bytes, 1024 bytes, whatever the object count.
 ```
 
 ```quiz
 id: audit-which-files-are-derived
 question: "An audit reports that `git commit-graph verify` fails while `git fsck --connectivity-only` passes. What is the repair?"
 options:
-  - text: "Delete the commit-graph and write it again — it is derived from the objects and holds nothing of its own"
+  - text: "Delete the commit-graph and write it again: it is derived from the objects and holds nothing of its own"
     correct: true
   - text: "Restore the repository from a backup; a failed verify means object loss"
   - text: "Run `git fsck --strict`, which rebuilds the graph as a side effect"

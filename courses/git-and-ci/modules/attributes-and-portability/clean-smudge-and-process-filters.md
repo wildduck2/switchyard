@@ -100,7 +100,7 @@ else:
     sys.exit(2)
 ```
 
-This is the whole of the first filter: read standard input, write standard output. `clean` empties the keyword, `smudge` fills it in. Nothing else is involved — no arguments identifying the file, no access to the repository, just bytes in and bytes out.
+This is the whole of the first filter: read standard input, write standard output. `clean` empties the keyword, `smudge` fills it in. Nothing else is involved: no arguments identifying the file, no access to the repository, just bytes in and bytes out.
 
 ## Installing it
 
@@ -116,7 +116,7 @@ yard.md: filter: stamp
 rules.txt: filter: unspecified
 ```
 
-The same two halves as every other driver in this module: `filter.stamp.clean` and `filter.stamp.smudge` in the config say what the filter is, and `yard.md filter=stamp` in `.gitattributes` says which paths use it. A clone that has the attribute but not the config simply gets no filtering, which is the design — nobody else's commit can make your machine run a program.
+The same two halves as every other driver in this module: `filter.stamp.clean` and `filter.stamp.smudge` in the config say what the filter is, and `yard.md filter=stamp` in `.gitattributes` says which paths use it. A clone that has the attribute but not the config simply gets no filtering, which is the design: nobody else's commit can make your machine run a program.
 
 ```console runnable
 $ rm yard.md
@@ -143,7 +143,7 @@ $ git status --short
 ?? .gitattributes
 ```
 
-Delete the file, check it out again, and the working tree has the expanded keyword. `git show :yard.md` reads the index — the stored side — and it has the collapsed one. Two different contents for one path, which is the entire point.
+Delete the file, check it out again, and the working tree has the expanded keyword. `git show :yard.md` reads the index (the stored side) and it has the collapsed one. Two different contents for one path, which is the entire point.
 
 And `git status` says nothing. The file on disk does not match the file in the index byte for byte, but Git never compares them that way: it runs `clean` over the working-tree file first, which collapses the keyword back, and then they match.
 
@@ -180,7 +180,7 @@ Three ways of asking what the file hashes to, and the answers settle it.
 
 Those two are equal, which means the conversion round-trips: the smudged file on disk cleans back to exactly the stored content.
 
-`git hash-object --no-filters yard.md` is the third, and it is different — that is the hash the file on disk would have if nobody converted anything. A filter pair that is wrong shows up here as the first two disagreeing, and that single comparison is the test to run before trusting a filter with a repository.
+`git hash-object --no-filters yard.md` is the third, and it is different: that is the hash the file on disk would have if nobody converted anything. A filter pair that is wrong shows up here as the first two disagreeing, and that single comparison is the test to run before trusting a filter with a repository.
 
 ```console runnable
 $ sed -i "s/opens at five/opens at half past four/" yard.md
@@ -213,7 +213,7 @@ $ git restore --staged yard.md
 $ git checkout -- yard.md
 ```
 
-An ordinary edit behaves ordinarily. The diff is in terms of the stored content — note that the keyword line shows collapsed, because the diff compares cleaned content — and the commit records what `clean` produced.
+An ordinary edit behaves ordinarily. The diff is in terms of the stored content (note that the keyword line shows collapsed, because the diff compares cleaned content) and the commit records what `clean` produced.
 
 ## A filter that only goes one way
 
@@ -243,11 +243,11 @@ $ git restore --staged rules.txt
 
 `filter.spaces.clean` with no smudge half. Git runs what is configured and skips what is not, so this is a conversion that happens on the way in and never comes back.
 
-The stored file has spaces, the working tree still has tabs, and `git status` reports `rules.txt` as staged — because for a one-way filter, cleaning the working-tree file genuinely does produce something different from the committed version, and that difference is real.
+The stored file has spaces, the working tree still has tabs, and `git status` reports `rules.txt` as staged, because for a one-way filter, cleaning the working-tree file genuinely does produce something different from the committed version, and that difference is real.
 
 `git add --renormalize` is the same command as in the line-endings lesson, and for the same reason: the rules changed, and the content already in the index has to be put through the new conversion.
 
-A one-way filter is a reasonable thing to want — enforce a formatting rule, strip trailing whitespace, sort a list — but be clear about the consequence. Everyone's working tree now differs from the repository in a way Git will never show them. A pre-commit hook that rejects unformatted content is usually the kinder design.
+A one-way filter is a reasonable thing to want (enforce a formatting rule, strip trailing whitespace, sort a list) but be clear about the consequence. Everyone's working tree now differs from the repository in a way Git will never show them. A pre-commit hook that rejects unformatted content is usually the kinder design.
 
 ## When a filter is not there
 
@@ -294,7 +294,7 @@ $ git status --short
 ?? .gitattributes
 ```
 
-`filter.<name>.required = true` reverses that. A failure is now fatal: the file is not staged, the command exits non-zero, and the message names the filter. Every filter whose conversion matters — anything where the unfiltered content would be wrong rather than merely unconverted — should set it.
+`filter.<name>.required = true` reverses that. A failure is now fatal: the file is not staged, the command exits non-zero, and the message names the filter. Every filter whose conversion matters (anything where the unfiltered content would be wrong rather than merely unconverted) should set it.
 
 Note how it has to be cleaned up. While `required` is set and the filter is broken, ordinary commands that need to clean that path fail too, which is correct and extremely inconvenient. Unset the config, then remove the path.
 
@@ -448,7 +448,7 @@ $ GIT_TRACE=1 git checkout -- yard.md 2>&1 | grep run_command
 10:50:23.041727 run-command.c:53        trace: run_command: running exit handler for pid 1746434
 ```
 
-`filter.stamp.process` replaces both `clean` and `smudge` — the `command=` line in each request says which one is wanted — and the behaviour is identical from the outside. The trace shows the program being started once; a `clean` and a `smudge` filter would have been started once each, per file.
+`filter.stamp.process` replaces both `clean` and `smudge` (the `command=` line in each request says which one is wanted) and the behaviour is identical from the outside. The trace shows the program being started once; a `clean` and a `smudge` filter would have been started once each, per file.
 
 The timestamp and the process number in that trace are from this run and will be different on yours.
 
@@ -627,7 +627,7 @@ solution: |
 id: filter-one-long-running-process
 title: Swap in the long-running filter
 goal: |
-  In the lab's `book`, set up the process filter in `tools/stamp-process.py` for `yard.md` — one config key, not two — and check the file out again.
+  In the lab's `book`, set up the process filter in `tools/stamp-process.py` for `yard.md` (one config key, not two) and check the file out again.
 
   Write `../worktree.txt` with the file on disk and `../stored.txt` with the file as the index holds it, and confirm the two halves still agree by writing `../clean.txt` with what `git status --short` reports for `yard.md` alone, which should be nothing at all.
 hints:

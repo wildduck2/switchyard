@@ -1,7 +1,7 @@
 ---
 id: tsc-and-tsgo
 title: "tsc and tsgo"
-summary: "While the native compiler was being built it shipped under a second name, `tsgo`, in a separate preview package, so you could run it next to the real `tsc` without replacing anything — and that is why you still see `tsgo` in blog posts and issues. At release the native compiler simply became `tsc` in the `typescript` package, with the same command-line you already use. This lesson runs the native `tsc`, reads its built-in help, generates a project with `tsc --init`, and explains exactly where the `tsgo` name came from and went."
+summary: "While the native compiler was being built it shipped under a second name, `tsgo`, in a separate preview package, so you could run it next to the real `tsc` without replacing anything, and that is why you still see `tsgo` in blog posts and issues. At release the native compiler simply became `tsc` in the `typescript` package, with the same command-line you already use. This lesson runs the native `tsc`, reads its built-in help, generates a project with `tsc --init`, and explains exactly where the `tsgo` name came from and went."
 minutes: 23
 objectives:
   - "Run the native `tsc` and read its command-line help"
@@ -9,7 +9,7 @@ objectives:
   - "Know the native compiler ships as `tsc` in the `typescript` package at release"
   - "Generate a modern project with `tsc --init`"
 sources:
-  - title: "microsoft/typescript-go — building and running tsgo"
+  - title: "microsoft/typescript-go: building and running tsgo"
     url: https://github.com/microsoft/typescript-go
   - title: "@typescript/native-preview on npm"
     url: https://www.npmjs.com/package/@typescript/native-preview
@@ -19,7 +19,7 @@ resources:
   - title: "TypeScript: What is a tsconfig.json"
     url: https://www.typescriptlang.org/docs/handbook/tsconfig-json.html
     kind: docs
-    note: "What `tsc --init` writes and why. Pairs with this lesson's generated config — each option there has an entry here."
+    note: "What `tsc --init` writes and why. Pairs with this lesson's generated config: each option there has an entry here."
   - title: "tsc CLI reference (tsconfig site)"
     url: https://www.typescriptlang.org/tsconfig/
     kind: reference
@@ -28,7 +28,7 @@ resources:
 
 ## The native compiler is `tsc`
 
-When you install TypeScript 7, the command you run is the one you have always run — `tsc`. The native binary took over the name. Nothing about how you invoke it changed: `tsc` compiles the project in the current directory, `tsc -p path/to/tsconfig.json` compiles a named project, `tsc -b` builds a composite project, `tsc --init` scaffolds a config. The help text the binary prints is its own, and it opens by naming itself:
+When you install TypeScript 7, the command you run is the one you have always run: `tsc`. The native binary took over the name. Nothing about how you invoke it changed: `tsc` compiles the project in the current directory, `tsc -p path/to/tsconfig.json` compiles a named project, `tsc -b` builds a composite project, `tsc --init` scaffolds a config. The help text the binary prints is its own, and it opens by naming itself:
 
 ```console
 $ tsc --help
@@ -52,11 +52,11 @@ COMMON COMMANDS
   Compiles the TypeScript project located at the specified path.
 ```
 
-That is the native compiler introducing itself. The commands are the same ones the JavaScript-based `tsc` printed, because the CLI was ported along with everything else. If you have a build script that calls `tsc`, it keeps working — it is now calling the fast one.
+That is the native compiler introducing itself. The commands are the same ones the JavaScript-based `tsc` printed, because the CLI was ported along with everything else. If you have a build script that calls `tsc`, it keeps working. It is now calling the fast one.
 
 ## Where `tsgo` came from
 
-So why do the announcement, the GitHub repository, and a year of blog posts all say `tsgo`? Because the native compiler was built and previewed *before* it was ready to be the real `tsc`, and it could not take that name while the JavaScript compiler still owned it. During development it shipped as a separate npm package, `@typescript/native-preview`, which installed a command called **`tsgo`** — short for "TypeScript, in Go". You could add it to a project that still used the ordinary `tsc`, run `tsgo` on your code, and compare, with no risk to your real build:
+So why do the announcement, the GitHub repository, and a year of blog posts all say `tsgo`? Because the native compiler was built and previewed *before* it was ready to be the real `tsc`, and it could not take that name while the JavaScript compiler still owned it. During development it shipped as a separate npm package, `@typescript/native-preview`, which installed a command called **`tsgo`**, short for "TypeScript, in Go". You could add it to a project that still used the ordinary `tsc`, run `tsgo` on your code, and compare, with no risk to your real build:
 
 ```console
 $ npm install -D @typescript/native-preview
@@ -67,10 +67,10 @@ Version 7.0.0-dev.20xx...
 $ npx tsgo -p tsconfig.json
 ```
 
-Two compilers, two names, side by side: `tsc` was the stable JavaScript one, `tsgo` was the preview native one. That is the whole story. When the native compiler reached release quality it became the `tsc` in the `typescript` package — version 7 — and the preview name retired. So:
+Two compilers, two names, side by side: `tsc` was the stable JavaScript one, `tsgo` was the preview native one. That is the whole story. When the native compiler reached release quality it became the `tsc` in the `typescript` package (version 7), and the preview name retired. So:
 
-- `tsgo` — the command from the `@typescript/native-preview` package, used while the native compiler was in preview. Still the right thing to reach for if you want to try an in-development build next to a stable one.
-- `tsc` — what the native compiler is called once it shipped as TypeScript 7. This is the command you use.
+- `tsgo`: the command from the `@typescript/native-preview` package, used while the native compiler was in preview. Still the right thing to reach for if you want to try an in-development build next to a stable one.
+- `tsc`: what the native compiler is called once it shipped as TypeScript 7. This is the command you use.
 
 If you read `tsgo` in a document, mentally substitute "the native compiler", and know that in a released TypeScript 7 project it is spelled `tsc`.
 
@@ -151,13 +151,13 @@ options:
   - "`tsc --init` copied them from a global config on the machine"
   - "They are required values that the compiler will not let you change"
   - "`strict: true` turns off type-checking to speed up the build"
-explain: "The generated template reflects current recommendations: `strict: true` enables the strict family by default, and `types: []` means you opt into ambient type packages instead of having every `@types/*` in `node_modules` pulled in. Both are editable — they are a starting point, not a lock."
+explain: "The generated template reflects current recommendations: `strict: true` enables the strict family by default, and `types: []` means you opt into ambient type packages instead of having every `@types/*` in `node_modules` pulled in. Both are editable. They are a starting point, not a lock."
 ```
 
 ```mistakes
 - **Installing `@typescript/native-preview` for a released project.** That package is the preview. For TypeScript 7 you install `typescript` and run `tsc`; reach for the preview package only to try an in-development build next to a stable one.
-- **Expecting a `tsgo` binary after upgrading to 7.** There is no `tsgo` in a released TypeScript 7 install — the native compiler is `tsc`. If a script calls `tsgo`, it was written against the preview; point it at `tsc`.
-- **Treating `tsc --init`'s output as immutable.** It is a recommended starting config, not a contract. Delete what you do not want, uncomment what you do — it is yours the moment it is written.
+- **Expecting a `tsgo` binary after upgrading to 7.** There is no `tsgo` in a released TypeScript 7 install. The native compiler is `tsc`. If a script calls `tsgo`, it was written against the preview; point it at `tsc`.
+- **Treating `tsc --init`'s output as immutable.** It is a recommended starting config, not a contract. Delete what you do not want, uncomment what you do. It is yours the moment it is written.
 - **Assuming the CLI flags changed.** They did not. `tsc`, `tsc -p`, `tsc -b`, `tsc --noEmit`, `tsc --watch` all mean what they meant. Only the engine behind them is new.
 ```
 

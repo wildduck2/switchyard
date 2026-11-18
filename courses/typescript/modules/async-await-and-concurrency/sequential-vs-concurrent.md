@@ -1,7 +1,7 @@
 ---
 id: sequential-vs-concurrent
 title: "Sequential versus concurrent"
-summary: "Awaiting one call, then the next, runs them in sequence — the total wait is the sum of their times, which is right when each step needs the one before it and wasteful when they are independent. Starting every promise first and then awaiting them together with `Promise.all` runs them concurrently — the total wait is the longest single one, and the results come back in input order no matter which finishes first. This lesson contrasts the two with ordered logs, names the `await`-in-a-loop anti-pattern, and shows the rule for choosing between them."
+summary: "Awaiting one call, then the next, runs them in sequence; the total wait is the sum of their times, which is right when each step needs the one before it and wasteful when they are independent. Starting every promise first and then awaiting them together with `Promise.all` runs them concurrently: the total wait is the longest single one, and the results come back in input order no matter which finishes first. This lesson contrasts the two with ordered logs, names the `await`-in-a-loop anti-pattern, and shows the rule for choosing between them."
 minutes: 25
 objectives:
   - "Run async work in sequence by awaiting one call before starting the next"
@@ -18,11 +18,11 @@ resources:
   - title: "MDN: Promise"
     url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Promise
     kind: docs
-    note: "The Promise object whose already-started work `Promise.all` waits on together — the basis for the concurrent pattern here."
+    note: "The Promise object whose already-started work `Promise.all` waits on together, the basis for the concurrent pattern here."
   - title: "MDN: Promise.allSettled()"
     url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Promise/allSettled
     kind: reference
-    note: "The combinator to reach for when you want every result even if some reject — the next step after `Promise.all`, covered fully in the promises module."
+    note: "The combinator to reach for when you want every result even if some reject, the next step after `Promise.all`, covered fully in the promises module."
 ---
 
 ## Awaiting in sequence
@@ -63,11 +63,11 @@ done c
 all done
 ```
 
-They finish in the order they were started — `a`, then `b`, then `c` — because `work("b", 20)` does not even begin until `work("a", 30)` has finished. The delays do not race; they stack. The total time is `30 + 20 + 10 = 60`ms, the **sum**. That is exactly what you want when step `b` needs step `a`'s result. It is wasteful when the three jobs have nothing to do with each other.
+They finish in the order they were started (`a`, then `b`, then `c`), because `work("b", 20)` does not even begin until `work("a", 30)` has finished. The delays do not race; they stack. The total time is `30 + 20 + 10 = 60`ms, the **sum**. That is exactly what you want when step `b` needs step `a`'s result. It is wasteful when the three jobs have nothing to do with each other.
 
 ## Starting work concurrently
 
-If the jobs are independent, start them all *before* awaiting any. Build the three promises first — which kicks off all three timers at once — then hand the array to `Promise.all` and await that:
+If the jobs are independent, start them all *before* awaiting any. Build the three promises first (which kicks off all three timers at once), then hand the array to `Promise.all` and await that:
 
 ```console runnable
 $ cat > con.ts <<'EOF'
@@ -97,7 +97,7 @@ done a
 results [ 'a', 'b', 'c' ]
 ```
 
-Two things changed. First, the completion order is now `c`, `b`, `a` — by *delay*, because all three timers started together and the 10ms one finishes first. The total time is `30`ms, the **maximum**, not the sum: the jobs overlap. Second, and crucially, `results` is still `[ 'a', 'b', 'c' ]` — **input order**, not completion order. `Promise.all` lines its results up with the array you gave it, so you never have to sort by who finished first.
+Two things changed. First, the completion order is now `c`, `b`, `a`: by *delay*, because all three timers started together and the 10ms one finishes first. The total time is `30`ms, the **maximum**, not the sum: the jobs overlap. Second, and crucially, `results` is still `[ 'a', 'b', 'c' ]`: **input order**, not completion order. `Promise.all` lines its results up with the array you gave it, so you never have to sort by who finished first.
 
 The difference between the two programs is only *where* the `await` sits. In `seq.ts` each `work(...)` is awaited on its own line, so the next one waits. In `con.ts` all three `work(...)` calls run first to create the promises, and the single `await` waits for the whole array.
 
@@ -105,11 +105,11 @@ The difference between the two programs is only *where* the `await` sits. In `se
 id: sc-total-time
 question: "Three independent jobs take 30ms, 20ms and 10ms. Awaited one after another in sequence, roughly how long does the whole thing take?"
 options:
-  - text: "About 60ms — the sum, because each waits for the previous to finish"
+  - text: "About 60ms: the sum, because each waits for the previous to finish"
     correct: true
-  - "About 30ms — the maximum, because they overlap"
-  - "About 10ms — the minimum"
-  - "About 20ms — the average"
+  - "About 30ms: the maximum, because they overlap"
+  - "About 10ms: the minimum"
+  - "About 20ms: the average"
 explain: "Sequential awaits do not overlap: job b starts only after a settles. The total is the sum, 60ms. To get the 30ms maximum you must start all three first, then `await Promise.all`."
 ```
 
@@ -125,24 +125,24 @@ for (const id of ids) {
 }
 ```
 
-If `fetchItem` for each id is independent, this does them one after another — the sum of all their times. Start them together instead and the total drops to the slowest single fetch:
+If `fetchItem` for each id is independent, this does them one after another: the sum of all their times. Start them together instead and the total drops to the slowest single fetch:
 
 ```text
 // Fast: all fetches in flight at once, results in input order
 const results = await Promise.all(ids.map((id) => fetchItem(id)))
 ```
 
-`ids.map((id) => fetchItem(id))` builds an array of promises — all already running — and `Promise.all` awaits them together. Reach for the loop only when each step genuinely depends on the previous one (for example, following a cursor where the next request needs the last response). For a fixed set of independent jobs, `Promise.all` over a `map` is the default.
+`ids.map((id) => fetchItem(id))` builds an array of promises (all already running) and `Promise.all` awaits them together. Reach for the loop only when each step genuinely depends on the previous one (for example, following a cursor where the next request needs the last response). For a fixed set of independent jobs, `Promise.all` over a `map` is the default.
 
 ```quiz
 id: sc-all-order
 question: "`await Promise.all([a, b, c])` resolves. In what order are the results?"
 options:
-  - text: "Input order — results[0] is a's value, results[1] is b's, results[2] is c's, regardless of which settled first"
+  - text: "Input order: results[0] is a's value, results[1] is b's, results[2] is c's, regardless of which settled first"
     correct: true
-  - "Completion order — whichever promise settled first comes first"
+  - "Completion order: whichever promise settled first comes first"
   - "Reverse order"
-  - "Undefined order — you must not rely on it"
+  - "Undefined order: you must not rely on it"
 explain: "`Promise.all` preserves the order of the input array in its results array, independent of completion order. That is what lets you fire off work concurrently and still read the results positionally."
 ```
 

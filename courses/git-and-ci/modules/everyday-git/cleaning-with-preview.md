@@ -1,7 +1,7 @@
 ---
 id: cleaning-with-preview
 title: Cleaning with a preview
-summary: "git clean deletes files that are in no commit, so there is nothing to recover them from. Learn the four previews — untracked files, untracked directories, ignored files, both — read the list before every run, and keep the one combination that removes a nested repository for the rare case that needs it."
+summary: "git clean deletes files that are in no commit, so there is nothing to recover them from. Learn the four previews (untracked files, untracked directories, ignored files, both), read the list before every run, and keep the one combination that removes a nested repository for the rare case that needs it."
 minutes: 30
 objectives:
   - Preview a removal with git clean -n before running it
@@ -100,7 +100,7 @@ fatal: clean.requireForce is true and -f not given: refusing to clean
 $ git config get clean.requireForce
 ```
 
-The message names the setting responsible: **`clean.requireForce`**, which is true unless you change it, and `git config get` printing nothing confirms nobody set it here — true is the built-in default.
+The message names the setting responsible: **`clean.requireForce`**, which is true unless you change it, and `git config get` printing nothing confirms nobody set it here. True is the built-in default.
 
 So a bare `git clean` does nothing. You have to add **`-n`** to preview, **`-f`** to delete, or **`-i`** to go through the list interactively. There is no accidental run.
 
@@ -203,7 +203,7 @@ $ git clean -nd vendor
 Would skip repository vendor/lib
 ```
 
-**`Would skip repository vendor/lib`** is a refusal, not a removal. A directory with its own `.git` holds commits of its own, and deleting it would destroy a history this repository knows nothing about — someone's half-finished vendored dependency, or a clone they left in the tree. Git will not do that on one `-f`.
+**`Would skip repository vendor/lib`** is a refusal, not a removal. A directory with its own `.git` holds commits of its own, and deleting it would destroy a history this repository knows nothing about: someone's half-finished vendored dependency, or a clone they left in the tree. Git will not do that on one `-f`.
 
 ```quiz
 id: clean-nested
@@ -311,7 +311,7 @@ $ git restore recipes.txt
 $ git status --short
 ```
 
-`recipes.txt` is tracked and has an uncommitted edit. The most destructive form of the command — `-fdx`, everything untracked and everything ignored — printed nothing at all and left the edit in place.
+`recipes.txt` is tracked and has an uncommitted edit. The most destructive form of the command (`-fdx`, everything untracked and everything ignored) printed nothing at all and left the edit in place.
 
 `git clean` only ever considers paths Git does not track. An uncommitted change to a tracked file is `git restore`'s business, and a staged one is `git reset`'s. The two commands divide the working tree between them and never overlap.
 

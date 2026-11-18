@@ -1,7 +1,7 @@
 ---
 id: instanceof-narrowing
 title: instanceof narrowing
-summary: "When a union is made of class instances, `instanceof` is the guard that fits: `a instanceof Dog` is true when `a` was built from `Dog` (or a subclass), and TypeScript narrows the union to `Dog` on the true side and to the rest on the false side. It works for your own classes and for the built-in constructors — `Date`, `Array`, `Error`, `RegExp`, `Map` — because the test is really about the prototype chain. This lesson narrows a union of two classes, uses `instanceof Date` on a built-in, and explains what the operator checks at runtime and where it falls short."
+summary: "When a union is made of class instances, `instanceof` is the guard that fits: `a instanceof Dog` is true when `a` was built from `Dog` (or a subclass), and TypeScript narrows the union to `Dog` on the true side and to the rest on the false side. It works for your own classes and for the built-in constructors (`Date`, `Array`, `Error`, `RegExp`, `Map`) because the test is really about the prototype chain. This lesson narrows a union of two classes, uses `instanceof Date` on a built-in, and explains what the operator checks at runtime and where it falls short."
 minutes: 22
 objectives:
   - "Narrow a union of class instances with `instanceof`"
@@ -29,7 +29,7 @@ resources:
 
 ## instanceof narrows a union of classes
 
-Classes (the subject of [[classes]]) create values you can test with `instanceof`. Given a union of two classes, calling a method that lives on only one of them is an error on the union — the same rule as every other narrowing lesson:
+Classes (the subject of [[classes]]) create values you can test with `instanceof`. Given a union of two classes, calling a method that lives on only one of them is an error on the union, the same rule as every other narrowing lesson:
 
 ```console runnable
 $ mkdir -p ~/lab/narrowing/instanceof
@@ -84,7 +84,7 @@ meow
 
 ## instanceof works on built-ins
 
-The operator is not limited to your classes. Every value made with a constructor — `Date`, `Array`, `Error`, `RegExp`, `Map` — answers `instanceof`. A common use is a parameter that is "already a `Date` or the raw text for one":
+The operator is not limited to your classes. Every value made with a constructor (`Date`, `Array`, `Error`, `RegExp`, `Map`) answers `instanceof`. A common use is a parameter that is "already a `Date` or the raw text for one":
 
 ```console runnable
 $ cat > astext.ts <<'EOF'
@@ -103,14 +103,14 @@ $ node astext.ts
 already text
 ```
 
-Inside `if (x instanceof Date)`, `x` is a `Date`, so `x.toISOString()` is available; otherwise `x` is the `string` and is returned as-is. `toISOString()` renders the date in the fixed `YYYY-MM-DDTHH:mm:ss.sssZ` UTC form, which is why the first line comes back exactly as the input string — it was parsed to that instant and printed back.
+Inside `if (x instanceof Date)`, `x` is a `Date`, so `x.toISOString()` is available; otherwise `x` is the `string` and is returned as-is. `toISOString()` renders the date in the fixed `YYYY-MM-DDTHH:mm:ss.sssZ` UTC form, which is why the first line comes back exactly as the input string: it was parsed to that instant and printed back.
 
 ## What instanceof really tests
 
 `a instanceof Dog` is true when `Dog.prototype` sits somewhere on `a`'s prototype chain. Two consequences follow from that:
 
-- **Subclasses match.** If `class Puppy extends Dog {}`, then `new Puppy() instanceof Dog` is `true` — the chain runs through `Dog`. So `instanceof` narrows to the parent type, which is usually what you want.
-- **You need a real constructor.** `instanceof` only works against something with a `.prototype` — a class or a constructor function. You cannot write `x instanceof MyType` when `MyType` is a plain `type` alias or `interface`; those are erased and have no runtime value. For plain object shapes, use the `in` operator from the previous lesson, or a discriminant tag.
+- **Subclasses match.** If `class Puppy extends Dog {}`, then `new Puppy() instanceof Dog` is `true`, since the chain runs through `Dog`. So `instanceof` narrows to the parent type, which is usually what you want.
+- **You need a real constructor.** `instanceof` only works against something with a `.prototype`: a class or a constructor function. You cannot write `x instanceof MyType` when `MyType` is a plain `type` alias or `interface`; those are erased and have no runtime value. For plain object shapes, use the `in` operator from the previous lesson, or a discriminant tag.
 
 One more caveat: `instanceof` compares against *this* realm's constructor. A `Date` created in another frame, worker, or VM context has a different `Date` and will answer `false`, which is a rare but real source of bugs in multi-realm code.
 
@@ -130,7 +130,7 @@ explain: "`instanceof` takes a constructor on the right. `a instanceof Dog` chec
 id: io-type-alias
 question: "Why can't you write `x instanceof Point` when `type Point = { x: number; y: number }`?"
 options:
-  - text: "A `type` alias has no runtime value — `instanceof` needs a real constructor"
+  - text: "A `type` alias has no runtime value: `instanceof` needs a real constructor"
     correct: true
   - "`Point` is spelled wrong"
   - "`instanceof` only works on primitives"
@@ -139,8 +139,8 @@ explain: "Type aliases and interfaces are erased before the code runs, so there 
 ```
 
 ```mistakes
-- **Putting a string or a type alias on the right.** `instanceof` needs a constructor value. `x instanceof "Date"` or `x instanceof SomeInterface` does not work — use the class, or switch to `in`.
-- **Forgetting subclasses match the parent.** `new Puppy() instanceof Dog` is true. If you truly need the exact class, compare `a.constructor === Dog` instead — but you rarely do.
+- **Putting a string or a type alias on the right.** `instanceof` needs a constructor value. `x instanceof "Date"` or `x instanceof SomeInterface` does not work. Use the class, or switch to `in`.
+- **Forgetting subclasses match the parent.** `new Puppy() instanceof Dog` is true. If you truly need the exact class, compare `a.constructor === Dog` instead, but you rarely do.
 - **Relying on `instanceof` across realms.** A value from another iframe or worker fails `instanceof` against your local constructor even when it is "the same kind". Use a structural check there.
 - **Using `instanceof` on a plain data object.** Objects from `JSON.parse` are plain `Object`s, not instances of your class, so `instanceof YourClass` is false. Validate the shape instead (see [[runtime-validation]]).
 ```

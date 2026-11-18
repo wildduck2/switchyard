@@ -1,7 +1,7 @@
 ---
 id: team-workflows
 title: Team workflows
-summary: "Trunk-based, feature branches, release branches and fork-and-pull are four arrangements of the same handful of commands. This lesson runs all four against local bare repositories — a rejected push and a rebase, two topic branches merged with --no-ff, a fix cherry-picked onto a release branch, and a contributor's fork added as a second remote — so the differences are in the history, not in the vocabulary."
+summary: "Trunk-based, feature branches, release branches and fork-and-pull are four arrangements of the same handful of commands. This lesson runs all four against local bare repositories (a rejected push and a rebase, two topic branches merged with --no-ff, a fix cherry-picked onto a release branch, and a contributor's fork added as a second remote), so the differences are in the history, not in the vocabulary."
 minutes: 55
 objectives:
   - "Read a non-fast-forward push rejection and settle it with git pull --rebase"
@@ -59,7 +59,7 @@ hint: 'git pull' before pushing again.
 hint: See the 'Note about fast-forwards' in 'git push --help' for details.
 ```
 
-The day baker has a commit on `main` and pushes it. The push is rejected — `! [rejected] main -> main (fetch first)` — because somebody else pushed first and the branch on the server is no longer an ancestor of the branch being pushed.
+The day baker has a commit on `main` and pushes it. The push is rejected, `! [rejected] main -> main (fetch first)`, because somebody else pushed first and the branch on the server is no longer an ancestor of the branch being pushed.
 
 Git refuses this by default, and that refusal is the single most important safety property of a shared repository: a push can only ever move a branch forward. Anything else would drop the other person's commit.
 
@@ -87,7 +87,7 @@ $ git status -sb
 ## main...origin/main
 ```
 
-`git pull --rebase` fetches and then replays your own commits on top of what the server has. The graph after it is a straight line: the delivery window commit, then the cooling rack commit, which is now a different commit than it was — a rebase makes new commits.
+`git pull --rebase` fetches and then replays your own commits on top of what the server has. The graph after it is a straight line: the delivery window commit, then the cooling rack commit, which is now a different commit than it was. A rebase makes new commits.
 
 Then the push succeeds, because `main` on the server is an ancestor again.
 
@@ -113,7 +113,7 @@ $ git log --oneline main..origin/night-list
 c4a5830 Start the night list
 ```
 
-Here nobody commits to `main`. Two branches have been pushed, one commit each, and the integrator — which on a small team is whoever is around — looks at each with a commit range.
+Here nobody commits to `main`. Two branches have been pushed, one commit each, and the integrator, which on a small team is whoever is around, looks at each with a commit range.
 
 The local `oven-timing` branch in this clone is there because this is also the clone it was written in. A clone that only integrates would see the topic branches as remote-tracking refs and nothing else.
 
@@ -265,7 +265,7 @@ $ git branch -a
   remotes/origin/main
 ```
 
-The contributor has their own repository — on a hosting service it would be a fork, and here it is a second bare repository — and they pushed their branch there. The maintainer adds it as a remote with `git remote add baker <url>` and fetches.
+The contributor has their own repository (on a hosting service it would be a fork, and here it is a second bare repository) and they pushed their branch there. The maintainer adds it as a remote with `git remote add baker <url>` and fetches.
 
 After the fetch there are two sets of remote-tracking refs, `origin/*` and `baker/*`, in one clone. That is all a remote is: a name, a URL, and a namespace for the refs fetched from it.
 
@@ -293,7 +293,7 @@ Rack oven: 25 minutes
 
 From there it is the same review as any other: the commits with `main..baker/oven-timing`, the changes with the three-dot diff, then a merge and a push to `origin`. The contributor never pushed to the canonical repository and never had to be trusted with it.
 
-`git pull baker oven-timing` does the fetch and the merge in one command, which is where the phrase pull request comes from — it is a request to run exactly that.
+`git pull baker oven-timing` does the fetch and the merge in one command, which is where the phrase pull request comes from: it is a request to run exactly that.
 
 ## Where that leaves things
 

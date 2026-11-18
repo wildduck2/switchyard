@@ -1,7 +1,7 @@
 ---
 id: sequencer-and-conflict-recovery
 title: Recovering interrupted rewrites
-summary: "A rebase, a cherry-pick and a revert are all run by the same machinery: a to-do list on disk that Git works through one command at a time. When a conflict stops it, everything about where you are is in files you can read. This lesson reads them, then separates the three ways out — continue, abort and quit — and shows what each one leaves behind."
+summary: "A rebase, a cherry-pick and a revert are all run by the same machinery: a to-do list on disk that Git works through one command at a time. When a conflict stops it, everything about where you are is in files you can read. This lesson reads them, then separates the three ways out (continue, abort and quit) and shows what each one leaves behind."
 minutes: 50
 objectives:
   - "Read a stopped rewrite from git status: what is in progress, what is done and what is left"
@@ -26,7 +26,7 @@ resources:
 
 A rebase replays commits. So does a cherry-pick of a range, and so does a revert of several commits. All three are run by the same component, the sequencer: it writes a to-do list of commands into the repository and works through it, one at a time, updating the list as it goes.
 
-That design is why a stopped rewrite is recoverable. Nothing is held in the memory of a running process — the process has exited. Everything about where you are is in files, and the first skill is reading them.
+That design is why a stopped rewrite is recoverable. Nothing is held in the memory of a running process: the process has exited. Everything about where you are is in files, and the first skill is reading them.
 
 Build a branch whose commits conflict, so that every replay of it stops.
 
@@ -187,7 +187,7 @@ index 7b34ed3..6befbca 100644
 
 The state lives in one directory, and the interesting files are small.
 
-`head-name` is the branch that is being rebased, which is how an abort knows what to put back. `onto` is the commit the replay is building on. `orig-head` is where the branch was before any of this started — the single most valuable file in the directory. `stopped-sha` is the commit that could not be applied.
+`head-name` is the branch that is being rebased, which is how an abort knows what to put back. `onto` is the commit the replay is building on. `orig-head` is where the branch was before any of this started: the single most valuable file in the directory. `stopped-sha` is the commit that could not be applied.
 
 `done` and `git-rebase-todo` are the two halves of the to-do list: what has been run and what is left. Between them they are the same information status printed, in the form the sequencer actually keeps it.
 
@@ -214,7 +214,7 @@ $ git log --oneline -1 ORIG_HEAD
 
 `git rebase --abort` reads `head-name` and `orig-head`, puts the branch back where it was, checks it out, and deletes the state directory. The working tree is clean and the branch is exactly as it started.
 
-`ORIG_HEAD` points at the same commit. It is written by operations that move HEAD a long way — rebase, merge, reset, pull — so after a rebase it is a free second copy of where the branch was. It is only one deep, though: the next such operation overwrites it.
+`ORIG_HEAD` points at the same commit. It is written by operations that move HEAD a long way (rebase, merge, reset, pull), so after a rebase it is a free second copy of where the branch was. It is only one deep, though: the next such operation overwrites it.
 
 ## Way out two: continue
 
@@ -282,7 +282,7 @@ Three things happened there.
 
 A rescue branch was made first. It costs nothing, it survives anything the rewrite does, and `git branch -d rescue` throws it away afterwards. `ORIG_HEAD` would have done the same job here, but a name you chose is not overwritten by the next merge.
 
-The resolution is ordinary: write the file as it should be, `git add` it, then `git rebase --continue`. That opens an editor on the commit message, which is why the capture sets `GIT_EDITOR=true` to accept it unchanged — in a terminal with an editor configured, it opens, and you save and close it.
+The resolution is ordinary: write the file as it should be, `git add` it, then `git rebase --continue`. That opens an editor on the commit message, which is why the capture sets `GIT_EDITOR=true` to accept it unchanged. In a terminal with an editor configured, it opens, and you save and close it.
 
 And the rebase stopped again. A rebase stops once per conflicting commit, so the same three options come back as many times as it takes. When the list runs out it reports success and moves the branch.
 
@@ -364,7 +364,7 @@ Wednesday: Day Baker
 Thursday: Day Baker
 ```
 
-Nothing records where the branch was before a cherry-pick, so the reflog is what tells you — every move of HEAD, most recent first, with the operation that made it. The commit before the cherry-pick is the one to reset to, and a hard reset to it throws away both the extra commit and the conflicted file.
+Nothing records where the branch was before a cherry-pick, so the reflog is what tells you: every move of HEAD, most recent first, with the operation that made it. The commit before the cherry-pick is the one to reset to, and a hard reset to it throws away both the extra commit and the conflicted file.
 
 This is the moment the rescue branch would have saved: with one, the recovery is `git reset --hard rescue` and no reading.
 
@@ -417,7 +417,7 @@ fatal: cherry-pick failed
 
 `--skip` drops the commit the sequencer is stuck on and carries straight on to the next one. It is right when the change has already arrived some other way, and wrong whenever the conflict means something.
 
-The abort at the end is the point of the block. It did not undo only the pick that was stuck: it undid the whole sequence, including the commit that had landed cleanly before the trouble started. That is what abort means for a sequence — back to before the command, not back one step.
+The abort at the end is the point of the block. It did not undo only the pick that was stuck: it undid the whole sequence, including the commit that had landed cleanly before the trouble started. That is what abort means for a sequence: back to before the command, not back one step.
 
 And with nothing in progress, abort has nothing to work with and says so, with a non-zero exit.
 

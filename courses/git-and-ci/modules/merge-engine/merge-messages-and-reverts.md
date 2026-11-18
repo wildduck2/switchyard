@@ -1,7 +1,7 @@
 ---
 id: merge-messages-and-reverts
 title: Merge messages and reversions
-summary: "Where a merge commit's message comes from, and how to put more in it: git fmt-merge-msg is the plumbing that writes it, --log adds a shortlog of what is arriving, and merge.log turns that on for good. Then the other half: undoing a merge with git revert -m 1, the trap that follows — Git still thinks the branch is merged, so re-merging does nothing — and reverting the revert to bring the work back."
+summary: "Where a merge commit's message comes from, and how to put more in it: git fmt-merge-msg is the plumbing that writes it, --log adds a shortlog of what is arriving, and merge.log turns that on for good. Then the other half: undoing a merge with git revert -m 1, the trap that follows (Git still thinks the branch is merged, so re-merging does nothing), and reverting the revert to bring the work back."
 minutes: 50
 objectives:
   - "Explain where the default merge message comes from and generate one with git fmt-merge-msg"
@@ -122,7 +122,7 @@ $ git config unset merge.log
 
 `git fetch . oven-timer` fetches from this repository into `.git/FETCH_HEAD`, which is a plain text file: one line per fetched ref, each with its hash, whether it is for merging, and a description. That file is the input.
 
-`git fmt-merge-msg` reads it and prints the message. With no options it prints the one line everybody knows. With `--log` it adds a shortlog of the commits being merged, newest first, under a `* oven-timer:` heading — which is a far better record of what arrived than a hash. `--log=2` limits it, printing the count and an ellipsis for the rest. `merge.log` sets it permanently, and `-F <file>` reads the input from a file instead of standard input.
+`git fmt-merge-msg` reads it and prints the message. With no options it prints the one line everybody knows. With `--log` it adds a shortlog of the commits being merged, newest first, under a `* oven-timer:` heading, which is a far better record of what arrived than a hash. `--log=2` limits it, printing the count and an ellipsis for the rest. `merge.log` sets it permanently, and `-F <file>` reads the input from a file instead of standard input.
 
 This is how the merge builds its own message, and it is how a script builds one: generate the message, merge with `--no-commit`, commit with `-F`. The porcelain route is simply `git merge --log`.
 
@@ -157,7 +157,7 @@ $ git branch --merged main
   oven-timer
 ```
 
-The merge commit now carries the shortlog, `%p` shows the two parents, and the branch is merged — `git branch --merged main` lists it.
+The merge commit now carries the shortlog, `%p` shows the two parents, and the branch is merged: `git branch --merged main` lists it.
 
 ## Undoing a merge
 
@@ -205,9 +205,9 @@ yard.md
 $ git status --short
 ```
 
-`git revert HEAD` refuses: `commit 5d3d7fa… is a merge but no -m option was given.` A revert applies a change in reverse, and a merge commit has no single change — it has one diff per parent. `-m 1` says "treat the first parent as the mainline", which means "undo what the second parent brought in". `-m 2` would undo what the first brought in, which is almost never what you want.
+`git revert HEAD` refuses: `commit 5d3d7fa… is a merge but no -m option was given.` A revert applies a change in reverse, and a merge commit has no single change. It has one diff per parent. `-m 1` says "treat the first parent as the mainline", which means "undo what the second parent brought in". `-m 2` would undo what the first brought in, which is almost never what you want.
 
-The revert is an ordinary commit on `main` with the branch's files deleted, and Git writes the message for it: `Revert "Merge branch 'oven-timer'"`, then the sentence that matters — `This reverts commit 5d3d7fa…, reversing changes made to f465321…` — naming both the merge and the mainline parent it was reversed against.
+The revert is an ordinary commit on `main` with the branch's files deleted, and Git writes the message for it: `Revert "Merge branch 'oven-timer'"`, then the sentence that matters, `This reverts commit 5d3d7fa…, reversing changes made to f465321…`, naming both the merge and the mainline parent it was reversed against.
 
 `ls` shows only `yard.md`. The yard book is back to where it was, and the history records every step of how it got there.
 
@@ -234,7 +234,7 @@ $ git log --oneline --graph -4
 
 Merging the branch again does nothing: **`Already up to date.`**
 
-This is the part that surprises people, and it follows from what a merge is. `git merge` looks at the graph, not at the content. The merge commit `5d3d7fa` is still in `main`'s history, so `oven-timer`'s tip is still an ancestor of `main`, so there is nothing to merge — `git branch --merged main` agrees. The revert deleted the *files*; it did not remove the *merge*.
+This is the part that surprises people, and it follows from what a merge is. `git merge` looks at the graph, not at the content. The merge commit `5d3d7fa` is still in `main`'s history, so `oven-timer`'s tip is still an ancestor of `main`, so there is nothing to merge: `git branch --merged main` agrees. The revert deleted the *files*; it did not remove the *merge*.
 
 The branch's work is therefore in a state no command will fix on its own: recorded as merged, and absent from the tree.
 
@@ -271,7 +271,7 @@ $ git log --oneline --graph -6
 | * 9cc4555 Add the oven list
 ```
 
-It gets worse when work continues. A new commit on the branch merges cleanly — `rack.md` arrives — because the merge base is now the old merge, so only the new commit is new. The files from the first merge are still missing, and nothing in the output hints at that. You have an integrated branch and a tree that is quietly wrong.
+It gets worse when work continues. A new commit on the branch merges cleanly (`rack.md` arrives) because the merge base is now the old merge, so only the new commit is new. The files from the first merge are still missing, and nothing in the output hints at that. You have an integrated branch and a tree that is quietly wrong.
 
 ## Reverting the revert
 
@@ -318,13 +318,13 @@ $ git diff oven-timer main --stat
 
 The fix is to undo the undo. `git revert` on the revert commit re-applies everything it removed, and since Git 2.41 the message says so: `Reapply "Merge branch 'oven-timer'"` rather than a double negative.
 
-`oven.md` and `timer.md` are back with their contents, `rack.md` from the later merge is still there, and `git diff oven-timer main --stat` shows only `yard.md` — `main`'s own commit — which is exactly what a fully merged branch should look like.
+`oven.md` and `timer.md` are back with their contents, `rack.md` from the later merge is still there, and `git diff oven-timer main --stat` shows only `yard.md`, `main`'s own commit, which is exactly what a fully merged branch should look like.
 
 Reverting the revert is the right move when the branch was fine and the revert was the mistake, and it is the one undo in [[undo-and-recovery]] that is safe on a branch other people have already pulled. If the branch was genuinely broken and was later **fixed**, the reapply would bring back the broken state along with everything else; the usual advice then is to start a fresh branch from the fixed work rather than resurrect the old merge. Either way, the thing to avoid is doing nothing and assuming the next merge will sort it out, because it will not.
 
 ## What to remember
 
-A merge message is generated by `git fmt-merge-msg` from `FETCH_HEAD`; `--log` adds a shortlog of the incoming commits, `--log=<n>` caps it, and `merge.log` turns it on for every merge. Reverting a merge needs `-m 1` to say which parent is the mainline, and the commit it makes says which merge it reversed and against which parent. After that revert the branch still counts as merged — `git merge` says `Already up to date.` and later commits merge on top of a tree that is missing the earlier work — so bringing it back means reverting the revert, which Git labels `Reapply`. Check the result with `git diff <branch> main` before you call it integrated.
+A merge message is generated by `git fmt-merge-msg` from `FETCH_HEAD`; `--log` adds a shortlog of the incoming commits, `--log=<n>` caps it, and `merge.log` turns it on for every merge. Reverting a merge needs `-m 1` to say which parent is the mainline, and the commit it makes says which merge it reversed and against which parent. After that revert the branch still counts as merged (`git merge` says `Already up to date.` and later commits merge on top of a tree that is missing the earlier work), so bringing it back means reverting the revert, which Git labels `Reapply`. Check the result with `git diff <branch> main` before you call it integrated.
 
 ```quiz
 id: revert-m-one
@@ -380,7 +380,7 @@ title: Put the incoming commits in the message
 goal: |
   The button below creates `~/lab/merge-engine/logged/`, where `oven-timer` has three commits that `main` has not seen.
 
-  Set this repository — and only this repository — so that **every** merge message carries a shortlog of the commits being merged, then merge `oven-timer` without passing any extra options to `git merge`.
+  Set this repository, and only this repository, so that **every** merge message carries a shortlog of the commits being merged, then merge `oven-timer` without passing any extra options to `git merge`.
 
   The merge commit's message must end up as the one-line subject followed by the three branch commits, newest first.
 setup: |
@@ -530,7 +530,7 @@ setup: |
   @include shared/revert-start.sh
 hints:
   - 'git log --oneline --grep=Revert finds the commit that took the work out.'
-  - 'A revert is an ordinary commit, so it can be reverted like any other — no -m needed.'
+  - 'A revert is an ordinary commit, so it can be reverted like any other, no -m needed.'
   - 'Save both streams: git merge --no-edit oven-timer > tried.txt 2>&1'
 checks:
   - name: Merging again did nothing, and it is on the record

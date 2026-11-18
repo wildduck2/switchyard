@@ -1,7 +1,7 @@
 ---
 id: inference-and-explicit-arguments
 title: Inference and explicit arguments
-summary: "Most of the time you never write a type argument: the compiler infers it from the values you pass. But inference needs something to read from, and sometimes there is nothing — a type parameter used only in the return type has no argument to infer from, and defaults to `unknown`. This lesson shows where inference comes from, what happens when it has no source, how to supply the type argument explicitly to fix that, and the error you get when one type parameter is shared by two arguments that disagree."
+summary: "Most of the time you never write a type argument: the compiler infers it from the values you pass. But inference needs something to read from, and sometimes there is nothing: a type parameter used only in the return type has no argument to infer from, and defaults to `unknown`. This lesson shows where inference comes from, what happens when it has no source, how to supply the type argument explicitly to fix that, and the error you get when one type parameter is shared by two arguments that disagree."
 minutes: 24
 objectives:
   - "Rely on inference to fill a type argument from the values passed"
@@ -24,7 +24,7 @@ resources:
   - title: "TypeScript Handbook: Contextual Typing"
     url: https://www.typescriptlang.org/docs/handbook/type-inference.html#contextual-typing
     kind: reference
-    note: "The other direction of inference — a type flowing in from the surrounding context. Together with argument inference it is how most type arguments get filled without you writing them."
+    note: "The other direction of inference, a type flowing in from the surrounding context. Together with argument inference it is how most type arguments get filled without you writing them."
 ---
 
 ## Inference reads from the arguments
@@ -56,7 +56,7 @@ declare const same: number[];
 declare const forcedUnion: (string | number)[];
 ```
 
-`collect(1, 2)` infers `T` as `number` from both arguments, so `same` is `number[]` — no `<number>` written. The second call shows the override: `collect<string | number>(1, "x")` names `T` explicitly as `string | number`, and then both a number and a string fit. The declaration confirms `forcedUnion` is `(string | number)[]`. Inference is the default; the explicit argument is there for when you want to widen past what the values alone would pick.
+`collect(1, 2)` infers `T` as `number` from both arguments, so `same` is `number[]`, no `<number>` written. The second call shows the override: `collect<string | number>(1, "x")` names `T` explicitly as `string | number`, and then both a number and a string fit. The declaration confirms `forcedUnion` is `(string | number)[]`. Inference is the default; the explicit argument is there for when you want to widen past what the values alone would pick.
 
 ```console runnable
 $ node collect.ts
@@ -66,7 +66,7 @@ $ node collect.ts
 
 ## When one parameter is shared and the arguments disagree
 
-Look at `collect<T>(a: T, b: T)` again: both parameters are the *same* `T`. Inference reads `T` from the first argument, then checks the second against it. If they disagree and you did not widen `T` yourself, that is an error — not a silent union:
+Look at `collect<T>(a: T, b: T)` again: both parameters are the *same* `T`. Inference reads `T` from the first argument, then checks the second against it. If they disagree and you did not widen `T` yourself, that is an error, not a silent union:
 
 ```console runnable
 $ cat > mismatch.ts <<'EOF'
@@ -81,7 +81,7 @@ $ tsc --noEmit mismatch.ts
 mismatch.ts(5,24): error TS2345: Argument of type 'string' is not assignable to parameter of type 'number'.
 ```
 
-`collect(1, "x")` infers `T` as `number` from `1`, so the second parameter is now `number`, and `"x"` does not fit — `TS2345`. The compiler does not guess that you meant `string | number`; a shared type parameter means "these must be the same type." If you genuinely want both, say so, either by widening `T` explicitly as in the first example, or by giving the two arguments *separate* type parameters so each is inferred on its own.
+`collect(1, "x")` infers `T` as `number` from `1`, so the second parameter is now `number`, and `"x"` does not fit, `TS2345`. The compiler does not guess that you meant `string | number`; a shared type parameter means "these must be the same type." If you genuinely want both, say so, either by widening `T` explicitly as in the first example, or by giving the two arguments *separate* type parameters so each is inferred on its own.
 
 ```quiz
 id: ie-shared-param
@@ -97,7 +97,7 @@ explain: "A single type parameter shared by two parameters means they must be th
 
 ## A return-only parameter has nothing to infer from
 
-Inference needs a *source*. When a type parameter appears only in the return type — never in a parameter — there is no argument to read it from, and the compiler falls back to `unknown`:
+Inference needs a *source*. When a type parameter appears only in the return type, never in a parameter, there is no argument to read it from, and the compiler falls back to `unknown`:
 
 ```console runnable
 $ cat > returnonly.ts <<'EOF'
@@ -120,7 +120,7 @@ declare const guessed: unknown[];
 declare const strings: string[];
 ```
 
-`make()` gives the compiler nothing to infer `T` from — the function takes no arguments — so `guessed` is `unknown[]`, the safe fallback. That is rarely what you want: an `unknown[]` has to be narrowed before you can use its elements. The fix is to **supply the type argument explicitly**: `make<string>()` sets `T` to `string`, and `strings` is `string[]`, ready to push strings onto. This is the main reason to write angle brackets at a call — not because inference is wrong, but because it has no source.
+`make()` gives the compiler nothing to infer `T` from (the function takes no arguments), so `guessed` is `unknown[]`, the safe fallback. That is rarely what you want: an `unknown[]` has to be narrowed before you can use its elements. The fix is to **supply the type argument explicitly**: `make<string>()` sets `T` to `string`, and `strings` is `string[]`, ready to push strings onto. This is the main reason to write angle brackets at a call, not because inference is wrong, but because it has no source.
 
 ```console runnable
 $ node returnonly.ts
@@ -193,7 +193,7 @@ solution: |
 id: ie-shared-mismatch
 title: Watch a shared parameter reject a mismatch
 goal: |
-  Still in `~/lab/generics`, write `pair.ts` with `function pair<T>(a: T, b: T): T[]` returning `[a, b]`, then call it with a number and a string: `pair(1, "two")`. Confirm the compiler rejects it — a shared type parameter means the two arguments must be the same type.
+  Still in `~/lab/generics`, write `pair.ts` with `function pair<T>(a: T, b: T): T[]` returning `[a, b]`, then call it with a number and a string: `pair(1, "two")`. Confirm the compiler rejects it: a shared type parameter means the two arguments must be the same type.
 
   Run `tsc --noEmit pair.ts` and confirm the error is `TS2345`.
 setup: |

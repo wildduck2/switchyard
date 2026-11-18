@@ -2,18 +2,18 @@ id: design-and-composition-exam
 title: "Exam: [[design-and-composition]]"
 intro: |
   Six lessons on structuring TypeScript code well. Composition over
-  inheritance — building behaviour from small functions and injected
+  inheritance: building behaviour from small functions and injected
   collaborators instead of deep class trees, and why structural typing makes
-  that cheap. Dependency injection — naming a dependency as a small port and
+  that cheap. Dependency injection: naming a dependency as a small port and
   passing an implementation in by parameter or constructor, so a test can swap
-  a real collaborator for a fake. Functional patterns — `readonly` and
+  a real collaborator for a fake. Functional patterns: `readonly` and
   `as const` that make the compiler reject mutation, pure functions, and a
-  `Result` type that returns failure as a value. Modeling with types — making
+  `Result` type that returns failure as a value. Modeling with types: making
   illegal states unrepresentable with a discriminated union, narrowing on the
   discriminant, and a `never` check that turns a forgotten case into a compile
-  error. Interfaces and boundaries — a module's exports as its contract,
+  error. Interfaces and boundaries: a module's exports as its contract,
   `import type` under `verbatimModuleSyntax`, and hiding internals behind a
-  narrow return type. And avoiding over-abstraction — keeping a generic only
+  narrow return type. And avoiding over-abstraction: keeping a generic only
   when its type parameter appears twice and relates input to output.
 
   The questions check that you can predict what the compiler accepts or
@@ -37,16 +37,16 @@ questions:
   - id: dc-q-structural
     question: "Why does an object literal `{ log: (m) => console.log(m) }` satisfy an interface `Logger` without writing `implements Logger`?"
     options:
-      - text: "TypeScript is structurally typed — a value fits a type when it has the right shape, regardless of declared kinship"
+      - text: "TypeScript is structurally typed: a value fits a type when it has the right shape, regardless of declared kinship"
         correct: true
       - "Object literals implicitly implement every interface in scope"
       - "`console.log` is a special case the compiler recognises"
       - "The `Logger` interface was declared with `structural: true`"
-    explain: "In a structural system, matching is by shape. An object with a `log(string): void` member is a `Logger`, no `implements` clause needed — which is what makes composition cheap in TypeScript specifically."
+    explain: "In a structural system, matching is by shape. An object with a `log(string): void` member is a `Logger`, no `implements` clause needed, which is what makes composition cheap in TypeScript specifically."
   - id: dc-q-decorator
     question: "A function `withTimestamp(inner: Logger): Logger` returns a logger that prefixes each message and then calls `inner`. What design shape is this?"
     options:
-      - text: "A decorator — a behaviour wrapped around another of the same type, adding one concern"
+      - text: "A decorator: a behaviour wrapped around another of the same type, adding one concern"
         correct: true
       - "An abstract base class"
       - "A singleton"
@@ -55,12 +55,12 @@ questions:
   - id: dc-q-when-inherit
     question: "When is inheritance still the right tool over composition?"
     options:
-      - text: "When the relationship is a true, stable *is-a* and the tree is shallow — e.g. extending a framework's `abstract` base once"
+      - text: "When the relationship is a true, stable *is-a* and the tree is shallow, e.g. extending a framework's `abstract` base once"
         correct: true
       - "Whenever two classes share any method"
-      - "Never — inheritance is always wrong in TypeScript"
+      - "Never: inheritance is always wrong in TypeScript"
       - "Only for classes with no fields"
-    explain: "\"Favour composition\" is a default, not a ban. A shallow, genuine *is-a* relationship — a single `extends` of an abstract base, an `Error` subclass — is a fine use. The warning signs are depth and reuse-by-accident."
+    explain: "\"Favour composition\" is a default, not a ban. A shallow, genuine *is-a* relationship (a single `extends` of an abstract base, an `Error` subclass) is a fine use. The warning signs are depth and reuse-by-accident."
   - id: dc-q-di-purpose
     question: "A function calls `Date.now()` directly inside its body. Why does injecting a `Clock` port instead make it better?"
     options:
@@ -82,7 +82,7 @@ questions:
   - id: dc-q-param-property
     question: "In `class Session { constructor(private clock: Clock) {} }`, what does the `private` modifier on the parameter do?"
     options:
-      - text: "It is a parameter property — it declares a private `clock` field and assigns the argument to it, in one line"
+      - text: "It is a parameter property: it declares a private `clock` field and assigns the argument to it, in one line"
         correct: true
       - "It makes the constructor itself private"
       - "It prevents the `Session` from being injected"
@@ -91,7 +91,7 @@ questions:
   - id: dc-q-spy
     question: "In a test you inject a mailer whose `send` pushes each call into an array instead of sending. What is this kind of fake called, and what does it enable?"
     options:
-      - text: "A spy — it records the calls so the test can assert the code asked to send the right message, with nothing leaving the machine"
+      - text: "A spy: it records the calls so the test can assert the code asked to send the right message, with nothing leaving the machine"
         correct: true
       - "A mock server that opens a real SMTP connection"
       - "A stub that must return a real network response"
@@ -105,16 +105,16 @@ questions:
       - "It is allowed; `readonly` only affects the declaration"
       - "It throws a runtime error because the object is frozen"
       - "It silently ignores the assignment at runtime"
-    explain: "`readonly` makes reassignment a type error (TS2540) within type-checked code, but it disappears from the emitted JavaScript. It protects your typed code, not the running bytes — untyped code or a cast can still mutate."
+    explain: "`readonly` makes reassignment a type error (TS2540) within type-checked code, but it disappears from the emitted JavaScript. It protects your typed code, not the running bytes. Untyped code or a cast can still mutate."
   - id: dc-q-roarray
     question: "Why does `xs.push(4)` fail on a value typed `readonly number[]`?"
     options:
-      - text: "A `readonly number[]` has no mutating methods — `push` does not exist on it (TS2339) — leaving only non-mutating ones like `map` and `slice`"
+      - text: "A `readonly number[]` has no mutating methods, `push` does not exist on it (TS2339), leaving only non-mutating ones like `map` and `slice`"
         correct: true
       - "`push` exists but is renamed on readonly arrays"
       - "The array is empty"
       - "`push` requires a second argument on readonly arrays"
-    explain: "The read-only array type simply omits the mutating methods, so `push` is not a property of it (TS2339). The methods that remain — `map`, `filter`, `slice` — all return a new array and never touch the original."
+    explain: "The read-only array type simply omits the mutating methods, so `push` is not a property of it (TS2339). The methods that remain (`map`, `filter`, `slice`) all return a new array and never touch the original."
   - id: dc-q-as-const
     question: "What does `as const` do to `const routes = [\"home\", \"about\"]`?"
     options:
@@ -123,11 +123,11 @@ questions:
       - "Converts it to an enum at runtime"
       - "Makes the array mutable but length-fixed"
       - "Has no effect on the type, only on runtime"
-    explain: "`as const` freezes the value (every element read-only) and narrows each to its literal type. The array becomes a tuple of string literals, and indexing it with `[number]` yields the union of those literals — usable as a constraint."
+    explain: "`as const` freezes the value (every element read-only) and narrows each to its literal type. The array becomes a tuple of string literals, and indexing it with `[number]` yields the union of those literals, usable as a constraint."
   - id: dc-q-result
     question: "A function returns `Result<number, string>` where `Result<T,E> = { ok: true; value: T } | { ok: false; error: E }`. Why can't the caller read `r.value` directly?"
     options:
-      - text: "`value` exists only on the success arm, so the caller must first check `r.ok` to narrow to that arm — failure is a value the type forces them to handle"
+      - text: "`value` exists only on the success arm, so the caller must first check `r.ok` to narrow to that arm: failure is a value the type forces them to handle"
         correct: true
       - "`value` is private until the function finishes"
       - "`Result` erases its fields at runtime"
@@ -136,12 +136,12 @@ questions:
   - id: dc-q-illegal-states
     question: "Modelling a request as `{ loading: boolean; error?: string; data?: string }` is criticised because…"
     options:
-      - text: "It lets contradictory states compile — loading and errored and done at once — because the fields vary independently"
+      - text: "It lets contradictory states compile (loading and errored and done at once) because the fields vary independently"
         correct: true
       - "Optional fields are a runtime error"
       - "Booleans cannot be type-checked"
       - "It uses too much memory"
-    explain: "Three independent fields allow eight combinations, but the domain has three real states. The other five — including loading-and-errored-and-done — are nonsense the type invited in, which every reader then has to defend against."
+    explain: "Three independent fields allow eight combinations, but the domain has three real states. The other five (including loading-and-errored-and-done) are nonsense the type invited in, which every reader then has to defend against."
   - id: dc-q-discriminant
     question: "In `{ status: \"loading\" } | { status: \"ok\"; data: string }`, what makes the `status` field able to narrow the union in a `switch`?"
     options:
@@ -159,7 +159,7 @@ questions:
       - "It throws a runtime error for unknown cases"
       - "It makes the switch run faster"
       - "It silently ignores unhandled cases"
-    explain: "`never` is the type with no values. In an exhaustive switch, control cannot reach `default`, so `r` there is `never` and assigns cleanly. A forgotten case leaves a real variant flowing into `default`, which is not assignable to `never` — a compile error that names the missing state."
+    explain: "`never` is the type with no values. In an exhaustive switch, control cannot reach `default`, so `r` there is `never` and assigns cleanly. A forgotten case leaves a real variant flowing into `default`, which is not assignable to `never`, a compile error that names the missing state."
   - id: dc-q-add-variant
     question: "You add a fourth variant `{ status: \"cancelled\" }` to a union handled by a `switch` with a `never` exhaustiveness check but no `cancelled` case. What does `tsc` do?"
     options:
@@ -167,7 +167,7 @@ questions:
         correct: true
       - "Silently returns `undefined` for the cancelled case"
       - "Automatically handles the new case"
-      - "Nothing — the union change is invisible to the switch"
+      - "Nothing: the union change is invisible to the switch"
     explain: "The new variant now reaches `default` and fails the `never` assignment with TS2322, which names the forgotten state. That is the payoff: adding a legal state becomes a guided edit, and `tsc` points at every switch that forgot it."
   - id: dc-q-field-on-union
     question: "Why is reading `r.data` an error on the bare union `{ status: \"loading\" } | { status: \"ok\"; data: string }`?"
@@ -190,7 +190,7 @@ questions:
   - id: dc-q-import-type
     question: "Under `verbatimModuleSyntax`, why must you write `import type { User }` for a type-only import?"
     options:
-      - text: "It emits import/export statements verbatim without eliding type-only names, so a single-file transpiler — which can't see that `User` is a type — needs the explicit marker"
+      - text: "It emits import/export statements verbatim without eliding type-only names, so a single-file transpiler (which can't see that `User` is a type) needs the explicit marker"
         correct: true
       - "`import type` loads the module faster"
       - "Plain imports are banned entirely under that flag"
@@ -199,7 +199,7 @@ questions:
   - id: dc-q-narrow-return
     question: "A function takes a full `Account` with `id` and `balance` but is typed to return `{ id: string }`. What can a caller do with the result's `balance`?"
     options:
-      - text: "Nothing — the field exists at runtime but the narrow return type hides it, so `result.balance` is a compile error (TS2339)"
+      - text: "Nothing: the field exists at runtime but the narrow return type hides it, so `result.balance` is a compile error (TS2339)"
         correct: true
       - "Read it normally; return types don't hide fields"
       - "Read it only after a cast to `any`, which is the recommended way"
@@ -217,16 +217,16 @@ questions:
   - id: dc-q-generic-twice
     question: "By the handbook's guideline, when is a type parameter `<T>` worth adding to a function?"
     options:
-      - text: "When it appears at least twice and relates positions — e.g. links an argument to the return — rather than appearing once where a plain type would do"
+      - text: "When it appears at least twice and relates positions (e.g. links an argument to the return) rather than appearing once where a plain type would do"
         correct: true
       - "Whenever the function takes an object"
       - "Only when the function returns `void`"
-      - "Always — every function should be generic"
-    explain: "A type parameter exists to relate things. `firstOf<T>(xs: T[]): T | undefined` earns `T` because it ties input to output. `logLength<T extends {length:number}>(x: T): void` does not — `T` appears once, so a plain `x: {length:number}` is identical and simpler."
+      - "Always: every function should be generic"
+    explain: "A type parameter exists to relate things. `firstOf<T>(xs: T[]): T | undefined` earns `T` because it ties input to output. `logLength<T extends {length:number}>(x: T): void` does not. `T` appears once, so a plain `x: {length:number}` is identical and simpler."
   - id: dc-q-unknown-cost
     question: "Rewriting `firstOf<T>(xs: T[]): T | undefined` as `firstOf(xs: unknown[]): unknown` to avoid the generic has what effect on callers?"
     options:
-      - text: "They lose the input-to-output type link — the result is `unknown`, so using it (e.g. `n.toFixed(2)`) is an error until they re-check the type"
+      - text: "They lose the input-to-output type link: the result is `unknown`, so using it (e.g. `n.toFixed(2)`) is an error until they re-check the type"
         correct: true
       - "No effect; `unknown` and the generic are equivalent for callers"
       - "Callers get better autocomplete"
@@ -261,7 +261,7 @@ practical:
         `"running"` (carries `pid: number`), and `"done"` (carries
         `code: number`). Write `function summarize(job: Job): string` with a
         `switch (job.status)` returning `"queued"` for queued, `"pid " + pid`
-        for running, and `"exit " + code` for done — plus a `default` branch
+        for running, and `"exit " + code` for done, plus a `default` branch
         that assigns `job` to `const _exhaustive: never` and returns it. Log
         `summarize` of a running job with `pid: 7` and a done job with
         `code: 0`.
@@ -276,7 +276,7 @@ practical:
         mkdir -p /home/learner/lab/exam-design
       hints:
         - 'Each arm is `{ status: "..."; ...its own fields }`, joined with `|`. Only `running` has `pid`; only `done` has `code`.'
-        - 'The `default` branch is `const _exhaustive: never = job; return _exhaustive` — an exhaustive switch never reaches it.'
+        - 'The `default` branch is `const _exhaustive: never = job; return _exhaustive`, an exhaustive switch never reaches it.'
         - 'In `missing.ts`, removing the `done` case leaves `{ status: "done"; code: number }` flowing into `default`, which won''t fit `never`. That failure is the point.'
       checks:
         - name: job.ts type-checks clean
@@ -287,7 +287,7 @@ practical:
           expect: |
             pid 7
             exit 0
-        - name: The flag model is gone — no boolean fields remain
+        - name: The flag model is gone, no boolean fields remain
           run: 'cd /home/learner/lab/exam-design && grep -q "boolean" job.ts && echo found || echo clean'
           expect: clean
         - name: job.ts has the never exhaustiveness check
@@ -353,7 +353,7 @@ practical:
         Work in `~/lab/exam-design-di`. In `audit.ts`, define
         `type Clock = { now: () => number }`. Write
         `function record(clock: Clock, event: string): string` that returns
-        `event + "@" + clock.now()` — it must NOT call `Date.now()` itself.
+        `event + "@" + clock.now()`. It must NOT call `Date.now()` itself.
         Then inject a fake clock that always returns `100`, and log
         `record(fake, "login")` and `record(fake, "logout")`.
 
@@ -365,7 +365,7 @@ practical:
       hints:
         - 'The clock is a parameter, not something `record` constructs. The fake is `{ now: () => 100 }` typed as `Clock`.'
         - 'Build the string with `event + "@" + clock.now()`.'
-        - 'Both calls use the same fake, so both timestamps are `100` — that determinism is the whole point of injecting the port.'
+        - 'Both calls use the same fake, so both timestamps are `100`. That determinism is the whole point of injecting the port.'
       checks:
         - name: record depends on the injected clock
           run: 'cd /home/learner/lab/exam-design-di && grep -qE "record\s*\(\s*clock\s*:\s*Clock" audit.ts && echo ok'

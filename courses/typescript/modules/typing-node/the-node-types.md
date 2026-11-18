@@ -1,7 +1,7 @@
 ---
 id: the-node-types
 title: "The Node types"
-summary: "Node's globals — `process`, `Buffer`, `__dirname` — and its built-in modules are not part of the language, so the compiler does not know them until you install `@types/node`; and in TypeScript 7 installing the package is only half the job, because the default `types` list is empty and you must name `node` in it before the globals resolve. This lesson walks the exact two-step the compiler tells you to take, shows that `node` runs a `.ts` file by stripping types rather than checking them, and sets the `lib`, `module` and `moduleResolution` that Node code wants."
+summary: "Node's globals (`process`, `Buffer`, `__dirname`) and its built-in modules are not part of the language, so the compiler does not know them until you install `@types/node`; and in TypeScript 7 installing the package is only half the job, because the default `types` list is empty and you must name `node` in it before the globals resolve. This lesson walks the exact two-step the compiler tells you to take, shows that `node` runs a `.ts` file by stripping types rather than checking them, and sets the `lib`, `module` and `moduleResolution` that Node code wants."
 minutes: 26
 objectives:
   - "Explain why `process` and `Buffer` raise `TS2591` without `@types/node`"
@@ -29,7 +29,7 @@ resources:
 
 ## process is not part of the language
 
-Everything you have typed so far has been the language itself and, in the last part, the DOM. Node adds its own globals — `process`, `Buffer`, `__dirname`, `setImmediate` — and its own module library (`node:fs`, `node:path`, `node:stream`). None of that is JavaScript the language; it is the Node runtime. So the compiler, which ships with the language and the DOM but nothing else, does not know any of it. Write `process` and ask `tsc`:
+Everything you have typed so far has been the language itself and, in the last part, the DOM. Node adds its own globals (`process`, `Buffer`, `__dirname`, `setImmediate`) and its own module library (`node:fs`, `node:path`, `node:stream`). None of that is JavaScript the language; it is the Node runtime. So the compiler, which ships with the language and the DOM but nothing else, does not know any of it. Write `process` and ask `tsc`:
 
 ```console runnable
 $ mkdir -p ~/lab/typing-node/node-types
@@ -44,7 +44,7 @@ $ tsc --noEmit argc.ts
 argc.ts(1,13): error TS2591: Cannot find name 'process'. Do you need to install type definitions for node? Try `npm i --save-dev @types/node` and then add 'node' to the types field in your tsconfig.
 ```
 
-`TS2591` is the compiler telling you a Node global is unknown, and — unusually — the message spells out the exact fix, in two parts. Read it closely: *install `@types/node`*, **and then** *add `node` to the `types` field*. Both halves matter, and the second is the one people miss.
+`TS2591` is the compiler telling you a Node global is unknown, and, unusually, the message spells out the exact fix, in two parts. Read it closely: *install `@types/node`*, **and then** *add `node` to the `types` field*. Both halves matter, and the second is the one people miss.
 
 ## Step one: install the types
 
@@ -54,7 +54,7 @@ argc.ts(1,13): error TS2591: Cannot find name 'process'. Do you need to install 
 $ npm install --save-dev @types/node
 ```
 
-Now the declarations are in `node_modules/@types/node`. You might expect the error to be gone — but ask again:
+Now the declarations are in `node_modules/@types/node`. You might expect the error to be gone, but ask again:
 
 ```console runnable
 $ tsc --noEmit argc.ts
@@ -65,7 +65,7 @@ Still `TS2591`. The package is installed, but the compiler is not reading it. Th
 
 ## Step two: name node in types
 
-Older TypeScript automatically pulled in *every* package under `node_modules/@types`. That was convenient and occasionally surprising — a stray `@types/something` could inject globals you never asked for. Modern TypeScript defaults the `types` list to **empty**, so no ambient `@types` package is included unless you name it. You name it on the command line with `--types`:
+Older TypeScript automatically pulled in *every* package under `node_modules/@types`. That was convenient and occasionally surprising: a stray `@types/something` could inject globals you never asked for. Modern TypeScript defaults the `types` list to **empty**, so no ambient `@types` package is included unless you name it. You name it on the command line with `--types`:
 
 ```console runnable
 $ tsc --noEmit --types node argc.ts
@@ -98,9 +98,9 @@ With `tsconfig.json` present, a bare `tsc` reads it, sees `types: ["node"]`, and
 id: nt-two-step
 question: "You install `@types/node` but `tsc` still reports `Cannot find name 'process'`. What is missing?"
 options:
-  - text: "`node` must be added to the `types` list — TypeScript 7 defaults it to empty, so installed `@types` packages are not auto-included"
+  - text: "`node` must be added to the `types` list: TypeScript 7 defaults it to empty, so installed `@types` packages are not auto-included"
     correct: true
-  - "Nothing — the error will disappear after a restart"
+  - "Nothing: the error will disappear after a restart"
   - "You must `import process from \"process\"` first"
   - "`@types/node` only works with CommonJS, not ESM"
 explain: "Modern TypeScript defaults `types` to an empty list, so even an installed `@types/node` is ignored until you name `node` in `types` (via `--types node` or the `tsconfig.json` `types` field). The `TS2591` message states both steps."
@@ -108,16 +108,16 @@ explain: "Modern TypeScript defaults `types` to an empty list, so even an instal
 
 ## node runs a .ts file by stripping, not checking
 
-The compiler is one half of the toolchain; the runtime is the other. Modern Node runs a `.ts` file directly — no build step:
+The compiler is one half of the toolchain; the runtime is the other. Modern Node runs a `.ts` file directly, no build step:
 
 ```console runnable
 $ node argc.ts
 true
 ```
 
-It worked even back when `tsc` was still erroring, which tells you something important: **`node` does not type-check.** It *strips* the type annotations and runs the remaining JavaScript. Type errors — a wrong argument, a misspelled property — sail straight through `node`; only `tsc` catches them. The two tools have different jobs: `tsc` checks types, `node` runs code. You want both.
+It worked even back when `tsc` was still erroring, which tells you something important: **`node` does not type-check.** It *strips* the type annotations and runs the remaining JavaScript. Type errors (a wrong argument, a misspelled property) sail straight through `node`; only `tsc` catches them. The two tools have different jobs: `tsc` checks types, `node` runs code. You want both.
 
-Because Node only strips types, it can only handle syntax that *erases* cleanly to nothing. Most TypeScript does — annotations, `interface`, `type`, `as`. A few constructs do not, because they emit real runtime code, and Node refuses them:
+Because Node only strips types, it can only handle syntax that *erases* cleanly to nothing. Most TypeScript does: annotations, `interface`, `type`, `as`. A few constructs do not, because they emit real runtime code, and Node refuses them:
 
 ```console
 $ cat > color.ts <<'EOF'
@@ -133,7 +133,7 @@ enum Color { Red, Green }
 SyntaxError [ERR_UNSUPPORTED_TYPESCRIPT_SYNTAX]: TypeScript enum is not supported in strip-only mode
 ```
 
-`ERR_UNSUPPORTED_TYPESCRIPT_SYNTAX` is Node saying "this is not just a type I can erase." An `enum` compiles to a runtime object, so stripping cannot handle it; the same goes for namespaces with runtime bodies and constructor parameter properties. When you need those, compile with `tsc` first and run the emitted `.js`, or use the `tsx` loader, which transforms rather than strips. For plain typed code — which is almost all of it — `node file.ts` is all you need.
+`ERR_UNSUPPORTED_TYPESCRIPT_SYNTAX` is Node saying "this is not just a type I can erase." An `enum` compiles to a runtime object, so stripping cannot handle it; the same goes for namespaces with runtime bodies and constructor parameter properties. When you need those, compile with `tsc` first and run the emitted `.js`, or use the `tsx` loader, which transforms rather than strips. For plain typed code, which is almost all of it, `node file.ts` is all you need.
 
 ```quiz
 id: nt-strip
@@ -149,7 +149,7 @@ explain: "Node removes the type syntax and runs the JavaScript underneath; it ne
 
 ## lib, module and moduleResolution for Node
 
-Two more settings make the compiler model Node correctly. First, `lib`. The default library includes the DOM, which Node does not have — harmless for type-checking, but if you want the compiler to stop you from reaching for a browser-only global in server code, drop it by setting `lib` to just the language level, for example `"lib": ["es2024"]`. Second, `module` and `moduleResolution`. Node resolves modules its own way — reading `package.json`, honouring the `exports` field, requiring file extensions in ESM — and the setting that matches it is `nodenext`:
+Two more settings make the compiler model Node correctly. First, `lib`. The default library includes the DOM, which Node does not have: harmless for type-checking, but if you want the compiler to stop you from reaching for a browser-only global in server code, drop it by setting `lib` to just the language level, for example `"lib": ["es2024"]`. Second, `module` and `moduleResolution`. Node resolves modules its own way (reading `package.json`, honouring the `exports` field, requiring file extensions in ESM) and the setting that matches it is `nodenext`:
 
 ```console runnable
 $ cat > tsconfig.json <<'EOF'
@@ -198,7 +198,7 @@ setup: |
   npm install --save-dev --no-fund --no-audit @types/node >/dev/null 2>&1
 hints:
   - 'Read `process.platform` and `process.version`, both strings.'
-  - 'Type-check with `tsc --noEmit --types node info.ts` — the `--types node` is what loads `@types/node`.'
+  - 'Type-check with `tsc --noEmit --types node info.ts`: the `--types node` is what loads `@types/node`.'
   - 'Run it with `node info.ts`.'
 checks:
   - name: It type-checks against the Node types
@@ -222,7 +222,7 @@ solution: |
 id: nt-strip-limit
 title: Watch the stripper refuse an enum
 goal: |
-  Still in `~/lab/typing-node/node-types`, write `kinds.ts` containing a TypeScript `enum` (any two members) and a `console.log` of one member. Confirm that `node kinds.ts` refuses it — the run must fail, printing the `ERR_UNSUPPORTED_TYPESCRIPT_SYNTAX` error, because an `enum` is not erasable syntax.
+  Still in `~/lab/typing-node/node-types`, write `kinds.ts` containing a TypeScript `enum` (any two members) and a `console.log` of one member. Confirm that `node kinds.ts` refuses it: the run must fail, printing the `ERR_UNSUPPORTED_TYPESCRIPT_SYNTAX` error, because an `enum` is not erasable syntax.
 
   Capture the failure: run it so that a line mentioning `ERR_UNSUPPORTED_TYPESCRIPT_SYNTAX` appears.
 setup: |

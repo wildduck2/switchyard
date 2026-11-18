@@ -13,7 +13,7 @@ questions:
       - text: "A handle over a set of connections, cheap to clone, every clone the same pool"
         correct: true
       - "One connection, which has to be passed by `&mut` wherever a query is run"
-      - "Nothing yet — the first query is what opens the file"
+      - "Nothing yet: the first query is what opens the file"
       - "A handle that has to be cloned per task, each clone opening a connection of its own"
     explain: "The pool is the thing you keep and share. Cloning it is cheap and gives you the same pool, not another one; a query borrows a connection out of it for as long as it runs and gives it back."
 
@@ -48,14 +48,14 @@ questions:
     explain: "`fetch_one` means exactly one, so nothing is a failure. `fetch_optional` is the one that says `None` without an error, and `fetch_all` is happy with nothing to collect."
 
   - id: db-fromrow-names
-    question: "`query_as::<_, Event>` is used — the unchecked one, with a struct deriving `FromRow`. How are the struct's fields filled?"
+    question: "`query_as::<_, Event>` is used, the unchecked one, with a struct deriving `FromRow`. How are the struct's fields filled?"
     options:
       - text: "By column name, so a field with no column of that name is a run-time error"
         correct: true
       - "By position, so the field order has to match the order in the SELECT"
       - "By name, checked against the schema while the crate compiles"
       - "By whichever of name and position matches, name first and position as the fallback"
-    explain: "`FromRow` asks the row for each field by name. Nothing checked it as you built, so a renamed column fails when the query runs — an alias in the SQL is how you make the names line up."
+    explain: "`FromRow` asks the row for each field by name. Nothing checked it as you built, so a renamed column fails when the query runs. An alias in the SQL is how you make the names line up."
 
   - id: db-macro-reads-the-database
     question: "What does `sqlx::query!` do that `sqlx::query` does not?"
@@ -75,7 +75,7 @@ questions:
       - "`SQLX_OFFLINE=true` alone, which tells the macro to skip its checks"
       - "A `schema.sql` in the crate root, which the macro reads when it cannot connect"
       - "The `offline` feature, which makes the macros check nothing"
-    explain: "Offline mode is not unchecked mode: the macro reads the saved answers instead of asking. They go stale by design — change a query and the build fails until you prepare again against a real database."
+    explain: "Offline mode is not unchecked mode: the macro reads the saved answers instead of asking. They go stale by design: change a query and the build fails until you prepare again against a real database."
 
   - id: db-forcing-not-null
     question: "`SELECT max(id) AS biggest FROM event` through `query!` gives an `Option<i64>`. The alias is changed to `\"biggest!\"`. What does that do?"
@@ -125,7 +125,7 @@ questions:
       - "`ALTER TABLE event ALTER COLUMN level SET NOT NULL`"
       - "`ALTER TABLE event MODIFY level TEXT NOT NULL`"
       - "A PRAGMA that rewrites the schema in place"
-    explain: "SQLite's `ALTER TABLE` renames a table, renames a column, adds one and drops one — that is the whole list. Everything else is the rebuild, and the indexes go with the old table and have to be created again."
+    explain: "SQLite's `ALTER TABLE` renames a table, renames a column, adds one and drops one. That is the whole list. Everything else is the rebuild, and the indexes go with the old table and have to be created again."
 
   - id: db-transaction-ending
     question: "`let mut tx = pool.begin().await?` and two inserts later the function returns `Ok(())` with no other call. What is in the database?"
@@ -145,7 +145,7 @@ questions:
       - "It fails to compile, since a pool cannot be used while a transaction is open"
       - "It joins the transaction, since the transaction holds a connection from that pool"
       - "It blocks until the transaction ends, then runs"
-    explain: "A transaction is a property of one connection. `&pool` means any connection, and the other one knows nothing about your BEGIN — on SQLite it may also be the writer your own transaction is now waiting for."
+    explain: "A transaction is a property of one connection. `&pool` means any connection, and the other one knows nothing about your BEGIN. On SQLite it may also be the writer your own transaction is now waiting for."
 
   - id: db-executor-generic
     question: "A function should work both with a pool and inside a transaction. How is it written?"
@@ -205,7 +205,7 @@ questions:
       - "`count(DISTINCT service.id)`, which counts each service once"
       - "An inner join, which is the only way to get a zero"
       - "`sum(1)`, which is NULL rather than 1 on the empty side"
-    explain: "`count(*)` counts rows, and the join gives a service with no events exactly one row, full of NULLs. `count(column)` counts the rows where that column is not null, which is zero — and the field stays a plain integer."
+    explain: "`count(*)` counts rows, and the join gives a service with no events exactly one row, full of NULLs. `count(column)` counts the rows where that column is not null, which is zero, and the field stays a plain integer."
 
   - id: db-ambiguous-columns
     question: "A join selects `event.id` and `service.id`. What does `query!` do with them?"
@@ -230,7 +230,7 @@ questions:
   - id: db-pg-placeholders
     question: "A `query!` that worked against SQLite is pointed at PostgreSQL and fails to compile with a syntax error at or near a comma. What happened?"
     options:
-      - text: "PostgreSQL does not know `?` — it wants `$1`, `$2` — and the error is the server's own, reported while the crate compiles"
+      - text: "PostgreSQL does not know `?` (it wants `$1`, `$2`) and the error is the server's own, reported while the crate compiles"
         correct: true
       - "sqlx refuses `?` for PostgreSQL and produces that error itself"
       - "The parameters are in the wrong order, which PostgreSQL reports as a syntax error"
@@ -250,12 +250,12 @@ questions:
   - id: db-pg-sum-numeric
     question: "`SELECT sum(amount) FROM entry` over a `bigint` column, through `query!` on PostgreSQL, fails to build asking for the `bigdecimal` feature. What is the straightforward fix?"
     options:
-      - text: "Cast it — `sum(amount)::bigint` — and read it as an `Option<i64>`"
+      - text: "Cast it (`sum(amount)::bigint`) and read it as an `Option<i64>`"
         correct: true
       - "Add the `bigdecimal` feature, the only way to read a sum"
       - "Read it as an `f64`, which every numeric type converts to"
       - "Use `total(amount)`, which PostgreSQL returns as a bigint"
-    explain: "`sum` of a bigint is `numeric` in PostgreSQL — arbitrary precision, so it cannot overflow — and sqlx will not map that to an integer type without a crate for it. Where the total cannot be that large, the cast says so, and the `Option` is still there because a sum over no rows is NULL."
+    explain: "`sum` of a bigint is `numeric` in PostgreSQL (arbitrary precision, so it cannot overflow) and sqlx will not map that to an integer type without a crate for it. Where the total cannot be that large, the cast says so, and the `Option` is still there because a sum over no rows is NULL."
 
   - id: db-env-at-run-time
     question: "A program built against `.env` panics at run time saying the variable is not present. Why?"
@@ -265,7 +265,7 @@ questions:
       - "The `.env` file has to sit next to the binary, not next to `Cargo.toml`"
       - "sqlx reads `.env` only when the `dotenv` feature is on"
       - "The variable was consumed by the build and removed from the environment"
-    explain: "Two different moments: the macro needs a database to check against while you build, and the program needs one to connect to when it runs. The second is your code's job — a `DATABASE_URL` from the environment, a configuration file, or an argument."
+    explain: "Two different moments: the macro needs a database to check against while you build, and the program needs one to connect to when it runs. The second is your code's job: a `DATABASE_URL` from the environment, a configuration file, or an argument."
 
   - id: db-pg-two-writers
     question: "Two transactions insert different rows at the same time. SQLite made the second wait and fail; PostgreSQL commits both. Why?"
@@ -275,7 +275,7 @@ questions:
       - "PostgreSQL ran them one after the other, fast enough that neither noticed"
       - "PostgreSQL's default isolation lets a transaction see the other's uncommitted rows"
       - "sqlx retries the loser against PostgreSQL and not against SQLite"
-    explain: "The unit of exclusion is what differs. Two writers on the same row still meet on PostgreSQL — the second waits for the first to end, and `SET LOCAL lock_timeout` is how you stop waiting and get an error instead."
+    explain: "The unit of exclusion is what differs. Two writers on the same row still meet on PostgreSQL: the second waits for the first to end, and `SET LOCAL lock_timeout` is how you stop waiting and get an error instead."
 
   - id: db-pool-size
     question: "A pool is built with `max_connections(3)` and four tasks each want a connection. What does the fourth do?"
@@ -285,7 +285,7 @@ questions:
       - "It opens a fourth connection, the maximum being a target rather than a limit"
       - "It fails straight away with a pool error"
       - "It runs on a connection shared with one of the other three"
-    explain: "The pool hands out what it has and makes the rest wait. Sizing it is a real decision on a server, where every connection is a process with memory of its own — which is why the number is usually far smaller than the number of tasks."
+    explain: "The pool hands out what it has and makes the rest wait. Sizing it is a real decision on a server, where every connection is a process with memory of its own, which is why the number is usually far smaller than the number of tasks."
 
   - id: db-rusqlite-blocking
     question: "rusqlite is used inside a Tokio service. What does that need?"
@@ -305,7 +305,7 @@ questions:
       - "All three fail to build, each in its own way"
       - "Only sqlx fails to build; diesel checks its schema at run time"
       - "All three fail at run time, since only the database knows its columns"
-    explain: "sqlx asks the database while compiling, and diesel checks against the `table!` you wrote. The gap in diesel's answer is that the `table!` is a promise — when it drifts from the real schema, the build still passes and the failure comes back from the database at run time."
+    explain: "sqlx asks the database while compiling, and diesel checks against the `table!` you wrote. The gap in diesel's answer is that the `table!` is a promise: when it drifts from the real schema, the build still passes and the failure comes back from the database at run time."
 
   - id: db-diesel-wrong-type
     question: "In diesel, `event::level.eq(7)` where `level` is `Text`. What do you get?"
@@ -335,10 +335,10 @@ questions:
       - "A query builder; an ORM with migrations; an async driver"
       - "An ORM; a thin driver; a query builder for SQLite only"
       - "A driver that generates SQL; a driver that runs SQL; a driver that caches SQL"
-    explain: "They sit at three points of one trade-off: how much of your query the compiler can see, against how freely you can write it. The pick follows the program — async service and real SQL, sqlx; queries composed in Rust across backends, diesel; one SQLite file in a program that is not async, rusqlite."
+    explain: "They sit at three points of one trade-off: how much of your query the compiler can see, against how freely you can write it. The pick follows the program: async service and real SQL, sqlx; queries composed in Rust across backends, diesel; one SQLite file in a program that is not async, rusqlite."
 
 practical:
-  intro: Starting resets the sandbox, which empties `~/lab`. The three folders are one ledger three times over — the queries that read it, the transaction that moves money through it, and the same thing again against a server.
+  intro: Starting resets the sandbox, which empties `~/lab`. The three folders are one ledger three times over (the queries that read it, the transaction that moves money through it, and the same thing again against a server).
   tasks:
     - id: p-ledger
       title: Accounts and what is posted to them
@@ -352,7 +352,7 @@ practical:
       hints:
         - "One lookup of the name comes first in all three commands: `SELECT id FROM account WHERE name = ?` with `fetch_optional`, which says `None` without an error."
         - "`sum` over no rows is NULL, so `coalesce(sum(amount), 0)` is what keeps the field a plain integer."
-        - "The report is a LEFT JOIN from `account`, grouped by the account — an inner join would lose the accounts with nothing."
+        - "The report is a LEFT JOIN from `account`, grouped by the account; an inner join would lose the accounts with nothing."
         - "`count(*)` reports 1 for an account with no entries, because the join gave it one row of NULLs. `count(entry.id)` counts the rows that are really there."
         - "The id of a new row is `last_insert_rowid()` on what `execute` gave back."
       folder: /home/learner/lab/exam_ledger
@@ -496,7 +496,7 @@ practical:
         `~/lab/exam_move` is the same ledger with accounts, posting and balances already written. Add one command, leaving the others as they are.
 
         - `transfer FROM TO AMOUNT` keeps two entries in one transaction: AMOUNT taken from FROM, with the note `to TO`, and AMOUNT added to TO, with the note `from FROM`. It prints `moved AMOUNT`.
-        - If either name has no account, it prints `no account NAME` for the one that is missing — FROM first — and keeps nothing at all.
+        - If either name has no account, it prints `no account NAME` for the one that is missing (FROM first), and keeps nothing at all.
       hints:
         - "`let mut tx = pool.begin().await?`, both inserts on `&mut *tx`, and `tx.commit().await?` at the end. Dropping it instead is the rollback."
         - "Look both names up before the transaction starts, so the failure costs nothing to undo."

@@ -1,7 +1,7 @@
 ---
 id: middleware-and-layers
 title: "Middleware and layers"
-summary: "A handler sees one route. A layer sees every request that reaches the router, on the way in and on the way out: that is where a service puts the things no single handler should own — a header on every answer, a log line per request, a limit on how big a body may be and how long an answer may take. This lesson writes middleware as a plain async function, puts ready-made layers from tower-http on top of it, reads what one layer left for a handler, and ends with the difference between a layer over the whole router and a layer over only the routes that matched."
+summary: "A handler sees one route. A layer sees every request that reaches the router, on the way in and on the way out: that is where a service puts the things no single handler should own (a header on every answer, a log line per request, a limit on how big a body may be and how long an answer may take). This lesson writes middleware as a plain async function, puts ready-made layers from tower-http on top of it, reads what one layer left for a handler, and ends with the difference between a layer over the whole router and a layer over only the routes that matched."
 minutes: 55
 objectives:
   - "Write a middleware with `middleware::from_fn` and say which half of it runs on the way in"
@@ -42,7 +42,7 @@ resources:
 
 ## A middleware is a function over the whole request
 
-A handler is given the pieces of a request it asked for, and gives back a response. A middleware is given the request itself, and what is underneath it, and gives back the response that goes out. Everything a handler cannot see — the path that did not match, the body that was too big to read, the header that every answer in the service should carry — is visible from there.
+A handler is given the pieces of a request it asked for, and gives back a response. A middleware is given the request itself, and what is underneath it, and gives back the response that goes out. Everything a handler cannot see (the path that did not match, the body that was too big to read, the header that every answer in the service should carry) is visible from there.
 
 In axum the smallest way to write one is an async function of two arguments: the request, and a `Next`, which is the rest of the service standing in one value. Calling `next.run(req).await` runs it. What you write before that call happens on the way in; what you write after it happens on the way out, with the response in your hands.
 
@@ -118,11 +118,11 @@ paste 7
 
 Four things to notice.
 
-The function took the whole `Request` and gave back the whole `Response` — not a body, not a status, the response. That is why it can add a header to an answer it did not write.
+The function took the whole `Request` and gave back the whole `Response`: not a body, not a status, the response. That is why it can add a header to an answer it did not write.
 
 The two headers are on both answers. The layer went on the router, not on a route, so every request that reaches that router goes through it, whichever handler ends up running.
 
-`x-took-micros` is a different number on every run — seven and eight microseconds here, and something else on your machine. A middleware measuring the time around `next.run` is measuring the handler and everything inside it, and nothing that happens outside it, which is a useful thing to be precise about later.
+`x-took-micros` is a different number on every run: seven and eight microseconds here, and something else on your machine. A middleware measuring the time around `next.run` is measuring the handler and everything inside it, and nothing that happens outside it, which is a useful thing to be precise about later.
 
 And the elapsed time is read after the await, not before. A middleware is one function, but it is two moments: the request is going in at the top, the response is coming back at the bottom, and between them the whole rest of the service ran.
 
@@ -161,13 +161,13 @@ outer: on the way out
 
 The order on the page is stamp, inner, outer. The order on the wire is outer, inner, and then stamp around the handler. The rule: **each `.layer` wraps everything added before it**, so the last one added is the outermost, and the first one added sits closest to the handler.
 
-Read the stack from the bottom up and you have the order requests arrive in. Read it from the top down and you have the order responses leave in. The log shows both at once — in, in, out, out — which is the shape of a function calling a function, because that is exactly what it is.
+Read the stack from the bottom up and you have the order requests arrive in. Read it from the top down and you have the order responses leave in. The log shows both at once (in, in, out, out), which is the shape of a function calling a function, because that is exactly what it is.
 
 This matters the moment two layers disagree about who goes first. A layer that logs the status wants to be outside a layer that changes it. A layer that refuses a request wants to be outside the work it is saving. Put them in the wrong order and nothing fails to compile; the service is just subtly wrong.
 
 ## A layer somebody else wrote
 
-`tower-http` is a crate of layers for HTTP services, built on the same `Layer` trait as the ones you write by hand — the trait is one method that takes a service and returns a service, which is why a `from_fn` middleware and a `TraceLayer` go in the same stack. It is where the things every service needs come from: logging, timeouts, body limits, compression, CORS.
+`tower-http` is a crate of layers for HTTP services, built on the same `Layer` trait as the ones you write by hand: the trait is one method that takes a service and returns a service, which is why a `from_fn` middleware and a `TraceLayer` go in the same stack. It is where the things every service needs come from: logging, timeouts, body limits, compression, CORS.
 
 The logging one is `TraceLayer`, and it comes with a catch worth understanding. The layer does not print. It emits events through the `tracing` crate, which by itself drops them on the floor. Something has to be listening, and that something is a subscriber, installed once at the start of `main`:
 
@@ -198,7 +198,7 @@ $ grep -v "^inner\|^outer" /var/tmp/paste.log
 
 `tracing_subscriber::fmt()` builds the usual one, which writes human-readable lines to standard error. The three calls on it are settings: `with_max_level` lets DEBUG events through, which is the level `TraceLayer` records at; `with_target(false)` drops the module path the line would otherwise start with; `with_ansi(false)` drops the colour escapes, which are noise in a file and useful only on a terminal.
 
-Then read a line. The timestamp is UTC. DEBUG is the level. The part in braces is the span — the layer opens one per request, named request, with the method, the URI and the HTTP version as its fields, and every event inside the request is printed inside it. After the span comes the message: a line when the request arrives, one when the response is ready, with the latency and the status on it, and one when the body has finished streaming.
+Then read a line. The timestamp is UTC. DEBUG is the level. The part in braces is the span: the layer opens one per request, named request, with the method, the URI and the HTTP version as its fields, and every event inside the request is printed inside it. After the span comes the message: a line when the request arrives, one when the response is ready, with the latency and the status on it, and one when the body has finished streaming.
 
 Both requests are there, including the one for a path with no route. The layer is outside the router, so a 404 the router produced is a response like any other on the way out.
 
@@ -239,13 +239,13 @@ date: Sat, 17 Oct 2026 04:19:24 GMT
 
 `RequestBodyLimitLayer::new(32)` refuses a body longer than thirty-two bytes with a 413 and a short text explaining itself. `TimeoutLayer::new(Duration::from_millis(100))` gives the whole thing underneath it a hundred milliseconds; the route that sleeps for three hundred gets a 408 with no body at all, and the answer the handler was going to send is dropped on the floor when it finally arrives.
 
-Look at the headers on the two refusals, and at the headers on the request that worked. The 200 carries `x-served-by` and `x-took-micros`. The 413 and the 408 carry neither — and that is the whole point. Those two layers were added last, so they are outside everything else, including the middleware that stamps the headers. A request they refuse never reaches it. The service did not spend a handler, a body read, a lock or a log line on a request it was always going to turn away.
+Look at the headers on the two refusals, and at the headers on the request that worked. The 200 carries `x-served-by` and `x-took-micros`. The 413 and the 408 carry neither, and that is the whole point. Those two layers were added last, so they are outside everything else, including the middleware that stamps the headers. A request they refuse never reaches it. The service did not spend a handler, a body read, a lock or a log line on a request it was always going to turn away.
 
-axum has a limit of its own, before any of this: the extractors that read a whole body — `String`, `Bytes`, `Json` — stop at two megabytes unless you say otherwise with `DefaultBodyLimit`. The tower-http layer is the one to reach for when the limit should apply to a route rather than to an extractor, or when it should be smaller than the default.
+axum has a limit of its own, before any of this: the extractors that read a whole body (`String`, `Bytes`, `Json`) stop at two megabytes unless you say otherwise with `DefaultBodyLimit`. The tower-http layer is the one to reach for when the limit should apply to a route rather than to an extractor, or when it should be smaller than the default.
 
 ## What a middleware leaves for the handler
 
-A middleware that only adds headers does not need to tell anyone what it did. One that makes a decision usually does: which user this is, which request id this is, which tenant the host header named. The place to put that is the request's extensions — a map on the request keyed by type, which is the detail that shapes the code you write.
+A middleware that only adds headers does not need to tell anyone what it did. One that makes a decision usually does: which user this is, which request id this is, which tenant the host header named. The place to put that is the request's extensions: a map on the request keyed by type, which is the detail that shapes the code you write.
 
 Keyed by type means one value per type, and it means a bare `u64` would collide with every other middleware that ever wanted to store a number. So the value gets a type of its own, a one-field struct around the number, and the handler asks for it back by that type with the `Extension` extractor:
 
@@ -285,9 +285,9 @@ $ curl -s http://127.0.0.1:3000/whoami
 request 2
 ```
 
-`req.extensions_mut().insert(RequestId(id))` on the way in, `Extension(RequestId(id))` in the handler's arguments, and the same value comes out — pattern-matched down to the number in the argument list, the way any other tuple struct is. The type has to be `Clone`, because the extractor hands the handler a copy and leaves the request's own intact.
+`req.extensions_mut().insert(RequestId(id))` on the way in, `Extension(RequestId(id))` in the handler's arguments, and the same value comes out, pattern-matched down to the number in the argument list, the way any other tuple struct is. The type has to be `Clone`, because the extractor hands the handler a copy and leaves the request's own intact.
 
-The counter is a `static AtomicU64`, incremented with `fetch_add`: the middleware runs on many tasks at once, and this is the cheapest correct way to hand out numbers under that — see [[concurrency]] for what the ordering argument means. The first request gets one, the second gets two, and the header on the way out carries the same number the handler saw.
+The counter is a `static AtomicU64`, incremented with `fetch_add`: the middleware runs on many tasks at once, and this is the cheapest correct way to hand out numbers under that. See [[concurrency]] for what the ordering argument means. The first request gets one, the second gets two, and the header on the way out carries the same number the handler saw.
 
 When the middleware needs the router's state rather than a static, `from_fn_with_state` is the same function with the state handed to it as a first argument.
 
@@ -322,9 +322,9 @@ layer: saw /nope
 
 The request for the root matched a route, so both of them saw it. The request for a path with no route was seen by the one added with `.layer` and not by the one added with `.route_layer`.
 
-That is the choice in one line: an expensive or opinionated layer — authorisation, a rate limiter — usually wants `route_layer`, so that a request for a path this service has never heard of is answered with a plain 404 instead of being told it needs credentials for something that does not exist. A layer that is supposed to see everything — logging, a request id, a timeout — wants `layer`.
+That is the choice in one line: an expensive or opinionated layer (authorisation, a rate limiter) usually wants `route_layer`, so that a request for a path this service has never heard of is answered with a plain 404 instead of being told it needs credentials for something that does not exist. A layer that is supposed to see everything (logging, a request id, a timeout) wants `layer`.
 
-A layer is a value of a type that wraps a service in another service, and both methods take any of them; what differs is only the service being wrapped. The generic machinery underneath — one trait, implemented once per layer, composing types into types — is the same trick as [[generics-and-traits]], applied to a whole HTTP service instead of to a function argument.
+A layer is a value of a type that wraps a service in another service, and both methods take any of them; what differs is only the service being wrapped. The generic machinery underneath (one trait, implemented once per layer, composing types into types) is the same trick as [[generics-and-traits]], applied to a whole HTTP service instead of to a function argument.
 
 ```quiz
 id: layer-order
@@ -353,7 +353,7 @@ options:
     correct: false
   - text: "The stamping middleware only runs when a handler matched"
     correct: false
-explain: "A layer does not have to call `next.run`. When it answers by itself, everything inside it — middleware, router, handler — is skipped, which is exactly the saving a limit is there to make."
+explain: "A layer does not have to call `next.run`. When it answers by itself, everything inside it (middleware, router, handler) is skipped, which is exactly the saving a limit is there to make."
 ```
 
 ```quiz
@@ -383,7 +383,7 @@ options:
     correct: false
   - text: "The handler's answer, with the body truncated at the limit"
     correct: false
-explain: "A layer that refuses, refuses on behalf of everything underneath it — so whatever is underneath, including header stamping and logging, does not happen. Where a layer sits decides what its refusals carry."
+explain: "A layer that refuses, refuses on behalf of everything underneath it. So whatever is underneath, including header stamping and logging, does not happen. Where a layer sits decides what its refusals carry."
 ```
 
 ```quiz
@@ -424,7 +424,7 @@ goal: |
 
   - A middleware, written with `middleware::from_fn` and added with `.layer` so that it sees every request including the ones no route matched. It numbers requests from 1, upwards, and sets the number on the way out as the response header `x-request-id`.
   - The number goes into the request's extensions on the way in, inside a type of its own.
-  - A new route, `GET /whoami`, whose handler reads that number back out of the extensions with `Extension` and answers with it on a line of its own — the digits and nothing else, so `1` for the first request the service handles.
+  - A new route, `GET /whoami`, whose handler reads that number back out of the extensions with `Extension` and answers with it on a line of its own: the digits and nothing else, so `1` for the first request the service handles.
   - Everything that worked before still works, and the new header is on those answers too.
 hints:
   - "`async fn tag(mut req: Request, next: Next) -> Response`, with `req.extensions_mut().insert(…)` before the await and `res.headers_mut().insert(…)` after it."
@@ -723,8 +723,8 @@ goal: |
   Put two ready-made layers from `tower-http` on the service, outside everything else, so that a request they refuse costs nothing.
 
   - A route `GET /slow` whose handler waits 300 milliseconds and then answers.
-  - `TimeoutLayer`, with a limit of 100 milliseconds, added last of all — so `/slow` answers 408 and every other route is untouched.
-  - `RequestBodyLimitLayer`, with a limit of 1024 bytes, added just inside it — so a body over a kilobyte is refused by the layer, in the layer's own words, while a text that is merely over the service's 64-byte limit still gets the service's own JSON error.
+  - `TimeoutLayer`, with a limit of 100 milliseconds, added last of all, so `/slow` answers 408 and every other route is untouched.
+  - `RequestBodyLimitLayer`, with a limit of 1024 bytes, added just inside it, so a body over a kilobyte is refused by the layer, in the layer's own words, while a text that is merely over the service's 64-byte limit still gets the service's own JSON error.
 hints:
   - "The crate is already in Cargo.toml: `use tower_http::{limit::RequestBodyLimitLayer, timeout::TimeoutLayer};`."
   - "`tokio::time::sleep(Duration::from_millis(300)).await` is the wait; `Duration` comes from `std::time`."

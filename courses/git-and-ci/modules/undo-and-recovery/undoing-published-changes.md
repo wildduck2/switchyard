@@ -98,7 +98,7 @@ yard.md
 $ cd ../day
 ```
 
-Four commits, pushed, and `night` has all four, including the third one — `Write the gate code in the book` — which should never have been committed.
+Four commits, pushed, and `night` has all four, including the third one, `Write the gate code in the book`, which should never have been committed.
 
 ## One commit that undoes another
 
@@ -139,11 +139,11 @@ This reverts commit 96a2101c888ada0c534206fa1787c76f871fd5f6.
 
 `git revert 96a2101` names the commit to undo. `--no-edit` accepts the message Git proposes instead of opening an editor; without it you get an editor with the same message in it, ready to be improved.
 
-The output is a commit summary, exactly like `git commit` prints: the branch, the new id, the date, and the diffstat — `1 file changed, 1 deletion(-)` and `delete mode 100644 gate.md`. The commit's change is the reverse of the one it names, so where the original created a file, the revert deletes it.
+The output is a commit summary, exactly like `git commit` prints: the branch, the new id, the date, and the diffstat (`1 file changed, 1 deletion(-)` and `delete mode 100644 gate.md`). The commit's change is the reverse of the one it names, so where the original created a file, the revert deletes it.
 
 `git log --oneline` makes the shape clear. Five commits, not three: the original is still there, and the undo sits on top of it. `ls` confirms that the worktree no longer has `gate.md`.
 
-The message Git writes is worth reading in full. The subject is the original subject wrapped in a `Revert` prefix, and the body is one sentence naming the original commit by its full id. That sentence is how anybody reading the log later finds out which commit this undoes — and it is also what `git log --grep` searches when somebody asks whether a change was ever backed out.
+The message Git writes is worth reading in full. The subject is the original subject wrapped in a `Revert` prefix, and the body is one sentence naming the original commit by its full id. That sentence is how anybody reading the log later finds out which commit this undoes, and it is also what `git log --grep` searches when somebody asks whether a change was ever backed out.
 
 ## Publishing the undo
 
@@ -282,7 +282,7 @@ $ git status --short
 
 `git revert --no-commit HEAD~3..HEAD` reverts a range. Two things are worth reading carefully. The range excludes its left end, so `HEAD~3..HEAD` means the three commits after `HEAD~3`, which are exactly the three to undo. And Git applies them newest first, which is the only order that can work: the last change has to come off before the one underneath it.
 
-`--no-commit`, which is `-n` for short, tells revert to stage the result instead of committing each step. `git status --short` shows the combined effect — `cards.md` deleted, `yard.md` modified — and nothing has been committed yet.
+`--no-commit`, which is `-n` for short, tells revert to stage the result instead of committing each step. `git status --short` shows the combined effect (`cards.md` deleted, `yard.md` modified) and nothing has been committed yet.
 
 The long `git status` shows something else: `You are currently reverting commit 0234b74`. A multi-commit revert runs through the sequencer, the same machinery an interactive rebase and a multi-commit cherry-pick use, and it stays in that state until the work is committed. Finishing with a plain `git commit` is allowed and is what you want here, because it lets you write one honest message for the whole thing. `git revert --continue` would finish it too, with the proposed messages.
 
@@ -466,7 +466,7 @@ $ git show --stat --oneline HEAD
 
 Reverting it the usual way fails: `error: commit e118824... is a merge but no -m option was given.` The reason is that a merge has two parents and a revert has to produce a diff, and a diff needs one side to start from. Git refuses to guess.
 
-`-m` picks which parent counts as the mainline, by number. `HEAD^1` is the first parent — the branch you were on when you merged, the one that was already published — and `HEAD^2` is the tip of the branch that was merged in. `-m 1` therefore means: undo everything the merge brought in relative to the main line, which is what undoing a merge normally means.
+`-m` picks which parent counts as the mainline, by number. `HEAD^1` is the first parent (the branch you were on when you merged, the one that was already published) and `HEAD^2` is the tip of the branch that was merged in. `-m 1` therefore means: undo everything the merge brought in relative to the main line, which is what undoing a merge normally means.
 
 The result is one commit that removes the merged work, with `trial.md` gone and the merge itself still in the graph.
 
@@ -579,7 +579,7 @@ A revert leaves the original commit and its content in history. Anything that mu
 
 ```quiz
 id: revert-why-not-reset
-question: "A bad commit was pushed an hour ago and a colleague has already pulled it. Why reset --hard and force-push rather than revert — and why not?"
+question: "A bad commit was pushed an hour ago and a colleague has already pulled it. Why reset --hard and force-push rather than revert, and why not?"
 options:
   - text: "Not: the reset changes which commits your branch has, and everyone who pulled the original still has it and will fight the force-push"
     correct: true

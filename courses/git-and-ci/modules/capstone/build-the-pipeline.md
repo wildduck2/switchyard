@@ -1,7 +1,7 @@
 ---
 id: build-the-pipeline
 title: "Build the pipeline"
-summary: "The origin accepts work in the right shape and knows nothing about whether it works. This lesson gives the project a four-job pipeline — lint, test, build, scan — run locally with `act` from an event file, and makes every run leave a status record filed under the exact commit it was about. Then it tries to fool that record with a stale event file, an amended commit, a failing test and a refused scan, and watches which of the three states a gate has to tell apart."
+summary: "The origin accepts work in the right shape and knows nothing about whether it works. This lesson gives the project a four-job pipeline (lint, test, build, scan) run locally with `act` from an event file, and makes every run leave a status record filed under the exact commit it was about. Then it tries to fool that record with a stale event file, an amended commit, a failing test and a refused scan, and watches which of the three states a gate has to tell apart."
 minutes: 120
 objectives:
   - "Run a four-job pipeline locally with `act`, from an event file rather than from whatever is checked out"
@@ -38,7 +38,7 @@ resources:
 
 The origin from the previous lesson is strict about shape and completely incurious about substance. A contribution lands if it is in the right namespace with a valid proposal, and nothing has asked whether the project still builds. `docs/CONTRIBUTING.md` already has a fifth rule saying a contribution is read with its pipeline evidence, and that rule is a request rather than a rule, because there is no pipeline and nothing to read.
 
-Building one is two jobs, and the second is the one people get wrong. The easy half is running checks — lint, test, build an image, scan it. The hard half is leaving behind an answer that is still worth something later: an answer that says *which commit* it is about, that cannot be confused with the answer for a different commit, and that a gate can read without trusting whoever is standing in front of it. Hosted CI makes the first half feel like the whole problem, because the service quietly does the second half for you. Every status it records is attached to a commit, in a database you cannot edit. Locally, you do that part yourself.
+Building one is two jobs, and the second is the one people get wrong. The easy half is running checks: lint, test, build an image, scan it. The hard half is leaving behind an answer that is still worth something later: an answer that says *which commit* it is about, that cannot be confused with the answer for a different commit, and that a gate can read without trusting whoever is standing in front of it. Hosted CI makes the first half feel like the whole problem, because the service quietly does the second half for you. Every status it records is attached to a commit, in a database you cannot edit. Locally, you do that part yourself.
 
 So this lesson runs the pipeline with `act`, and spends most of its effort on the evidence.
 
@@ -106,7 +106,7 @@ $ tail -n 9 docs/CONTRIBUTING.md
 pipeline itself.
 ```
 
-Rule 5 is the one this lesson serves, and the wording is chosen carefully: *for the exact commit offered — not for the branch, for the commit*. A branch is a name that moves. Asking whether a branch is green is asking a question that goes stale between the asking and the answering, and the whole of this lesson's second half is that distinction being demonstrated rather than asserted.
+Rule 5 is the one this lesson serves, and the wording is chosen carefully: *for the exact commit offered, not for the branch, for the commit*. A branch is a name that moves. Asking whether a branch is green is asking a question that goes stale between the asking and the answering, and the whole of this lesson's second half is that distinction being demonstrated rather than asserted.
 
 ## The pipeline
 
@@ -192,7 +192,7 @@ jobs:
           [ "$c" = success ]
 ```
 
-Four jobs, each with two steps, and the file is mostly repetition on purpose — a reader should be able to understand one job and know all four.
+Four jobs, each with two steps, and the file is mostly repetition on purpose: a reader should be able to understand one job and know all four.
 
 `on: [push]` is the trigger. On GitHub that means the workflow runs when somebody pushes; here it means `act push` selects this workflow. One thing to be clear about, because it is a real difference rather than a detail: **act does not apply the event filters.** A workflow restricted to one branch still runs locally when you say `act push` with an event file naming another. Locally the filter is you.
 
@@ -211,7 +211,7 @@ Three mechanisms in four lines.
 
 `$GITHUB_EVENT_PATH` is the path to the event payload on disk. Every run has one, hosted or local, and it is the authoritative statement of what the run is for. `$GITHUB_REF_NAME` is the branch the event names, used here only in a message.
 
-`$GITHUB_ENV` is a file, not a variable. A step appends lines of the form NAME=value to it, and every *later step in the same job* starts with those names in its environment. That is how a value computed in one step reaches the next one, and it is scoped to the job — a later job sees nothing of it, which is why all four jobs compute the commit again instead of inheriting it. Passing values between *jobs* is `outputs`, and on a real runner it is the only way, because jobs do not share a filesystem. The syntax for both is in [[github-actions]].
+`$GITHUB_ENV` is a file, not a variable. A step appends lines of the form NAME=value to it, and every *later step in the same job* starts with those names in its environment. That is how a value computed in one step reaches the next one, and it is scoped to the job: a later job sees nothing of it, which is why all four jobs compute the commit again instead of inheriting it. Passing values between *jobs* is `outputs`, and on a real runner it is the only way, because jobs do not share a filesystem. The syntax for both is in [[github-actions]].
 
 And `cd "$REPO"` is the lab's one visible compromise, which the section on the green run explains.
 
@@ -316,7 +316,7 @@ printf 'pipeline: testing %.12s on %s\n' "$claimed" "$branch"
 
 Eleven lines, and they are the difference between evidence and decoration.
 
-The event says which commit the run is about. The working tree is what the checks will actually read. Those two can differ — trivially, by running an old event file against a repository that has moved on — and when they differ, every status the run writes is a sentence of the form *commit X is green*, produced by testing something else. There is no way to detect that afterwards from the records, because the records look exactly like honest ones.
+The event says which commit the run is about. The working tree is what the checks will actually read. Those two can differ (trivially, by running an old event file against a repository that has moved on) and when they differ, every status the run writes is a sentence of the form *commit X is green*, produced by testing something else. There is no way to detect that afterwards from the records, because the records look exactly like honest ones.
 
 So every job starts by comparing the claim to the fact and refusing to go on if they disagree. The refusal names both commits, and then names `GITHUB_SHA` as well, which is how this lesson proves the claim in the previous section instead of asking you to take it on trust: in a refused run you can see the runner's value sitting on the repository's side of the disagreement.
 
@@ -384,11 +384,11 @@ fi
 printf 'test: the page renders to [%s] and the health page says ok\n' "$(tr '\n' ' ' < "$t/index.html")"
 ```
 
-`lint.sh` is five checks over the repository as text. Every script in `tools/` parses as shell — `sh -n` reads and parses without executing, which is the whole of a shell linter you can rely on existing. Every file in `proposals/` is valid JSON. The `Dockerfile` pins its base image to a tag rather than taking whatever `latest` means today. `VERSION` is three numbers. And `src/index.html.in` still has the placeholder the build fills in. Its success line counts what it checked, which is what makes the status record afterwards worth reading: *12 scripts parse, 2 proposals are valid JSON* is a sentence you can compare between two commits.
+`lint.sh` is five checks over the repository as text. Every script in `tools/` parses as shell: `sh -n` reads and parses without executing, which is the whole of a shell linter you can rely on existing. Every file in `proposals/` is valid JSON. The `Dockerfile` pins its base image to a tag rather than taking whatever `latest` means today. `VERSION` is three numbers. And `src/index.html.in` still has the placeholder the build fills in. Its success line counts what it checked, which is what makes the status record afterwards worth reading: *12 scripts parse, 2 proposals are valid JSON* is a sentence you can compare between two commits.
 
 `test.sh` tests the app by doing what the image does. It renders the template with `sed`, then makes three assertions about the result: that no placeholder survived, that the page says exactly the version and revision it was given, and that the health page is exactly `ok`. It takes the version and revision as arguments, which is what lets the same script be run by hand and by the pipeline with the real commit.
 
-Note what the test does *not* do. It does not start a container, make an HTTP request, or wait for anything. There is a real test of the running image later in the capstone, and this is not it — [[testing-in-pipelines]] is where the difference between the cheap check and the expensive one gets its vocabulary. A test that renders the same template the build renders catches the mistake that actually happens — a typo in a placeholder — in six milliseconds and with no Docker involved.
+Note what the test does *not* do. It does not start a container, make an HTTP request, or wait for anything. There is a real test of the running image later in the capstone, and this is not it. [[testing-in-pipelines]] is where the difference between the cheap check and the expensive one gets its vocabulary. A test that renders the same template the build renders catches the mistake that actually happens (a typo in a placeholder) in six milliseconds and with no Docker involved.
 
 ## The two that need an image
 
@@ -439,7 +439,7 @@ printf 'scan: %s has no leftovers, nothing credential-shaped, and a page naming 
 
 `scan.sh` is the honest part of this lesson. A real scan job asks a vulnerability scanner whether the image's packages have known CVEs, and that requires a vulnerability database the scanner downloads from the internet, which this sandbox does not have. Rather than pretend, the scan here is the half you can do offline, and it is a half worth doing: the image carries nothing the build left in `/tmp`, nothing credential-shaped anywhere it serves from, and a page that names the commit it was built from. Those are three real policies, each of them a thing that has gone wrong in real projects, and each of them checked by running the image rather than by reading the Dockerfile.
 
-What a real scan job would add on top is a scanner such as `trivy image` against a current database, a severity threshold that decides what fails the build, and an SBOM written beside the image so the question can be asked again later without the image. The shape of this job — run it after the build, record a status, fail the step — is the same either way.
+What a real scan job would add on top is a scanner such as `trivy image` against a current database, a severity threshold that decides what fails the build, and an SBOM written beside the image so the question can be asked again later without the image. The shape of this job (run it after the build, record a status, fail the step) is the same either way.
 
 ## Recording what happened
 
@@ -491,11 +491,11 @@ The commit is in the path **and** in the file. That looks redundant until you as
 
 The directory is the full forty characters, not the short form. A short commit is for humans and for messages; a path is an identifier, and identifiers get the whole thing.
 
-The conclusion is a word, and it is GitHub's word — `success` or `failure`, the same values the commit statuses API uses — so the lab's records and a hosted service's records say the same thing in the same vocabulary. [[hosted-project-workflows]] is where those statuses turn into a green tick on a pull request.
+The conclusion is a word, and it is GitHub's word (`success` or `failure`, the same values the commit statuses API uses) so the lab's records and a hosted service's records say the same thing in the same vocabulary. [[hosted-project-workflows]] is where those statuses turn into a green tick on a pull request.
 
 And the note is one line of prose from the check itself, escaped for JSON. A status that only says *failure* sends you to the log; a status that says *the rendered page still has a placeholder in it* often does not.
 
-`statuses.sh` reads them back for one commit, as one line per check. The checks come out alphabetical — build, lint, scan, test — because that is the order the files glob in, which is not the order the pipeline ran them. Worth noticing rather than fixing: the record is a set of facts about a commit, not a transcript of a run.
+`statuses.sh` reads them back for one commit, as one line per check. The checks come out alphabetical (build, lint, scan, test) because that is the order the files glob in, which is not the order the pipeline ran them. Worth noticing rather than fixing: the record is a set of facts about a commit, not a transcript of a run.
 
 ## The gate
 
@@ -534,7 +534,7 @@ printf 'require: %s is green on lint, test, build and scan [%s]\n' "$short" "$im
 
 `require.sh` is the reason the rest exists, and it is the piece the next lesson installs in the origin's hook, using the machinery of [[hooks-and-policy]].
 
-It resolves whatever you hand it — a ref, a short commit, `HEAD` — into a full commit, so the gate and the person agree on what is being asked about. Then for each of the four checks, in the pipeline's order, it refuses for one of three reasons and says which:
+It resolves whatever you hand it (a ref, a short commit, `HEAD`) into a full commit, so the gate and the person agree on what is being asked about. Then for each of the four checks, in the pipeline's order, it refuses for one of three reasons and says which:
 
 - there is no status file, so *the pipeline has not run on this commit*;
 - the file is filed under this commit but says it is about another one;
@@ -542,7 +542,7 @@ It resolves whatever you hand it — a ref, a short commit, `HEAD` — into a fu
 
 Only when all four are green does it print a verdict, with the image from the build status in brackets. One sentence to say yes, three specific sentences to say no.
 
-Those three refusals are the three states, and a gate that collapses them is a gate that lies in both directions. *No status* is not *failed*: it usually means an earlier stage failed, or that nobody ran anything. *Failed* is not *no status*: treating a failure as missing evidence invites somebody to delete the file and call it unknown. And a status about another commit is neither — it is a mistake or a forgery, and it has to be named as its own thing.
+Those three refusals are the three states, and a gate that collapses them is a gate that lies in both directions. *No status* is not *failed*: it usually means an earlier stage failed, or that nobody ran anything. *Failed* is not *no status*: treating a failure as missing evidence invites somebody to delete the file and call it unknown. And a status about another commit is neither: it is a mistake or a forgery, and it has to be named as its own thing.
 
 ## The event file
 
@@ -628,9 +628,9 @@ time="2026-10-21T17:30:42Z" level=info msg="Using docker host 'unix:///var/run/d
 
 That is the whole pipeline, and it is worth reading as output rather than skimming.
 
-The command first. `act push` says which event to simulate. `--eventpath events/push.json` hands over the payload; without it act makes one up from the local repository, which is exactly the dependence on *what is checked out* this project is trying to avoid. `-P self-hosted=-self-hosted` maps the self-hosted label to the host executor — the leading dash is act's way of saying *no container image, run the steps on this machine* — which is why a sandbox with no network can run a pipeline at all. `--env REPO=$PWD` passes the real repository path in, because act's host executor copies the workspace to a directory under the cache and runs there. Every step starts by changing into the directory that variable names, to get back to the actual repository.
+The command first. `act push` says which event to simulate. `--eventpath events/push.json` hands over the payload; without it act makes one up from the local repository, which is exactly the dependence on *what is checked out* this project is trying to avoid. `-P self-hosted=-self-hosted` maps the self-hosted label to the host executor (the leading dash is act's way of saying *no container image, run the steps on this machine*), which is why a sandbox with no network can run a pipeline at all. `--env REPO=$PWD` passes the real repository path in, because act's host executor copies the workspace to a directory under the cache and runs there. Every step starts by changing into the directory that variable names, to get back to the actual repository.
 
-That shared directory is the lab's simplification, and it is worth naming precisely. On GitHub, each job gets a fresh workspace on a fresh machine, checks the repository out itself, and shares nothing with the other jobs — so a status written by the lint job would be invisible to the build job, and getting it anywhere useful means uploading an artifact or calling the statuses API. Here all four jobs write into one directory on one machine. The pipeline's *shape* is honest; the plumbing between jobs is not, and the capstone's audit lesson is where that bill arrives.
+That shared directory is the lab's simplification, and it is worth naming precisely. On GitHub, each job gets a fresh workspace on a fresh machine, checks the repository out itself, and shares nothing with the other jobs, so a status written by the lint job would be invisible to the build job, and getting it anywhere useful means uploading an artifact or calling the statuses API. Here all four jobs write into one directory on one machine. The pipeline's *shape* is honest; the plumbing between jobs is not, and the capstone's audit lesson is where that bill arrives.
 
 Then the run itself: four jobs, each printing `Set up job`, the guard, the check, `Complete job`, and a line saying the job succeeded. Each job's guard says `pipeline: testing 86ba6186d3c5 on contrib/ash/health-endpoint`, which is the event's commit and not a value act supplied. Each check prints its own sentence. And the line after each guard is act reporting the `$GITHUB_ENV` write as a `set-env` of the full forty characters, which is the mechanism from the workflow section showing itself in the log.
 
@@ -681,7 +681,7 @@ One directory named for the commit, four files in it, and the JSON is readable w
 
 `statuses.sh` prints the four as four lines, and this is the moment to notice how much of the lesson is already in them. Each note is a sentence about what was actually checked, the build's note carries the image id, and every one of them is filed under the same forty characters.
 
-`logs/` has one log per check per commit, named the same way. `dist/` has the image id in a file. `docker image ls` shows the image tagged with the commit. Four places, one subject, all agreeing — and the only one of them that a gate reads is `status/`.
+`logs/` has one log per check per commit, named the same way. `dist/` has the image id in a file. `docker image ls` shows the image tagged with the commit. Four places, one subject, all agreeing, and the only one of them that a gate reads is `status/`.
 
 ## The gate on a green commit
 
@@ -716,7 +716,7 @@ $ sh tools/statuses.sh HEAD
 
 Nothing was done to the project here except rewording a commit message. The tree is byte for byte what it was, the branch is the same branch, the checks would all pass. And the evidence is gone, because `git commit --amend` made a new commit and the evidence was never about the branch.
 
-Read the three results in order. `require.sh HEAD` refuses, naming the new commit and saying the pipeline has not run on it. `require.sh` on the old commit still says green — the record did not become false when the branch moved, it became **irrelevant**, which is a different thing and the reason the old record is not deleted. And `statuses.sh HEAD` says nothing has been recorded about this commit at all.
+Read the three results in order. `require.sh HEAD` refuses, naming the new commit and saying the pipeline has not run on it. `require.sh` on the old commit still says green: the record did not become false when the branch moved, it became **irrelevant**, which is a different thing and the reason the old record is not deleted. And `statuses.sh HEAD` says nothing has been recorded about this commit at all.
 
 This is the behaviour you want, and it is worth sitting with, because it is the opposite of convenient. Every rebase, every amend, every squash throws away the evidence for the commits it replaces. On a hosted service this shows up as a pull request that was green turning grey after a rebase, and everyone has felt the temptation to treat that as a formality. It is not a formality: the thing that was tested no longer exists, and the thing that exists has not been tested. The cost of running the pipeline again is the price of that sentence being true.
 
@@ -743,7 +743,7 @@ $ /bin/ls status
 
 Here is the failure the guard exists for, in the simplest possible form: run the pipeline with the event file from before the amend.
 
-Everything about this run is normal. The workflow is unchanged, the checks would all pass, the tree is fine. The event file says `86ba6186d3c5`, the repository is at `1df127938f28`, and the lint job's guard refuses at that, saying this run would attest a commit it is not testing. The second line of the refusal is the measurement promised earlier — the runner set `GITHUB_SHA` to the repository's commit, which follows the checkout and not the event — and there it is in a log, rather than as a claim in prose.
+Everything about this run is normal. The workflow is unchanged, the checks would all pass, the tree is fine. The event file says `86ba6186d3c5`, the repository is at `1df127938f28`, and the lint job's guard refuses at that, saying this run would attest a commit it is not testing. The second line of the refusal is the measurement promised earlier (the runner set `GITHUB_SHA` to the repository's commit, which follows the checkout and not the event), and there it is in a log, rather than as a claim in prose.
 
 The job fails, the jobs that needed it never run, and `status/` is untouched. No new directory, nothing written under either commit. A run that cannot say truthfully what it is about has written nothing, which is the only acceptable outcome.
 
@@ -825,7 +825,7 @@ Error: Job 'test' failed
 
 A real mistake this time: a typo in the placeholder, committed with a message that sounds entirely reasonable.
 
-`lint` passes, because the placeholder it checks for is the version one and that is intact. A lint that looked for every possible typo would be a test, and this is a lint. `test` catches it, and catches it by the fact the learner can see — the rendered page still contains an at-sign, printed in the message. The status is recorded as a failure with that sentence in it, and *then* the step fails.
+`lint` passes, because the placeholder it checks for is the version one and that is intact. A lint that looked for every possible typo would be a test, and this is a lint. `test` catches it, and catches it by the fact the learner can see: the rendered page still contains an at-sign, printed in the message. The status is recorded as a failure with that sentence in it, and *then* the step fails.
 
 And that is where the run stops. `build` and `scan` have `needs` chains leading back to `test`, so act never starts them.
 
@@ -841,7 +841,7 @@ $ sh tools/require.sh HEAD
 require: test on 5f6b51bed27c concluded failure
 ```
 
-Two status files, not four. `lint` is green, `test` is a failure, and `build` and `scan` do not exist for this commit — not as failures, not as anything.
+Two status files, not four. `lint` is green, `test` is a failure, and `build` and `scan` do not exist for this commit: not as failures, not as anything.
 
 `require.sh` refuses with the sentence about `test`, which is the first failure in its own order. Had the build been the thing that broke, the message would have been about the build, and the checks after it would have been reported as *the pipeline has not run* if you asked about them directly. The gate checks in the pipeline's order so that the sentence it prints is the first thing that actually went wrong.
 
@@ -874,7 +874,7 @@ Error: Job 'scan' failed
 
 The typo is fixed, and something else is added: an HTML comment with a password in it, in exactly the tone of voice that gets a line like this committed.
 
-`lint` is green, because the file is not a script or a proposal and nothing in `lint.sh` reads page content. `test` is green, and its note now shows the page it rendered including the comment — the test's job is that the placeholders resolved and the health page says `ok`, and both are still true. `build` is green: the image builds, with a comment in its index page. And `scan` refuses, naming the file inside the image it found the credential in.
+`lint` is green, because the file is not a script or a proposal and nothing in `lint.sh` reads page content. `test` is green, and its note now shows the page it rendered including the comment. The test's job is that the placeholders resolved and the health page says `ok`, and both are still true. `build` is green: the image builds, with a comment in its index page. And `scan` refuses, naming the file inside the image it found the credential in.
 
 ```console runnable
 $ sh tools/statuses.sh HEAD
@@ -904,7 +904,7 @@ app:86ba6186d3c5
 
 Three greens and a failure, and two things about that state are worth being explicit about.
 
-The image still exists. A refused scan does not un-build anything — `docker image ls` shows it, tagged with the commit, exactly as if it had passed. The thing that stops a refused image from reaching anybody is nobody promoting it, which is the next lesson's subject and the reason the capstone's release step takes a digest rather than a tag, in the shape [[delivery]] set out.
+The image still exists. A refused scan does not un-build anything: `docker image ls` shows it, tagged with the commit, exactly as if it had passed. The thing that stops a refused image from reaching anybody is nobody promoting it, which is the next lesson's subject and the reason the capstone's release step takes a digest rather than a tag, in the shape [[delivery]] set out.
 
 And the scan's status is a record of a specific refusal, with the path inside the image in it. That is what makes this a check and not an obstacle: the person who committed the comment finds out what is wrong and where, from the record, without running anything again.
 
@@ -929,9 +929,9 @@ b592699 feat: a note for whoever operates this
 
 Four commits have been through the pipeline, and `status/` has a directory for each. Two of them are green, the first version of the contribution and its amended twin. Two are refused, one for a failing test and one for a refused scan.
 
-That listing is the whole argument of the lesson in one place. The unit of evidence is a commit. A green record for a commit nobody is offering is harmless and useless. A red record is as valuable as a green one, because the alternative — deleting it — makes failure look like absence. And the gate is a script that takes a commit and answers in one sentence, which means it can be run by a person, by a pipeline, or by a hook that refuses to let `main` move.
+That listing is the whole argument of the lesson in one place. The unit of evidence is a commit. A green record for a commit nobody is offering is harmless and useless. A red record is as valuable as a green one, because the alternative, deleting it, makes failure look like absence. And the gate is a script that takes a commit and answers in one sentence, which means it can be run by a person, by a pipeline, or by a hook that refuses to let `main` move.
 
-The next lesson is that hook. Rule 5 stops being a request and becomes the same kind of thing as the other four — and because the policy will be reading records written by the pipeline, the lesson after that has something worth asking about them: who wrote them, and what stops somebody writing one by hand.
+The next lesson is that hook. Rule 5 stops being a request and becomes the same kind of thing as the other four, and because the policy will be reading records written by the pipeline, the lesson after that has something worth asking about them: who wrote them, and what stops somebody writing one by hand.
 
 ## What to remember
 
@@ -1164,7 +1164,7 @@ goal: |
 
   Now do the thing somebody in a hurry does instead of running the pipeline again: copy the green commit's whole status directory to a directory named for the new commit, and save the gate's answer about the new commit to `copied.txt` in the lab directory.
 
-  Then earn it properly — write the event for the new commit, run the pipeline on it, and save the gate's answer to `earned.txt` in the lab directory.
+  Then earn it properly: write the event for the new commit, run the pipeline on it, and save the gate's answer to `earned.txt` in the lab directory.
 
   Do not edit the workflow or the tools.
 hints:
@@ -1239,7 +1239,7 @@ options:
   - text: "`GITHUB_SHA` is the merge commit on pull-request events, and a project that files evidence under it would be describing a commit that exists nowhere in the branch"
   - text: "Reading the event file is cheaper than reading the environment, which matters because all four jobs do it"
 explain: |
-  The refused run prints both values two lines apart: the event names one commit, the repository is at another, and `GITHUB_SHA` is sitting on the repository's side of that disagreement. That is the measurement. A pipeline that files its evidence under the runner's variable is filing it under whatever happened to be checked out, which is the one value not under the control of the thing that asked for the run — and locally, with a reusable event file, the two come apart the moment you amend a commit. Answer **b** is simply not what the output shows; the variable is set, and the refusal prints it. Answer **c** describes something real about GitHub's `pull_request` events, where `GITHUB_SHA` is the test merge rather than your commit, and it is a good reason to be careful with the variable in general — but it is not what this lesson measured, and this workflow runs on pushes. Answer **d** is backwards: `event-sha.sh` starts a Python process in every job, so reading the event is strictly the more expensive option. Correctness is the only thing paying for it.
+  The refused run prints both values two lines apart: the event names one commit, the repository is at another, and `GITHUB_SHA` is sitting on the repository's side of that disagreement. That is the measurement. A pipeline that files its evidence under the runner's variable is filing it under whatever happened to be checked out, which is the one value not under the control of the thing that asked for the run, and locally, with a reusable event file, the two come apart the moment you amend a commit. Answer **b** is simply not what the output shows; the variable is set, and the refusal prints it. Answer **c** describes something real about GitHub's `pull_request` events, where `GITHUB_SHA` is the test merge rather than your commit, and it is a good reason to be careful with the variable in general, but it is not what this lesson measured, and this workflow runs on pushes. Answer **d** is backwards: `event-sha.sh` starts a Python process in every job, so reading the event is strictly the more expensive option. Correctness is the only thing paying for it.
 ```
 
 ```quiz
@@ -1252,7 +1252,7 @@ options:
   - text: "The later jobs run anyway, because act only stops a `needs` chain when a step has recorded a failure status"
   - text: "The status file keeps the previous run's conclusion, because nothing overwrites it on the way out"
 explain: |
-  Recording before failing is what gives `require.sh` three distinct refusals instead of two. *Concluded failure* and *the pipeline has not run on this commit* are different states that need different responses — one is a red check somebody has to fix, the other is an unknown — and a pipeline that writes evidence only on success collapses them into a single shrug. The task in this lesson that breaks the test is the proof: the commit ends up with a `test` record saying `failure`, with the reason in it, which is strictly more than the absence of a file would have told anybody. Answer **b** undervalues it; the log is the smaller loss, and in this workflow the `cat` of the log comes after the record for exactly that reason. Answer **c** has act's behaviour wrong: the chain stops on the step's exit status, and the record has nothing to do with it. Answer **d** imagines a file that does not exist — each commit gets its own directory, so a commit with no run has no file to go stale.
+  Recording before failing is what gives `require.sh` three distinct refusals instead of two. *Concluded failure* and *the pipeline has not run on this commit* are different states that need different responses (one is a red check somebody has to fix, the other is an unknown) and a pipeline that writes evidence only on success collapses them into a single shrug. The task in this lesson that breaks the test is the proof: the commit ends up with a `test` record saying `failure`, with the reason in it, which is strictly more than the absence of a file would have told anybody. Answer **b** undervalues it; the log is the smaller loss, and in this workflow the `cat` of the log comes after the record for exactly that reason. Answer **c** has act's behaviour wrong: the chain stops on the step's exit status, and the record has nothing to do with it. Answer **d** imagines a file that does not exist: each commit gets its own directory, so a commit with no run has no file to go stale.
 ```
 
 ```quiz
@@ -1265,7 +1265,7 @@ options:
   - text: "It is false, because the tree it describes has been replaced by an identical one under a new commit"
   - text: "It became a forgery the moment the branch moved, which is what the `sha` field inside the record exists to catch"
 explain: |
-  True and irrelevant are different things, and keeping them apart is the point of filing evidence under a commit rather than under a branch. The record claimed that four checks passed on one specific tree, that tree still exists under that commit, and nothing about the amend made the claim untrue — it made it uninteresting, because nobody is offering that commit any more. Answer **b** is the tempting one and it is how a project loses its history: the last lesson of this capstone has to answer questions about what was shipped weeks ago, and it answers them out of records for commits that are long since off the tip of a branch. Answer **c** reaches for falseness because the trees are identical, which is backwards — identical trees are why re-running is cheap, not why the old answer is wrong. Answer **d** misreads the `sha` field, which exists to catch a record *filed under a commit it is not about*, the copied-directory case. An honest record for an abandoned commit matches its own path perfectly.
+  True and irrelevant are different things, and keeping them apart is the point of filing evidence under a commit rather than under a branch. The record claimed that four checks passed on one specific tree, that tree still exists under that commit, and nothing about the amend made the claim untrue. It made it uninteresting, because nobody is offering that commit any more. Answer **b** is the tempting one and it is how a project loses its history: the last lesson of this capstone has to answer questions about what was shipped weeks ago, and it answers them out of records for commits that are long since off the tip of a branch. Answer **c** reaches for falseness because the trees are identical, which is backwards: identical trees are why re-running is cheap, not why the old answer is wrong. Answer **d** misreads the `sha` field, which exists to catch a record *filed under a commit it is not about*, the copied-directory case. An honest record for an abandoned commit matches its own path perfectly.
 ```
 
 ```quiz
@@ -1278,5 +1278,5 @@ options:
   - text: "The build and the scan were skipped by a condition in the workflow, because act does not start a job whose dependency concluded `failure`"
   - text: "The build and the scan crashed hard enough to take the runner with them, which is why neither a record nor a log survives"
 explain: |
-  Absence means never-run, and in a `needs` chain it is the normal consequence of a failure upstream rather than a sign of anything unusual. The gate reports the first thing that actually went wrong — `test on … concluded failure` — and the two unknowns behind it stay unknown, which is the honest answer to a question nobody asked the machine. Answer **b** inverts the design: every check here records its conclusion whether it passes or fails, so silence is never good news. Answer **c** is close enough to be worth untangling — the effect is right, the mechanism is wrong. There is no `if:` condition anywhere in this workflow; `needs` makes the dependency, and act stops the chain because the job it depended on exited non-zero. And answer **d** is ruled out by act's own last line, which names the job that stopped the run, and by the logs directory, which holds exactly the two logs the two jobs that ran produced.
+  Absence means never-run, and in a `needs` chain it is the normal consequence of a failure upstream rather than a sign of anything unusual. The gate reports the first thing that actually went wrong (`test on … concluded failure`) and the two unknowns behind it stay unknown, which is the honest answer to a question nobody asked the machine. Answer **b** inverts the design: every check here records its conclusion whether it passes or fails, so silence is never good news. Answer **c** is close enough to be worth untangling: the effect is right, the mechanism is wrong. There is no `if:` condition anywhere in this workflow; `needs` makes the dependency, and act stops the chain because the job it depended on exited non-zero. And answer **d** is ruled out by act's own last line, which names the job that stopped the run, and by the logs directory, which holds exactly the two logs the two jobs that ran produced.
 ```

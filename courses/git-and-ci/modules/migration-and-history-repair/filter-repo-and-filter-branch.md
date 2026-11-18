@@ -1,7 +1,7 @@
 ---
 id: filter-repo-and-filter-branch
 title: "Filter-repo and the filter-branch warning"
-summary: "A repository whose history still carries a 200 KB file nobody uses any more. This lesson measures the problem with `git filter-repo --analyze` on a disposable clone, reads the warning Git prints when you reach for `git filter-branch`, then removes the file both ways and compares what each tool leaves behind — the tag, the backup refs, the remote-tracking refs and the pack size."
+summary: "A repository whose history still carries a 200 KB file nobody uses any more. This lesson measures the problem with `git filter-repo --analyze` on a disposable clone, reads the warning Git prints when you reach for `git filter-branch`, then removes the file both ways and compares what each tool leaves behind: the tag, the backup refs, the remote-tracking refs and the pack size."
 minutes: 105
 objectives:
   - "Find what is actually taking up space in a history with `git filter-repo --analyze`"
@@ -76,11 +76,11 @@ $ dpkg -s git-filter-repo | grep "^Version"
 Version: 2.47.0-3
 ```
 
-Sixteen commits, two branches and an annotated tag, written by two people — and one of those addresses, `pm@old.invalid`, is a hint for a later lesson. The working tree has no `data` or `logs` directory at all: `ls` fails for both, because Git does not track empty directories and the files that were in them are gone. The `data/big.bin` capture was added in `97e6c1f` and deleted in `daa7a99`.
+Sixteen commits, two branches and an annotated tag, written by two people, and one of those addresses, `pm@old.invalid`, is a hint for a later lesson. The working tree has no `data` or `logs` directory at all: `ls` fails for both, because Git does not track empty directories and the files that were in them are gone. The `data/big.bin` capture was added in `97e6c1f` and deleted in `daa7a99`.
 
 Deleted, and still here. `git count-objects -vH` says the pack is 202.41 KiB for a project whose entire current content is a few kilobytes of text. Every clone of this repository downloads that capture file, every time, because it is part of the history: a commit records the tree it had, and the tree names the blob.
 
-The tool for this is `git filter-repo`, packaged here as version 2.47.0-3. It is not part of Git — it is a separate program that Git's own documentation points you at, and it is the tool the rest of this module uses.
+The tool for this is `git filter-repo`, packaged here as version 2.47.0-3. It is not part of Git: it is a separate program that Git's own documentation points you at, and it is the tool the rest of this module uses.
 
 ## The analysis
 
@@ -160,13 +160,13 @@ $ cat work/.git/filter-repo/analysis/renames.txt
 
 Before rewriting anything, measure. `--analyze` is the one filter-repo mode that changes nothing: it reads the history, writes a set of reports under `.git/filter-repo/analysis`, and exits. Running it in a clone rather than in the repository itself is a habit worth keeping even for the read-only mode, because the next command you type will not be read-only.
 
-The report directory holds nine files. The `README` is the summary and the explanation: sixteen commits, seven filenames ever, five directories, four extensions, and a total packed size of 200463 bytes. Its own caveats section is worth reading in full — packed sizes are what the current packing happens to produce, deleting one blob can make another's delta bigger, and the numbers can both over- and under-state what a rewrite would save.
+The report directory holds nine files. The `README` is the summary and the explanation: sixteen commits, seven filenames ever, five directories, four extensions, and a total packed size of 200463 bytes. Its own caveats section is worth reading in full: packed sizes are what the current packing happens to produce, deleting one blob can make another's delta bigger, and the numbers can both over- and under-state what a rewrite would save.
 
-`path-all-sizes.txt` is the report you look at first. Each line is unpacked size, packed size, the date the path was deleted or `<present>`, and the path, sorted by accumulated size. The first line is the whole problem: `data/big.bin`, 200000 bytes unpacked, deleted on 2026-05-19, and everything else in the repository together is under 500 bytes. `path-deleted-sizes.txt` is the same thing filtered to paths that no longer exist at any branch tip, which is the set worth removing first — nobody is using them and they cost every clone.
+`path-all-sizes.txt` is the report you look at first. Each line is unpacked size, packed size, the date the path was deleted or `<present>`, and the path, sorted by accumulated size. The first line is the whole problem: `data/big.bin`, 200000 bytes unpacked, deleted on 2026-05-19, and everything else in the repository together is under 500 bytes. `path-deleted-sizes.txt` is the same thing filtered to paths that no longer exist at any branch tip, which is the set worth removing first. Nobody is using them and they cost every clone.
 
 `directories-all-sizes.txt` and `extensions-all-sizes.txt` aggregate the same data two other ways. The directory report is what tells you a whole `data` tree can go; the extension report is what tells you the problem is every `.bin` file rather than one unlucky one. `blob-shas-and-paths.txt` goes the other way, from object id to the paths that object was ever stored at, which is how you find a blob that was committed under three different names.
 
-`renames.txt` is empty. Nothing in this history was renamed, and an empty report is the answer rather than a missing one — in a repository with renames, this is the file that tells you which old path a current path used to have, because filter-repo's path filters do not follow renames and you have to name both.
+`renames.txt` is empty. Nothing in this history was renamed, and an empty report is the answer rather than a missing one. In a repository with renames, this is the file that tells you which old path a current path used to have, because filter-repo's path filters do not follow renames and you have to name both.
 
 ## Why it insists on a fresh clone
 
@@ -201,7 +201,7 @@ Rewrite (or analyze) repository history
 
 Ask filter-repo to rewrite the repository itself and it refuses: it does not look like a fresh clone, it expected one remote called `origin`, and it suggests operating on a fresh clone instead. Status 1, and the refs are untouched.
 
-That check is the tool's central safety decision, and `-h` states it in the second sentence: it refuses to do any rewriting unless run from a clean fresh clone, or `--force` was given. The reason is that a rewrite is not undoable in any ordinary sense. It writes a new history and deletes the old one, and the things that would normally let you recover — the reflog, the stash, other worktrees, a second remote you forgot about — are the very things a fresh clone does not have. By insisting on a clone, filter-repo guarantees that the original repository still exists somewhere, untouched, for as long as you need to compare against it.
+That check is the tool's central safety decision, and `-h` states it in the second sentence: it refuses to do any rewriting unless run from a clean fresh clone, or `--force` was given. The reason is that a rewrite is not undoable in any ordinary sense. It writes a new history and deletes the old one, and the things that would normally let you recover (the reflog, the stash, other worktrees, a second remote you forgot about) are the very things a fresh clone does not have. By insisting on a clone, filter-repo guarantees that the original repository still exists somewhere, untouched, for as long as you need to compare against it.
 
 `--force` exists and is sometimes right, in a repository you created five minutes ago for this purpose. It is never right as a reflex, and it is never right on a repository someone else can push to.
 
@@ -261,9 +261,9 @@ A fresh clone, one command, two hundredths of a second. Read what it did.
 
 It removed the `origin` remote and said so, with the URL it used to have, and a pointer to the manual's explanation. That is deliberate: the clone you just rewrote has a history that no longer matches the place it came from, and leaving `origin` in place invites a push that nobody is ready for. Republishing is a decision with a procedure behind it, which is the subject of a later lesson in this module.
 
-The progress counter and the checkout message share a line — `Parsed 16 commits` is written without a trailing newline, so `HEAD is now at dd2a1c6` lands straight after it. Output written for a terminal rather than for a file does that; it is not a defect in the run.
+The progress counter and the checkout message share a line: `Parsed 16 commits` is written without a trailing newline, so `HEAD is now at dd2a1c6` lands straight after it. Output written for a terminal rather than for a file does that; it is not a defect in the run.
 
-Then the refs. Three of them: `main`, `rota` and the tag. Two things to notice. The first is that `rota`, which existed in the clone only as a remote-tracking ref, is now a local branch — filter-repo converts the remote-tracking refs into local branches so the rewritten clone is a complete repository rather than a half-empty one. The second is that `refs/tags/v1` is still an **annotated tag object**, and it has a new object id, because the commit it points at was rewritten and so the tag that names it had to be rewritten too.
+Then the refs. Three of them: `main`, `rota` and the tag. Two things to notice. The first is that `rota`, which existed in the clone only as a remote-tracking ref, is now a local branch: filter-repo converts the remote-tracking refs into local branches so the rewritten clone is a complete repository rather than a half-empty one. The second is that `refs/tags/v1` is still an **annotated tag object**, and it has a new object id, because the commit it points at was rewritten and so the tag that names it had to be rewritten too.
 
 `data/big.bin` appears zero times in `git rev-list --objects --all`, the pack is down from 202.41 KiB to 6.95 KiB, and the whole repository is 54 objects.
 
@@ -322,9 +322,9 @@ size-pack: 202.41 KiB
 
 Now the same job with the tool Git ships. The first thing it does is warn you off itself: a glut of gotchas generating mangled history rewrites, hit Ctrl-C to abort, use filter-repo instead, read the manual page, and here is the variable that silences this message. Then it waits, and proceeds.
 
-The rewrite itself works — `main` ends up at `dd2a1c6f4c12558bc000fe6ce3325f0c2dcd49e0`, which is bit for bit the commit filter-repo produced. The two tools agree about the answer. They disagree about everything around it.
+The rewrite itself works: `main` ends up at `dd2a1c6f4c12558bc000fe6ce3325f0c2dcd49e0`, which is bit for bit the commit filter-repo produced. The two tools agree about the answer. They disagree about everything around it.
 
-Count the refs afterwards: nine, where the clone started with four. `refs/original/` holds four backup refs pointing at the pre-rewrite history, which is filter-branch's undo mechanism and also the reason nothing is reclaimed. The remote-tracking refs under `refs/remotes/origin/` were rewritten in place, which means this clone now disagrees with the repository it was cloned from while still claiming to track it — a remote-tracking ref is supposed to be a record of what the remote said, as [[refs-and-storage]] sets out, and this one is now a record of what filter-branch said. And `refs/tags/v1` is unchanged: filter-branch rewrote the commit the tag points at but not the tag, and said so twice — you said to rewrite tagged commits, but not the corresponding tag; perhaps use `--tag-name-filter cat`.
+Count the refs afterwards: nine, where the clone started with four. `refs/original/` holds four backup refs pointing at the pre-rewrite history, which is filter-branch's undo mechanism and also the reason nothing is reclaimed. The remote-tracking refs under `refs/remotes/origin/` were rewritten in place, which means this clone now disagrees with the repository it was cloned from while still claiming to track it: a remote-tracking ref is supposed to be a record of what the remote said, as [[refs-and-storage]] sets out, and this one is now a record of what filter-branch said. And `refs/tags/v1` is unchanged: filter-branch rewrote the commit the tag points at but not the tag, and said so twice (you said to rewrite tagged commits, but not the corresponding tag; perhaps use `--tag-name-filter cat`).
 
 So `v1` still resolves to `1464a03d757b8d6b2f5919158d1596e0d5bbf5b5`, the same commit it resolves to in the original repository. `data/big.bin` is still reachable, and the pack is still 202.41 KiB. The rewrite happened; nothing was removed.
 
@@ -362,11 +362,11 @@ Rewrite dd2a1c6f4c12558bc000fe6ce3325f0c2dcd49e0 (13/13) (0 seconds passed, rema
 WARNING: Ref 'refs/heads/main' is unchanged
 ```
 
-This is the dance the filter-branch manual sends you on after a rewrite: delete the backup refs, expire every reflog, and garbage-collect with `--prune=now`. Three commands, each of which throws away a safety net — the reflog expiry in particular is the one [[maintenance-and-integrity]] treats as a last resort — and if you have mistyped the filter you find out now.
+This is the dance the filter-branch manual sends you on after a rewrite: delete the backup refs, expire every reflog, and garbage-collect with `--prune=now`. Three commands, each of which throws away a safety net (the reflog expiry in particular is the one [[maintenance-and-integrity]] treats as a last resort), and if you have mistyped the filter you find out now.
 
-Afterwards the backup refs are gone — and the capture file is still reachable, and the pack has grown to 203.72 KiB. Growing is not a mistake in the counting: repacking an object graph with different reachability can produce different deltas, as [[packs-and-performance]] explains, and the old objects are still in it.
+Afterwards the backup refs are gone. And the capture file is still reachable, and the pack has grown to 203.72 KiB. Growing is not a mistake in the counting: repacking an object graph with different reachability can produce different deltas, as [[packs-and-performance]] explains, and the old objects are still in it.
 
-The last two commands say who is holding on. Walk the branches and the remote-tracking refs and `data/big.bin` appears zero times; walk `v1` and it appears once. One unrewritten tag, pointing at one pre-rewrite commit, keeps the entire old history — and the 200 KB blob inside it — alive. The cleanup was not wrong, it was incomplete, and nothing in the output of the rewrite told you which piece you were missing except two warning lines you had to notice among sixteen progress lines.
+The last two commands say who is holding on. Walk the branches and the remote-tracking refs and `data/big.bin` appears zero times; walk `v1` and it appears once. One unrewritten tag, pointing at one pre-rewrite commit, keeps the entire old history, and the 200 KB blob inside it, alive. The cleanup was not wrong, it was incomplete, and nothing in the output of the rewrite told you which piece you were missing except two warning lines you had to notice among sixteen progress lines.
 
 The final command shows the squelch variable working: `FILTER_BRANCH_SQUELCH_WARNING=1` removes the banner and the pause. Use it in a script, if you have decided to use filter-branch in a script, so the thing that stops you reading the output is not a wall of text you have already read. It silences the warning, not the hazards.
 
@@ -468,11 +468,11 @@ Four passages from the pages installed on this machine.
 
 The `WARNING` section at the top of `git help filter-branch` is unusually blunt for Git documentation: a plethora of pitfalls, non-obvious manglings, abysmal performance, safety and performance issues that cannot be backward compatibly fixed, use is not recommended. It then names filter-repo and tells you to read SAFETY and PERFORMANCE before going ahead anyway.
 
-The paragraph in SAFETY repeats the recommendation and mentions `filter-lamely`, a drop-in replacement built on filter-repo for people with existing filter-branch tooling — faster, and with the same safety problems, because the safety problems are in the shape of the interface rather than in the implementation.
+The paragraph in SAFETY repeats the recommendation and mentions `filter-lamely`, a drop-in replacement built on filter-repo for people with existing filter-branch tooling: faster, and with the same safety problems, because the safety problems are in the shape of the interface rather than in the implementation.
 
 The two bullets that follow are the reason. A filter is a shell snippet, so it inherits every way a shell snippet can be wrong: filters tested on one operating system silently doing something different on another where the userland commands differ, and filenames with spaces breaking pipelines written by people who did not think about `find -print0` or `git ls-files -z`. Both failures are quiet. You get a rewritten history that is subtly wrong, and you usually find out long after everyone has re-cloned.
 
-`PERFORMANCE` explains the slowness structurally rather than as an implementation detail: filter-branch checks out every commit as it existed, so a repository with 10^5 files and 10^5 commits costs 10^10 modifications even if each commit touched five files. That is why the warning calls the performance abysmal rather than merely poor, and why the two problems are related — a rewrite that takes a weekend is a rewrite you cannot afford to check carefully and run again.
+`PERFORMANCE` explains the slowness structurally rather than as an implementation detail: filter-branch checks out every commit as it existed, so a repository with 10^5 files and 10^5 commits costs 10^10 modifications even if each commit touched five files. That is why the warning calls the performance abysmal rather than merely poor, and why the two problems are related: a rewrite that takes a weekend is a rewrite you cannot afford to check carefully and run again.
 
 The filter-repo manual's own `DESCRIPTION` is equally plain about what it is: a destructive operation that should not be used lightly, which writes new objects corresponding to the old ones and then deletes the original history. The difference is not that one tool is safe and the other is dangerous. Both rewrite history. One of them makes the dangerous parts explicit, refuses to run where recovery would be impossible, and leaves a map.
 
@@ -668,7 +668,7 @@ options:
   - text: "Performance: filter-repo needs a freshly packed repository to run at the speed it advertises, and refuses rather than run slowly"
   - text: "The index: a rewrite cannot run while a working tree has uncommitted changes, and a fresh clone is the simplest way to guarantee there are none"
 explain: |
-  The check is about recovery. A rewrite in place destroys the original objects, and the usual safety nets — the reflog, the stash, other worktrees, a second remote — are either destroyed with them or are exactly what makes a repository not a fresh clone. By insisting on a clone, filter-repo guarantees there is an untouched copy to compare against and to start over from. It also removes the `origin` remote afterwards, which is the opposite of pushing automatically: republication is a separate, deliberate step. `--force` overrides the check and is reasonable only in a repository you made minutes ago for this purpose.
+  The check is about recovery. A rewrite in place destroys the original objects, and the usual safety nets (the reflog, the stash, other worktrees, a second remote) are either destroyed with them or are exactly what makes a repository not a fresh clone. By insisting on a clone, filter-repo guarantees there is an untouched copy to compare against and to start over from. It also removes the `origin` remote afterwards, which is the opposite of pushing automatically: republication is a separate, deliberate step. `--force` overrides the check and is reasonable only in a repository you made minutes ago for this purpose.
 ```
 
 ```quiz
@@ -681,7 +681,7 @@ options:
   - text: "The index filter removed the path from the trees but left the blob attached to the commits themselves, where no cleanup can reach it"
   - text: "Reflog expiry does not apply to remote-tracking refs, and the clone's `origin/main` still holds the old history"
 explain: |
-  Garbage collection removes what nothing points at, and something still points at the old history: `refs/tags/v1`. filter-branch rewrote the commit the tag names but not the tag object, which it warns about in two lines buried among the progress output and which `--tag-name-filter cat` would have fixed. One unrewritten ref is enough to keep an entire ancestry — and every blob in it — alive. Walking `--branches --remotes` finds the capture file zero times while walking `v1` finds it once, which is how you locate the ref that is holding on.
+  Garbage collection removes what nothing points at, and something still points at the old history: `refs/tags/v1`. filter-branch rewrote the commit the tag names but not the tag object, which it warns about in two lines buried among the progress output and which `--tag-name-filter cat` would have fixed. One unrewritten ref is enough to keep an entire ancestry, and every blob in it, alive. Walking `--branches --remotes` finds the capture file zero times while walking `v1` finds it once, which is how you locate the ref that is holding on.
 ```
 
 ```quiz
@@ -701,11 +701,11 @@ explain: |
 id: frb-why-filter-branch-is-slow
 question: "The manual calls filter-branch's performance glacially slow and says a backward-compatible implementation can never be fast. What is the structural reason, and why does the manual treat it as a safety problem too?"
 options:
-  - text: "It checks out every commit as it existed, so the cost scales with commits times files rather than with the blobs that actually differ — and a rewrite that takes days is one nobody can afford to verify carefully and run again"
+  - text: "It checks out every commit as it existed, so the cost scales with commits times files rather than with the blobs that actually differ, and a rewrite that takes days is one nobody can afford to verify carefully and run again"
     correct: true
   - text: "It is written in shell, and rewriting it in C would make it as fast as filter-repo without changing its interface"
   - text: "It recompresses the pack after every commit, which is unavoidable because the commits must be written in order"
   - text: "It is slow only with tree filters; an index filter is as fast as filter-repo and carries none of the hazards"
 explain: |
-  The manual's own example is 10^5 files and 10^5 commits producing 10^10 modifications even when each commit touched five files. The interface is the cause — a filter is a shell snippet applied to a checked-out tree — so no reimplementation that keeps the interface can avoid the cost. An index filter avoids the checkout and is much faster, which is why this lesson used one, but it is still a shell snippet with all the quoting and portability hazards the SAFETY section lists. The two problems compound: when a rewrite takes a weekend, a mistake discovered afterwards is one almost nobody repeats the work to fix.
+  The manual's own example is 10^5 files and 10^5 commits producing 10^10 modifications even when each commit touched five files. The interface is the cause (a filter is a shell snippet applied to a checked-out tree), so no reimplementation that keeps the interface can avoid the cost. An index filter avoids the checkout and is much faster, which is why this lesson used one, but it is still a shell snippet with all the quoting and portability hazards the SAFETY section lists. The two problems compound: when a rewrite takes a weekend, a mistake discovered afterwards is one almost nobody repeats the work to fix.
 ```

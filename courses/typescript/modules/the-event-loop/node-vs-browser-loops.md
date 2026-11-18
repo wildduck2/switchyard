@@ -1,7 +1,7 @@
 ---
 id: node-vs-browser-loops
 title: "Node versus browser loops"
-summary: "The sync-then-microtasks-then-one-macrotask rule is the same in the browser and in Node, but Node adds machinery the browser does not have: `process.nextTick`, which jumps ahead of even promise microtasks, and `setImmediate`, a macrotask tied to Node's phase-based loop. This lesson probes which scheduling globals exist in Node, shows `process.nextTick` beating a promise inside a normal callback, and flags the one genuinely surprising case — a top-level `process.nextTick` in an ES module — so you are never caught out by an ordering you did not expect."
+summary: "The sync-then-microtasks-then-one-macrotask rule is the same in the browser and in Node, but Node adds machinery the browser does not have: `process.nextTick`, which jumps ahead of even promise microtasks, and `setImmediate`, a macrotask tied to Node's phase-based loop. This lesson probes which scheduling globals exist in Node, shows `process.nextTick` beating a promise inside a normal callback, and flags the one genuinely surprising case, a top-level `process.nextTick` in an ES module, so you are never caught out by an ordering you did not expect."
 minutes: 26
 objectives:
   - "List the scheduling globals Node has that the browser does not (`process.nextTick`, `setImmediate`)"
@@ -19,7 +19,7 @@ resources:
   - title: "Node.js: setImmediate() documentation"
     url: https://nodejs.org/api/timers.html#setimmediatecallback-args
     kind: reference
-    note: "Node's `setImmediate`, a macrotask that runs in the loop's check phase after I/O — a timer-like primitive the browser does not have. The reference for this lesson's Node-only globals."
+    note: "Node's `setImmediate`, a macrotask that runs in the loop's check phase after I/O, a timer-like primitive the browser does not have. The reference for this lesson's Node-only globals."
   - title: "MDN: process (Node global, via TypeScript types)"
     url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/globalThis
     kind: docs
@@ -28,9 +28,9 @@ resources:
 
 ## Same core, different extras
 
-The event loop you have built up — run all synchronous code, drain the microtask queue, then take one macrotask — is the model both the browser and Node follow. Promises are microtasks in both. Timers are macrotasks in both. Code written to that rule orders the same way wherever it runs, which is most of what you need.
+The event loop you have built up (run all synchronous code, drain the microtask queue, then take one macrotask) is the model both the browser and Node follow. Promises are microtasks in both. Timers are macrotasks in both. Code written to that rule orders the same way wherever it runs, which is most of what you need.
 
-Node then adds two scheduling primitives the browser has no equivalent for. Probe which globals exist — this is Node, so they are all present:
+Node then adds two scheduling primitives the browser has no equivalent for. Probe which globals exist. This is Node, so they are all present:
 
 ```console runnable
 $ mkdir -p ~/lab/the-event-loop/node-browser
@@ -53,13 +53,13 @@ queueMicrotask: function
 setTimeout: function
 ```
 
-In a browser, `process` is `undefined` and `setImmediate` does not exist — `typeof process` would be `"undefined"`. Only `queueMicrotask`, `setTimeout`, and promises are common to both. `process.nextTick` and `setImmediate` are Node-only, and they sit at opposite ends of a turn: `nextTick` runs *before* promise microtasks, `setImmediate` runs as a *macrotask*.
+In a browser, `process` is `undefined` and `setImmediate` does not exist. `typeof process` would be `"undefined"`. Only `queueMicrotask`, `setTimeout`, and promises are common to both. `process.nextTick` and `setImmediate` are Node-only, and they sit at opposite ends of a turn: `nextTick` runs *before* promise microtasks, `setImmediate` runs as a *macrotask*.
 
-> A note for TypeScript: the compiler only knows `process` and `setImmediate` exist if the `@types/node` definitions are installed. Without them, `tsc` reports `error TS2591: Cannot find name 'process'`. The code still *runs* under `node` (which strips the types), but type-checking Node globals needs those types — which is itself a reminder that they are a Node addition, not part of the language.
+> A note for TypeScript: the compiler only knows `process` and `setImmediate` exist if the `@types/node` definitions are installed. Without them, `tsc` reports `error TS2591: Cannot find name 'process'`. The code still *runs* under `node` (which strips the types), but type-checking Node globals needs those types, which is itself a reminder that they are a Node addition, not part of the language.
 
 ## process.nextTick jumps the queue
 
-Node keeps a `process.nextTick` queue that it drains **before** the promise microtask queue at each turn. So inside a normal callback — a timer, an I/O handler — a `nextTick` callback runs ahead of a promise callback scheduled right next to it:
+Node keeps a `process.nextTick` queue that it drains **before** the promise microtask queue at each turn. So inside a normal callback (a timer, an I/O handler) a `nextTick` callback runs ahead of a promise callback scheduled right next to it:
 
 ```console runnable
 $ cat > nexttick.ts <<'EOF'
@@ -76,15 +76,15 @@ nextTick inside timer
 promise inside timer
 ```
 
-Inside the timer callback, `nextTick` was scheduled *after* the promise, yet it ran first. Node empties the `nextTick` queue before the promise microtask queue every turn, so `nextTick` has the highest priority of all — which is exactly why its docs warn against overusing it: a `nextTick` that reschedules itself starves promises and I/O even more aggressively than a microtask loop. Reach for it rarely; a promise microtask is the portable choice.
+Inside the timer callback, `nextTick` was scheduled *after* the promise, yet it ran first. Node empties the `nextTick` queue before the promise microtask queue every turn, so `nextTick` has the highest priority of all, which is exactly why its docs warn against overusing it: a `nextTick` that reschedules itself starves promises and I/O even more aggressively than a microtask loop. Reach for it rarely; a promise microtask is the portable choice.
 
 ```quiz
 id: nb-nexttick
 question: "Inside a timer callback, a promise `.then` and a `process.nextTick` are scheduled in that order. Which runs first, and why?"
 options:
-  - text: "`process.nextTick` — Node drains its nextTick queue before the promise microtask queue on each turn"
+  - text: "`process.nextTick`: Node drains its nextTick queue before the promise microtask queue on each turn"
     correct: true
-  - "The promise — it was scheduled first, and microtasks are FIFO"
+  - "The promise: it was scheduled first, and microtasks are FIFO"
   - "They run in parallel on Node's thread pool"
   - "`setImmediate` runs before both"
 explain: "Node processes the `process.nextTick` queue ahead of the promise microtask queue every turn, so `nextTick` runs first regardless of registration order. It is Node-specific and the highest priority of all."
@@ -92,7 +92,7 @@ explain: "Node processes the `process.nextTick` queue ahead of the promise micro
 
 ## The one surprise: top-level nextTick in an ES module
 
-There is a single case that trips people up. A bare `.ts` file run by `node` is an **ES module**, and Node evaluates an ES module through its promise-based loader. That means promise microtasks scheduled at the *top level* of the module can be serviced before the top-level `process.nextTick` queue — the reverse of the priority you just saw inside a callback:
+There is a single case that trips people up. A bare `.ts` file run by `node` is an **ES module**, and Node evaluates an ES module through its promise-based loader. That means promise microtasks scheduled at the *top level* of the module can be serviced before the top-level `process.nextTick` queue, the reverse of the priority you just saw inside a callback:
 
 ```console
 $ cat > toplevel.ts <<'EOF'
@@ -113,7 +113,7 @@ nextTick
 timeout
 ```
 
-At the module's top level, `promise` and `queueMicrotask` ran before `nextTick` — because the ES-module loader drives top-level evaluation through promises, so those microtasks settle first. The moment you are inside any ordinary callback (like the timer example above), the normal Node priority returns and `nextTick` leads again. The macrotask `timeout` is last in both. The practical takeaway: do not lean on `nextTick`-versus-promise ordering at the top level of a module — it depends on the module system. The robust facts never change: synchronous first, microtasks before macrotasks, timers last.
+At the module's top level, `promise` and `queueMicrotask` ran before `nextTick`, because the ES-module loader drives top-level evaluation through promises, so those microtasks settle first. The moment you are inside any ordinary callback (like the timer example above), the normal Node priority returns and `nextTick` leads again. The macrotask `timeout` is last in both. The practical takeaway: do not lean on `nextTick`-versus-promise ordering at the top level of a module. It depends on the module system. The robust facts never change: synchronous first, microtasks before macrotasks, timers last.
 
 ```quiz
 id: nb-portable
@@ -124,7 +124,7 @@ options:
   - "`process.nextTick` always runs before every promise"
   - "`setImmediate` always runs before `setTimeout`"
   - "Top-level `nextTick` always runs before top-level promises"
-explain: "The sync → microtask → macrotask order is universal. `process.nextTick` and `setImmediate` are Node-only, and the top-level nextTick-vs-promise order even depends on the module system — so none of those are portable facts to rely on."
+explain: "The sync → microtask → macrotask order is universal. `process.nextTick` and `setImmediate` are Node-only, and the top-level nextTick-vs-promise order even depends on the module system, so none of those are portable facts to rely on."
 ```
 
 ```mistakes
@@ -140,7 +140,7 @@ explain: "The sync → microtask → macrotask order is universal. `process.next
 id: nb-globals
 title: Probe the Node-only globals
 goal: |
-  Work in `~/lab/the-event-loop/node-browser`. Write `probe.ts` that prints the `typeof` of four scheduling globals, each on its own line, in this order: `process`, `setImmediate`, `queueMicrotask`, `setTimeout` — printing just the type string for each.
+  Work in `~/lab/the-event-loop/node-browser`. Write `probe.ts` that prints the `typeof` of four scheduling globals, each on its own line, in this order: `process`, `setImmediate`, `queueMicrotask`, `setTimeout`, printing just the type string for each.
 
   Running under Node, every one is present, so the output must be:
 
@@ -153,8 +153,8 @@ goal: |
 setup: |
   mkdir -p /home/learner/lab/the-event-loop/node-browser
 hints:
-  - 'Print `typeof process` first — it is an object, not a function.'
-  - 'The other three — `setImmediate`, `queueMicrotask`, `setTimeout` — are each `"function"` in Node.'
+  - 'Print `typeof process` first. It is an object, not a function.'
+  - 'The other three (`setImmediate`, `queueMicrotask`, `setTimeout`) are each `"function"` in Node.'
   - 'Use `console.log(typeof process)` style, one per line.'
 checks:
   - name: The Node scheduling globals report their types
@@ -192,7 +192,7 @@ setup: |
   mkdir -p /home/learner/lab/the-event-loop/node-browser
 hints:
   - 'Put everything inside `setTimeout(() => { ... }, 0)`.'
-  - 'Schedule the promise first and the `nextTick` second — order of scheduling does not change the result.'
+  - 'Schedule the promise first and the `nextTick` second. Order of scheduling does not change the result.'
   - '`process.nextTick` runs before the promise microtask because its queue drains first.'
 checks:
   - name: nextTick runs before the promise inside the callback

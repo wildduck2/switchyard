@@ -29,7 +29,7 @@ questions:
   - id: ex-short-option
     question: "You declare `options: { all: { type: \"boolean\", short: \"a\" } }`. What does `-a` on the command line do?"
     options:
-      - text: "It sets `values.all` to `true` — `short` makes `-a` an alias for `--all`"
+      - text: "It sets `values.all` to `true`: `short` makes `-a` an alias for `--all`"
         correct: true
       - "It creates a separate `values.a` boolean"
       - "It is rejected because short flags must be declared separately"
@@ -54,12 +54,12 @@ questions:
       - "`z.infer` makes validation run faster"
       - "An `interface` cannot describe a config object"
       - "It avoids importing zod at runtime"
-    explain: "`z.infer` reads the static type straight off the schema. The validator you run and the type you program against are then the same source of truth — change the schema and the type follows, so they stay in sync."
+    explain: "`z.infer` reads the static type straight off the schema. The validator you run and the type you program against are then the same source of truth: change the schema and the type follows, so they stay in sync."
 
   - id: ex-env-layering
     question: "Config comes from a file and from environment variables, and env should win. Which merge expresses that?"
     options:
-      - text: "`{ ...fromFile, ...fromEnv }` — later spreads overwrite earlier keys, so env values override file values"
+      - text: "`{ ...fromFile, ...fromEnv }`: later spreads overwrite earlier keys, so env values override file values"
         correct: true
       - "`{ ...fromEnv, ...fromFile }`"
       - "`Object.freeze({ ...fromFile, ...fromEnv })`"
@@ -79,7 +79,7 @@ questions:
   - id: ex-never-exhaustive
     question: "In the `default` branch of the `switch (cmd.kind)` you write `const exhaustive: never = cmd`. What does that buy you?"
     options:
-      - text: "If someone later adds a new command variant and forgets a `case`, `cmd` is no longer narrowed to `never` and the assignment fails to compile — a compile-time reminder of the missing branch"
+      - text: "If someone later adds a new command variant and forgets a `case`, `cmd` is no longer narrowed to `never` and the assignment fails to compile: a compile-time reminder of the missing branch"
         correct: true
       - "It throws a runtime error for unknown commands"
       - "It makes the switch run faster"
@@ -94,7 +94,7 @@ questions:
       - "Pure functions run on more Node versions"
       - "It is the only way to use a discriminated union"
       - "Returning a new array is required by `parseArgs`"
-    explain: "With the reading and writing pushed into a tiny store, `run` just maps a command and a list to a new list and some output. That is trivial to test — no filesystem, no process — and it is why the tests can call `run` directly."
+    explain: "With the reading and writing pushed into a tiny store, `run` just maps a command and a list to a new list and some output. That is trivial to test (no filesystem, no process) and it is why the tests can call `run` directly."
 
   - id: ex-stdout-stderr
     question: "Why send command results to stdout and errors/diagnostics to stderr?"
@@ -139,7 +139,7 @@ questions:
   - id: ex-type-stripping
     question: "You publish a CLI whose `bin` points at `cli.ts`. On a user's machine it fails with `ERR_UNSUPPORTED_NODE_MODULES_TYPE_STRIPPING`. Why?"
     options:
-      - text: "Node strips types from your own files but refuses to do so for files under `node_modules`, where an installed package lives — so a published CLI must ship compiled JavaScript"
+      - text: "Node strips types from your own files but refuses to do so for files under `node_modules`, where an installed package lives, so a published CLI must ship compiled JavaScript"
         correct: true
       - "The user's Node version is too new"
       - "`npm install` deleted the type annotations"
@@ -174,7 +174,7 @@ questions:
       - "It adds `dist` to `.gitignore`"
       - "It forces consumers to rebuild from source"
       - "It publishes everything except `dist`"
-    explain: "`files` is an allow-list: only the listed paths, plus npm's always-included files, go into the tarball. Shipping just `dist` means users get the compiled program and not your `.ts` sources or test files — and a file you forget to list is simply absent, not leaked."
+    explain: "`files` is an allow-list: only the listed paths, plus npm's always-included files, go into the tarball. Shipping just `dist` means users get the compiled program and not your `.ts` sources or test files, and a file you forget to list is simply absent, not leaked."
 
   - id: ex-prepack
     question: "Why add a `prepack` script that runs `tsc` before packing?"
@@ -189,7 +189,7 @@ questions:
   - id: ex-import-meta-main
     question: "A test does `import { parse } from \"./cli.ts\"` and the whole CLI does not run. Why not?"
     options:
-      - text: "The program runs only inside `if (import.meta.main)`, which is true only for the entry module Node started — false when the file is imported, as in a test"
+      - text: "The program runs only inside `if (import.meta.main)`, which is true only for the entry module Node started: false when the file is imported, as in a test"
         correct: true
       - "Vitest strips the program before importing"
       - "Exported functions never run their module's top-level code"
@@ -204,17 +204,17 @@ questions:
       - "`vitest run` is the only form that reports failures"
       - "Plain `vitest` cannot find test files"
       - "They behave identically"
-    explain: "`vitest` defaults to watch mode — it stays running and re-runs on change, which is useful while developing but wrong for an automated run. `vitest run` does a single pass and returns an exit code a script or CI can act on."
+    explain: "`vitest` defaults to watch mode. It stays running and re-runs on change, which is useful while developing but wrong for an automated run. `vitest run` does a single pass and returns an exit code a script or CI can act on."
 
   - id: ex-version-immutable
     question: "You published `1.0.0`, then found a bug in the tarball. What is the correct recovery?"
     options:
-      - text: "Publish a new version (e.g. `1.0.1`) — a published version is immutable and cannot be overwritten"
+      - text: "Publish a new version (e.g. `1.0.1`): a published version is immutable and cannot be overwritten"
         correct: true
       - "Run `npm publish` again to overwrite `1.0.0`"
       - "Edit the files on the registry website"
       - "Delete the local `dist` and republish `1.0.0`"
-    explain: "The registry refuses a second publish of a version that already exists. A bad release is fixed by shipping a new version, which is why reading the `npm publish --dry-run` plan first — registry, tag, access, contents — is worth the habit."
+    explain: "The registry refuses a second publish of a version that already exists. A bad release is fixed by shipping a new version, which is why reading the `npm publish --dry-run` plan first (registry, tag, access, contents) is worth the habit."
 
   - id: ex-test-pure-core
     question: "Why test `run` and `parse` by calling them directly instead of spawning the built CLI and diffing its output?"
@@ -308,7 +308,7 @@ practical:
       hints:
         - 'A minimal build config: `{ "compilerOptions": { "module": "nodenext", "target": "es2023", "outDir": "dist", "types": ["node"] }, "include": ["greet.ts"] }`.'
         - 'The `bin` value is `dist/greet.js` with no leading `./`; set `"files": ["dist"]` and `"scripts": { "prepack": "tsc -p tsconfig.json" }`.'
-        - 'Check what ships with `npm pack --dry-run` — the notice lines list each path in the tarball.'
+        - 'Check what ships with `npm pack --dry-run`: the notice lines list each path in the tarball.'
       checks:
         - name: The build emits the bin with its shebang intact
           run: cd /home/learner/lab/exam-a-cli-tool/pkg && tsc -p tsconfig.json >/dev/null 2>&1 && head -1 dist/greet.js

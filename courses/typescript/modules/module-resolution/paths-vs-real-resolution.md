@@ -1,7 +1,7 @@
 ---
 id: paths-vs-real-resolution
 title: "paths versus real resolution"
-summary: "The `paths` option lets you import `@lib/thing` instead of `../../../lib/thing`, and the first time you try it everything type-checks — which is exactly the trap, because `paths` remaps names only inside the compiler and the runtime has never heard of your alias. This lesson watches `tsc` resolve a `paths` alias cleanly, watches plain Node reject the very same import at runtime, then watches a loader that reads `paths` make it work — and meets the `TS5102` that tells you `baseUrl` is gone and how to replace it."
+summary: "The `paths` option lets you import `@lib/thing` instead of `../../../lib/thing`, and the first time you try it everything type-checks, which is exactly the trap, because `paths` remaps names only inside the compiler and the runtime has never heard of your alias. This lesson watches `tsc` resolve a `paths` alias cleanly, watches plain Node reject the very same import at runtime, then watches a loader that reads `paths` make it work, and meets the `TS5102` that tells you `baseUrl` is gone and how to replace it."
 minutes: 27
 objectives:
   - "Configure a `paths` alias and see `tsc` type-check an import through it"
@@ -12,7 +12,7 @@ objectives:
 sources:
   - title: "TypeScript: paths"
     url: https://www.typescriptlang.org/tsconfig/#paths
-  - title: "TypeScript Handbook: Modules reference — paths"
+  - title: "TypeScript Handbook: Modules reference (paths)"
     url: https://www.typescriptlang.org/docs/handbook/modules/reference.html#paths
   - title: "TypeScript 7.0: baseUrl removal"
     url: https://www.typescriptlang.org/tsconfig/#baseUrl
@@ -21,13 +21,13 @@ resources:
     url: https://tsx.is/
     kind: reference
     note: "The loader used here to make a `paths` alias resolve at runtime. Explains that tsx reads your tsconfig, which is why the aliased import runs under it but not under plain node."
-  - title: "TypeScript Handbook: Modules reference — the resolution algorithm"
+  - title: "TypeScript Handbook: Modules reference (the resolution algorithm)"
     url: https://www.typescriptlang.org/docs/handbook/modules/reference.html#module-resolution
     kind: docs
     note: "The full account of where `paths` sits in resolution and why it is a compiler-only step. Background for why a bundler or loader must repeat it."
 ---
 
-## paths maps a name to a file — in the compiler
+## paths maps a name to a file, in the compiler
 
 A deep import like `import { parse } from "../../../core/lib/parse.js"` is ugly and brittle; move the file and every `../` count is wrong. The `paths` option lets you give such a location a short alias and import that instead:
 
@@ -68,11 +68,11 @@ $ echo "exit $?"
 exit 0
 ```
 
-It type-checks. `tsc` saw `@lib`, looked it up in the `paths` table, found `./lib.ts`, and checked `main.ts` against that file. The import reads clean and the types flow. Everything looks finished — and that is precisely where people get hurt, because nothing you just did changed what happens when the code actually runs.
+It type-checks. `tsc` saw `@lib`, looked it up in the `paths` table, found `./lib.ts`, and checked `main.ts` against that file. The import reads clean and the types flow. Everything looks finished, and that is precisely where people get hurt, because nothing you just did changed what happens when the code actually runs.
 
 ## The runtime has never heard of @lib
 
-`paths` is a **compiler-only** remap. It tells `tsc` how to find a file for type-checking, and it does not survive into the output: TypeScript does not rewrite `"@lib"` into a real path on emit. So when a plain runtime loads the program, it sees the literal string `@lib` and tries to resolve it as an ordinary package — and fails:
+`paths` is a **compiler-only** remap. It tells `tsc` how to find a file for type-checking, and it does not survive into the output: TypeScript does not rewrite `"@lib"` into a real path on emit. So when a plain runtime loads the program, it sees the literal string `@lib` and tries to resolve it as an ordinary package, and fails:
 
 ```console
 $ node main.ts
@@ -83,7 +83,7 @@ TypeError [ERR_INVALID_MODULE_SPECIFIER]: Invalid module "@lib" is not a valid p
 }
 ```
 
-Node runs the `.ts` file by stripping its types, reaches the `import "@lib"`, and treats `@lib` the only way it knows — as a package name to find in `node_modules`. There is no such package, so it throws `ERR_INVALID_MODULE_SPECIFIER`. The compiler was perfectly happy; the runtime is lost. This is the whole hazard of `paths`: a green type-check tells you nothing about whether the program resolves at runtime.
+Node runs the `.ts` file by stripping its types, reaches the `import "@lib"`, and treats `@lib` the only way it knows, as a package name to find in `node_modules`. There is no such package, so it throws `ERR_INVALID_MODULE_SPECIFIER`. The compiler was perfectly happy; the runtime is lost. This is the whole hazard of `paths`: a green type-check tells you nothing about whether the program resolves at runtime.
 
 ```quiz
 id: pr-compile-only
@@ -108,11 +108,11 @@ $ tsx main.ts
 hi from lib
 ```
 
-Same files, same `@lib` import — but `tsx` read the `paths` table from `tsconfig.json`, mapped `@lib` to `./lib.ts`, and the program printed `hi from lib`. That is the rule to carry out of this lesson: **`paths` needs a bundler or a runtime loader that honors it.** Use it freely in a project that is bundled or run through such a loader; do not use it in code meant to run under plain Node with no build step, because there the alias has nothing to resolve it. The [[building-and-bundling]] module shows the bundler side of that remap.
+Same files, same `@lib` import, but `tsx` read the `paths` table from `tsconfig.json`, mapped `@lib` to `./lib.ts`, and the program printed `hi from lib`. That is the rule to carry out of this lesson: **`paths` needs a bundler or a runtime loader that honors it.** Use it freely in a project that is bundled or run through such a loader; do not use it in code meant to run under plain Node with no build step, because there the alias has nothing to resolve it. The [[building-and-bundling]] module shows the bundler side of that remap.
 
 ## baseUrl is gone
 
-If you learned `paths` a few years ago, you learned it alongside `baseUrl` — you set `baseUrl` to a root and `paths` was resolved relative to it, and `baseUrl` alone let you write bare imports like `import x from "components/x"`. TypeScript 7 removed `baseUrl`. Setting it is now an error:
+If you learned `paths` a few years ago, you learned it alongside `baseUrl`: you set `baseUrl` to a root and `paths` was resolved relative to it, and `baseUrl` alone let you write bare imports like `import x from "components/x"`. TypeScript 7 removed `baseUrl`. Setting it is now an error:
 
 ```console runnable
 $ mkdir -p ~/lab/module-resolution/baseurl
@@ -135,7 +135,7 @@ tsconfig.json(5,5): error TS5102: Option 'baseUrl' has been removed. Please remo
   Use '"paths": {"*": ["./*"]}' instead.
 ```
 
-The error carries its own migration. Two things changed. First, `paths` entries no longer need `baseUrl` — they are resolved relative to the `tsconfig.json` that declares them, which is why the `"@lib": ["./lib.ts"]` above worked with no `baseUrl` in sight. Second, the old `baseUrl`-only trick of bare imports is replaced by an explicit wildcard mapping: `"paths": { "*": ["./*"] }` says "resolve any bare specifier against this directory," doing on purpose what `baseUrl` used to do as a side effect. Writing it out keeps the intent visible instead of hiding it in a root setting.
+The error carries its own migration. Two things changed. First, `paths` entries no longer need `baseUrl`. They are resolved relative to the `tsconfig.json` that declares them, which is why the `"@lib": ["./lib.ts"]` above worked with no `baseUrl` in sight. Second, the old `baseUrl`-only trick of bare imports is replaced by an explicit wildcard mapping: `"paths": { "*": ["./*"] }` says "resolve any bare specifier against this directory," doing on purpose what `baseUrl` used to do as a side effect. Writing it out keeps the intent visible instead of hiding it in a root setting.
 
 ```mistakes
 - **Shipping `paths` to plain Node with no build step.** The compiler accepts the alias, the runtime throws `ERR_INVALID_MODULE_SPECIFIER`. `paths` needs a bundler or a loader like tsx.
@@ -160,7 +160,7 @@ goal: |
 setup: |
   mkdir -p /home/learner/lab/module-resolution/alias
 hints:
-  - 'No `baseUrl` — `paths` resolves relative to the `tsconfig.json`.'
+  - 'No `baseUrl`: `paths` resolves relative to the `tsconfig.json`.'
   - 'The import is the bare alias: `import { value } from "@data"`.'
   - 'Run it with `tsx main.ts`, which reads the `paths` table; plain node would not.'
 checks:
@@ -199,7 +199,7 @@ solution: |
 id: pr-baseurl-gone
 title: Meet the removed baseUrl
 goal: |
-  Still in `~/lab/module-resolution/alias`, add `"baseUrl": "."` to the `compilerOptions` and confirm `tsc` reports `TS5102` — `baseUrl` has been removed. Then take it back out and confirm `tsc` is clean, proving `paths` needs no `baseUrl`.
+  Still in `~/lab/module-resolution/alias`, add `"baseUrl": "."` to the `compilerOptions` and confirm `tsc` reports `TS5102`, `baseUrl` has been removed. Then take it back out and confirm `tsc` is clean, proving `paths` needs no `baseUrl`.
 setup: |
   mkdir -p /home/learner/lab/module-resolution/alias
 hints:

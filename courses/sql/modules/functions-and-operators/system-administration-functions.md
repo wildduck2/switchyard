@@ -27,9 +27,9 @@ resources:
     note: "GET_LOCK and RELEASE_LOCK, the same idea with a string key instead of two integers."
 ---
 
-Everything so far in this module computed a value from data. These do something to the server: re-read its configuration, report how much disk an object uses, stop another session's query, hold a lock that no table backs. They are ordinary functions called from an ordinary `SELECT`, which is the point — anything you can automate in SQL you can automate here, including the things an operations runbook used to do by hand.
+Everything so far in this module computed a value from data. These do something to the server: re-read its configuration, report how much disk an object uses, stop another session's query, hold a lock that no table backs. They are ordinary functions called from an ordinary `SELECT`, which is the point: anything you can automate in SQL you can automate here, including the things an operations runbook used to do by hand.
 
-Most of them are restricted. A plain user calling `pg_terminate_backend` on somebody else's session gets a permission error; membership of the `pg_signal_backend` role grants it. In this sandbox the `learner` role is a superuser, so every call below succeeds — on a real server, check who you are first, because the function that works in your lab may be exactly the one your application's role must never have.
+Most of them are restricted. A plain user calling `pg_terminate_backend` on somebody else's session gets a permission error; membership of the `pg_signal_backend` role grants it. In this sandbox the `learner` role is a superuser, so every call below succeeds. On a real server, check who you are first, because the function that works in your lab may be exactly the one your application's role must never have.
 
 ## Reloading the configuration
 
@@ -41,7 +41,7 @@ $ psql -c "select pg_reload_conf()"
 (1 row)
 ```
 
-That sends the postmaster a SIGHUP, which makes it and every backend re-read `postgresql.conf` and `pg_hba.conf`. It is the function behind `pg_ctl reload`, and it returns true when the signal was sent — not when the new settings took effect, and not that they were valid. Check the result in the catalog rather than trusting the `t`:
+That sends the postmaster a SIGHUP, which makes it and every backend re-read `postgresql.conf` and `pg_hba.conf`. It is the function behind `pg_ctl reload`, and it returns true when the signal was sent, not when the new settings took effect, and not that they were valid. Check the result in the catalog rather than trusting the `t`:
 
 ```console runnable
 $ psql -tA -F '|' -c "select name, setting, pending_restart from pg_settings where name = 'log_min_duration_statement'"
@@ -70,7 +70,7 @@ $ psql -tA -F '|' -c "select pg_relation_size('big'), pg_table_size('big'), pg_i
 1302528|1343488|401408|1744896
 ```
 
-- `pg_relation_size` is one fork of one relation — by default the main data fork, the rows themselves.
+- `pg_relation_size` is one fork of one relation, by default the main data fork, the rows themselves.
 - `pg_table_size` is the table including its free space map, its visibility map and its TOAST table, but not its indexes.
 - `pg_indexes_size` is every index on the table added up.
 - `pg_total_relation_size` is table plus indexes, which is what "how much disk does this table cost me" means.
@@ -103,9 +103,9 @@ $ psql -tA -F '|' -c "select pg_size_bytes('1 MB'), pg_size_bytes('1.5 GB'), pg_
 1048576|1610612736|1024 bytes|2048 MB
 ```
 
-Three things worth noticing. `pg_size_bytes` parses the human spelling, including a fractional one, which makes `where pg_total_relation_size(c.oid) > pg_size_bytes('1 GB')` a readable filter. `pg_size_pretty(1024)` is `1024 bytes`, not `1 kB` — it only moves up a unit past ten times it, to keep the number informative. And so `2 GB` comes back as `2048 MB`: the round trip is not an identity, and comparing pretty strings is comparing text. **Sort and filter on the bytes; format only at the end.**
+Three things worth noticing. `pg_size_bytes` parses the human spelling, including a fractional one, which makes `where pg_total_relation_size(c.oid) > pg_size_bytes('1 GB')` a readable filter. `pg_size_pretty(1024)` is `1024 bytes`, not `1 kB`. It only moves up a unit past ten times it, to keep the number informative. And so `2 GB` comes back as `2048 MB`: the round trip is not an identity, and comparing pretty strings is comparing text. **Sort and filter on the bytes; format only at the end.**
 
-These sizes are bytes on disk, which is not the same as the sum of your values. A table that has just had a million rows deleted is exactly as large as it was, until a vacuum or a rewrite reclaims the space — [[mvcc-and-vacuum]] is where that goes.
+These sizes are bytes on disk, which is not the same as the sum of your values. A table that has just had a million rows deleted is exactly as large as it was, until a vacuum or a rewrite reclaims the space. [[mvcc-and-vacuum]] is where that goes.
 
 An empty table is honestly empty:
 
@@ -122,7 +122,7 @@ $ psql -tA -F '|' -c "select pg_column_size(1::int), pg_column_size(1::bigint), 
 4|8|7|1
 ```
 
-`pg_column_size` is the stored size of a single value, including the variable-length header — which is why a three-character `text` is 7 and not 3. Applied to a column it answers questions no row count can, such as whether a `jsonb` document is actually as small as it looks, or how much a `numeric` is costing you against a `bigint`.
+`pg_column_size` is the stored size of a single value, including the variable-length header, which is why a three-character `text` is 7 and not 3. Applied to a column it answers questions no row count can, such as whether a `jsonb` document is actually as small as it looks, or how much a `numeric` is costing you against a `bigint`.
 
 ## Cancelling and terminating
 
@@ -165,7 +165,7 @@ server closed the connection unexpectedly
 connection to server was lost
 ```
 
-`psql` exits 2. The connection is gone, any uncommitted work is rolled back, and a connection pool on the other end will log it as a failure rather than as a cancel. Reach for `pg_cancel_backend` first and only escalate when the backend is not in a cancellable state — idle in a transaction, for instance, has no statement to cancel.
+`psql` exits 2. The connection is gone, any uncommitted work is rolled back, and a connection pool on the other end will log it as a failure rather than as a cancel. Reach for `pg_cancel_backend` first and only escalate when the backend is not in a cancellable state: idle in a transaction, for instance, has no statement to cancel.
 
 Both return a boolean, and both warn rather than raise when there is nothing there:
 
@@ -184,18 +184,18 @@ $ psql -c "select pg_cancel_backend(pg_backend_pid())"
 ERROR:  canceling statement due to user request
 ```
 
-`pg_terminate_backend` takes an optional second argument, a timeout in milliseconds, and then waits that long for the backend to actually go away before returning false — useful when the next step of your script depends on the connection being gone rather than merely asked to leave.
+`pg_terminate_backend` takes an optional second argument, a timeout in milliseconds, and then waits that long for the backend to actually go away before returning false (useful when the next step of your script depends on the connection being gone rather than merely asked to leave).
 
 ## Advisory locks
 
-An advisory lock is a lock on a number instead of on a row. The server tracks it and enforces it between sessions, but attaches no meaning to it: the meaning is whatever your application agrees it is. It is the right tool for "only one worker may run this import at a time" — a mutex with no table to create and no row to clean up afterwards.
+An advisory lock is a lock on a number instead of on a row. The server tracks it and enforces it between sessions, but attaches no meaning to it: the meaning is whatever your application agrees it is. It is the right tool for "only one worker may run this import at a time", a mutex with no table to create and no row to clean up afterwards.
 
 ```console runnable
 $ psql -tA -F '|' -c "select pg_try_advisory_lock(42), pg_try_advisory_lock(42), pg_advisory_unlock(42), pg_advisory_unlock(42)"
 t|t|t|t
 ```
 
-Four trues, and they teach the model. `pg_try_advisory_lock` takes the lock if it can and returns immediately either way — it never waits, which is what you want in a worker that should skip rather than queue. Taking it twice in the same session succeeds, because the lock is counted rather than boolean, and so it takes two unlocks to release it. `pg_advisory_lock` is the waiting version, returning nothing and blocking until the lock is free.
+Four trues, and they teach the model. `pg_try_advisory_lock` takes the lock if it can and returns immediately either way. It never waits, which is what you want in a worker that should skip rather than queue. Taking it twice in the same session succeeds, because the lock is counted rather than boolean, and so it takes two unlocks to release it. `pg_advisory_lock` is the waiting version, returning nothing and blocking until the lock is free.
 
 One unlock too many warns:
 
@@ -205,7 +205,7 @@ WARNING:  you don't own a lock of type ExclusiveLock
 f
 ```
 
-Between sessions it does what a mutex should. While a second terminal holds 77 — it ran `select pg_try_advisory_lock(77), pg_sleep(60)` and is still sleeping — a try in this one is refused:
+Between sessions it does what a mutex should. While a second terminal holds 77 (it ran `select pg_try_advisory_lock(77), pg_sleep(60)` and is still sleeping), a try in this one is refused:
 
 ```console runnable
 $ psql -tAc "select pg_try_advisory_lock(77)"
@@ -246,7 +246,7 @@ $ psql -tAc "select count(*) from pg_locks where locktype = 'advisory'"
 0
 ```
 
-`pg_advisory_xact_lock` is released at the end of the transaction, automatically and with no unlock call — and it cannot be released early, which is exactly right when the lock protects a unit of work. Prefer it whenever the work fits in one transaction. Both flavours also come in a two-integer form, `pg_try_advisory_lock(1, 2)`, which gives you a namespace and a key rather than one number to coordinate across a whole application.
+`pg_advisory_xact_lock` is released at the end of the transaction, automatically and with no unlock call, and it cannot be released early, which is exactly right when the lock protects a unit of work. Prefer it whenever the work fits in one transaction. Both flavours also come in a two-integer form, `pg_try_advisory_lock(1, 2)`, which gives you a namespace and a key rather than one number to coordinate across a whole application.
 
 The key space is global to the database cluster and shared by everyone, so pick keys from a hash of something meaningful rather than from a list of small integers that two features will eventually both choose. [[locking]] covers the row and table locks these sit alongside.
 
@@ -261,11 +261,11 @@ WARNING:  rotation not possible because log collection not active
 (1 row)
 ```
 
-An honest answer rather than a failure. This server writes its log to standard error, which the service manager collects, so there is no file for PostgreSQL to rotate — rotation belongs to whatever is capturing that stream. The function only works when `logging_collector` is on, in which case PostgreSQL owns the file and can close it and open the next one. Returning `f` with a warning, rather than raising, is the pattern several of these functions follow, and the reason to read the return value.
+An honest answer rather than a failure. This server writes its log to standard error, which the service manager collects, so there is no file for PostgreSQL to rotate. Rotation belongs to whatever is capturing that stream. The function only works when `logging_collector` is on, in which case PostgreSQL owns the file and can close it and open the next one. Returning `f` with a warning, rather than raising, is the pattern several of these functions follow, and the reason to read the return value.
 
 ## The functions that read the server's files
 
-There is a family — reading a file under the data directory, listing a directory, stating a file — that exists so that monitoring and backup tooling can be written in SQL. They are superuser-only by default, and the `pg_read_server_files` and `pg_write_server_files` roles exist to grant them without granting everything else.
+There is a family (reading a file under the data directory, listing a directory, stating a file) that exists so that monitoring and backup tooling can be written in SQL. They are superuser-only by default, and the `pg_read_server_files` and `pg_write_server_files` roles exist to grant them without granting everything else.
 
 They are worth knowing about mainly so you never grant them casually. A role that can read arbitrary files as the server's operating-system account can read whatever that account can read, which on a database server is the data directory, the configuration, and anything else that happens to be readable there. The privilege is not "can read a log file"; it is "can read as the server". Keep it to the role that genuinely needs it, and keep application roles out of it. [[roles-and-security]] is where the grants themselves belong.
 
@@ -276,9 +276,9 @@ $ psql -tA -F '|' -c "select pg_typeof(pg_sleep(0)), pg_sleep(0) is null"
 void|f
 ```
 
-`pg_sleep` waits the given number of seconds and returns `void`. Printed, `void` looks like an empty string, but it is not null — a distinction worth knowing before you write `coalesce` around a function that returns it. `pg_sleep_for('5 minutes')` takes an interval and `pg_sleep_until` takes a timestamp, both for readability.
+`pg_sleep` waits the given number of seconds and returns `void`. Printed, `void` looks like an empty string, but it is not null, a distinction worth knowing before you write `coalesce` around a function that returns it. `pg_sleep_for('5 minutes')` takes an interval and `pg_sleep_until` takes a timestamp, both for readability.
 
-Sleeping inside a transaction holds every lock that transaction has taken for the whole nap, so it belongs in tests and demonstrations — such as the ones above — and essentially nowhere else.
+Sleeping inside a transaction holds every lock that transaction has taken for the whole nap, so it belongs in tests and demonstrations (such as the ones above) and essentially nowhere else.
 
 ## The other two engines
 
@@ -289,7 +289,7 @@ $ mysql learner -N -B -e "select get_lock('job', 0), get_lock('job', 0), release
 1	1	1	1	NULL
 ```
 
-The second argument to `GET_LOCK` is a timeout in seconds, and `0` makes it the non-waiting form, so this is `pg_try_advisory_lock`. It counts the same way — two takes need two releases — and the third release returns `NULL`, meaning no such lock, where PostgreSQL warned and returned false. Like PostgreSQL's, it is released when the connection drops.
+The second argument to `GET_LOCK` is a timeout in seconds, and `0` makes it the non-waiting form, so this is `pg_try_advisory_lock`. It counts the same way (two takes need two releases) and the third release returns `NULL`, meaning no such lock, where PostgreSQL warned and returned false. Like PostgreSQL's, it is released when the connection drops.
 
 Sizes come from the catalog rather than from a function:
 
@@ -298,7 +298,7 @@ $ mysql learner -N -B -e "select table_name, data_length, index_length, data_len
 big	16384	0	16384
 ```
 
-Those numbers are estimates for InnoDB, refreshed by `ANALYZE TABLE`, where PostgreSQL's are measured. MySQL's equivalents of the signalling functions are statements rather than functions — `KILL QUERY <id>` for the cancel and `KILL <id>` for the terminate, against the ids in `information_schema.processlist` — and `FLUSH LOGS` for the rotation.
+Those numbers are estimates for InnoDB, refreshed by `ANALYZE TABLE`, where PostgreSQL's are measured. MySQL's equivalents of the signalling functions are statements rather than functions: `KILL QUERY <id>` for the cancel and `KILL <id>` for the terminate, against the ids in `information_schema.processlist`, and `FLUSH LOGS` for the rotation.
 
 SQLite has no server, so none of this exists in the same form. There is no other backend to cancel, no configuration to reload, and the size is the file:
 
@@ -314,19 +314,19 @@ Multiply the two for the database size. Its locking is between processes on the 
 id: admin-size-four
 question: "A table reports pg_relation_size 1212416, pg_table_size 1245184, pg_indexes_size 131072 and pg_total_relation_size 1376256. What does the 32768-byte gap between the first two represent?"
 options:
-  - text: "The table's other forks and its TOAST table — pg_relation_size is the main data fork alone, pg_table_size is the whole table without indexes"
+  - text: "The table's other forks and its TOAST table: pg_relation_size is the main data fork alone, pg_table_size is the whole table without indexes"
     correct: true
   - text: "The indexes, which pg_table_size includes and pg_relation_size does not"
   - text: "Free space inside the main fork that a vacuum has reclaimed"
   - text: "Rounding, since the two functions report in different units"
-explain: "pg_relation_size defaults to the main fork. pg_table_size adds the free space map, the visibility map and any TOAST table. Indexes are separate, and pg_total_relation_size is table plus indexes — the arithmetic total = table + indexes holds exactly."
+explain: "pg_relation_size defaults to the main fork. pg_table_size adds the free space map, the visibility map and any TOAST table. Indexes are separate, and pg_total_relation_size is table plus indexes: the arithmetic total = table + indexes holds exactly."
 ```
 
 ```quiz
 id: admin-pretty-roundtrip
 question: "pg_size_pretty(pg_size_bytes('2 GB')) returns '2048 MB'. What should you take from that?"
 options:
-  - text: "pg_size_pretty only moves up a unit past ten times it, so the round trip is not an identity — sort and filter on bytes and format at the very end"
+  - text: "pg_size_pretty only moves up a unit past ten times it, so the round trip is not an identity, so sort and filter on bytes and format at the very end"
     correct: true
   - text: "pg_size_bytes misparses GB as 1000 MB, so the two functions disagree"
   - text: "pg_size_pretty caps its output at MB"
@@ -350,7 +350,7 @@ explain: "pg_cancel_backend sends a cancel request: the client gets 'canceling s
 id: admin-cancel-return
 question: "A maintenance script loops over a list of pids calling pg_cancel_backend and reports success. Why might it be lying?"
 options:
-  - text: "Both signalling functions warn and return false for a pid that is not a backend, rather than raising — ignoring the return value hides every miss"
+  - text: "Both signalling functions warn and return false for a pid that is not a backend, rather than raising, and ignoring the return value hides every miss"
     correct: true
   - text: "pg_cancel_backend returns true before the cancel is delivered, so the result means nothing"
   - text: "The function raises on a bad pid, and the script's error handler swallows it"
@@ -374,7 +374,7 @@ explain: "A column needs a timeout, a reaper and a decision about what a stale f
 id: admin-advisory-counted
 question: "A session calls pg_advisory_lock(42) twice and pg_advisory_unlock(42) once, then does other work. What is true?"
 options:
-  - text: "The session still holds the lock — session-level advisory locks are counted, so two takes need two releases"
+  - text: "The session still holds the lock: session-level advisory locks are counted, so two takes need two releases"
     correct: true
   - text: "The lock was released; the second take was a no-op because the session already held it"
   - text: "The second take blocked forever and the session is deadlocked with itself"

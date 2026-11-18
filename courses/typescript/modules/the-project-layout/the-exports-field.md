@@ -1,26 +1,26 @@
 ---
 id: the-exports-field
 title: "The exports field"
-summary: "The `exports` field is the modern replacement for `main`: a map from public subpaths to the files behind them, with two powers `main` never had. It *encapsulates* — a file you do not list cannot be imported, so your package's internals stay private — and it is *conditional* — the same subpath can resolve to a different file for `import`, for `require` and for `types`. This lesson builds a package with an `exports` map, imports its entry and a subpath, watches a deep import of an unlisted file get refused with `ERR_PACKAGE_PATH_NOT_EXPORTED`, and lays out the conditions the resolver matches."
+summary: "The `exports` field is the modern replacement for `main`: a map from public subpaths to the files behind them, with two powers `main` never had. It *encapsulates* (a file you do not list cannot be imported, so your package's internals stay private) and it is *conditional*: the same subpath can resolve to a different file for `import`, for `require` and for `types`. This lesson builds a package with an `exports` map, imports its entry and a subpath, watches a deep import of an unlisted file get refused with `ERR_PACKAGE_PATH_NOT_EXPORTED`, and lays out the conditions the resolver matches."
 minutes: 26
 objectives:
   - "Define a package's entry point with the `exports` map instead of `main`"
   - "Expose extra entry points as named subpaths"
-  - "Explain that `exports` encapsulates — unlisted files are not importable"
+  - "Explain that `exports` encapsulates: unlisted files are not importable"
   - "Read a conditional `exports` entry with `import`, `require` and `types`"
   - "Recognize `ERR_PACKAGE_PATH_NOT_EXPORTED` and what causes it"
 sources:
-  - title: "Node.js: Packages — exports"
+  - title: "Node.js: Packages (exports)"
     url: https://nodejs.org/api/packages.html#exports
   - title: "npm docs: package.json exports"
     url: https://docs.npmjs.com/cli/v10/configuring-npm/package-json#exports
-  - title: "TypeScript Handbook: Modules reference — package.json exports"
+  - title: "TypeScript Handbook: Modules reference (package.json exports)"
     url: https://www.typescriptlang.org/docs/handbook/modules/reference.html#packagejson-exports
 resources:
   - title: "Node.js: Conditional exports"
     url: https://nodejs.org/api/packages.html#conditional-exports
     kind: docs
-    note: "The condition names the resolver matches — `import`, `require`, `types`, `node`, `default` — and the order rule that the first match wins, which is why `types` and `default` go where they do."
+    note: "The condition names the resolver matches (`import`, `require`, `types`, `node`, `default`) and the order rule that the first match wins, which is why `types` and `default` go where they do."
   - title: "Node.js: Package entry points"
     url: https://nodejs.org/api/packages.html#package-entry-points
     kind: reference
@@ -29,7 +29,7 @@ resources:
 
 ## From main to exports
 
-`main` names one file and says nothing about the rest of the package — every other file stays importable by its path, whether you meant it to be public or not. The `exports` field fixes both halves of that. It is a map: each key is a public subpath, each value is the file it resolves to. If `exports` is present, it is the **only** way in — a path that is not in the map cannot be imported at all.
+`main` names one file and says nothing about the rest of the package. Every other file stays importable by its path, whether you meant it to be public or not. The `exports` field fixes both halves of that. It is a map: each key is a public subpath, each value is the file it resolves to. If `exports` is present, it is the **only** way in: a path that is not in the map cannot be imported at all.
 
 The simplest `exports` is a single string, equivalent to `main` but stricter:
 
@@ -46,7 +46,7 @@ That exposes `import "mathkit"` and nothing else. The object form is where it ea
 
 ## Entry and subpaths
 
-Give `exports` an object and each key is a subpath. The `.` key is the package's main entry — what `import "mathkit"` resolves to — and any other key, written as a relative path, becomes an importable subpath like `import "mathkit/round"`:
+Give `exports` an object and each key is a subpath. The `.` key is the package's main entry (what `import "mathkit"` resolves to) and any other key, written as a relative path, becomes an importable subpath like `import "mathkit/round"`:
 
 ```console runnable
 $ mkdir -p ~/lab/the-project-layout/exports-demo/node_modules/mathkit
@@ -100,7 +100,7 @@ $ node ok.js
 5 5
 ```
 
-`import "mathkit"` matched the `.` key and loaded `index.js`; `import "mathkit/round"` matched the `./round` key and loaded `round.js`. Notice the import specifier `mathkit/round` does **not** include the `.js` extension or the real filename — the map translates the public name to the private file, so you can rename `round.js` to anything without breaking consumers, as long as the key stays `./round`.
+`import "mathkit"` matched the `.` key and loaded `index.js`; `import "mathkit/round"` matched the `./round` key and loaded `round.js`. Notice the import specifier `mathkit/round` does **not** include the `.js` extension or the real filename. The map translates the public name to the private file, so you can rename `round.js` to anything without breaking consumers, as long as the key stays `./round`.
 
 ## exports encapsulates
 
@@ -128,28 +128,28 @@ Error [ERR_PACKAGE_PATH_NOT_EXPORTED]: Package subpath './internal.js' is not de
     at exportsNotFound (node:internal/modules/esm/resolve:310:10)
 ```
 
-`internal.js` exists on disk, right beside the files that do resolve, but because the `exports` map does not list it, Node refuses: `ERR_PACKAGE_PATH_NOT_EXPORTED`. The package's internals are genuinely private — consumers can reach only what you chose to expose. This is encapsulation, and it is the main reason to prefer `exports` over `main`: you decide the public surface, and the resolver enforces it.
+`internal.js` exists on disk, right beside the files that do resolve, but because the `exports` map does not list it, Node refuses: `ERR_PACKAGE_PATH_NOT_EXPORTED`. The package's internals are genuinely private: consumers can reach only what you chose to expose. This is encapsulation, and it is the main reason to prefer `exports` over `main`: you decide the public surface, and the resolver enforces it.
 
 ```quiz
 id: exf-encapsulation
 question: "A package has an `exports` map listing `.` and `./round`. A consumer writes `import \"that-package/helpers.js\"`, and the file `helpers.js` exists in the package. What happens?"
 options:
-  - text: "`ERR_PACKAGE_PATH_NOT_EXPORTED` — a path not listed in `exports` is not importable, even though the file exists"
+  - text: "`ERR_PACKAGE_PATH_NOT_EXPORTED`: a path not listed in `exports` is not importable, even though the file exists"
     correct: true
   - "It resolves, because the file exists on disk"
   - "It resolves only if `helpers.js` has an `export`"
   - "It resolves but prints a deprecation warning"
-explain: "When `exports` is present it is the complete, exclusive list of what is importable. A file that exists but is not listed is encapsulated — the resolver refuses it with `ERR_PACKAGE_PATH_NOT_EXPORTED`. That privacy is the whole point of `exports` over `main`."
+explain: "When `exports` is present it is the complete, exclusive list of what is importable. A file that exists but is not listed is encapsulated: the resolver refuses it with `ERR_PACKAGE_PATH_NOT_EXPORTED`. That privacy is the whole point of `exports` over `main`."
 ```
 
 ## Conditions: one subpath, several files
 
 The second power is conditions. Instead of a plain string, a subpath's value can be an object whose keys are **condition names**, and the resolver picks the first one that matches how the package is being loaded. The common conditions:
 
-- **`import`** — matched when the package is loaded with `import` (ES module).
-- **`require`** — matched when it is loaded with `require` (CommonJS).
-- **`types`** — matched by the TypeScript compiler, to find the `.d.ts`.
-- **`default`** — the fallback that always matches, listed last.
+- **`import`**: matched when the package is loaded with `import` (ES module).
+- **`require`**: matched when it is loaded with `require` (CommonJS).
+- **`types`**: matched by the TypeScript compiler, to find the `.d.ts`.
+- **`default`**: the fallback that always matches, listed last.
 
 ```console
 {
@@ -165,15 +165,15 @@ The second power is conditions. Instead of a plain string, a subpath's value can
 }
 ```
 
-With this map, a consumer who writes `import "mathkit"` gets `index.mjs`, one who writes `require("mathkit")` gets `index.cjs`, and `tsc` reads `index.d.ts` — all from the one `.` entry. This is how a package ships both module formats from a single name, the **dual-package** pattern that [[building-and-bundling]] builds in full. Two rules matter: the resolver takes the **first** matching condition, so order them most-specific first; and `types` must come first of all, because the compiler needs to match it before a runtime condition does. How the compiler itself walks these conditions is the subject of [[module-resolution]].
+With this map, a consumer who writes `import "mathkit"` gets `index.mjs`, one who writes `require("mathkit")` gets `index.cjs`, and `tsc` reads `index.d.ts`, all from the one `.` entry. This is how a package ships both module formats from a single name, the **dual-package** pattern that [[building-and-bundling]] builds in full. Two rules matter: the resolver takes the **first** matching condition, so order them most-specific first; and `types` must come first of all, because the compiler needs to match it before a runtime condition does. How the compiler itself walks these conditions is the subject of [[module-resolution]].
 
 ```quiz
 id: exf-condition-order
 question: "In a conditional `exports` entry, where must the `types` condition go, and why?"
 options:
-  - text: "First — the resolver takes the first matching condition, and the compiler must reach `types` before a runtime condition like `import` matches"
+  - text: "First: the resolver takes the first matching condition, and the compiler must reach `types` before a runtime condition like `import` matches"
     correct: true
-  - "Last — `types` is the fallback when no runtime condition matches"
+  - "Last: `types` is the fallback when no runtime condition matches"
   - "Order does not matter; the compiler always finds `types`"
   - "It must be the only condition, in its own map"
 explain: "Conditional `exports` is first-match-wins. Because `import`/`require` would also match for the compiler, `types` has to be listed before them so the compiler resolves the declaration rather than a runtime file. `default`, the catch-all, goes last."
@@ -183,7 +183,7 @@ explain: "Conditional `exports` is first-match-wins. Because `import`/`require` 
 - **Thinking a file is importable because it exists.** With `exports` present, only listed subpaths resolve; everything else is `ERR_PACKAGE_PATH_NOT_EXPORTED`. Add the path to the map to expose it.
 - **Putting `default` or a runtime condition before `types`.** First match wins, so `types` must precede `import`/`require`, and `default` must be last.
 - **Writing the real filename in the import.** The key is the public name; `import "pkg/round"` matches the `./round` key, not a `round.js` on disk. Keep the extension out of the specifier.
-- **Adding `exports` but leaving old deep imports in consumers.** Turning on `exports` is a breaking change — paths that worked via `main`-era resolution now need a matching key.
+- **Adding `exports` but leaving old deep imports in consumers.** Turning on `exports` is a breaking change: paths that worked via `main`-era resolution now need a matching key.
 ```
 
 ## Practice

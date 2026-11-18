@@ -63,7 +63,7 @@ $ docker run --rm mx/app:prod
 prod on 3.22
 ```
 
-`--list targets` is the quickest way to see what a matrix produced, without building anything. Add `description` to the block and it can use the matrix values too — here `description = "app built in ${mode} mode"`:
+`--list targets` is the quickest way to see what a matrix produced, without building anything. Add `description` to the block and it can use the matrix values too. Here `description = "app built in ${mode} mode"`:
 
 ```console runnable
 $ docker buildx bake --list targets
@@ -93,7 +93,7 @@ $ docker buildx bake -f bad2.hcl --print app
 ERROR: bad2.hcl:1,8-13: Invalid name; only "[a-zA-Z0-9_-]+" are allowed
 ```
 
-Both errors point at line 1 columns 8-13 — the `"app"` in `target "app"`, the block that generated the clash, rather than the line the matrix is on.
+Both errors point at line 1 columns 8-13: the `"app"` in `target "app"`, the block that generated the clash, rather than the line the matrix is on.
 
 `replace` fixes the second. Only the target name is restricted, so the tag can keep the dot:
 
@@ -113,7 +113,7 @@ $ docker buildx bake -f ok2.hcl --print app 2>/dev/null | jq -c '.target | to_en
 [["app-3-21","mx/app:3.21"],["app-3-22","mx/app:3.22"]]
 ```
 
-The name is sanitised and the tag is left as the version really is — which is what you want, since the name is only ever typed on the command line while the tag is what ships.
+The name is sanitised and the tag is left as the version really is, which is what you want, since the name is only ever typed on the command line while the tag is what ships.
 
 ## Several keys
 
@@ -230,7 +230,7 @@ $ MODES=dev,prod,audit docker buildx bake -f var.hcl --print app 2>/dev/null | j
 ["app-dev","app-prod","app-audit"]
 ```
 
-The value is read as CSV, which is worth knowing because the two ways of making it empty fail differently. An empty list in the file — the same file with `default = []` — makes no targets, so there is nothing called `app` to build:
+The value is read as CSV, which is worth knowing because the two ways of making it empty fail differently. An empty list in the file (the same file with `default = []`) makes no targets, so there is nothing called `app` to build:
 
 ```console runnable
 $ docker buildx bake -f empty.hcl app
@@ -239,7 +239,7 @@ $ docker buildx bake -f empty.hcl --list targets
 TARGET	DESCRIPTION
 ```
 
-An empty *environment variable* is not an empty list — it is a string that cannot be parsed as one:
+An empty *environment variable* is not an empty list. It is a string that cannot be parsed as one:
 
 ```console runnable
 $ MODES= docker buildx bake -f var.hcl app

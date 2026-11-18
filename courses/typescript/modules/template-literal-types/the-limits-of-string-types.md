@@ -1,7 +1,7 @@
 ---
 id: the-limits-of-string-types
 title: "The limits of string types"
-summary: "Template literal types are built at compile time, and that work has a budget. Interpolating a union of ten digits four times builds a union of ten thousand names and the compiler is fine; a fifth repeat asks for a hundred thousand and it stops with `TS2590`, a union too complex to represent. Recursing a pattern over a string works for a word but hits a depth ceiling around fifty characters with `TS2589`. This lesson pushes both limits until the compiler refuses, reads the exact errors, and shows why an unbounded `${string}` placeholder stays a cheap pattern instead of exploding — so you know which template designs scale and which blow up."
+summary: "Template literal types are built at compile time, and that work has a budget. Interpolating a union of ten digits four times builds a union of ten thousand names and the compiler is fine; a fifth repeat asks for a hundred thousand and it stops with `TS2590`, a union too complex to represent. Recursing a pattern over a string works for a word but hits a depth ceiling around fifty characters with `TS2589`. This lesson pushes both limits until the compiler refuses, reads the exact errors, and shows why an unbounded `${string}` placeholder stays a cheap pattern instead of exploding, so you know which template designs scale and which blow up."
 minutes: 22
 objectives:
   - "See a bounded union of template names explode as placeholders multiply"
@@ -27,7 +27,7 @@ resources:
 
 ## A union that multiplies
 
-Every `${...}` placeholder that holds a union multiplies the size of the result — the cross product from the first lesson, applied again and again. A union of the ten digits, interpolated four times, builds every four-digit code: ten thousand members. The compiler handles it without complaint:
+Every `${...}` placeholder that holds a union multiplies the size of the result, the cross product from the first lesson, applied again and again. A union of the ten digits, interpolated four times, builds every four-digit code: ten thousand members. The compiler handles it without complaint:
 
 ```console runnable
 $ cd ~/lab/template-literal-types
@@ -41,7 +41,7 @@ EOF
 $ tsc --noEmit four.ts
 ```
 
-No errors — `FourDigits` is a real union of all ten thousand codes from `"0000"` to `"9999"`, and `"0000"` is one of them. Ten digits to the fourth power is a size the checker will build. Add one more placeholder, though, and the count jumps to a hundred thousand:
+No errors: `FourDigits` is a real union of all ten thousand codes from `"0000"` to `"9999"`, and `"0000"` is one of them. Ten digits to the fourth power is a size the checker will build. Add one more placeholder, though, and the count jumps to a hundred thousand:
 
 ```console runnable
 $ cat > five.ts <<'EOF'
@@ -54,7 +54,7 @@ $ tsc --noEmit five.ts
 five.ts(2,19): error TS2590: Expression produces a union type that is too complex to represent.
 ```
 
-`TS2590` — the union is too complex to represent. The compiler caps a union at about a hundred thousand members, and the fifth digit crosses it. The error points at the type definition on line 2, not at any use: building the type is what failed. A five-digit code is simply not something to model as an enumerated union of every value.
+`TS2590`: the union is too complex to represent. The compiler caps a union at about a hundred thousand members, and the fifth digit crosses it. The error points at the type definition on line 2, not at any use: building the type is what failed. A five-digit code is simply not something to model as an enumerated union of every value.
 
 ```quiz
 id: tlt-limit-explode
@@ -70,7 +70,7 @@ explain: "A union placeholder produces the cross product. Ten digits repeated fo
 
 ## Recursion has a depth ceiling
 
-A template pattern can recurse — match one character, then feed the rest back through the same type — which is how you walk a whole string. Splitting `"hello"` into its characters works fine:
+A template pattern can recurse (match one character, then feed the rest back through the same type), which is how you walk a whole string. Splitting `"hello"` into its characters works fine:
 
 ```console runnable
 $ cat > chars.ts <<'EOF'
@@ -83,7 +83,7 @@ $ tsc --noEmit chars.ts
 chars.ts(3,7): error TS2322: Type 'number' is not assignable to type '["h", "e", "l", "l", "o"]'.
 ```
 
-The reveal shows `Chars<"hello">` is `["h", "e", "l", "l", "o"]` — the type recursed five times, peeling one character per step, until the empty string hit the false branch and returned `[]`. Five levels is nothing. But recursion is budgeted too: push the same type over a hundred-character string and it stops.
+The reveal shows `Chars<"hello">` is `["h", "e", "l", "l", "o"]`: the type recursed five times, peeling one character per step, until the empty string hit the false branch and returned `[]`. Five levels is nothing. But recursion is budgeted too: push the same type over a hundred-character string and it stops.
 
 ```console runnable
 $ cat > deep.ts <<'EOF'
@@ -98,7 +98,7 @@ deep.ts(3,7): error TS2322: Type '[]' is not assignable to type '["a", "a", "a",
   Source has 0 element(s) but target requires 50.
 ```
 
-`TS2589` — the instantiation is excessively deep. The second error is the tell: the compiler got fifty levels in (`target requires 50`) before giving up, and the tail of the tuple became `any` because it could not finish. The recursion ceiling for conditional types is around fifty by default. A string longer than that cannot be walked character by character this way — you would restructure the type, or accept that this is a job for a runtime loop, not the type system.
+`TS2589`: the instantiation is excessively deep. The second error is the tell: the compiler got fifty levels in (`target requires 50`) before giving up, and the tail of the tuple became `any` because it could not finish. The recursion ceiling for conditional types is around fifty by default. A string longer than that cannot be walked character by character this way: you would restructure the type, or accept that this is a job for a runtime loop, not the type system.
 
 ```quiz
 id: tlt-limit-depth
@@ -109,12 +109,12 @@ options:
   - "The string contained an illegal character"
   - "The type is correct but the string is too long to store at runtime"
   - "Recursive template types are not allowed at all"
-explain: "`TS2589` — 'excessively deep and possibly infinite' — means the type recursed past the compiler's depth limit (about 50 levels) without terminating. It is a guard against infinite instantiation, and a long string walked one character per level trips it."
+explain: "`TS2589`, 'excessively deep and possibly infinite', means the type recursed past the compiler's depth limit (about 50 levels) without terminating. It is a guard against infinite instantiation, and a long string walked one character per level trips it."
 ```
 
 ## An open placeholder does not explode
 
-Given all that, you might expect `` `id-${string}` `` to be the worst case of all — infinitely many strings. It is the opposite. An unbounded `${string}` or `${number}` is not a union; it is a *pattern*, stored as itself, and it costs nothing to build:
+Given all that, you might expect `` `id-${string}` `` to be the worst case of all: infinitely many strings. It is the opposite. An unbounded `${string}` or `${number}` is not a union; it is a *pattern*, stored as itself, and it costs nothing to build:
 
 ```console runnable
 $ cat > id.ts <<'EOF'
@@ -127,9 +127,9 @@ $ tsc --noEmit id.ts
 id.ts(3,7): error TS2322: Type '"nope"' is not assignable to type '`id-${string}`'.
 ```
 
-The error prints the type as the pattern `` `id-${string}` `` — not an enumeration, because there is nothing to enumerate. `"id-anything-at-all"` matches the pattern and passes; `"nope"` does not start with `id-` and fails. The compiler checks membership by matching the shape, the way a regular expression does, so an open placeholder stays cheap no matter how many strings satisfy it. The expensive case is the *finite but huge* union, like five digits — not the infinite but patterned one.
+The error prints the type as the pattern `` `id-${string}` ``, not an enumeration, because there is nothing to enumerate. `"id-anything-at-all"` matches the pattern and passes; `"nope"` does not start with `id-` and fails. The compiler checks membership by matching the shape, the way a regular expression does, so an open placeholder stays cheap no matter how many strings satisfy it. The expensive case is the *finite but huge* union, like five digits, not the infinite but patterned one.
 
-This is the design lever. When the valid strings are a short, closed set — a handful of event names, a few route prefixes — interpolate the small unions and let the compiler enumerate them; it will catch every typo. When the variable part is open — an id, a user-supplied slug, a freeform segment — leave it as `${string}` and match the fixed frame around it. Reaching for an enumerated union where a pattern belongs is what trips `TS2590`.
+This is the design lever. When the valid strings are a short, closed set (a handful of event names, a few route prefixes), interpolate the small unions and let the compiler enumerate them; it will catch every typo. When the variable part is open (an id, a user-supplied slug, a freeform segment), leave it as `${string}` and match the fixed frame around it. Reaching for an enumerated union where a pattern belongs is what trips `TS2590`.
 
 ```mistakes
 - **Interpolating a large union several times.** Each repeat multiplies the member count. A few placeholders over ten digits is fine; five is 100,000 and raises `TS2590`. Model wide value spaces as patterns, not enumerations.
@@ -146,11 +146,11 @@ title: Push a union past the complexity limit
 goal: |
   Work in `~/lab/template-literal-types`. Write `explode.ts` with `type Pair = "a" | "b" | "c" | "d" | "e" | "f" | "g" | "h" | "i" | "j"` and a type that interpolates `Pair` five times: `type Big = ` `` `${Pair}${Pair}${Pair}${Pair}${Pair}` ``. Add `const x: Big = "aaaaa"`.
 
-  Run `tsc --noEmit explode.ts` and confirm it raises `TS2590` — the union is too complex to represent.
+  Run `tsc --noEmit explode.ts` and confirm it raises `TS2590`: the union is too complex to represent.
 setup: |
   mkdir -p /home/learner/lab/template-literal-types
 hints:
-  - 'Ten members interpolated five times is 100,000 — past the cap.'
+  - 'Ten members interpolated five times is 100,000, past the cap.'
   - 'The error code is `TS2590`.'
   - 'The error points at the type definition line, not the `const`.'
 checks:
@@ -173,7 +173,7 @@ title: Match an open pattern without exploding
 goal: |
   Still in `~/lab/template-literal-types`, write `slug.ts` with `type Slug = ` `` `post-${string}` `` `` — an open pattern. Add `const good: Slug = "post-hello-world"` and `const bad: Slug = "page-1"`.
 
-  Run `tsc --noEmit slug.ts`. The file must raise exactly one error, on `bad`, showing the type printed as the pattern `` `post-${string}` `` — proof the open placeholder did not explode into a union.
+  Run `tsc --noEmit slug.ts`. The file must raise exactly one error, on `bad`, showing the type printed as the pattern `` `post-${string}` ``, proof the open placeholder did not explode into a union.
 setup: |
   mkdir -p /home/learner/lab/template-literal-types
 hints:

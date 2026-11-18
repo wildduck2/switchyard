@@ -96,7 +96,7 @@ arm64, cross-compiling Dockerfile                5.3s
 amd64, cross-compiling Dockerfile                4.9s
 ```
 
-Emulation costs a bit over five times here. Cross-compiling for amd64 costs **nothing** against building natively for arm64 — the compiler runs on the CPU it was built for, and only its output is foreign. Two things to keep in mind about the 5.3× before quoting it: the program is one `fmt.Printf`, so a good share of those 26 seconds is the emulated toolchain starting up rather than compiling, and the ratio grows with the amount of real work. The shape is the lesson, not the multiplier.
+Emulation costs a bit over five times here. Cross-compiling for amd64 costs **nothing** against building natively for arm64: the compiler runs on the CPU it was built for, and only its output is foreign. Two things to keep in mind about the 5.3× before quoting it: the program is one `fmt.Printf`, so a good share of those 26 seconds is the emulated toolchain starting up rather than compiling, and the ratio grows with the amount of real work. The shape is the lesson, not the multiplier.
 
 ### Which platform is slowest is not which is most foreign
 
@@ -160,7 +160,7 @@ linux_arm_v7       linux/arm64 linux/arm/v7 linux arm v7
 linux_riscv64      linux/arm64 linux/riscv64 linux riscv64
 ```
 
-`BUILDPLATFORM` is `linux/arm64` in every pass — one builder, four passes — while the `TARGET…` arguments change. `TARGETARCH` is `arm` for `v7`, with the version in `TARGETVARIANT` rather than in the architecture, and `TARGETVARIANT` is the only one that can be empty:
+`BUILDPLATFORM` is `linux/arm64` in every pass (one builder, four passes) while the `TARGET…` arguments change. `TARGETARCH` is `arm` for `v7`, with the version in `TARGETVARIANT` rather than in the architecture, and `TARGETVARIANT` is the only one that can be empty:
 
 ```console runnable
 $ od -c out/linux_amd64/args.txt | tail -2
@@ -215,9 +215,9 @@ $ docker build --progress=plain --no-cache --platform linux/amd64,linux/arm64 -f
 #16 DONE 29.6s
 ```
 
-No arrow on either: each step runs on the platform it builds for, the amd64 one under QEMU. Both of these runs build two platforms at once, which is why every figure is higher than the one-platform timings above — the two passes compete for the same CPUs. The 9.2 against 29.6 within one run is the comparison to take from it.
+No arrow on either: each step runs on the platform it builds for, the amd64 one under QEMU. Both of these runs build two platforms at once, which is why every figure is higher than the one-platform timings above: the two passes compete for the same CPUs. The 9.2 against 29.6 within one run is the comparison to take from it.
 
-For 32-bit ARM, Go also wants the ARM version. `TARGETVARIANT` has it with a `v` in front, so declare that argument too and pass `GOARM=${TARGETVARIANT#v}`. Go records the setting in the binary, so `go version -m` proves whether it took effect — built for `linux/arm/v6` twice, once without the export and once with it:
+For 32-bit ARM, Go also wants the ARM version. `TARGETVARIANT` has it with a `v` in front, so declare that argument too and pass `GOARM=${TARGETVARIANT#v}`. Go records the setting in the binary, so `go version -m` proves whether it took effect (built for `linux/arm/v6` twice, once without the export and once with it):
 
 ```console
 GOARM_SET=(unset)  build GOARCH=arm  build GOARM=7
@@ -236,7 +236,7 @@ $ go version -m /hello
 	build	GOARM=6
 ```
 
-`go version -m` reads the binary rather than running it, so it works on a cross-compiled binary from any platform — the same property that makes the ELF check below work. Other platforms leave `TARGETVARIANT` empty, `GOARM=` is ignored, and nothing needs a conditional.
+`go version -m` reads the binary rather than running it, so it works on a cross-compiled binary from any platform, the same property that makes the ELF check below work. Other platforms leave `TARGETVARIANT` empty, `GOARM=` is ignored, and nothing needs a conditional.
 
 Other languages follow the same plan with their own switches: `cargo build --target` for Rust, a cross toolchain for C and C++. The `xx` helpers in the resources below wrap both. Interpreted languages such as Python and Node.js compile nothing, until a package brings native code; then install it in the target's stage, under emulation, or use prebuilt packages for each platform.
 
@@ -293,7 +293,7 @@ $ docker build --check -f Dockerfile.oops .
 Check complete, no warnings found.
 ```
 
-Read those two together: the program the amd64 image contains announces that it is arm64, and the linter says the Dockerfile is fine. It even ran, because this arm64 host runs arm64 code natively whatever the image's config claims. On an amd64 server without emulation the same image fails with `exec format error` — a bug that reaches production and nothing in the build caught, because `$TARGETOS` and `$TARGETARCH` were simply empty strings and the shell was happy with `GOOS= GOARCH= go build`.
+Read those two together: the program the amd64 image contains announces that it is arm64, and the linter says the Dockerfile is fine. It even ran, because this arm64 host runs arm64 code natively whatever the image's config claims. On an amd64 server without emulation the same image fails with `exec format error`, a bug that reaches production and nothing in the build caught, because `$TARGETOS` and `$TARGETARCH` were simply empty strings and the shell was happy with `GOOS= GOARCH= go build`.
 
 Running each platform proves little on a host with emulation. The binary itself says which CPU it is for: bytes 18 and 19 of an ELF file hold its machine type. `docker create` makes a container without running anything, so the check works on any host:
 

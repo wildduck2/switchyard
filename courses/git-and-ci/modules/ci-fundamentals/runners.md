@@ -1,7 +1,7 @@
 ---
 id: runners
 title: "Runners"
-summary: "`runs-on` names a label, not a machine, and something has to resolve it. This lesson runs the same six jobs two ways — directly on this node, and in a container made from a 141-megabyte image — and reads the differences off the logs: who the job is, which operating system it sees, which tools exist, what its workspace is and what it starts with, whether one job can see another's files, and what a failed job leaves behind for you to inspect. The exit status of a step survives all of it."
+summary: "`runs-on` names a label, not a machine, and something has to resolve it. This lesson runs the same six jobs two ways (directly on this node, and in a container made from a 141-megabyte image) and reads the differences off the logs: who the job is, which operating system it sees, which tools exist, what its workspace is and what it starts with, whether one job can see another's files, and what a failed job leaves behind for you to inspect. The exit status of a step survives all of it."
 minutes: 110
 objectives:
   - "Explain `runs-on` as a label and `-P label=value` as the thing that resolves it, including `-self-hosted`"
@@ -103,11 +103,11 @@ $ act push --job where
 
 This is the job act has been running all along, read closely for once.
 
-`whoami` says `learner` and `id -u` says `1000`: the steps run as the account you are logged in as, with whatever that account can do. `hostname` is `node1`, the machine you are sitting on. `/etc/os-release` is the node's own — Ubuntu 26.04.1 — because there is no second operating system involved.
+`whoami` says `learner` and `id -u` says `1000`: the steps run as the account you are logged in as, with whatever that account can do. `hostname` is `node1`, the machine you are sitting on. `/etc/os-release` is the node's own (Ubuntu 26.04.1) because there is no second operating system involved.
 
-`pwd` is the surprise. The job is not running in the repository. It is running in `/home/learner/.cache/act/56cc47d77c56a3ff/hostexecutor`, a directory act made for this job, and `GITHUB_WORKSPACE` is the same path. That is what a workspace is: not your checkout, but an empty directory the job is given. `ls -A | wc -l` says `0` — the workspace starts with nothing in it, and no step in this job checked anything out. A hosted runner behaves exactly the same way, which is why a workflow that forgets `actions/checkout` finds no files.
+`pwd` is the surprise. The job is not running in the repository. It is running in `/home/learner/.cache/act/56cc47d77c56a3ff/hostexecutor`, a directory act made for this job, and `GITHUB_WORKSPACE` is the same path. That is what a workspace is: not your checkout, but an empty directory the job is given. `ls -A | wc -l` says `0`. The workspace starts with nothing in it, and no step in this job checked anything out. A hosted runner behaves exactly the same way, which is why a workflow that forgets `actions/checkout` finds no files.
 
-`ls /home` shows five home directories. The job can see the whole machine, because it *is* the whole machine: the home directories of the other accounts, your files, the Docker socket, everything the `learner` account can reach. There is no isolation here at all. That makes the host executor fast and makes it a poor model of a hosted runner, which is the trade the next section examines. It is the same bargain a hook makes — somebody else's script running as you, on your machine, with your credentials in reach — and [[hooks-and-policy]] is where that bargain is argued out.
+`ls /home` shows five home directories. The job can see the whole machine, because it *is* the whole machine: the home directories of the other accounts, your files, the Docker socket, everything the `learner` account can reach. There is no isolation here at all. That makes the host executor fast and makes it a poor model of a hosted runner, which is the trade the next section examines. It is the same bargain a hook makes (somebody else's script running as you, on your machine, with your credentials in reach), and [[hooks-and-policy]] is where that bargain is argued out.
 
 One line to note for later: `Cleaning up container for job where`. There is no container in this run. act prints that line from the shared part of its job lifecycle whatever the job ran on.
 
@@ -152,19 +152,19 @@ $ act push --job where -P ubuntu-latest=ubuntu:24.04 --pull=false
 
 The same job, one option different, and now `Set up job` has work to do:
 
-- `🚀  Start image=ubuntu:24.04` — the platform act resolved the label to.
-- `docker pull … forcePull=false` — act would pull the image on every run (that is the default), and `--pull=false` tells it not to. The image is already on this node, so nothing is fetched and nothing contacts a registry.
-- `docker create` and `docker run` with `entrypoint=["tail" "-f" "/dev/null"]` — the container's job is to **exist**. `tail -f /dev/null` never finishes and never does anything, which keeps the container alive so steps can be run inside it one at a time. `network="host"` is why `hostname` still answers `node1`.
-- `docker exec cmd=[node --no-warnings -e console.log(process.execPath)]` — act looks for a Node interpreter in the image, because JavaScript actions need one to run. This image has none. act does not fail here; the consequence arrives later, when something actually needs it. (A workflow can also ask for a container per job, and for service containers to run alongside it, from inside the file rather than on the command line: that is [[github-actions]]'s subject, not this one.)
+- `🚀  Start image=ubuntu:24.04`: the platform act resolved the label to.
+- `docker pull … forcePull=false`: act would pull the image on every run (that is the default), and `--pull=false` tells it not to. The image is already on this node, so nothing is fetched and nothing contacts a registry.
+- `docker create` and `docker run` with `entrypoint=["tail" "-f" "/dev/null"]`: the container's job is to **exist**. `tail -f /dev/null` never finishes and never does anything, which keeps the container alive so steps can be run inside it one at a time. `network="host"` is why `hostname` still answers `node1`.
+- `docker exec cmd=[node --no-warnings -e console.log(process.execPath)]`: act looks for a Node interpreter in the image, because JavaScript actions need one to run. This image has none. act does not fail here; the consequence arrives later, when something actually needs it. (A workflow can also ask for a container per job, and for service containers to run alongside it, from inside the file rather than on the command line: that is [[github-actions]]'s subject, not this one.)
 
-Then every step is its own `docker exec cmd=[bash -e /var/run/act/workflow/N]`. act writes each step's script into a file inside the container and runs it with `bash -e`, numbered from zero — the same shell and the same `-e` that GitHub uses by default, which is why a step stops at its first failing command instead of carrying on.
+Then every step is its own `docker exec cmd=[bash -e /var/run/act/workflow/N]`. act writes each step's script into a file inside the container and runs it with `bash -e`, numbered from zero, the same shell and the same `-e` that GitHub uses by default, which is why a step stops at its first failing command instead of carrying on.
 
 Now read the four answers again:
 
-- `root`, `0` — the container's user, not yours. A hosted Ubuntu runner is the other way round, an unprivileged user with passwordless `sudo`, so neither of these local modes models it exactly.
-- `Ubuntu 24.04.5 LTS` — the **image's** release, not the node's. This is the point of the exercise: the label `ubuntu-latest` now resolves to a different operating system than the machine underneath it.
-- `workspace=/home/learner/lab/ci-fundamentals/runner/work` — the same string as the repository's path on the node, and `ls -A | wc -l` is still `0`. The path is reused; the directory is not. Inside the container that path is a fresh empty volume, and the next sections prove it.
-- `ls /home` has two entries. `ubuntu` is the image's own. `learner` exists only because the workspace path has to exist for the mount, so the container got the directories above it — and nothing else of yours.
+- `root`, `0`: the container's user, not yours. A hosted Ubuntu runner is the other way round, an unprivileged user with passwordless `sudo`, so neither of these local modes models it exactly.
+- `Ubuntu 24.04.5 LTS`: the **image's** release, not the node's. This is the point of the exercise: the label `ubuntu-latest` now resolves to a different operating system than the machine underneath it.
+- `workspace=/home/learner/lab/ci-fundamentals/runner/work`: the same string as the repository's path on the node, and `ls -A | wc -l` is still `0`. The path is reused; the directory is not. Inside the container that path is a fresh empty volume, and the next sections prove it.
+- `ls /home` has two entries. `ubuntu` is the image's own. `learner` exists only because the workspace path has to exist for the mount, so the container got the directories above it, and nothing else of yours.
 
 ## What the image does not have
 
@@ -229,7 +229,7 @@ $ act push --job second -P ubuntu-latest=ubuntu:24.04 --pull=false 2>/dev/null |
 
 `first` writes a file into its workspace and lists it, to prove it is there. `second` needs `first`, so asking for `second` runs both, and all it does is read that file.
 
-It cannot. On the machine, the two jobs report two different workspaces — different hash directories under the act cache — so `leftover.txt` was written in one directory and looked for in another. The job that wrote it succeeded; the job that wanted it failed with `No such file or directory`.
+It cannot. On the machine, the two jobs report two different workspaces (different hash directories under the act cache) so `leftover.txt` was written in one directory and looked for in another. The job that wrote it succeeded; the job that wanted it failed with `No such file or directory`.
 
 In containers the paths look identical: both jobs report `workspace=/home/learner/lab/ci-fundamentals/runner/work`. The file is still missing, because each job got its own container with its own empty volume mounted at that path. **The same path is not the same directory.** A log that prints a workspace path tells you where a job is working, never which filesystem it is working on.
 
@@ -264,9 +264,9 @@ the first job was here
 $ rm leftover.txt
 ```
 
-`-b, --bind` mounts your working directory into the container instead of giving the job a copy. Now the job's own `ls -A` prints your repository — `.env`, `.git`, `.github`, `.gitignore` and `core.txt` — and the file it wrote is in your working tree when the run is over, where `ls` and `cat` can read it.
+`-b, --bind` mounts your working directory into the container instead of giving the job a copy. Now the job's own `ls -A` prints your repository (`.env`, `.git`, `.github`, `.gitignore` and `core.txt`) and the file it wrote is in your working tree when the run is over, where `ls` and `cat` can read it.
 
-That is occasionally what you want: it is the quickest way to see what a job produced, and it skips the copying for a large tree. It also means a step can change or delete the files you are working on, with no warning and no undo, and that a run has side effects a hosted run could never have. Keep it for looking, not for trusting — and remember to clean up after it, as the `rm` here does.
+That is occasionally what you want: it is the quickest way to see what a job produced, and it skips the copying for a large tree. It also means a step can change or delete the files you are working on, with no warning and no undo, and that a run has side effects a hosted run could never have. Keep it for looking, not for trusting, and remember to clean up after it, as the `rm` here does.
 
 ## What a failed job leaves behind
 
@@ -290,7 +290,7 @@ $ docker ps -aq --filter name=act- | wc -l
 
 Three containers are still running, all from the image this lesson has been using. One for each containerised job that failed: `tools`, `outside`, and `second`.
 
-That is deliberate. When a job succeeds, act removes its container — the `Cleaning up container for job` line from the earlier runs. When a job fails, act leaves the container running so you can go in and look at what the job was looking at: the files it had, the environment it saw, the state at the moment it gave up. The containers are named `act-<workflow>-<job>-<hash>`, which is why a filter on `act-` finds them and nothing else.
+That is deliberate. When a job succeeds, act removes its container: the `Cleaning up container for job` line from the earlier runs. When a job fails, act leaves the container running so you can go in and look at what the job was looking at: the files it had, the environment it saw, the state at the moment it gave up. The containers are named `act-<workflow>-<job>-<hash>`, which is why a filter on `act-` finds them and nothing else.
 
 Leaving them is only useful if you then remove them, and three stopped experiments can turn into thirty. `docker rm -f` with the filtered id list clears them; `--rm` on the run tells act not to keep them in the first place, which is why the last run here, which failed exactly like the one before it, left nothing.
 
@@ -314,11 +314,11 @@ act exited 1
 
 The `boom` job has two steps. The first prints a line and exits 3. The second prints `after`, and never runs: a failed step ends the job, there and then.
 
-On the machine the log marks the step `❌  Failure` and the job `🏁  Job failed`. In the container the same run adds the number: `exitcode '3': failure`. The exit status of your program is not rounded off to "failed" — it is carried up and reported, and the three distinct values this lesson has produced are worth keeping apart:
+On the machine the log marks the step `❌  Failure` and the job `🏁  Job failed`. In the container the same run adds the number: `exitcode '3': failure`. The exit status of your program is not rounded off to "failed". It is carried up and reported, and the three distinct values this lesson has produced are worth keeping apart:
 
 - `3`, which is what the step's own command chose to return;
 - `1`, from `cat` failing to open a file that was not there;
-- `127`, which no program returned at all — it is the shell saying it could not find the program.
+- `127`, which no program returned at all: it is the shell saying it could not find the program.
 
 A pipeline that reads exit statuses can tell those apart, and so can you. Whatever the step returned, act's own exit status is 1: the run failed. That is the only number a hook, a script or another pipeline needs from it.
 
@@ -345,9 +345,9 @@ hostexecutor
 tmp
 ```
 
-Deleting `~/.cache/act` is safe — it holds nothing but workspaces act can make again — which makes it a good way to see the rule. Run a job that succeeds, and the cache is empty afterwards: act cleaned the workspace up. Run one that fails, and one directory is left, holding `act`, `hostexecutor` and `tmp`: the job's own workspace, kept for exactly the same reason the container is kept.
+Deleting `~/.cache/act` is safe (it holds nothing but workspaces act can make again), which makes it a good way to see the rule. Run a job that succeeds, and the cache is empty afterwards: act cleaned the workspace up. Run one that fails, and one directory is left, holding `act`, `hostexecutor` and `tmp`: the job's own workspace, kept for exactly the same reason the container is kept.
 
-So a failed local run leaves you two things to inspect — a container that is still up, and a directory with the files the job had — and a successful run leaves you nothing at all. Neither of those is a hosted-runner behaviour. A hosted runner takes the whole machine away when the job ends, which is why anything you want from a hosted run has to be uploaded while the run is still alive.
+So a failed local run leaves you two things to inspect (a container that is still up, and a directory with the files the job had) and a successful run leaves you nothing at all. Neither of those is a hosted-runner behaviour. A hosted runner takes the whole machine away when the job ends, which is why anything you want from a hosted run has to be uploaded while the run is still alive.
 
 ## What the options say
 
@@ -372,7 +372,7 @@ Four options, and the whole lesson is in their defaults.
 
 `--rm` removes containers and volumes after a failure, which is the opposite of the default and the thing to add once you have stopped inspecting failures by hand.
 
-And the runner this lesson used, in full: one image, 141 megabytes, holding a package manager, a shell and not much else. That is the floor. Everything a hosted runner offers above that floor — git, a language toolchain, a package index, a hundred command-line tools — is software somebody installed into an image, and every one of those tools is a thing your workflow is quietly assuming. The next lesson looks at the other half of that problem: what a job is allowed to keep between runs, and how it hands anything to the job after it.
+And the runner this lesson used, in full: one image, 141 megabytes, holding a package manager, a shell and not much else. That is the floor. Everything a hosted runner offers above that floor (git, a language toolchain, a package index, a hundred command-line tools) is software somebody installed into an image, and every one of those tools is a thing your workflow is quietly assuming. The next lesson looks at the other half of that problem: what a job is allowed to keep between runs, and how it hands anything to the job after it.
 
 ```task
 id: run-two-ways
@@ -380,7 +380,7 @@ title: Run one job two ways and write down the differences
 goal: |
   `~/lab/ci-fundamentals/tworuns` holds the lab: `work`, a clone whose workflow has a job called `where` that reports who and where it is.
 
-  Run that job twice — once the way the lab is configured, and once with the label resolved to the image `ubuntu:24.04` without pulling it — and record what each run said. Write four files in the lab directory, not in the clone:
+  Run that job twice (once the way the lab is configured, and once with the label resolved to the image `ubuntu:24.04` without pulling it) and record what each run said. Write four files in the lab directory, not in the clone:
 
   - `machine.txt`: the three lines the first step printed on the machine, with act's prefix removed, one per line;
   - `image.txt`: the same three lines from the run in the image;
@@ -474,7 +474,7 @@ goal: |
   - `path.txt`: the distinct workspaces from that same run, sorted, one per line;
   - `missed.txt`: the line the second job printed when the file was not there, with act's prefix removed.
 hints:
-  - 'Each job prints its own workspace, and only the lines a step printed carry act''s bar prefix — match on that to avoid matching the command itself.'
+  - 'Each job prints its own workspace, and only the lines a step printed carry act''s bar prefix. Match on that to avoid matching the command itself.'
   - '`sed "s/.*workspace=//"` leaves the path, and `sort -u` leaves one of each.'
   - 'Counting is `wc -l`, and the question is how many different paths there were, not how many lines.'
   - 'Both runs fail, which is the point; do not try to make them pass.'
@@ -562,7 +562,7 @@ options:
   - text: "`runs-on` is advisory, and a local runner ignores it unless the job also sets a container"
   - text: "The label matched the local machine because its operating system is Ubuntu, so no container was needed"
 explain: |
-  `runs-on` names a **label**, not a machine and not an image. On GitHub the label selects from a pool — hosted runners carry labels for their operating system, self-hosted runners carry labels you give them — and the workflow never says where the job will go. Something has to resolve the label, and locally that is `-P label=value`: the value is either a container image or the literal `-self-hosted`, which means run the steps on this machine with no container at all. That mapping usually lives in a configuration file rather than on the command line, which is exactly why a run can look like it is ignoring `runs-on` when it is in fact obeying a default you did not type. Read the configuration before concluding anything about where a job ran.
+  `runs-on` names a **label**, not a machine and not an image. On GitHub the label selects from a pool (hosted runners carry labels for their operating system, self-hosted runners carry labels you give them), and the workflow never says where the job will go. Something has to resolve the label, and locally that is `-P label=value`: the value is either a container image or the literal `-self-hosted`, which means run the steps on this machine with no container at all. That mapping usually lives in a configuration file rather than on the command line, which is exactly why a run can look like it is ignoring `runs-on` when it is in fact obeying a default you did not type. Read the configuration before concluding anything about where a job ran.
 ```
 
 ```quiz
@@ -575,7 +575,7 @@ options:
   - text: "The file was written outside the workspace, since a relative path in a step resolves against the repository instead"
   - text: "The runner deletes files created by a step once that step's shell exits, so only the step that wrote it could see it"
 explain: |
-  A workspace path tells you where a job is working, never which filesystem it is working on. Each job gets a fresh one: in a container, a new container with a new volume mounted at that path; on a local host executor, a different directory per job. Either way nothing a job writes to its workspace survives into another job, which is also exactly how hosted runners behave, since there the second job may well be on a different machine. The practical rule is that a file is the wrong way to pass anything between jobs — handing work over has to be deliberate, with an artifact, an output or a cache, and a pipeline that happens to work because of a leftover file is a pipeline that will stop working for reasons nobody can see.
+  A workspace path tells you where a job is working, never which filesystem it is working on. Each job gets a fresh one: in a container, a new container with a new volume mounted at that path; on a local host executor, a different directory per job. Either way nothing a job writes to its workspace survives into another job, which is also exactly how hosted runners behave, since there the second job may well be on a different machine. The practical rule is that a file is the wrong way to pass anything between jobs: handing work over has to be deliberate, with an artifact, an output or a cache, and a pipeline that happens to work because of a leftover file is a pipeline that will stop working for reasons nobody can see.
 ```
 
 ```quiz
@@ -588,7 +588,7 @@ options:
   - text: "The runner timed out waiting for the step and substituted its own status"
   - text: "The step was skipped, since the runner uses statuses above 100 for jobs it did not start"
 explain: |
-  127 comes from the shell, not from your code: it is what a POSIX shell returns when the command named cannot be found. In a pipeline that almost always means the image is thinner than the workflow assumes — a bare distribution image carries a package manager, a shell and very little else, while a hosted runner image carries hundreds of preinstalled tools and is measured in gigabytes because of it. Keep the three kinds of status apart when reading a failed run: a number your program chose, a number a tool like `cat` returned because it could not do its job, and 127, which means the job never got as far as running anything. Whatever the step returned, the runner's own exit status is simply non-zero, and that is the only part another program needs.
+  127 comes from the shell, not from your code: it is what a POSIX shell returns when the command named cannot be found. In a pipeline that almost always means the image is thinner than the workflow assumes: a bare distribution image carries a package manager, a shell and very little else, while a hosted runner image carries hundreds of preinstalled tools and is measured in gigabytes because of it. Keep the three kinds of status apart when reading a failed run: a number your program chose, a number a tool like `cat` returned because it could not do its job, and 127, which means the job never got as far as running anything. Whatever the step returned, the runner's own exit status is simply non-zero, and that is the only part another program needs.
 ```
 
 ```quiz
@@ -601,5 +601,5 @@ options:
   - text: "It is being reused by the next run, so removing it would force every image to be pulled again"
   - text: "Containers are always kept, and the ones from successful runs are removed by a periodic prune rather than by the runner"
 explain: |
-  A successful job's container is removed as part of the job's own teardown; a failed job's is deliberately left behind, along with the workspace directory it was using, so the state at the moment of failure is still there to look at. That is a local-runner luxury worth knowing about and worth cleaning up after, since failures accumulate: list them by the name prefix the runner gives them and remove them, or pass `--rm` and give up the inspection. A hosted runner offers nothing comparable — the machine goes away when the job ends — which is why anything you want to keep from a hosted run has to be uploaded while the run is still alive.
+  A successful job's container is removed as part of the job's own teardown; a failed job's is deliberately left behind, along with the workspace directory it was using, so the state at the moment of failure is still there to look at. That is a local-runner luxury worth knowing about and worth cleaning up after, since failures accumulate: list them by the name prefix the runner gives them and remove them, or pass `--rm` and give up the inspection. A hosted runner offers nothing comparable (the machine goes away when the job ends), which is why anything you want to keep from a hosted run has to be uploaded while the run is still alive.
 ```

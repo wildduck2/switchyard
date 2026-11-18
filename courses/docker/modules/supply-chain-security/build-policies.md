@@ -202,7 +202,7 @@ allow if {
 }
 ```
 
-Both halves of that are worth watching happen. First, what `checksum` is — the file's real hash, which Buildx went and fetched:
+Both halves of that are worth watching happen. First, what `checksum` is (the file's real hash, which Buildx went and fetched):
 
 ```console runnable
 $ sha256sum srv/app.txt
@@ -247,7 +247,7 @@ $ echo $?
 1
 ```
 
-The second run refuses, with no `--checksum` in the Dockerfile and nothing changed but the bytes at the URL. `ERROR: policy denied` carries no explanation because this policy has no `deny_msg` — worth adding one before anybody else meets it.
+The second run refuses, with no `--checksum` in the Dockerfile and nothing changed but the bytes at the URL. `ERROR: policy denied` carries no explanation because this policy has no `deny_msg`. Worth adding one before anybody else meets it.
 
 **The frontend.** `# syntax=docker/dockerfile:1` makes BuildKit pull `docker/dockerfile:1` to read the Dockerfile, and that pull is checked like any other. A policy that allows only base images stops such a build before the Dockerfile is even parsed:
 
@@ -272,7 +272,7 @@ $ docker build -q .
 sha256:0cb888ec3a3a9fda5752a7ba4e6ea2d715e88a159bc0f7ab5019af19101cd554
 ```
 
-Allow it by name, or pin it by digest — and note that pinning the frontend by digest means updating the policy whenever the frontend is updated, which is the trade every pin makes.
+Allow it by name, or pin it by digest, and note that pinning the frontend by digest means updating the policy whenever the frontend is updated, which is the trade every pin makes.
 
 **Provenance and signatures.** `input.image.hasProvenance` is true for Docker Official Images such as `alpine`, which carry attestations. `input.image.signatures` lists the signatures on an image's attestations, the kind Docker's GitHub Actions builder and Docker Hardened Images add, with an `isDHI` field. Images signed the older cosign way, with `sha256-….sig` tags, show neither: `cgr.dev/chainguard/static` has no `hasProvenance` and no `signatures` here.
 
@@ -353,7 +353,7 @@ test_pinned_alpine: PASS (allow=true)
 test_tag_only: PASS (allow=false)
 ```
 
-`missing_input` is the line to read: the policy asked for `input.image.isCanonical` and the test did not say. Note what the printed input holds, though — that test wrote only `{"image": {"fullRepo": "docker.io/library/alpine"}}`, and `ref`, `host`, `repo`, `platform`, `os` and `arch` are all there. Buildx fills in whatever it can derive from a reference, so a test input is not *only* what you write in it; it is what you write plus what follows from it. Anything that does not follow from a reference — `isCanonical`, `checksum`, `hasProvenance` — has to be written, and `missing_input` names each one the rules tried to read.
+`missing_input` is the line to read: the policy asked for `input.image.isCanonical` and the test did not say. Note what the printed input holds, though. That test wrote only `{"image": {"fullRepo": "docker.io/library/alpine"}}`, and `ref`, `host`, `repo`, `platform`, `os` and `arch` are all there. Buildx fills in whatever it can derive from a reference, so a test input is not *only* what you write in it; it is what you write plus what follows from it. Anything that does not follow from a reference (`isCanonical`, `checksum`, `hasProvenance`) has to be written, and `missing_input` names each one the rules tried to read.
 
 `--run pinned` runs only tests whose names contain `pinned`, which is how you work on one rule without reading three screens of output:
 
@@ -388,7 +388,7 @@ $ docker build --policy reset=true,filename=.policy/release.rego -q .
 sha256:9a35a475963c90d30369858cac746e156eff31f0542f7349297f9e976a9867d0
 ```
 
-Without `reset=true` the repository's file got a veto, and used it on the Dockerfile itself. With it, only the release policy was consulted — and it is still a policy, not a waiver:
+Without `reset=true` the repository's file got a veto, and used it on the Dockerfile itself. With it, only the release policy was consulted, and it is still a policy, not a waiver:
 
 ```console runnable
 $ sed -i 's/alpine:3.22/busybox:1.37/' Dockerfile

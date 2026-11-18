@@ -1,7 +1,7 @@
 ---
 id: the-disposable-interface
 title: "The Disposable interface"
-summary: "A resource that needs cleanup — a file, a socket, a timer, a lock — should say how to clean itself up, and the language now has a standard place to put that: a method under the well-known symbol `Symbol.dispose`. Any object with a `[Symbol.dispose]()` method is a `Disposable`, and that one method is the whole interface the rest of this module builds on. This lesson implements it by hand, calls it explicitly, and sorts out the one setup wrinkle — the `Disposable` type lives in a modern `lib`, so a bare compiler needs telling."
+summary: "A resource that needs cleanup (a file, a socket, a timer, a lock) should say how to clean itself up, and the language now has a standard place to put that: a method under the well-known symbol `Symbol.dispose`. Any object with a `[Symbol.dispose]()` method is a `Disposable`, and that one method is the whole interface the rest of this module builds on. This lesson implements it by hand, calls it explicitly, and sorts out the one setup wrinkle: the `Disposable` type lives in a modern `lib`, so a bare compiler needs telling."
 minutes: 24
 objectives:
   - "Explain what makes an object a `Disposable`"
@@ -20,7 +20,7 @@ resources:
   - title: "MDN: Symbol (well-known symbols)"
     url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Symbol#well-known_symbols
     kind: docs
-    note: "The family `Symbol.dispose` belongs to — static symbols the language reads off your objects. The module on symbols covers the rest; here only the dispose pair matters."
+    note: "The family `Symbol.dispose` belongs to (static symbols the language reads off your objects). The module on symbols covers the rest; here only the dispose pair matters."
   - title: "tsconfig reference: lib"
     url: https://www.typescriptlang.org/tsconfig/#lib
     kind: reference
@@ -61,7 +61,7 @@ working
 stop build
 ```
 
-Nothing magic has happened yet. `[Symbol.dispose]` is an ordinary method with an unusual key — a computed property name, exactly like the `[Symbol.iterator]` methods from the iterators module. We called it by hand, `t[Symbol.dispose]()`, and it ran. The payoff comes in the next lesson, where the `using` keyword calls this method *for* you at the end of a block. But the contract starts here: a disposer is just a `[Symbol.dispose]()` method, and any object that has one is a `Disposable`.
+Nothing magic has happened yet. `[Symbol.dispose]` is an ordinary method with an unusual key: a computed property name, exactly like the `[Symbol.iterator]` methods from the iterators module. We called it by hand, `t[Symbol.dispose]()`, and it ran. The payoff comes in the next lesson, where the `using` keyword calls this method *for* you at the end of a block. But the contract starts here: a disposer is just a `[Symbol.dispose]()` method, and any object that has one is a `Disposable`.
 
 ```quiz
 id: rm-disp-what
@@ -77,7 +77,7 @@ explain: "`Disposable` is a structural contract: any object with a `[Symbol.disp
 
 ## The type lives in a modern lib
 
-There is one setup detail to clear before the compiler will play along. The `Disposable` type and the `Symbol.dispose` symbol were added to TypeScript's standard library definitions for the `esnext` target. A bare compile, with no `tsconfig.json` and no `--lib` flag, uses an older default library that predates them — so it does not know `Symbol.dispose` exists:
+There is one setup detail to clear before the compiler will play along. The `Disposable` type and the `Symbol.dispose` symbol were added to TypeScript's standard library definitions for the `esnext` target. A bare compile, with no `tsconfig.json` and no `--lib` flag, uses an older default library that predates them, so it does not know `Symbol.dispose` exists:
 
 ```console runnable
 $ cat > bare.ts <<'EOF'
@@ -92,7 +92,7 @@ $ tsc --noEmit bare.ts
 bare.ts(2,11): error TS2550: Property 'dispose' does not exist on type 'SymbolConstructor'. Do you need to change your target library? Try changing the 'lib' compiler option to 'esnext' or later.
 ```
 
-`TS2550` is the compiler telling you exactly what to do: widen the `lib`. At the command line that is `--lib esnext`, and because our files also call `console.log`, we add `dom` to supply the `console` type (a `tsconfig.json` with `"lib": ["ESNext", "DOM"]` does the same thing permanently). With the flag, the same code type-checks — and the compiler confirms it understands the `Disposable` type by emitting it into a declaration file:
+`TS2550` is the compiler telling you exactly what to do: widen the `lib`. At the command line that is `--lib esnext`, and because our files also call `console.log`, we add `dom` to supply the `console` type (a `tsconfig.json` with `"lib": ["ESNext", "DOM"]` does the same thing permanently). With the flag, the same code type-checks, and the compiler confirms it understands the `Disposable` type by emitting it into a declaration file:
 
 ```console runnable
 $ cat > port.ts <<'EOF'
@@ -114,9 +114,9 @@ $ cat port.d.ts
 export declare const port: Disposable;
 ```
 
-Two things to notice. First, `openPort` returns a plain **object literal** with a `[Symbol.dispose]` method — no class needed. A `Disposable` is structural, so any shape with the right method qualifies. Second, the running code never printed, because `--emitDeclarationOnly` only writes types; we asked for the `.d.ts`, and it typed `port` as `Disposable`, proving the compiler recognised the contract.
+Two things to notice. First, `openPort` returns a plain **object literal** with a `[Symbol.dispose]` method, no class needed. A `Disposable` is structural, so any shape with the right method qualifies. Second, the running code never printed, because `--emitDeclarationOnly` only writes types; we asked for the `.d.ts`, and it typed `port` as `Disposable`, proving the compiler recognised the contract.
 
-The `node` command does not need any of this. Node v22+ ships `Symbol.dispose` as a real runtime symbol, so the earlier `timer.ts` ran without a flag — stripping the types and executing the plain JavaScript underneath. The `--lib` flag is only for the *type* layer. From here on, type-checking commands in this module carry `--lib esnext,dom`; `node` commands never do.
+The `node` command does not need any of this. Node v22+ ships `Symbol.dispose` as a real runtime symbol, so the earlier `timer.ts` ran without a flag, stripping the types and executing the plain JavaScript underneath. The `--lib` flag is only for the *type* layer. From here on, type-checking commands in this module carry `--lib esnext,dom`; `node` commands never do.
 
 ## When a value is not disposable
 
@@ -132,7 +132,7 @@ $ tsc --lib esnext,dom --noEmit wrong.ts
 wrong.ts(2,13): error TS2741: Property '[Symbol.dispose]' is missing in type '{ name: string; }' but required in type 'Disposable'.
 ```
 
-`TS2741` names the missing member precisely: `[Symbol.dispose]`. This is the same error you would get from any missing-property mismatch, and it is the compiler's half of the contract — it will not let you treat something as a managed resource unless it actually knows how to dispose itself. The runtime's half comes next: the `using` keyword, which calls `[Symbol.dispose]()` for you.
+`TS2741` names the missing member precisely: `[Symbol.dispose]`. This is the same error you would get from any missing-property mismatch, and it is the compiler's half of the contract: it will not let you treat something as a managed resource unless it actually knows how to dispose itself. The runtime's half comes next: the `using` keyword, which calls `[Symbol.dispose]()` for you.
 
 ```quiz
 id: rm-disp-lib
@@ -149,7 +149,7 @@ explain: "`Symbol.dispose` and the `Disposable` type live in the `esnext` librar
 ```mistakes
 - **Writing `dispose()` instead of `[Symbol.dispose]()`.** A plain method named `dispose` is not the interface; the `using` keyword looks for the symbol-keyed method. The key must be `[Symbol.dispose]`.
 - **Expecting a bare `tsc` to know `Disposable`.** Without `esnext` in `lib` you get `TS2550`/`TS2304`. Add `--lib esnext` (and `dom` for `console`), or set `lib` in `tsconfig.json`.
-- **Thinking you need a base class.** `Disposable` is structural. Any object — class instance or plain literal — with a `[Symbol.dispose]()` method is a `Disposable`.
+- **Thinking you need a base class.** `Disposable` is structural. Any object, class instance or plain literal, with a `[Symbol.dispose]()` method is a `Disposable`.
 - **Assuming `node` needs the lib flag.** The runtime already has `Symbol.dispose`. `--lib` only affects the compiler's type layer, never execution.
 ```
 
@@ -208,7 +208,7 @@ title: Give the compiler the right lib
 goal: |
   Still in `~/lab/resource-management/disposable`, write `guard.ts` that declares `const d: Disposable` assigned an object literal with a `[Symbol.dispose]()` method (the method can just `console.log("disposed")`). Type-check it with the right `lib` so it passes cleanly.
 
-  Running `tsc --lib esnext,dom --noEmit guard.ts` must produce no output and exit 0 — proof the compiler recognises the `Disposable` type.
+  Running `tsc --lib esnext,dom --noEmit guard.ts` must produce no output and exit 0, proof the compiler recognises the `Disposable` type.
 setup: |
   mkdir -p /home/learner/lab/resource-management/disposable
 hints:

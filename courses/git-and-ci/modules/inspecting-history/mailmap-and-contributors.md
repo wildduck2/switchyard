@@ -98,7 +98,7 @@ f9a40a5 Night Baker <night@example.com>
 2fded1c Hillside Bakery <bakery@example.com>
 ```
 
-Read the author column: `Hillside Bakery` and `hillside`, `Day Baker` and `Day` and `day.baker`, `Night Baker` and `N. Baker`. Seven identities for three people, and one commit — *Apply the patch from the day shift* — whose author and committer are different people.
+Read the author column: `Hillside Bakery` and `hillside`, `Day Baker` and `Day` and `day.baker`, `Night Baker` and `N. Baker`. Seven identities for three people, and one commit, *Apply the patch from the day shift*, whose author and committer are different people.
 
 ## What the count says before anything is fixed
 
@@ -153,7 +153,7 @@ hillside <bakery@localhost> (1):
 
 Seven rows for three people. Worse, the rows are wrong in two different ways: `Day` and `Day Baker` share an email address and differ in name, while `hillside` and `Hillside Bakery` differ in both. Each kind needs a different line in the mailmap.
 
-One warning about `git shortlog` before going on: with no revision argument it reads **standard input**, expecting the output of `git log`. In a terminal that looks like a hang, and in a script it silently reports nothing. Always pass a revision — `HEAD` here — or pipe `git log` into it on purpose.
+One warning about `git shortlog` before going on: with no revision argument it reads **standard input**, expecting the output of `git log`. In a terminal that looks like a hang, and in a script it silently reports nothing. Always pass a revision (`HEAD` here) or pipe `git log` into it on purpose.
 
 ## The first form: a name for an address
 
@@ -184,7 +184,7 @@ $ git shortlog -sne HEAD
      1	hillside <bakery@localhost>
 ```
 
-Two lines, two duplicates gone: `Day` became `Day Baker`, so that row counts three; `N. Baker` became `Night Baker`, so that row counts two. `#` starts a comment, which is worth using — a mailmap is read by people more often than it is edited.
+Two lines, two duplicates gone: `Day` became `Day Baker`, so that row counts three; `N. Baker` became `Night Baker`, so that row counts two. `#` starts a comment, which is worth using. A mailmap is read by people more often than it is edited.
 
 `git check-mailmap` answers the question one identity at a time, which is how you test a line without re-reading a whole count. The third run is the control: `day.baker <day@users.noreply.example.com>` comes back unchanged, because nothing in the file mentions that address yet. An identity with no rule is echoed back exactly as given, never dropped.
 
@@ -258,7 +258,7 @@ $ git check-mailmap bakery@localhost
 Hillside Bakery <bakery@example.com>
 ```
 
-`--stdin` reads one identity per line and writes the canonical form of each, in order, which makes `git check-mailmap` usable as a filter in a script: hand it a list of identities from anywhere — a sign-off list, a CODEOWNERS file, a spreadsheet — and compare the output against the names you expect. The run above ends with `nobody <nobody@example.com>`, unchanged, because an identity with no rule is passed through.
+`--stdin` reads one identity per line and writes the canonical form of each, in order, which makes `git check-mailmap` usable as a filter in a script: hand it a list of identities from anywhere (a sign-off list, a CODEOWNERS file, a spreadsheet) and compare the output against the names you expect. The run above ends with `nobody <nobody@example.com>`, unchanged, because an identity with no rule is passed through.
 
 The last two runs show two conveniences. Matching is case-insensitive, so an address shouted in capitals still resolves. And an argument with no angle brackets at all is treated as an email address, which saves quoting when you only have the address.
 
@@ -329,9 +329,9 @@ $ git config unset log.mailmap
 
 The `--format` placeholders come in pairs, and the difference is precisely the mailmap: `%an` and `%ae` are the author name and address **as recorded**, `%aN` and `%aE` are the same fields **after the mailmap**. Seven against three. `%cN` and `%cE` do it for the committer.
 
-The default `git log` output honours the mailmap too, because `log.mailmap` defaults to true — the olive loaf commit is shown as `Hillside Bakery <bakery@example.com>` although it was recorded as `hillside <bakery@localhost>`. `--no-use-mailmap` on the command line, or `log.mailmap=false` in the configuration, turns that off and shows what is really in the commit, and `--use-mailmap` turns it back on for one command when the configuration has it off.
+The default `git log` output honours the mailmap too, because `log.mailmap` defaults to true: the olive loaf commit is shown as `Hillside Bakery <bakery@example.com>` although it was recorded as `hillside <bakery@localhost>`. `--no-use-mailmap` on the command line, or `log.mailmap=false` in the configuration, turns that off and shows what is really in the commit, and `--use-mailmap` turns it back on for one command when the configuration has it off.
 
-Those two options reach exactly one thing: the author line of the format Git chooses for you. They do not reach the placeholders. `%aN` keeps mapping under `--no-use-mailmap`, and the last command above is the other half of the proof — `--use-mailmap` on the command line, and `%an` still prints `hillside <bakery@localhost>`. The upper-case spelling means *canonical* by definition and the lower-case one means *recorded*, and no option or configuration key changes either.
+Those two options reach exactly one thing: the author line of the format Git chooses for you. They do not reach the placeholders. `%aN` keeps mapping under `--no-use-mailmap`, and the last command above is the other half of the proof: `--use-mailmap` on the command line, and `%an` still prints `hillside <bakery@localhost>`. The upper-case spelling means *canonical* by definition and the lower-case one means *recorded*, and no option or configuration key changes either.
 
 That makes `%aN` and `%aE` the right spelling for a script. A report written with them cannot be changed by somebody's configuration; the same report written with `%an` has no mailmap at all, and the default `git log` format has whatever the local setting says.
 
@@ -361,7 +361,7 @@ $ git shortlog -sn --group=author --group=trailer:Co-authored-by HEAD
 
 `trailer:Co-authored-by` counts the trailer lines in commit messages instead of the header fields, which is how work done in a pair is credited. One commit here carries the trailer, so Night Baker appears once. Trailer values go through the mailmap as well, so an alias in a trailer is resolved like any other identity.
 
-`--group` can be repeated, and the counts add up: author plus co-author trailers gives Night Baker three — two commits of their own and one they helped with. That combination is the honest contributor count for a project that reviews work in pairs.
+`--group` can be repeated, and the counts add up: author plus co-author trailers gives Night Baker three, two commits of their own and one they helped with. That combination is the honest contributor count for a project that reviews work in pairs.
 
 ## A mailmap that is not called .mailmap
 
@@ -383,7 +383,7 @@ $ git config unset mailmap.file
 $ mv names.map .mailmap
 ```
 
-`.mailmap` in the root of the repository is read automatically; renaming it makes the count jump back to seven. `mailmap.file` names another file to read, and the documentation is careful about the wording: it is an **augmenting** mailmap. The default `.mailmap` is loaded first, and this one on top, so the setting adds rules rather than replacing the file. A path makes sense when the rules are maintained somewhere else — a shared file in a sibling repository, or one assembled by a script.
+`.mailmap` in the root of the repository is read automatically; renaming it makes the count jump back to seven. `mailmap.file` names another file to read, and the documentation is careful about the wording: it is an **augmenting** mailmap. The default `.mailmap` is loaded first, and this one on top, so the setting adds rules rather than replacing the file. A path makes sense when the rules are maintained somewhere else: a shared file in a sibling repository, or one assembled by a script.
 
 ## Committing it, and reading it from the commit
 
@@ -432,9 +432,9 @@ $ git shortlog -sne HEAD
 
 Committing it changes the count once more, to four and four and two, because the mailmap commit is itself a commit by Hillside Bakery.
 
-`git blame` reads the mailmap too, and the middle line of `notes.md` is the proof: with the file present the line is credited to `Night Baker`, and with the file removed the same line reads `N. Baker`, the name that is actually in the commit. Blame has no option to turn the mailmap off — the file's presence is the switch — and the author column is padded to the widest name in the listing, which is why the two outputs line up differently.
+`git blame` reads the mailmap too, and the middle line of `notes.md` is the proof: with the file present the line is credited to `Night Baker`, and with the file removed the same line reads `N. Baker`, the name that is actually in the commit. Blame has no option to turn the mailmap off (the file's presence is the switch) and the author column is padded to the widest name in the listing, which is why the two outputs line up differently.
 
-`mailmap.blob` is the answer for anything without a working tree: it reads the mailmap out of a blob in the object database, `HEAD:.mailmap` here, and the count is right again even though the file on disk is gone. In a **bare** repository that is the default, so a server-side tool, a mirror or a hook gets the canonical names with no configuration at all — which is the real reason to commit the file rather than keep it to yourself.
+`mailmap.blob` is the answer for anything without a working tree: it reads the mailmap out of a blob in the object database, `HEAD:.mailmap` here, and the count is right again even though the file on disk is gone. In a **bare** repository that is the default, so a server-side tool, a mirror or a hook gets the canonical names with no configuration at all, which is the real reason to commit the file rather than keep it to yourself.
 
 ```quiz
 id: mailmap-second-form-keeps-name
@@ -577,8 +577,8 @@ goal: |
 
   Write two files:
 
-  - `canonical.txt` — every identity recorded in the history, resolved through the mailmap, sorted and with duplicates removed. Resolve them with the command that reads a list, not by reading the mailmap yourself.
-  - `unknown.txt` — the result of resolving `nobody <nobody@example.com>`, which no rule mentions
+  - `canonical.txt`: every identity recorded in the history, resolved through the mailmap, sorted and with duplicates removed. Resolve them with the command that reads a list, not by reading the mailmap yourself.
+  - `unknown.txt`: the result of resolving `nobody <nobody@example.com>`, which no rule mentions
 
   Do not commit anything.
 setup: |
@@ -620,12 +620,12 @@ title: Count authors, committers and co-authors
 goal: |
   The repository at `~/lab/inspecting-history/mailmap-counts` has a committed mailmap and ten commits, one of them applied by somebody other than its author and one with a `Co-authored-by` trailer.
 
-  Write four count reports. In each file, one line per person, written as `<count> <name>` — so strip the leading spaces of the summary output and turn its tab into a single space:
+  Write four count reports. In each file, one line per person, written as `<count> <name>`, so strip the leading spaces of the summary output and turn its tab into a single space:
 
-  - `authors.txt` — counted by author
-  - `committers.txt` — counted by committer
-  - `coauthors.txt` — counted by the `Co-authored-by` trailer
-  - `combined.txt` — authors and `Co-authored-by` trailers counted together
+  - `authors.txt`: counted by author
+  - `committers.txt`: counted by committer
+  - `coauthors.txt`: counted by the `Co-authored-by` trailer
+  - `combined.txt`: authors and `Co-authored-by` trailers counted together
 
   Keep the order the summary gives you, and do not commit anything.
 setup: |

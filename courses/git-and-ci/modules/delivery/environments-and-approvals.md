@@ -36,7 +36,7 @@ resources:
 
 The previous lesson moved one digest into a running service and did it three ways. It did so with no permission from anybody and no record of who asked for it, which is fine for a lesson about traffic and useless as a description of how software reaches production.
 
-An environment is two things at once. It is a place — a set of machines, a database, a hostname — and it is a set of rules about what may arrive there. The place is boring: this lesson's two environments are two containers on two ports. The rules are the lesson: a token the run must be given rather than hold, an approval that names the exact bytes, and an order between the environments that production refuses to break.
+An environment is two things at once. It is a place (a set of machines, a database, a hostname) and it is a set of rules about what may arrive there. The place is boring: this lesson's two environments are two containers on two ports. The rules are the lesson: a token the run must be given rather than hold, an approval that names the exact bytes, and an order between the environments that production refuses to break.
 
 The thing worth keeping in mind throughout is that **nothing is rebuilt between environments**. The same digest that answered in staging is the digest that answers in production, byte for byte. Everything in this lesson exists to make that sentence true and to make it checkable afterwards.
 
@@ -62,9 +62,9 @@ env-stage 127.0.0.1:8081->80/tcp
 reg 127.0.0.1:5000->5000/tcp
 ```
 
-`front.sh` asks each environment's front door for its page and then asks Docker what that container was started from. Both answer `app 1.0.0 d2e240eeaa45` — the version baked in at build time and the first twelve characters of the commit it was built from — and both report the same digest, `sha256:2686a874cfbc…`. That is the point restated as output: staging and production are not two builds of 1.0.0, they are one build of 1.0.0 in two places.
+`front.sh` asks each environment's front door for its page and then asks Docker what that container was started from. Both answer `app 1.0.0 d2e240eeaa45` (the version baked in at build time and the first twelve characters of the commit it was built from) and both report the same digest, `sha256:2686a874cfbc…`. That is the point restated as output: staging and production are not two builds of 1.0.0, they are one build of 1.0.0 in two places.
 
-The file `state/promotions.txt` is the promotion ledger. Each line is one environment receiving one version at one digest from one commit, appended at the moment the environment came up, and never edited afterwards. Two lines, in the order they happened: staging first, production second. The other ledger, `state/releases.txt`, is the one the previous lesson built — one line per published artifact, which at this point is a single line because only 1.0.0 has ever been built.
+The file `state/promotions.txt` is the promotion ledger. Each line is one environment receiving one version at one digest from one commit, appended at the moment the environment came up, and never edited afterwards. Two lines, in the order they happened: staging first, production second. The other ledger, `state/releases.txt`, is the one the previous lesson built: one line per published artifact, which at this point is a single line because only 1.0.0 has ever been built.
 
 The last command shows the parts: a registry on `127.0.0.1:5000`, staging on `8081`, production on `8082`, all three on a network named `estate`. The two environments are published only on the loopback address, which is why `curl 127.0.0.1:8081` works from this machine and nothing outside it can reach them at all.
 
@@ -84,11 +84,11 @@ environment prod
 approved-by day@yard.example
 ```
 
-The file name is the digest. The body repeats it, then records which version that digest was published as, which commit it was built from, which environment the approval is for, and who gave it. There is nothing clever in the format — it is five lines of text that a shell script can read — and the entire design decision is in the first word of the file name.
+The file name is the digest. The body repeats it, then records which version that digest was published as, which commit it was built from, which environment the approval is for, and who gave it. There is nothing clever in the format (it is five lines of text that a shell script can read) and the entire design decision is in the first word of the file name.
 
 Think about what the alternative looks like. An approval that says `1.1.0 is approved for production` sounds like the same thing and is not, because `1.1.0` is a name someone chose and can choose again. A tag can be moved; a version string can be re-published from a different commit; a rebuild of the same source can produce different bytes for a dozen boring reasons. An approval that names a version is an approval of whatever that name points at when the deploy happens, which is to say it is an approval of something nobody has seen. An approval that names a digest is an approval of a specific set of bytes, and if those bytes change the approval simply stops matching. Later in this lesson you will watch exactly that happen.
 
-One honest detail about the lab: `git status` in this repository reports `?? approvals/`, because the approvals are files on disk that nothing commits. On a real system they live wherever your audit trail lives — an artifact store, a protected branch, the deployment service's own database. What matters is not where they live but that the deploy reads them and refuses without them.
+One honest detail about the lab: `git status` in this repository reports `?? approvals/`, because the approvals are files on disk that nothing commits. On a real system they live wherever your audit trail lives: an artifact store, a protected branch, the deployment service's own database. What matters is not where they live but that the deploy reads them and refuses without them.
 
 ## The two tools
 
@@ -123,7 +123,7 @@ mkdir -p approvals
 printf 'approved %s for %s by %s\n' "$d" "$env" "$who"
 ```
 
-It takes a version and an environment, not a digest, which may look like it contradicts everything above. It does not: the first thing it does is resolve the version to a digest by reading `state/digest-$v.txt`, the file the build wrote. A human approves "the 1.1.0 we built", and the tool immediately turns that into bytes and writes the bytes down. If nothing has been built for that version there is no digest file and the tool says so rather than inventing one. The second check looks the digest up in the release ledger, so an approval can only ever name something that was actually published, and the commit written into the approval is read from that same ledger line rather than from the current checkout — the approval records where the bytes came from, not where you happen to be standing.
+It takes a version and an environment, not a digest, which may look like it contradicts everything above. It does not: the first thing it does is resolve the version to a digest by reading `state/digest-$v.txt`, the file the build wrote. A human approves "the 1.1.0 we built", and the tool immediately turns that into bytes and writes the bytes down. If nothing has been built for that version there is no digest file and the tool says so rather than inventing one. The second check looks the digest up in the release ledger, so an approval can only ever name something that was actually published, and the commit written into the approval is read from that same ledger line rather than from the current checkout: the approval records where the bytes came from, not where you happen to be standing.
 
 `promote.sh` is sixty-two lines and is the gate.
 
@@ -193,14 +193,14 @@ printf '%s %s %s %s\n' "$env" "$v" "$d" "$c" >> state/promotions.txt
 printf 'promoted %s to %s: %s\n' "$v" "$env" "$(curl -s "http://127.0.0.1:$port/")"
 ```
 
-Read it as a sequence of refusals with a deployment at the end. The environment name is resolved to a port first, and an unknown name is refused before anything else happens — a typo should never be a deployment. Then the version must have a digest file. Then the token:
+Read it as a sequence of refusals with a deployment at the end. The environment name is resolved to a port first, and an unknown name is refused before anything else happens: a typo should never be a deployment. Then the version must have a digest file. Then the token:
 
 - `DEPLOY_TOKEN` must be set at all. The run is given the token; the repository does not contain it. A run that was not given one cannot deploy, which is what makes the environment a boundary rather than a label.
 - The token must be the one that belongs to this environment. The staging token does not open production. The comparison is against a file the environment's own side holds, and notice what is not printed in either failure path: the value. The refusal says whose token it is not, never what was sent.
 
 For production there are three more conditions, and the order matters. An approval file for this digest must exist; it must name this digest in its own body, so a renamed file is not an approval; and the digest must already appear in the ledger as having been promoted to staging. That last one is the environments having an order instead of merely existing: production is downstream of staging, and the proof is a line in a file written by an earlier, successful promotion.
 
-Only after all of that does anything run. The container is recreated from `$REGISTRY/app@$d` — a digest, never a tag — the health page is polled until it answers, and only then is the ledger appended to and the front page printed. An environment that never came up produces no ledger line, which keeps the ledger a record of what happened rather than of what was attempted.
+Only after all of that does anything run. The container is recreated from `$REGISTRY/app@$d` (a digest, never a tag), the health page is polled until it answers, and only then is the ledger appended to and the front page printed. An environment that never came up produces no ledger line, which keeps the ledger a record of what happened rather than of what was attempted.
 
 ## A new version
 
@@ -267,13 +267,13 @@ promote: sha256:4cb604620030c6af82261612be11a78cd74e3098bf79b850426fadd349d7cecb
 nostage exit status 1
 ```
 
-The approval is written and names `sha256:4cb604620030…`, the digest built from commit `130d5f08deb1`. The promotion is still refused — and this is the refusal most worth sitting with:
+The approval is written and names `sha256:4cb604620030…`, the digest built from commit `130d5f08deb1`. The promotion is still refused, and this is the refusal most worth sitting with:
 
 ```
 promote: sha256:4cb604620030... has never been in stage; production is downstream of staging
 ```
 
-Someone with production's token, holding a valid approval from a real approver for exactly these bytes, is told no. The missing thing is not permission, it is evidence: nothing anywhere says these bytes have ever run. Staging is not a formality to be waived when the release is urgent; it is the only reason anyone believes the artifact works. The check is one `grep` against the promotion ledger, which is possible only because the ledger records digests rather than version names — a ledger of versions would have matched 1.0.0's line and let the wrong bytes through.
+Someone with production's token, holding a valid approval from a real approver for exactly these bytes, is told no. The missing thing is not permission, it is evidence: nothing anywhere says these bytes have ever run. Staging is not a formality to be waived when the release is urgent; it is the only reason anyone believes the artifact works. The check is one `grep` against the promotion ledger, which is possible only because the ledger records digests rather than version names: a ledger of versions would have matched 1.0.0's line and let the wrong bytes through.
 
 ## In order
 
@@ -296,13 +296,13 @@ stage 1.1.0 sha256:4cb604620030c6af82261612be11a78cd74e3098bf79b850426fadd349d7c
 prod 1.1.0 sha256:4cb604620030c6af82261612be11a78cd74e3098bf79b850426fadd349d7cecb 130d5f08deb1c1f42847e4dc3491f5bb7bb36d5f
 ```
 
-Staging first, with staging's token, and it comes up. Then production, with production's token, and now every condition holds: the digest has a digest file, the token matches, the approval exists and names these bytes, and the ledger says the bytes have been in staging. The run prints `approval day@yard.example` before deploying, which is the deploy reading the approval out loud — if you are going to require a human, record which one.
+Staging first, with staging's token, and it comes up. Then production, with production's token, and now every condition holds: the digest has a digest file, the token matches, the approval exists and names these bytes, and the ledger says the bytes have been in staging. The run prints `approval day@yard.example` before deploying, which is the deploy reading the approval out loud: if you are going to require a human, record which one.
 
 `front.sh` now reports both environments on 1.1.0 at the same digest, and the ledger has grown to four lines: 1.0.0 to stage, 1.0.0 to prod, 1.1.0 to stage, 1.1.0 to prod. Read top to bottom it is the history of the estate, and every line names bytes.
 
 ## The same version, different bytes
 
-This is the experiment the whole design was built for. Rebuild 1.1.0 — same version, one more commit — and see what the approval is worth.
+This is the experiment the whole design was built for. Rebuild 1.1.0 (same version, one more commit) and see what the approval is worth.
 
 ```console runnable
 $ cat state/digest-1.1.0.txt
@@ -330,7 +330,7 @@ $ cat state/releases.txt
 
 The digest file said `sha256:4cb604620030…` before the rebuild. The rebuild publishes `sha256:48f7d7c805da…` from commit `0d5e4508bab3`, and `crane digest` confirms that the registry's tag `1.1.0` now resolves to the new digest: the tag moved, exactly as the lesson on building artifacts showed it could.
 
-Then production refuses. Nothing was revoked, no rule changed, nobody logged in and withdrew anything. The approval for `sha256:4cb604620030…` is still on disk and still perfectly valid — it is just not an approval of the bytes that `1.1.0` now means. This is the difference between approving a name and approving an artifact, demonstrated rather than argued: a system that approved "1.1.0" would have let the new, unreviewed image into production under cover of the old decision.
+Then production refuses. Nothing was revoked, no rule changed, nobody logged in and withdrew anything. The approval for `sha256:4cb604620030…` is still on disk and still perfectly valid: it is just not an approval of the bytes that `1.1.0` now means. This is the difference between approving a name and approving an artifact, demonstrated rather than argued: a system that approved "1.1.0" would have let the new, unreviewed image into production under cover of the old decision.
 
 The listing shows two approvals and the release ledger shows three published artifacts, including two distinct digests both published under the name 1.1.0. The ledger is the reason that is discoverable rather than confusing.
 
@@ -399,9 +399,9 @@ Stage  Job ID      Job name    Workflow name  Workflow file  Events
 2      production  production  promote        promote.yml    push  
 ```
 
-Three jobs in a chain: `build`, then `staging` with `needs: build`, then `production` with `needs: staging`. The dependency arrows are doing the same work the promotion ledger does — they put the environments in an order — and `act push -l` prints the result as three stages, 0, 1 and 2, one job each.
+Three jobs in a chain: `build`, then `staging` with `needs: build`, then `production` with `needs: staging`. The dependency arrows are doing the same work the promotion ledger does (they put the environments in an order) and `act push -l` prints the result as three stages, 0, 1 and 2, one job each.
 
-Two things in the staging job deserve attention. The first is `environment: staging`. Here it is almost a comment: `act` records the name and runs the job. On a hosted runner it is the hook that the service's own protection rules hang from — required reviewers, a wait timer, a branch restriction — and that is the honest division of labour between this lab and a real service. The rules this lesson enforces are the ones a repository can enforce by itself, in a script, visibly. The rules a hosted environment adds are the ones that need a service holding state your workflow cannot touch: a run that is paused until a named human clicks approve is not something a shell script can do to itself.
+Two things in the staging job deserve attention. The first is `environment: staging`. Here it is almost a comment: `act` records the name and runs the job. On a hosted runner it is the hook that the service's own protection rules hang from (required reviewers, a wait timer, a branch restriction) and that is the honest division of labour between this lab and a real service. The rules this lesson enforces are the ones a repository can enforce by itself, in a script, visibly. The rules a hosted environment adds are the ones that need a service holding state your workflow cannot touch: a run that is paused until a named human clicks approve is not something a shell script can do to itself.
 
 The second is the pair of `echo` lines, which exist only to show what a secret looks like from inside a job: a variable with a length and no visible content.
 
@@ -428,11 +428,11 @@ $ grep -E "Run Set up job|  \| |Job succeeded|Job failed|Error:" ../secretless.l
 Error: Job 'staging' failed
 ```
 
-`--secret-file` names the file `act` reads secrets from, and this one is empty, so `secrets.STAGE_TOKEN` expands to nothing and the job's `DEPLOY_TOKEN` is an empty string. The build job still succeeds — it needs no secret, and it republishes the same digest, because the same context and the same build arguments produce the same bytes. Then staging reports a token of 0 characters, `promote.sh` refuses, the step exits non-zero, the job fails, and `act` itself exits 1 with `Error: Job 'staging' failed`.
+`--secret-file` names the file `act` reads secrets from, and this one is empty, so `secrets.STAGE_TOKEN` expands to nothing and the job's `DEPLOY_TOKEN` is an empty string. The build job still succeeds: it needs no secret, and it republishes the same digest, because the same context and the same build arguments produce the same bytes. Then staging reports a token of 0 characters, `promote.sh` refuses, the step exits non-zero, the job fails, and `act` itself exits 1 with `Error: Job 'staging' failed`.
 
 Note what did not happen: production never ran. It needed staging, staging failed, and the rest of the pipeline simply did not occur. A failed gate stops the run rather than being reported at the end of it.
 
-One trap is worth knowing about, because it will bite you in exactly this situation and look like magic. `act` reads a file named `.secrets` from the working directory by default; `--secret-file` only points it at a different one. The empty file is how this run was made secretless — had the flag been left off entirely, `act` would have found the repository's own `.secrets` and the job would have succeeded, demonstrating nothing. That default is also why `.secrets` is in `.gitignore` here: the convenient local name for a secret file is a name you must never commit.
+One trap is worth knowing about, because it will bite you in exactly this situation and look like magic. `act` reads a file named `.secrets` from the working directory by default; `--secret-file` only points it at a different one. The empty file is how this run was made secretless: had the flag been left off entirely, `act` would have found the repository's own `.secrets` and the job would have succeeded, demonstrating nothing. That default is also why `.secrets` is in `.gitignore` here: the convenient local name for a secret file is a name you must never commit.
 
 ## The run that works
 
@@ -457,7 +457,7 @@ $ grep -E "Run Set up job|  \| |Job succeeded|Job failed" ../pipeline.log
 
 Now with the real secret file. Build publishes `sha256:48f7d7c805da…`, staging reports a token of **14 characters** and prints it as `***`, and both promotions happen in order with the approval named on the way into production.
 
-The masking is worth being precise about. `act` knows the values it loaded as secrets and replaces them in whatever the run writes to its log, which is why `echo "printing it gives $DEPLOY_TOKEN"` produced three asterisks. That is a safety net for accidents, not a permission to be careless: the length still leaked, and anything that transforms the value — reversing it, hashing it, printing it one character per line, sending it somewhere — defeats the replacement entirely, because what reaches the log is no longer the string being searched for. Treat masking as the thing that saves you from a forgotten debug line, and nothing more.
+The masking is worth being precise about. `act` knows the values it loaded as secrets and replaces them in whatever the run writes to its log, which is why `echo "printing it gives $DEPLOY_TOKEN"` produced three asterisks. That is a safety net for accidents, not a permission to be careless: the length still leaked, and anything that transforms the value (reversing it, hashing it, printing it one character per line, sending it somewhere) defeats the replacement entirely, because what reaches the log is no longer the string being searched for. Treat masking as the thing that saves you from a forgotten debug line, and nothing more.
 
 ```console runnable
 $ sh tools/front.sh
@@ -476,9 +476,9 @@ $ grep -c . state/releases.txt
 5
 ```
 
-Both environments end on 1.1.0 at `sha256:48f7d7c805da…` — the digest the pipeline built, promoted to staging, and then promoted to production, with no rebuild in between. The promotion ledger has six lines and tells the whole story including the part where 1.1.0 meant two different things. The release ledger has five lines, which is more than the three distinct artifacts in it, because the two `act` runs each rebuilt the same bytes and honestly recorded doing so. The next lesson in this module is about exactly that: a release that is published twice should be the same release, and proving it is a matter of comparing digests rather than trusting that nothing changed.
+Both environments end on 1.1.0 at `sha256:48f7d7c805da…`, the digest the pipeline built, promoted to staging, and then promoted to production, with no rebuild in between. The promotion ledger has six lines and tells the whole story including the part where 1.1.0 meant two different things. The release ledger has five lines, which is more than the three distinct artifacts in it, because the two `act` runs each rebuilt the same bytes and honestly recorded doing so. The next lesson in this module is about exactly that: a release that is published twice should be the same release, and proving it is a matter of comparing digests rather than trusting that nothing changed.
 
-For the hosted side of all this — who may approve, how a run waits for them, and what a protection rule looks like when the service rather than the script enforces it — see [[github-actions]]. For the question of who signed the thing being approved, see [[signing-and-releases]]. And for where a token lives when it is not in the repository, see [[configuration-and-credentials]].
+For the hosted side of all this (who may approve, how a run waits for them, and what a protection rule looks like when the service rather than the script enforces it), see [[github-actions]]. For the question of who signed the thing being approved, see [[signing-and-releases]]. And for where a token lives when it is not in the repository, see [[configuration-and-credentials]].
 ```task
 id: env-the-approval-that-names-the-bytes
 title: The approval that names the bytes
@@ -540,7 +540,7 @@ title: The runs that are refused
 goal: |
   `~/lab/delivery/gating` holds the same lab, with `1.0.0` serving in both environments.
 
-  Collect the refusals, and prove they cost nothing. Build `1.1.0` from `HEAD`, then try to deploy it four ways that must all fail — with no token at all, with the other environment's token, into production with nobody having approved it, and into production with an approval but no staging history — keeping each refusal. Write six files in the lab directory:
+  Collect the refusals, and prove they cost nothing. Build `1.1.0` from `HEAD`, then try to deploy it four ways that must all fail (with no token at all, with the other environment's token, into production with nobody having approved it, and into production with an approval but no staging history), keeping each refusal. Write six files in the lab directory:
 
   - `digest.txt`: the digest `1.1.0` was published at, and nothing else on the line;
   - `notoken.txt`: the refusal when staging was asked for without a token;
@@ -551,7 +551,7 @@ goal: |
 
   Each refusal goes to the standard error stream, and at the end both environments must still be serving exactly what they were serving at the start.
 hints:
-  - 'A tool''s complaint can be captured with `2>` — for instance `sh tools/promote.sh stage 1.1.0 2> notoken.txt`.'
+  - 'A tool''s complaint can be captured with `2>`, for instance `sh tools/promote.sh stage 1.1.0 2> notoken.txt`.'
   - 'The token values this lab uses are in `state/tokens/stage` and `state/tokens/prod`.'
   - 'Production asks for more than staging does: read `tools/promote.sh` and work out the order of its conditions.'
   - 'The fourth refusal needs an approval to exist first: `sh tools/approve.sh 1.1.0 prod`.'
@@ -604,7 +604,7 @@ title: The rebuild that unapproves itself
 goal: |
   `~/lab/delivery/rebinding` holds the same lab, with `1.0.0` serving in both environments.
 
-  Show what an approval is really attached to. Build `1.1.0`, approve it, and put it in both environments. Then commit something and build `1.1.0` again — the same version name, different bytes — and try to promote it to production without approving anything new. Finally approve the new digest and finish the promotion properly. Write five files in the lab directory:
+  Show what an approval is really attached to. Build `1.1.0`, approve it, and put it in both environments. Then commit something and build `1.1.0` again (the same version name, different bytes) and try to promote it to production without approving anything new. Finally approve the new digest and finish the promotion properly. Write five files in the lab directory:
 
   - `old.txt`: the digest `1.1.0` was published at the first time;
   - `new.txt`: the digest `1.1.0` was published at the second time;
@@ -615,7 +615,7 @@ goal: |
   Each of the three digest files holds one `sha256:…` line and nothing else, and no approval may be deleted along the way.
 hints:
   - '`sh tools/build.sh 1.1.0 HEAD` can be run twice; each run rewrites `state/digest-1.1.0.txt`, so copy it before building again.'
-  - 'Any commit will do for the second build — `git commit --allow-empty -m "rebuild"` is enough to change the commit the image records.'
+  - 'Any commit will do for the second build: `git commit --allow-empty -m "rebuild"` is enough to change the commit the image records.'
   - '`crane digest --insecure 127.0.0.1:5000/app:1.1.0` asks the registry what the tag points at now.'
   - 'The refusal goes to the standard error stream, so capture it with `2>`.'
   - 'The token values this lab uses are in `state/tokens/stage` and `state/tokens/prod`.'
@@ -733,13 +733,13 @@ solution: |
 id: env-why-an-approval-names-a-digest
 question: "`1.1.0` was approved for production and promoted there. A commit later, `1.1.0` was rebuilt and production refused it: `promote: nobody has approved sha256:48f7d7c805da... for prod`. Nothing was revoked. Why is this the behaviour you want?"
 options:
-  - text: "Because the approval was of a specific set of bytes, and the rebuild produced different bytes under the same name — so the old decision simply does not describe the new image, and letting it through would deploy something nobody has looked at"
+  - text: "Because the approval was of a specific set of bytes, and the rebuild produced different bytes under the same name, so the old decision simply does not describe the new image, and letting it through would deploy something nobody has looked at"
     correct: true
   - text: "Because an approval expires when a newer artifact exists for the same version, which is what keeps approvals from accumulating"
   - text: "Because the registry tag moved, and an approval is invalidated whenever the tag it was issued against stops pointing at the same image"
   - text: "Because the second build came from a different commit, and the approval records a commit that the promotion compares against the current `HEAD`"
 explain: |
-  The approval is a file whose name is `sha256:4cb604620030....prod` and whose first line repeats that digest. The promotion resolves `1.1.0` to the digest the latest build wrote down, looks for an approval with that name, and finds none — not because anything was cancelled, but because the question "has anyone approved these bytes?" has a different answer for different bytes. That is the entire argument for approving artifacts rather than names: a version string is a label someone chooses, and a system that approves labels can be made to deploy anything by re-using one. Answer **b** invents an expiry rule; both approvals are still on disk and the old one remains perfectly valid for the old digest, which is what makes the audit trail honest. Answer **c** gets the mechanism backwards — the tag moving is a symptom, and the promotion never consults the tag at all; it reads the digest file the build wrote. Answer **d** describes a check the tool does not make: the commit is recorded in the approval for the humans, and comparing it to `HEAD` would refuse every promotion made from a branch that has moved on, which is most of them.
+  The approval is a file whose name is `sha256:4cb604620030....prod` and whose first line repeats that digest. The promotion resolves `1.1.0` to the digest the latest build wrote down, looks for an approval with that name, and finds none: not because anything was cancelled, but because the question "has anyone approved these bytes?" has a different answer for different bytes. That is the entire argument for approving artifacts rather than names: a version string is a label someone chooses, and a system that approves labels can be made to deploy anything by re-using one. Answer **b** invents an expiry rule; both approvals are still on disk and the old one remains perfectly valid for the old digest, which is what makes the audit trail honest. Answer **c** gets the mechanism backwards: the tag moving is a symptom, and the promotion never consults the tag at all; it reads the digest file the build wrote. Answer **d** describes a check the tool does not make: the commit is recorded in the approval for the humans, and comparing it to `HEAD` would refuse every promotion made from a branch that has moved on, which is most of them.
 ```
 ```quiz
 id: env-what-downstream-means
@@ -748,32 +748,32 @@ options:
   - text: "Evidence that these bytes have ever run anywhere: the promotion ledger had no staging line for this digest, so nothing in the system could say the artifact works, however much permission the run had"
     correct: true
   - text: "Permission: the approval covered the digest but not the environment order, so a second approval from staging's owner was required first"
-  - text: "The image itself — production pulls from staging's registry, so the digest has to be cached there by a staging deploy before production can start it"
+  - text: "The image itself, because production pulls from staging's registry, so the digest has to be cached there by a staging deploy before production can start it"
   - text: "A newer token: tokens are scoped to one environment at a time, and production's token only works once staging has released its claim on the digest"
 explain: |
-  Permission and evidence are different things, and this refusal is about the second. The run had the right credential and a valid human decision attached to the right bytes; what it did not have was any record that the artifact had been deployed and come up somewhere less important first. The check is a single `grep` for a line beginning `stage <version> <digest> ` in `state/promotions.txt`, and that line can only have been written by a staging promotion that actually succeeded — the tool appends to the ledger after the container answers its health page, never before. This is why the ledger stores digests: a ledger of version names would have matched an older line for a different artifact published under the same name. Answer **b** turns an ordering requirement into a second approval, which the tool neither asks for nor would be helped by. Answer **c** invents a registry topology; both environments pull from the same registry on `127.0.0.1:5000`, and production's `docker run` would have fetched the image perfectly well. Answer **d** describes a locking scheme that does not exist: the two tokens are independent, and staging has no claim to release.
+  Permission and evidence are different things, and this refusal is about the second. The run had the right credential and a valid human decision attached to the right bytes; what it did not have was any record that the artifact had been deployed and come up somewhere less important first. The check is a single `grep` for a line beginning `stage <version> <digest> ` in `state/promotions.txt`, and that line can only have been written by a staging promotion that actually succeeded: the tool appends to the ledger after the container answers its health page, never before. This is why the ledger stores digests: a ledger of version names would have matched an older line for a different artifact published under the same name. Answer **b** turns an ordering requirement into a second approval, which the tool neither asks for nor would be helped by. Answer **c** invents a registry topology; both environments pull from the same registry on `127.0.0.1:5000`, and production's `docker run` would have fetched the image perfectly well. Answer **d** describes a locking scheme that does not exist: the two tokens are independent, and staging has no claim to release.
 ```
 ```quiz
 id: env-what-masking-is-worth
 question: "The staging job printed `the run was given a token of 14 characters` and then `printing it gives ***`. What has the masking actually bought you?"
 options:
-  - text: "Protection against the accident of a forgotten debug line, and nothing more: the runner replaces the exact secret string in what the job writes, so the length still leaked, and any transformation of the value — hashing it, reversing it, printing it a character at a time — reaches the log unmasked"
+  - text: "Protection against the accident of a forgotten debug line, and nothing more: the runner replaces the exact secret string in what the job writes, so the length still leaked, and any transformation of the value (hashing it, reversing it, printing it a character at a time) reaches the log unmasked"
     correct: true
   - text: "A guarantee that the secret cannot leave the job, since the runner filters the job's network traffic and its log through the same replacement"
-  - text: "Nothing at all — the asterisks are produced by the shell rather than the runner, and the real value is still in the log file on disk under the formatting"
+  - text: "Nothing at all: the asterisks are produced by the shell rather than the runner, and the real value is still in the log file on disk under the formatting"
   - text: "Encryption of the log: lines mentioning a secret are stored encrypted and decrypted only for viewers who are allowed to see that environment's secrets"
 explain: |
-  Masking is a string replacement. The runner knows the values it loaded as secrets, scans what each step writes, and substitutes `***` for exact occurrences — which is genuinely useful, because the most common way a secret escapes is a debugging `echo` nobody meant to commit. It is also the whole of what it does. The length got through in this very job, printed deliberately to make the point. A secret that is transformed before printing is no longer the string being searched for, so `rev`, `base64`, `cut -c1-4` and a hash all produce output the replacement cannot recognise. Answer **b** credits the runner with watching the network, which nothing in a job's `run:` step is subject to; a secret handed to `curl` goes wherever the job sends it. Answer **c** is wrong about both the source and the storage: the shell knows nothing about secrets, and the substitution happens before the line is written down. Answer **d** describes per-viewer log encryption, which no runner implements — logs are plain text, which is precisely why masking exists at all.
+  Masking is a string replacement. The runner knows the values it loaded as secrets, scans what each step writes, and substitutes `***` for exact occurrences, which is genuinely useful, because the most common way a secret escapes is a debugging `echo` nobody meant to commit. It is also the whole of what it does. The length got through in this very job, printed deliberately to make the point. A secret that is transformed before printing is no longer the string being searched for, so `rev`, `base64`, `cut -c1-4` and a hash all produce output the replacement cannot recognise. Answer **b** credits the runner with watching the network, which nothing in a job's `run:` step is subject to; a secret handed to `curl` goes wherever the job sends it. Answer **c** is wrong about both the source and the storage: the shell knows nothing about secrets, and the substitution happens before the line is written down. Answer **d** describes per-viewer log encryption, which no runner implements: logs are plain text, which is precisely why masking exists at all.
 ```
 ```quiz
 id: env-what-environment-declares
 question: "Both the `staging` and `production` jobs carry an `environment:` key. Under `act` in this lesson it changed nothing about what ran. What is it for on a hosted runner, and what does that say about the rules this lesson's scripts enforce?"
 options:
-  - text: "It names the place the service holds rules for — required reviewers, a wait timer, a branch restriction — so the run can be paused or rejected by something outside the repository; the script's own checks are the rules a repository can enforce by itself, and a run cannot pause itself for a human"
+  - text: "It names the place the service holds rules for (required reviewers, a wait timer, a branch restriction) so the run can be paused or rejected by something outside the repository; the script's own checks are the rules a repository can enforce by itself, and a run cannot pause itself for a human"
     correct: true
   - text: "It selects which machine the job runs on, which is why `act` ignored it: with one local runner there is only one environment to choose from"
   - text: "It scopes the secrets the job can read, and nothing else; on a hosted runner `secrets.STAGE_TOKEN` resolves only inside a job whose environment declares it"
-  - text: "It is purely documentation on every runner, hosted or not — the deployment rules always live in the workflow file, and the key exists so the user interface can group runs by name"
+  - text: "It is purely documentation on every runner, hosted or not: the deployment rules always live in the workflow file, and the key exists so the user interface can group runs by name"
 explain: |
-  The division is the useful part of the answer. Everything this lesson refuses — no token, the wrong token, no approval for these bytes, no staging history — is checkable by a script reading files, and so it belongs in the repository where you can read it, test it and watch it fail. What a script cannot do is stop itself and wait for a named person to click a button: that needs a service holding state the workflow cannot reach, and `environment:` is the name under which it holds it. Answer **c** is half right in a way worth separating out: hosted environments really can carry their own secrets, and that is one of the rules they hold — but it is not all the key does, and the protection rules are the reason it matters here. Answer **b** confuses it with `runs-on:`, which is the key that selects a runner; `act` ignored `environment:` because it implements no protection rules, not because there was only one machine. Answer **d** denies that anything outside the workflow file can govern a deployment, which would make required reviewers impossible to implement — and reviewers are the main thing anyone wants from an environment.
+  The division is the useful part of the answer. Everything this lesson refuses (no token, the wrong token, no approval for these bytes, no staging history) is checkable by a script reading files, and so it belongs in the repository where you can read it, test it and watch it fail. What a script cannot do is stop itself and wait for a named person to click a button: that needs a service holding state the workflow cannot reach, and `environment:` is the name under which it holds it. Answer **c** is half right in a way worth separating out: hosted environments really can carry their own secrets, and that is one of the rules they hold, but it is not all the key does, and the protection rules are the reason it matters here. Answer **b** confuses it with `runs-on:`, which is the key that selects a runner; `act` ignored `environment:` because it implements no protection rules, not because there was only one machine. Answer **d** denies that anything outside the workflow file can govern a deployment, which would make required reviewers impossible to implement, and reviewers are the main thing anyone wants from an environment.
 ```

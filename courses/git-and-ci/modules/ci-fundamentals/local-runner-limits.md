@@ -1,7 +1,7 @@
 ---
 id: local-runner-limits
 title: "What local execution cannot prove"
-summary: "A green local run is evidence about your steps and almost nothing else. This lesson takes a workflow that uses the four things a service provides and a program on your machine cannot — a clock, trigger filters, a minted token with declared permissions, and the scheduling around a job — and measures each absence with a run: the cron that is never read, the branch filter that never filters, the token nobody issued, the concurrency group that cancels nothing, the environment with no gate, the platform that is silently skipped while the run still exits zero. It ends with the two things that are enforced, the two validators worth running first, and a record of the gap you can keep beside a pipeline."
+summary: "A green local run is evidence about your steps and almost nothing else. This lesson takes a workflow that uses the four things a service provides and a program on your machine cannot (a clock, trigger filters, a minted token with declared permissions, and the scheduling around a job) and measures each absence with a run: the cron that is never read, the branch filter that never filters, the token nobody issued, the concurrency group that cancels nothing, the environment with no gate, the platform that is silently skipped while the run still exits zero. It ends with the two things that are enforced, the two validators worth running first, and a record of the gap you can keep beside a pipeline."
 minutes: 110
 objectives:
   - "Read `--dryrun`'s help line literally, and show that it skips container creation rather than step execution"
@@ -25,7 +25,7 @@ resources:
   - title: "Events that trigger workflows: schedule"
     url: https://docs.github.com/en/actions/using-workflows/events-that-trigger-workflows#schedule
     kind: docs
-    note: "The cron syntax, the default-branch rule and the inactivity rule — none of which a local run applies."
+    note: "The cron syntax, the default-branch rule and the inactivity rule, none of which a local run applies."
   - title: "Using environments for deployment"
     url: https://docs.github.com/en/actions/deployment/targeting-different-environments/using-environments-for-deployment
     kind: docs
@@ -61,9 +61,9 @@ the marker is there
 
 Start with the flag everyone reaches for first, and read its help line a word at a time: **disable container creation, validates only workflow correctness**. It says container creation. It says nothing whatsoever about your steps.
 
-In this lab act's default platform is `-self-hosted` — the mapping in `~/.actrc` that the runners lesson unpicked — which means jobs run directly on the machine rather than in a container. So when `--dryrun` disables container creation it disables nothing, and what happens next is in the output. Three lines carry the `*DRYRUN*` prefix: `Set up job`, `Complete job`, `Job succeeded`. Those are the job-level motions act did not perform. Three more lines carry no prefix at all, and they are the step's own output: `hostname is node1`, a workspace path, and `wrote the marker`.
+In this lab act's default platform is `-self-hosted` (the mapping in `~/.actrc` that the runners lesson unpicked), which means jobs run directly on the machine rather than in a container. So when `--dryrun` disables container creation it disables nothing, and what happens next is in the output. Three lines carry the `*DRYRUN*` prefix: `Set up job`, `Complete job`, `Job succeeded`. Those are the job-level motions act did not perform. Three more lines carry no prefix at all, and they are the step's own output: `hostname is node1`, a workspace path, and `wrote the marker`.
 
-The step ran. On this machine, as this user. The file it wrote to an absolute path is there afterwards — `test -f` confirms it — because nothing stood between the `date` command and the filesystem.
+The step ran. On this machine, as this user. The file it wrote to an absolute path is there afterwards (`test -f` confirms it) because nothing stood between the `date` command and the filesystem.
 
 Two things follow, and both matter more than the flag does. The first is that `--dryrun` is not a safety net: a step that drops a table, pushes a tag, deletes a branch or sends an email will do it, and the word *dryrun* in your scrollback will not have stopped it. The second is about where the work landed. `GITHUB_WORKSPACE` is not the repository; it is `~/.cache/act/<hash>/hostexecutor`, a copy act made for the run. So a step that writes into the workspace leaves nothing in your working tree, while a step that writes to an absolute path writes exactly where it says. A local run on this platform is **less** isolated than a hosted one, not more: the sandbox you are used to is the container, and without one you are running CI scripts on your own machine with your own permissions.
 
@@ -91,7 +91,7 @@ no marker this time
 
 Now give the same dry run an image to pretend with, `-P ubuntu-latest=ubuntu:24.04 --pull=false`, and every line carries the prefix: the image it would have started, the `docker create` it would have issued, the step it would have run, the job it would have succeeded at. Count the step-output lines and the answer is `0`. The marker file is absent.
 
-So the flag does mean what it says, in the circumstances the sentence was written for. `--dryrun` walks the plan up to the point where the container would have been and stops there, which is why nothing of yours executes — and which is also why, on the self-hosted platform, nothing of yours is stopped.
+So the flag does mean what it says, in the circumstances the sentence was written for. `--dryrun` walks the plan up to the point where the container would have been and stops there, which is why nothing of yours executes, and which is also why, on the self-hosted platform, nothing of yours is stopped.
 
 Practically: if you want a dry run that is dry, pass an image. And know what the walk is worth. It proves the file parses, the jobs resolve into stages, the matrix expands, the step names render, the `needs` edges can be satisfied. It cannot prove that a step works, because it never ran one. The validator section at the end of this lesson puts a number on that.
 
@@ -119,11 +119,11 @@ $ grep -c "Job succeeded" ../local/whole.log
 
 Here is the workflow this lesson measures, run in full with no flags: five jobs, and an exit status of **0**.
 
-Read the output lines before the status. `secret token length 0` and `context token length 0`, from the job that asked for the token. `deploying to production`, from the job attached to an environment. `first started`, `second started`, `first finished`, `second finished` — in whatever order the two jobs happened to interleave — from the two jobs that declare the same concurrency group with `cancel-in-progress: true`. And the job named `elsewhere` printed nothing at all, because of a line with a construction barrier on it: `🚧 Skipping unsupported platform`. Four jobs succeeded; the fifth was skipped; the run exited zero.
+Read the output lines before the status. `secret token length 0` and `context token length 0`, from the job that asked for the token. `deploying to production`, from the job attached to an environment. `first started`, `second started`, `first finished`, `second finished` (in whatever order the two jobs happened to interleave) from the two jobs that declare the same concurrency group with `cancel-in-progress: true`. And the job named `elsewhere` printed nothing at all, because of a line with a construction barrier on it: `🚧 Skipping unsupported platform`. Four jobs succeeded; the fifth was skipped; the run exited zero.
 
 That is the whole lesson in one screen. A green local run can mean *everything passed*, or it can mean *some of this did not happen*, and the exit status does not distinguish the two. The following sections take the four cases apart one at a time, because each has a different hosted behaviour and a different way of biting you.
 
-Note the skip in particular, because it is the worst-behaved of them. On the hosted service a job whose `runs-on` label nothing can satisfy is not skipped — it is **queued**, and the run sits in the queue until it times out, which is a failure mode local execution cannot even represent. Locally the same mistake is a line of log and a zero exit status: the easiest way there is to ship a workflow that never runs.
+Note the skip in particular, because it is the worst-behaved of them. On the hosted service a job whose `runs-on` label nothing can satisfy is not skipped: it is **queued**, and the run sits in the queue until it times out, which is a failure mode local execution cannot even represent. Locally the same mistake is a line of log and a zero exit status: the easiest way there is to ship a workflow that never runs.
 
 ## The clock nobody sets
 
@@ -165,7 +165,7 @@ The lab's `nightly.yml` is triggered by `schedule`, and its cron field says `eve
 
 Something does object. `actionlint` reads the same file and says `invalid CRON format "every night at three" in schedule event: expected exactly 5 fields, found 4`, with the line, the column and the rule that caught it, and exits 1.
 
-So a scheduled workflow has three things to get right, and a local run tests none of them. The expression has to be valid — which actionlint can tell you, and act cannot. The moment has to be the one you meant — which only the service can decide, and only on the default branch, since a schedule on any other branch is simply never run. And the delivery has to actually happen, which is best-effort: the hosted queue is busiest on the hour, a scheduled run can arrive minutes late, and a repository with no activity for sixty days has its schedules disabled until somebody pushes. None of that is in the local output, and nothing in the local output hints that it is missing.
+So a scheduled workflow has three things to get right, and a local run tests none of them. The expression has to be valid, which actionlint can tell you, and act cannot. The moment has to be the one you meant, which only the service can decide, and only on the default branch, since a schedule on any other branch is simply never run. And the delivery has to actually happen, which is best-effort: the hosted queue is busiest on the hour, a scheduled run can arrive minutes late, and a repository with no activity for sixty days has its schedules disabled until somebody pushes. None of that is in the local output, and nothing in the local output hints that it is missing.
 
 ## Filters that do not filter
 
@@ -206,9 +206,9 @@ Stage  Job ID  Job name  Workflow name  Workflow file  Events
 
 `act push -W extra/filters.yml` runs the job.
 
-Hand it an event file naming `main` — the kind of fixture the last lesson built — and it runs the job again. The filters are not consulted, before or after the payload arrives. What act does consult is the event **name**: ask `act pull_request --list` about a workflow that declares only `push` and the table comes back with nothing but its header, which is the entire extent of the selection act makes on your behalf.
+Hand it an event file naming `main` (the kind of fixture the last lesson built) and it runs the job again. The filters are not consulted, before or after the payload arrives. What act does consult is the event **name**: ask `act pull_request --list` about a workflow that declares only `push` and the table comes back with nothing but its header, which is the entire extent of the selection act makes on your behalf.
 
-This is the single most consequential gap in the list, because "why did my workflow not trigger?" is the most common Actions question there is, and a local runner cannot answer it. Worse, it cannot even fail: a workflow whose filters are wrong runs happily on your machine and never runs on the service, and the symptom is not an error but a silence — no run, no log, nothing to read. The trigger block is therefore the one part of a workflow you have to test where it will execute, and the first lesson of [[github-actions]] builds a contract checker for exactly that purpose. Until then the honest assumption about every `branches`, `paths`, `tags` and `types` filter you write is: untested.
+This is the single most consequential gap in the list, because "why did my workflow not trigger?" is the most common Actions question there is, and a local runner cannot answer it. Worse, it cannot even fail: a workflow whose filters are wrong runs happily on your machine and never runs on the service, and the symptom is not an error but a silence (no run, no log, nothing to read). The trigger block is therefore the one part of a workflow you have to test where it will execute, and the first lesson of [[github-actions]] builds a contract checker for exactly that purpose. Until then the honest assumption about every `branches`, `paths`, `tags` and `types` filter you write is: untested.
 
 ## A token nobody issued
 
@@ -234,13 +234,13 @@ $ act push --job token -s GITHUB_TOKEN=labtoken 2>/dev/null | grep -E "^.limits.
 [limits/token]   | context token length 8
 ```
 
-The `token` job declares `permissions: {}`, which on the service is the strongest statement available — a token with no scopes at all. It then reports the length of `secrets.GITHUB_TOKEN` and of `github.token`, which are meant to be the same value.
+The `token` job declares `permissions: {}`, which on the service is the strongest statement available: a token with no scopes at all. It then reports the length of `secrets.GITHUB_TOKEN` and of `github.token`, which are meant to be the same value.
 
 Locally both are `0`. No token was minted, because minting one is a thing a service does for a job it is running on its own hardware, against its own API, with its own idea of who you are.
 
-Then pass one in: `-s GITHUB_TOKEN=labtoken`, and both lengths become 8. Both — the secret and the context — are the string you supplied, and the job read it straight through a `permissions: {}` declaration that was supposed to leave it with nothing.
+Then pass one in: `-s GITHUB_TOKEN=labtoken`, and both lengths become 8. Both the secret and the context are the string you supplied, and the job read it straight through a `permissions: {}` declaration that was supposed to leave it with nothing.
 
-So nothing about authorization is testable here. Not whether the token has the scopes the job needs; not whether your `permissions:` block is too generous; not whether a request would be refused; not whether a step that *should* be refused fails cleanly or corrupts something halfway. On the service the token is minted per job with the permissions you declared, scoped to the one repository, expired when the job ends, and rejected by the API for anything outside the declaration — four properties, none of which exist on your machine.
+So nothing about authorization is testable here. Not whether the token has the scopes the job needs; not whether your `permissions:` block is too generous; not whether a request would be refused; not whether a step that *should* be refused fails cleanly or corrupts something halfway. On the service the token is minted per job with the permissions you declared, scoped to the one repository, expired when the job ends, and rejected by the API for anything outside the declaration: four properties, none of which exist on your machine.
 
 The division of labour that works: locally, test that your job makes the right requests in the right order, with a fake token and a stub if you need one. On the service, in a scratch repository on a branch, test that the permissions are sufficient and no more. Writing the declaration is a subject of its own, and it belongs to [[github-actions]]; the point here is that a green local run says nothing about it.
 
@@ -262,11 +262,11 @@ $ act push -W extra/numbers.yml 2>/dev/null | grep -E "^.numbers.*\| run_number=
 
 The `numbers` job prints the identifiers a run is given rather than earns. `run_id=1`, `run_number=1`, `run_attempt=1`. Run it a second time and the run number is still `1`.
 
-Two of these deserve a closer look. `server=https://github.com` is the real service's address, reported by a run that will never contact it — the default act keeps because most workflows only use it to build links. `api=http://127.0.0.1:8099` is this machine's local stub, configured in `~/.actrc` so that nothing in a lesson reaches out to the network. One of those two values is a lie in each direction, and a workflow that reads both and expects them to agree has a bug it cannot find here. `runner_name` is empty, because no runner registered itself; `runner_os` is `Linux`, which happens to be true.
+Two of these deserve a closer look. `server=https://github.com` is the real service's address, reported by a run that will never contact it (the default act keeps because most workflows only use it to build links). `api=http://127.0.0.1:8099` is this machine's local stub, configured in `~/.actrc` so that nothing in a lesson reaches out to the network. One of those two values is a lie in each direction, and a workflow that reads both and expects them to agree has a bug it cannot find here. `runner_name` is empty, because no runner registered itself; `runner_os` is `Linux`, which happens to be true.
 
 What this costs you is anything keyed on a value that increments. A version string built from the run number is constant. A cache key with the run id in it never rotates. An artifact named for the attempt never collides locally and always collides on a re-run. A deduplication check that treats the run id as unique passes every time. None of that shows up as a failure; it shows up as a local run that cannot exercise the branch you care about.
 
-The habit worth adopting is to read these values once, in one early step, and write them into an output or `GITHUB_ENV` — so that the hosted and local behaviours differ in exactly one visible place instead of being sprinkled through twenty steps.
+The habit worth adopting is to read these values once, in one early step, and write them into an output or `GITHUB_ENV`, so that the hosted and local behaviours differ in exactly one visible place instead of being sprinkled through twenty steps.
 
 ## What it does enforce
 
@@ -297,7 +297,7 @@ The list of absences is long enough to leave the wrong impression, so here is th
 
 Step timeouts are real. So is the `needs` ordering the pipelines lesson leaned on, with its stages and its skipped jobs. So are `if:` expressions, `continue-on-error`, the `GITHUB_OUTPUT` and `GITHUB_ENV` files, `working-directory`, the shell, matrix expansion, and every tool your steps call.
 
-Which is the shape of the whole module, stated once: **local execution is a good test of what your steps do, and a bad test of what the service does around them.** Inside the step, trust the result. Outside the step — the trigger that chose it, the token it was handed, the queue it waited in, the gate it passed, the numbers it was told — verify it somewhere else.
+Which is the shape of the whole module, stated once: **local execution is a good test of what your steps do, and a bad test of what the service does around them.** Inside the step, trust the result. Outside the step (the trigger that chose it, the token it was handed, the queue it waited in, the gate it passed, the numbers it was told), verify it somewhere else.
 
 ## Two validators, and what each one sees
 
@@ -340,7 +340,7 @@ extra/cycle.yml:4:3: cyclic dependencies in "needs" job configurations are detec
 
 `actionlint` exits 1 and says `extra/graph.yml:4:3: job "one" needs job "nosuchjob" which does not exist in this workflow [job-needs]`, with a caret under the job and the rule's name in brackets. Give it the cyclic workflow and it prints the cycle: `detected cycle is "a" -> "b" -> "a"`. act, offered the same file, prints the same unhelpful sentence as before.
 
-So the two tools answer different questions, and there is an order to use them in. **actionlint first**: it parses the workflow the way the service's own parser does, and it knows things a runner never needs to — cron syntax, expression grammar, context and property names, event and input names, shellcheck over your `run:` blocks, the `needs` graph and its cycles. **A dry run second**: does the plan resolve into stages on this machine, with these platforms and this filtering. **A real local run third**: do the steps actually do what they claim. Anything still unknown after those three is in the list the next section prints, and the only place to learn it is the service.
+So the two tools answer different questions, and there is an order to use them in. **actionlint first**: it parses the workflow the way the service's own parser does, and it knows things a runner never needs to (cron syntax, expression grammar, context and property names, event and input names, shellcheck over your `run:` blocks, the `needs` graph and its cycles). **A dry run second**: does the plan resolve into stages on this machine, with these platforms and this filtering. **A real local run third**: do the steps actually do what they claim. Anything still unknown after those three is in the list the next section prints, and the only place to learn it is the service.
 
 ## The record, side by side
 
@@ -369,15 +369,15 @@ all_platforms_run=yes		   |	all_platforms_run=no
 run_number_increments=yes	   |	run_number_increments=no
 ```
 
-The lab ships `hosted/record.txt`: eight keys, written by hand, saying what the hosted service does with this same workflow. It is a reference, not a capture — nothing in this course contacts GitHub — and every line of it is in the published documentation.
+The lab ships `hosted/record.txt`: eight keys, written by hand, saying what the hosted service does with this same workflow. It is a reference, not a capture (nothing in this course contacts GitHub) and every line of it is in the published documentation.
 
 `tools/record.sh` answers the same eight keys from this machine, and every answer comes from a run rather than from a belief: it triggers the scheduled job and sees whether it waits, runs the filtered workflow on the wrong branch and sees whether it executes, asks for the token twice, counts how many of the two concurrent jobs finished, looks for the environment's output and for the skipped platform, and runs the numbers job twice to compare. Eight facts, five seconds.
 
 `diff -y` lines the two files up, and the result is the point of the lesson: eight keys, eight disagreements. The cron was not evaluated. The filters were not applied. No token was minted. The permissions were not enforced. The concurrency group cancelled nothing. The environment had no gate. One platform never ran. The run number did not move.
 
-Not one of those is a defect in act, which is an excellent program doing a well-defined job: it runs your steps. Every item on the list is something a service provides *around* your steps, and a program on your laptop has no way to provide. Keeping a file like this beside a pipeline turns an argument into a lookup — when somebody says "it worked locally", you can show them, in eight lines, precisely what that sentence is worth.
+Not one of those is a defect in act, which is an excellent program doing a well-defined job: it runs your steps. Every item on the list is something a service provides *around* your steps, and a program on your laptop has no way to provide. Keeping a file like this beside a pipeline turns an argument into a lookup: when somebody says "it worked locally", you can show them, in eight lines, precisely what that sentence is worth.
 
-That is the end of the fundamentals. The next module writes the parts this lesson could only measure the absence of — triggers and their filters, jobs and steps, matrices, reusable workflows, permissions and the token — and the delivery module takes on the policy that sits above them, in [[delivery]], where the gates are the point rather than the obstacle.
+That is the end of the fundamentals. The next module writes the parts this lesson could only measure the absence of (triggers and their filters, jobs and steps, matrices, reusable workflows, permissions and the token), and the delivery module takes on the policy that sits above them, in [[delivery]], where the gates are the point rather than the obstacle.
 
 ```task
 id: limits-dryrun-is-not-dry
@@ -385,7 +385,7 @@ title: Find out what a dry run does not stop
 goal: |
   `~/lab/ci-fundamentals/dryness` holds the lab: a clone `work` whose `extra/writer.yml` has one job that prints where it is running and then writes the file `/var/tmp/limits-marker.txt`.
 
-  Dry-run that workflow twice — once as it is, and once with `ubuntu:24.04` standing in for the `ubuntu-latest` label, without pulling — making sure the marker file is gone before each attempt. Write four files in the lab directory, not in the clone:
+  Dry-run that workflow twice (once as it is, and once with `ubuntu:24.04` standing in for the `ubuntu-latest` label, without pulling), making sure the marker file is gone before each attempt. Write four files in the lab directory, not in the clone:
 
   - `ran.txt`: the word `ran` if the step's own output appeared in the first dry run, or `skipped` if it did not;
   - `marker.txt`: `present` or `absent`, for the marker file after that first dry run;
@@ -476,7 +476,7 @@ title: Measure how much of a trigger act actually reads
 goal: |
   `~/lab/ci-fundamentals/selection` holds the same lab. Its `extra/filters.yml` accepts a push only on the `release` branch and only for paths under `docs`, and the clone is on `main` with a last commit that changed `core.txt`. Its `.github/workflows/limits.yml` has five jobs, one of which asks for a runner this machine does not have.
 
-  Run the filtered workflow twice — plainly, and with the event file `events/main-push.json` — then list it for the `pull_request` event, then run the whole push workflow once. Write four files in the lab directory:
+  Run the filtered workflow twice (plainly, and with the event file `events/main-push.json`), then list it for the `pull_request` event, then run the whole push workflow once. Write four files in the lab directory:
 
   - `filtered.txt`: `ran` or `skipped`, for the plain attempt;
   - `withevent.txt`: the same word for the attempt with the event file;
@@ -484,7 +484,7 @@ goal: |
   - `skipped.txt`: how many jobs the full push run passed over for want of a platform.
 hints:
   - 'Both attempts print the job''s own line if it ran; keep each in its own log.'
-  - 'A listing has a header row whatever the answer is, so count the rows after it — and zero is a valid answer.'
+  - 'A listing has a header row whatever the answer is, so count the rows after it, and zero is a valid answer.'
   - 'The skipped job announces itself with a sentence about an unsupported platform.'
   - '`grep -c` exits non-zero when it counts nothing, which is worth allowing for.'
 checks:
@@ -567,7 +567,7 @@ options:
   - text: "Nothing at all, because a run containing a skipped job reports a neutral status rather than success"
   - text: "That four jobs passed and the fifth failed, which the exit status reflects as a warning rather than an error"
 explain: |
-  A skipped job is the most expensive kind of silence in CI, because it looks exactly like a pass. Locally a `runs-on` label with no platform mapping produces one line of log and no effect on the exit status, so a workflow whose only real work happens on a platform you cannot run comes back green having done nothing. On the hosted service the same mistake behaves differently and no better: the job is queued, waiting for a runner that will never claim it, and the run eventually hits its timeout — a failure that arrives hours later and names a timeout rather than a typo. The practical defence is to count, not to glance: check that the number of jobs that succeeded is the number you expected, and treat the skip line as an error in anything automated. The exit status answers "did anything fail?", which is a weaker question than "did everything run?", and only the second one is what you wanted to ask.
+  A skipped job is the most expensive kind of silence in CI, because it looks exactly like a pass. Locally a `runs-on` label with no platform mapping produces one line of log and no effect on the exit status, so a workflow whose only real work happens on a platform you cannot run comes back green having done nothing. On the hosted service the same mistake behaves differently and no better: the job is queued, waiting for a runner that will never claim it, and the run eventually hits its timeout, a failure that arrives hours later and names a timeout rather than a typo. The practical defence is to count, not to glance: check that the number of jobs that succeeded is the number you expected, and treat the skip line as an error in anything automated. The exit status answers "did anything fail?", which is a weaker question than "did everything run?", and only the second one is what you wanted to ask.
 ```
 
 ```quiz
@@ -580,7 +580,7 @@ options:
   - text: "It executes the step with every command replaced by a no-op, so nothing happens but the step's structure is exercised"
   - text: "It refuses to run at all without an image, because a dry run is defined in terms of the container it would have created"
 explain: |
-  The flag's own help says `disable container creation, validates only workflow correctness` — and the first half of that is the whole of its behaviour. Container creation is what gets skipped; the runner's step executor is not what gets skipped. On a platform mapped to an image there is a container to create, so skipping it leaves nowhere for the step to run and nothing of yours executes. On a platform mapped to the machine, there was never a container in the plan, so the dry run removes nothing and the step runs with your user's permissions, writing to any absolute path it names. Two habits follow: pass an image when you want a dry run to be dry, and never use `--dryrun` as the safety check before a step that deletes, publishes or notifies. For the question "is this workflow well formed?" a static checker is both safer and more informative; for "what would this do?", reading the step is the only honest answer.
+  The flag's own help says `disable container creation, validates only workflow correctness`, and the first half of that is the whole of its behaviour. Container creation is what gets skipped; the runner's step executor is not what gets skipped. On a platform mapped to an image there is a container to create, so skipping it leaves nowhere for the step to run and nothing of yours executes. On a platform mapped to the machine, there was never a container in the plan, so the dry run removes nothing and the step runs with your user's permissions, writing to any absolute path it names. Two habits follow: pass an image when you want a dry run to be dry, and never use `--dryrun` as the safety check before a step that deletes, publishes or notifies. For the question "is this workflow well formed?" a static checker is both safer and more informative; for "what would this do?", reading the step is the only honest answer.
 ```
 
 ```quiz
@@ -593,7 +593,7 @@ options:
   - text: "The filters are evaluated locally against the checked-out branch, so the problem must be in the service's branch protection rather than the workflow"
   - text: "Local runs apply the filters and report a skipped workflow, which is easy to miss among the other jobs"
 explain: |
-  The only selection a local runner makes is the event's name: ask it for `pull_request` and a workflow that declares only `push` is not listed, and that is the end of its filtering. Everything inside the `on:` block — `branches`, `branches-ignore`, `paths`, `paths-ignore`, `tags`, `types` — is ignored, with or without an event payload, so a filter that could never match any real push runs happily on your machine. That makes "why did my workflow not trigger?" the one question local execution is structurally unable to answer, and it is the most common question there is. It is also the quietest failure in the system: no run means no log, no annotation and no notification, so nothing arrives to tell you anything is wrong. Trigger blocks have to be tested where they are evaluated — a scratch branch, a throwaway tag, a draft pull request — and a static checker is worth running first, since it at least catches a filter that is misspelled or malformed.
+  The only selection a local runner makes is the event's name: ask it for `pull_request` and a workflow that declares only `push` is not listed, and that is the end of its filtering. Everything inside the `on:` block (`branches`, `branches-ignore`, `paths`, `paths-ignore`, `tags`, `types`) is ignored, with or without an event payload, so a filter that could never match any real push runs happily on your machine. That makes "why did my workflow not trigger?" the one question local execution is structurally unable to answer, and it is the most common question there is. It is also the quietest failure in the system: no run means no log, no annotation and no notification, so nothing arrives to tell you anything is wrong. Trigger blocks have to be tested where they are evaluated (a scratch branch, a throwaway tag, a draft pull request), and a static checker is worth running first, since it at least catches a filter that is misspelled or malformed.
 ```
 
 ```quiz
@@ -606,5 +606,5 @@ options:
   - text: "It is tested implicitly, because a job that declares no permissions and still succeeds proves it needs none"
   - text: "It cannot be tested locally, but a dry run reports which permissions each step would require"
 explain: |
-  Minting a scoped, short-lived token is something a service does for a job running on its own hardware against its own API; a program on your machine has nothing to mint it from. So locally the token is the empty string until you pass one, and then it is exactly the string you passed — in both `secrets.GITHUB_TOKEN` and `github.token`, which are the same value — with the `permissions:` block having no effect on either. Nothing about authorization is therefore under test: not whether the declared scopes are sufficient, not whether they are too generous, not whether a forbidden request fails cleanly or half-way. On the service the token is issued per job with the permissions you declared, limited to the one repository, expired when the job ends, and refused by the API for anything outside the declaration. Split the work accordingly: locally, prove your job makes the right calls in the right order against a stub; on the service, in a scratch repository on a branch, prove the permissions are enough and no more. Supplying a real credential to a local run buys nothing and risks a great deal, since the local run has no masking guarantees you did not arrange yourself.
+  Minting a scoped, short-lived token is something a service does for a job running on its own hardware against its own API; a program on your machine has nothing to mint it from. So locally the token is the empty string until you pass one, and then it is exactly the string you passed, in both `secrets.GITHUB_TOKEN` and `github.token` (which are the same value), with the `permissions:` block having no effect on either. Nothing about authorization is therefore under test: not whether the declared scopes are sufficient, not whether they are too generous, not whether a forbidden request fails cleanly or half-way. On the service the token is issued per job with the permissions you declared, limited to the one repository, expired when the job ends, and refused by the API for anything outside the declaration. Split the work accordingly: locally, prove your job makes the right calls in the right order against a stub; on the service, in a scratch repository on a branch, prove the permissions are enough and no more. Supplying a real credential to a local run buys nothing and risks a great deal, since the local run has no masking guarantees you did not arrange yourself.
 ```

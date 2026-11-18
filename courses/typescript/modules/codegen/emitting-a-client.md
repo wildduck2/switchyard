@@ -1,7 +1,7 @@
 ---
 id: emitting-a-client
 title: "Emitting a client"
-summary: "The endpoints are where generation earns its keep: each one becomes a typed async method whose parameters, URL, and return type all come from the schema, so a caller gets completion and compile-time checking for an API it never hand-typed; this lesson extends the emitter to walk the endpoints — turning path parameters into function arguments, `{id}` placeholders into template interpolations, and the response node into a `Promise<T>` — assembles the full generated file, and then type-checks a consumer that uses the client to show the generated types flowing all the way to the call site."
+summary: "The endpoints are where generation earns its keep: each one becomes a typed async method whose parameters, URL, and return type all come from the schema, so a caller gets completion and compile-time checking for an API it never hand-typed; this lesson extends the emitter to walk the endpoints (turning path parameters into function arguments, `{id}` placeholders into template interpolations, and the response node into a `Promise<T>`), assembles the full generated file, and then type-checks a consumer that uses the client to show the generated types flowing all the way to the call site."
 minutes: 28
 objectives:
   - "Turn an endpoint into an async method whose parameters come from its `params` and `body`"
@@ -20,11 +20,11 @@ resources:
   - title: "openapi-fetch: a typed client over fetch"
     url: https://openapi-ts.dev/openapi-fetch/
     kind: reference
-    note: "A real generated-client library. It takes the same path-and-method-to-typed-call idea much further — typed query params, request bodies, and responses — but the shape is the one this lesson emits."
+    note: "A real generated-client library. It takes the same path-and-method-to-typed-call idea much further (typed query params, request bodies, and responses), but the shape is the one this lesson emits."
   - title: "TypeScript: type assertions"
     url: https://www.typescriptlang.org/docs/handbook/2/everyday-types.html#type-assertions
     kind: docs
-    note: "The generated client ends each method with `(await res.json()) as User`. `res.json()` is `any` at runtime; the cast is the seam where the generated type is asserted — see the mistakes note on trusting it."
+    note: "The generated client ends each method with `(await res.json()) as User`. `res.json()` is `any` at runtime; the cast is the seam where the generated type is asserted. See the mistakes note on trusting it."
 ---
 
 ## An endpoint becomes a typed method
@@ -146,7 +146,7 @@ export function emit(doc: SchemaDoc): string {
 EOF
 ```
 
-The path rewrite is one regular expression: `ep.path.replace(/\{(\w+)\}/g, "${$1}")` turns `/users/{id}` into `/users/${id}`, so the generated template literal interpolates the `id` argument. The `init` array builds the fetch options — always a `method`, plus a JSON `content-type` header and a serialized `body` when the endpoint takes one. `emit` stitches the banner, the interfaces, and the client together; that banner is the warning that keeps anyone from hand-editing the output, which the last lesson of the module leans on.
+The path rewrite is one regular expression: `ep.path.replace(/\{(\w+)\}/g, "${$1}")` turns `/users/{id}` into `/users/${id}`, so the generated template literal interpolates the `id` argument. The `init` array builds the fetch options: always a `method`, plus a JSON `content-type` header and a serialized `body` when the endpoint takes one. `emit` stitches the banner, the interfaces, and the client together; that banner is the warning that keeps anyone from hand-editing the output, which the last lesson of the module leans on.
 
 ## Reading the generated client
 
@@ -224,11 +224,11 @@ export function createClient(opts: ClientOptions) {
 }
 ```
 
-Read what the schema produced. `listUsers` takes no arguments and returns `Promise<User[]>` because its response is an array of users. `getUser` takes `id: number` — from its `params` — and interpolates it into `/users/${id}`. `createUser` takes `body: User`, sends `method: "POST"` with the JSON header and a serialized body, and returns `Promise<User>`. Nobody wrote those signatures; the endpoints did.
+Read what the schema produced. `listUsers` takes no arguments and returns `Promise<User[]>` because its response is an array of users. `getUser` takes `id: number` (from its `params`) and interpolates it into `/users/${id}`. `createUser` takes `body: User`, sends `method: "POST"` with the JSON header and a serialized body, and returns `Promise<User>`. Nobody wrote those signatures; the endpoints did.
 
 ## The types reach the caller
 
-Generate the whole file and write a consumer that uses the client. This is the payoff the module has been building toward — a call site with full type checking against an API that was only ever described in a schema:
+Generate the whole file and write a consumer that uses the client. This is the payoff the module has been building toward, a call site with full type checking against an API that was only ever described in a schema:
 
 ```console runnable
 $ cat > build.ts <<'EOF'
@@ -268,13 +268,13 @@ $ echo "exit: $?"
 exit: 0
 ```
 
-A clean exit, and every line of `consumer.ts` was checked against the generated types. `user.name` is known to be a string, so `.toUpperCase()` is allowed. The `// @ts-expect-error` line is *satisfied* — `getUser("1")` really is an error because `id` is a `number`, and the comment asserts that an error is expected; if generation ever produced a client where a string id was accepted, that line would stop erroring and the compiler would flag the now-pointless suppression. `createUser` accepts `{ id: 2, name: "Ada" }` because those are `User`'s required fields. The schema flowed into types, the types into a client, and the client into the caller — checked end to end, none of it typed by hand.
+A clean exit, and every line of `consumer.ts` was checked against the generated types. `user.name` is known to be a string, so `.toUpperCase()` is allowed. The `// @ts-expect-error` line is *satisfied*: `getUser("1")` really is an error because `id` is a `number`, and the comment asserts that an error is expected; if generation ever produced a client where a string id was accepted, that line would stop erroring and the compiler would flag the now-pointless suppression. `createUser` accepts `{ id: 2, name: "Ada" }` because those are `User`'s required fields. The schema flowed into types, the types into a client, and the client into the caller. Checked end to end, none of it typed by hand.
 
 ```quiz
 id: emit-client-path
 question: "The `getUser` endpoint has `\"path\": \"/users/{id}\"`. What does the emitter produce for the fetch URL?"
 options:
-  - text: "A template literal ``${base}/users/${id}`` — `replace(/\\{(\\w+)\\}/g, \"${$1}\")` rewrites each `{name}` placeholder into a `${name}` interpolation"
+  - text: "A template literal ``${base}/users/${id}``: `replace(/\\{(\\w+)\\}/g, \"${$1}\")` rewrites each `{name}` placeholder into a `${name}` interpolation"
     correct: true
   - "The string `\"/users/{id}\"` with `{id}` left as a literal"
   - "`base + \"/users/\" + id` built by string concatenation"
@@ -295,7 +295,7 @@ explain: "The emitter wraps `Promise<>` around `tsType(ep.response)`. `listUsers
 ```
 
 ```mistakes
-- **Trusting `(await res.json()) as User` at runtime.** The cast tells the compiler the body is a `User`; it does not check that the server actually sent one. The generated types are only as true as the server's conformance to the schema. For untrusted responses, validate the parsed JSON with the same Zod schemas before handing it back — the next lesson and [[runtime-validation]] cover where that seam belongs.
+- **Trusting `(await res.json()) as User` at runtime.** The cast tells the compiler the body is a `User`; it does not check that the server actually sent one. The generated types are only as true as the server's conformance to the schema. For untrusted responses, validate the parsed JSON with the same Zod schemas before handing it back: the next lesson and [[runtime-validation]] cover where that seam belongs.
 - **Leaving path placeholders unescaped.** If the rewrite misses a `{id}`, the generated URL contains a literal `{id}` and every request hits the wrong path. Test the path rewrite against a route with a parameter; it is the one piece of string munging that silently produces a working-looking client that calls nonexistent URLs.
 - **Emitting a body for a GET.** The emitter adds the JSON header and `JSON.stringify(body)` only when the endpoint declares a `body`. Add them unconditionally and you generate GET requests with bodies, which many servers reject. Gate request-shaping on what the schema says the endpoint takes.
 - **Reaching for `@ts-expect-error` to silence a real mismatch.** In the consumer it documents an *intended* error in a teaching example. In your own code, a suppression over a genuine type error from a generated client is hiding a schema-vs-usage bug; fix the call or the schema instead.
@@ -309,7 +309,7 @@ goal: |
 
   `async <operationId>(<args>): Promise<<returnType>> {`
 
-  where `<args>` lists each param as `name: tsType(node)` followed by `body: tsType(bodyNode)` when there is a body, and `<returnType>` is `tsType(response)`. You will need a `tsType` helper (reuse the one from the type emitter). You do not have to emit the full fetch body — the checks look only at the signature line and the interpolated path.
+  where `<args>` lists each param as `name: tsType(node)` followed by `body: tsType(bodyNode)` when there is a body, and `<returnType>` is `tsType(response)`. You will need a `tsType` helper (reuse the one from the type emitter). You do not have to emit the full fetch body: the checks look only at the signature line and the interpolated path.
 
   Also export `pathToUrl(path)` that rewrites `{name}` placeholders into `${name}` interpolations and returns the path portion (for `/users/{id}`, return the string `/users/${id}`).
 setup: |

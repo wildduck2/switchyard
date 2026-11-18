@@ -88,7 +88,7 @@ ed|1
 out. Read the statement as a loop: take a customer row, bind `c.id` to its id, run the inner count,
 emit the pair, move on. Five customers, five counts.
 
-Two things worth noticing in that output. `di` has no orders at all and still appears, with `0` —
+Two things worth noticing in that output. `di` has no orders at all and still appears, with `0`,
 a count over no rows is zero, not null, so the outer row survives. And the result has exactly one
 row per customer, which is the reason this shape is reached for so often. No grouping, no
 `DISTINCT`, no chance of a customer appearing twice.
@@ -126,7 +126,7 @@ $ psql -tA -F '|' -c "select c.id, c.name from cust c where not exists (select 1
 ```
 
 `select 1` is a convention, nothing more. `EXISTS` asks whether the subquery produces a row, and
-never looks at what is in it — `select 1`, `select o.id`, `select *` and `select 1/0` all behave
+never looks at what is in it: `select 1`, `select o.id`, `select *` and `select 1/0` all behave
 the same, the last one included, because the division is never evaluated. An `ORDER BY` or a
 `LIMIT` inside an `EXISTS` is equally pointless, and a `LIMIT 1` in particular is a habit worth
 dropping: the engine already stops at the first row.
@@ -156,8 +156,8 @@ LINE 1: select c.name, o.amount from cust c where exists (select 1 f...
 ```
 
 `o` exists, a few words later in the same line, and the select list still cannot reach it. The
-alias is in scope only within the parentheses that declared it. Reaching the other way — out of the
-subquery into the enclosing query — is exactly what correlation is, and it is allowed as deep as
+alias is in scope only within the parentheses that declared it. Reaching the other way (out of the
+subquery into the enclosing query) is exactly what correlation is, and it is allowed as deep as
 you care to nest.
 
 Postgres does not say "the alias is out of scope" here; it says `missing FROM-clause entry`,
@@ -179,8 +179,8 @@ ed|1
 ```
 
 Every customer has exactly one order. That is not what the data says. The subquery's `FROM` is
-`ord`, which has a column called `id`, so the unqualified `id` resolves there — to the order's own
-primary key — and the condition compares order ids against customer ids. Orders 1 to 5 exist, so
+`ord`, which has a column called `id`, so the unqualified `id` resolves there, to the order's own
+primary key, and the condition compares order ids against customer ids. Orders 1 to 5 exist, so
 each customer matches one. Written as intended it is a different query and a different answer:
 
 ```console runnable
@@ -210,7 +210,7 @@ ERROR:  more than one row returned by a subquery used as an expression
 ```
 
 The error arrives at run time, not at parse time, and it arrives from whichever outer row happened
-to be processed first — which is why a query of this shape can pass every test and then fail in
+to be processed first, which is why a query of this shape can pass every test and then fail in
 production on the day a second row appears. There is no `LINE` and no caret, because nothing is
 wrong with the text. Either aggregate the inner query, or make it return one row with `max`, `min`
 or an `ORDER BY ... LIMIT 1`.
@@ -218,7 +218,7 @@ or an `ORDER BY ... LIMIT 1`.
 ## Correlating against the same table
 
 The subquery may read the table the outer query is reading. The classic use is a per-group maximum
-without a `GROUP BY` — every order whose amount is the largest for its own customer:
+without a `GROUP BY`, every order whose amount is the largest for its own customer:
 
 ```console runnable
 $ psql -tA -F '|' -c "select o.id, o.cust_id, o.amount from ord o where o.amount = (select max(x.amount) from ord x where x.cust_id = o.cust_id) order by o.id"
@@ -232,11 +232,11 @@ $ psql -tA -F '|' -c "select o.id, o.cust_id, o.amount from ord o where o.amount
 Two aliases over one table, `o` and `x`, and they are independent: `x` scans the whole table while
 `o` is held at one row. Note that `cy` contributes two rows, 4 and 5, because its two largest
 orders tie at 22.25. The query asks for every row equal to the maximum, and both are. If you want
-one row per customer no matter what, this is not the shape — `DISTINCT ON` or a window function
+one row per customer no matter what, this is not the shape: `DISTINCT ON` or a window function
 from [[window-functions]] is, because they can break the tie deterministically.
 
 Correlation nests. Here the inner subquery is correlated to the middle one, and the middle one to
-the outer — the count of each customer's orders that are above that same customer's average:
+the outer, the count of each customer's orders that are above that same customer's average:
 
 ```console runnable
 $ psql -tA -F '|' -c "select c.name, (select count(*) from ord o where o.cust_id = c.id and o.amount > (select avg(x.amount) from ord x where x.cust_id = c.id)) from cust c order by c.id"
@@ -267,7 +267,7 @@ di
 
 Customers by what they have spent, descending, without the total appearing in the output. `bo` is
 first with 80.00 and `di` last with nothing. The trailing `c.name` is the tie-break, and it is not
-optional ceremony — without it two customers with equal totals could come back in either order on
+optional ceremony: without it two customers with equal totals could come back in either order on
 either run.
 
 ## The join that replaces it
@@ -284,7 +284,7 @@ ed|1
 ```
 
 Identical numbers. `LATERAL` is a third spelling of the same thing, and the one that looks most
-like the correlated form — see [[joins]] for what the keyword does:
+like the correlated form. See [[joins]] for what the keyword does:
 
 ```console runnable
 $ psql -tA -F '|' -c "select c.name, t.n from cust c cross join lateral (select count(*) as n from ord o where o.cust_id = c.id) t order by c.id"
@@ -329,7 +329,7 @@ Seq Scan on cust c (actual rows=5.00 loops=1)
                 Rows Removed by Filter: 6
 ```
 
-`SubPlan 1` is the subquery, and `loops=5` is how many times it ran — once per row of the outer
+`SubPlan 1` is the subquery, and `loops=5` is how many times it ran, once per row of the outer
 scan, as promised. The numbers beside a node with several loops are per-loop averages, not totals:
 `actual rows=1.40` is seven matching rows spread over five executions, and `Rows Removed by
 Filter: 6` is the five or six rows each execution read and threw away. Multiply before judging. The
@@ -352,7 +352,7 @@ HashAggregate (actual rows=5.00 loops=1)
 
 Every `loops=1`. The five customers go into a hash table, the seven orders stream past it once, and
 the aggregate groups the result. On twelve rows the difference is nothing. Scale the tables and it
-stops being nothing — two thousand customers and twenty thousand orders:
+stops being nothing, two thousand customers and twenty thousand orders:
 
 ```console runnable
 $ psql -q -c "DROP TABLE IF EXISTS bord CASCADE" -c "DROP TABLE IF EXISTS bcust CASCADE" \
@@ -407,7 +407,7 @@ Seq Scan on bcust c (actual rows=2000.00 loops=1)
 
 Still two thousand loops, but each one now looks ten rows up instead of reading twenty thousand.
 `Index Searches: 2000` and `Heap Blocks: exact=20000` are totals across the loops rather than
-per-loop averages, unlike the row counts above them — one index search per execution, and ten heap
+per-loop averages, unlike the row counts above them: one index search per execution, and ten heap
 blocks each because consecutive orders for one customer are two thousand rows apart on disk. This
 is the usual fix in practice: the correlated form is often the clearest way to say what you mean,
 and an index on the column it correlates on is what makes it affordable. [[indexes]] and
@@ -425,7 +425,7 @@ Seq Scan on cust c
 
 The word is `hashed`. The subquery does not depend on the outer row, so it runs once, its output
 goes into a hash table, and each customer is a lookup. Correlation is precisely what forbids that,
-and `EXISTS` with a correlation gets something better instead — a semi join, which the planner can
+and `EXISTS` with a correlation gets something better instead: a semi join, which the planner can
 reorder and index like any other join:
 
 ```console runnable
@@ -439,7 +439,7 @@ Hash Right Semi Join
 
 No `SubPlan` at all. A correlated `EXISTS` in a `WHERE` clause is one of the forms Postgres pulls
 up into a join by itself, so the loop you wrote is not the loop that runs. A correlated subquery in
-the select list, as above, is not pulled up — that one really does loop.
+the select list, as above, is not pulled up: that one really does loop.
 
 What it is pulled up into is the planner's own choice, and it is not always a node with the word
 semi in its name. The same `EXISTS` over the twenty-thousand-row table de-duplicates the inner side
@@ -470,14 +470,14 @@ Hash Anti Join
         ->  Seq Scan on bord o
 ```
 
-An anti join emits a left row only when the hash side holds nothing for it — the customers with no
+An anti join emits a left row only when the hash side holds nothing for it: the customers with no
 orders, in a single pass over each table. That is the practical reason to prefer `NOT EXISTS` for
 the question: the hashed subplan its `NOT IN` spelling gets cannot be reordered or driven by an
 index, and this node can.
 
 ## Correlating a DELETE and an UPDATE
 
-Both statements take a `WHERE`, so both can correlate — including against the table being changed.
+Both statements take a `WHERE`, so both can correlate, including against the table being changed.
 Deduplicating a table by keeping the lowest id per label is the standard example:
 
 ```console runnable
@@ -493,7 +493,7 @@ $ psql -tA -F '|' -c "select * from dup order by id"
 6|c
 ```
 
-Read the condition as "there is another row with my label and a smaller id" — true for every
+Read the condition as "there is another row with my label and a smaller id", true for every
 duplicate except the first of each label, which is what is left. The subquery reads `dup` while the
 `DELETE` is removing rows from it, and that is safe: the statement sees the table as it was when it
 started, so deleting row 2 cannot change the decision made about row 4. [[writing-data]] covers
@@ -512,7 +512,7 @@ $ psql -tAq -F '|' -c "update cust c set orders = (select count(*) from ord o wh
 ```
 
 A stored count is a cache, with all that implies: the next insert into `ord` makes it wrong. Keep
-it only when you also have something — a trigger, a scheduled recount — that keeps it true.
+it only when you also have something (a trigger, a scheduled recount) that keeps it true.
 
 ## The other two engines
 
@@ -571,7 +571,7 @@ options:
   - text: "cust.id, because the comparison is against c.id"
   - text: "Neither, the query is ambiguous and raises an error"
   - text: "Both, the engine compares the pair"
-explain: "It binds inwards and gives a plausible, wrong answer — one per customer here, because the test compares order ids against customer ids. Qualifying every column inside a correlated subquery is what prevents it."
+explain: "It binds inwards and gives a plausible, wrong answer, one per customer here, because the test compares order ids against customer ids. Qualifying every column inside a correlated subquery is what prevents it."
 ```
 
 ```quiz
@@ -619,12 +619,12 @@ options:
   - text: "count(*) counts the groups rather than the rows"
   - text: "The join condition matched a null to a null"
   - text: "GROUP BY added an extra row for the empty group"
-explain: "Count a column from the right-hand table instead — count(o.id) ignores the null that the outer join supplied, and gives 0. The correlated form never had the problem, because it counted rows of ord and there were none."
+explain: "Count a column from the right-hand table instead. count(o.id) ignores the null that the outer join supplied, and gives 0. The correlated form never had the problem, because it counted rows of ord and there were none."
 ```
 
 ```mistakes
 - mistake: "Leaving a column unqualified inside a correlated subquery"
-  fix: "Qualify both sides of every condition. An unqualified name binds to the inner table if it has a column of that name, so the query silently stops correlating — and a column added to the inner table later can break a query that was correct when written."
+  fix: "Qualify both sides of every condition. An unqualified name binds to the inner table if it has a column of that name, so the query silently stops correlating, and a column added to the inner table later can break a query that was correct when written."
 - mistake: "Reading per-loop numbers in EXPLAIN ANALYZE as totals"
   fix: "Rows and Rows Removed by Filter are divided by the loop count before printing. A node showing 10 rows at loops=2000 did twenty thousand rows of work, and its filter may have discarded forty million."
 - mistake: "Assuming a correlated subquery in a WHERE clause is executed once per row"

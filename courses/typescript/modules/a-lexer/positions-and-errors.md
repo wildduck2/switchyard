@@ -1,7 +1,7 @@
 ---
 id: positions-and-errors
 title: "Positions and errors"
-summary: "A lexer that only says \"something is wrong\" is almost useless; the value is in saying exactly where, which is why every token has carried a line and column since the first lesson and why a lexing failure should be a typed error that names its position. This lesson puts the position fields to work, adds a `LexError` that extends `Error` with a line and column, and throws it the two ways a scanner can fail — an unterminated string and a character that starts no token — then catches and reads the result."
+summary: "A lexer that only says \"something is wrong\" is almost useless; the value is in saying exactly where, which is why every token has carried a line and column since the first lesson and why a lexing failure should be a typed error that names its position. This lesson puts the position fields to work, adds a `LexError` that extends `Error` with a line and column, and throws it the two ways a scanner can fail (an unterminated string and a character that starts no token), then catches and reads the result."
 minutes: 24
 objectives:
   - "Record each token's start offset, line, and column at the point it begins"
@@ -24,12 +24,12 @@ resources:
   - title: "TypeScript: error handling and the unknown catch variable"
     url: https://www.typescriptlang.org/docs/handbook/release-notes/typescript-4-4.html#defaulting-to-the-unknown-type-in-catch-variables---useunknownincatchvariables
     kind: reference
-    note: "Why the caught value is typed `unknown` under strict settings and must be narrowed with `instanceof` before you can read its fields — the pattern used at the end of this lesson."
+    note: "Why the caught value is typed `unknown` under strict settings and must be narrowed with `instanceof` before you can read its fields, the pattern used at the end of this lesson."
 ---
 
 ## Positions were there all along
 
-Every token this module has produced carries three position fields — `start`, `line`, and `column` — set at the moment the token begins. That timing is the whole point: you capture the position *before* consuming the token's characters, because by the time the reader finishes, the cursor has moved to the end. The pattern in the loop is three lines, run once per token:
+Every token this module has produced carries three position fields (`start`, `line`, and `column`) set at the moment the token begins. That timing is the whole point: you capture the position *before* consuming the token's characters, because by the time the reader finishes, the cursor has moved to the end. The pattern in the loop is three lines, run once per token:
 
 ```console
     const start = pos          // character offset where this token begins
@@ -37,7 +37,7 @@ Every token this module has produced carries three position fields — `start`, 
     const tokColumn = column    // its column, likewise
 ```
 
-Those locals are then stamped onto whatever token the readers emit. Print them and the stream gains a coordinate for every piece — including the synthetic `EOF`, which sits at the position just past the last character:
+Those locals are then stamped onto whatever token the readers emit. Print them and the stream gains a coordinate for every piece, including the synthetic `EOF`, which sits at the position just past the last character:
 
 ```console runnable
 $ cd ~/lab/a-lexer/errors
@@ -60,7 +60,7 @@ Ident   "users"  line 2, col 6
 EOF     ""       line 2, col 11
 ```
 
-Read the coordinates against the two-line query. `SELECT` opens at line 1, column 1. `name` is at column 8 — after `SELECT` (six characters) and one space. The newline sends `FROM` to line 2, column 1, and `users` to column 6. `EOF` lands at line 2, column 11, one past the `s` of `users`. These are the numbers an error message quotes, so they have to be right; this is why `advance` has owned the line and column arithmetic since the scanning lesson.
+Read the coordinates against the two-line query. `SELECT` opens at line 1, column 1. `name` is at column 8, after `SELECT` (six characters) and one space. The newline sends `FROM` to line 2, column 1, and `users` to column 6. `EOF` lands at line 2, column 11, one past the `s` of `users`. These are the numbers an error message quotes, so they have to be right; this is why `advance` has owned the line and column arithmetic since the scanning lesson.
 
 ## A typed error with a position
 
@@ -79,7 +79,7 @@ export class LexError extends Error {
 }
 ```
 
-The constructor folds the position into the human-readable `message` — so a caught error prints usefully even if nobody inspects the fields — while also keeping `line` and `column` as structured data for code that wants to, say, underline the offending span in an editor. Setting `this.name = "LexError"` is what makes the message read `LexError: ...` rather than the inherited `Error: ...`.
+The constructor folds the position into the human-readable `message` (so a caught error prints usefully even if nobody inspects the fields) while also keeping `line` and `column` as structured data for code that wants to, say, underline the offending span in an editor. Setting `this.name = "LexError"` is what makes the message read `LexError: ...` rather than the inherited `Error: ...`.
 
 (You met subclassing `Error` and carrying structured fields in [[errors-and-result-types]]. A lexer is a textbook case for it: the failure is deep in a loop, and the only useful thing to say about it is *what* went wrong and *where*.)
 
@@ -87,7 +87,7 @@ The constructor folds the position into the human-readable `message` — so a ca
 
 There are exactly two failures a lexer this size can hit, and both become a `LexError`.
 
-The first is an **unterminated string**: a `'` opens a string and the input ends before a closing quote. The string reader loops until it finds the closing quote or runs out of input; if it runs out, that is the error, and the position it reports is the *opening* quote — where the problem started, which is what a human wants to see:
+The first is an **unterminated string**: a `'` opens a string and the input ends before a closing quote. The string reader loops until it finds the closing quote or runs out of input; if it runs out, that is the error, and the position it reports is the *opening* quote, where the problem started, which is what a human wants to see:
 
 ```console
     if (c === "'") {
@@ -107,7 +107,7 @@ The first is an **unterminated string**: a `'` opens a string and the input ends
       ...
 ```
 
-The second is an **unexpected character**: something that starts no token at all — a `@`, a `#`, a stray `!` that is not part of `!=`. In the recognising lesson the loop quietly skipped these to keep the demo running; the real lexer refuses them. After every reader has had its chance, a character still sitting there is an error:
+The second is an **unexpected character**: something that starts no token at all (a `@`, a `#`, a stray `!` that is not part of `!=`). In the recognising lesson the loop quietly skipped these to keep the demo running; the real lexer refuses them. After every reader has had its chance, a character still sitting there is an error:
 
 ```console
     throw new LexError("Unexpected character '" + c + "'", tokLine, tokColumn)
@@ -141,11 +141,11 @@ LexError: Unterminated string literal (line 1, column 18)
 LexError: Unexpected character '@' (line 1, column 8)
 ```
 
-The first failure points at column 18 — the opening quote of `'users`, seventeen characters in. The second points at column 8 — the `@`. Neither message makes you hunt; the position is in the text.
+The first failure points at column 18, the opening quote of `'users`, seventeen characters in. The second points at column 8, the `@`. Neither message makes you hunt; the position is in the text.
 
 ## Catching it
 
-The `catch` block shows the one TypeScript wrinkle. Under strict settings the caught value `e` is typed `unknown`, not `Error` — because in JavaScript you can throw anything, a `catch` cannot assume it got an `Error`. So you narrow with `instanceof` before touching `e.message`: inside `if (e instanceof LexError)`, the compiler knows `e` is a `LexError` and lets you read `e.message`, `e.line`, and `e.column`. Anything that is *not* a `LexError` is re-thrown, because it is a bug this code has no business swallowing. This is the same `instanceof` narrowing from [[type-guards-and-assertions]], doing real work at the boundary between your lexer and its caller.
+The `catch` block shows the one TypeScript wrinkle. Under strict settings the caught value `e` is typed `unknown`, not `Error`. Because in JavaScript you can throw anything, a `catch` cannot assume it got an `Error`. So you narrow with `instanceof` before touching `e.message`: inside `if (e instanceof LexError)`, the compiler knows `e` is a `LexError` and lets you read `e.message`, `e.line`, and `e.column`. Anything that is *not* a `LexError` is re-thrown, because it is a bug this code has no business swallowing. This is the same `instanceof` narrowing from [[type-guards-and-assertions]], doing real work at the boundary between your lexer and its caller.
 
 ```quiz
 id: pe-position-timing
@@ -176,7 +176,7 @@ explain: "Strict mode types a catch variable as `unknown`, since a `throw` can c
 ```mistakes
 - **Reporting the error at the cursor's current position instead of the token's start.** When an unterminated string fails, the cursor is at end-of-input; pointing there says \"column 40\" when the unclosed quote the user needs to find is at column 18. Report the captured start position, not the live one.
 - **Throwing a string or a plain object.** `throw \"bad\"` gives the caller no type to narrow on, no stack trace, and no fields. Subclass `Error` so the failure behaves like every other error and carries its position as data.
-- **Assuming `catch (e)` gives you an `Error`.** It gives you `unknown`. Read `e.message` without narrowing and the compiler stops you — correctly, because the thrown value might be a number. Guard with `instanceof` first.
+- **Assuming `catch (e)` gives you an `Error`.** It gives you `unknown`. Read `e.message` without narrowing and the compiler stops you, correctly, because the thrown value might be a number. Guard with `instanceof` first.
 - **Swallowing every error in the `catch`.** Catching a `LexError` is deliberate; catching *everything* and logging it hides real bugs (a `TypeError` in your own reader). Re-throw anything that is not the error you meant to handle.
 - **Forgetting `this.name`.** Without `this.name = \"LexError\"` the message prints as `Error: ...`, which is misleading in a log that mixes error kinds. Set it in the constructor.
 ```

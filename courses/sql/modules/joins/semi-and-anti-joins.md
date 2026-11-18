@@ -1,7 +1,7 @@
 ---
 id: semi-and-anti-joins
 title: "Semi and anti joins"
-summary: "Two joins with no syntax of their own: the semi join, which keeps a row if a match exists and never duplicates it, and the anti join, which keeps a row if no match exists. Four ways to write each, the one that returns three rows where two were meant, the NOT IN that returns nothing at all when the subquery contains a null, why NOT EXISTS and a LEFT JOIN with IS NULL do not have that fault, and the plan nodes — Semi Join and Anti Join — that tell you which of the four the planner actually got."
+summary: "Two joins with no syntax of their own: the semi join, which keeps a row if a match exists and never duplicates it, and the anti join, which keeps a row if no match exists. Four ways to write each, the one that returns three rows where two were meant, the NOT IN that returns nothing at all when the subquery contains a null, why NOT EXISTS and a LEFT JOIN with IS NULL do not have that fault, and the plan nodes (Semi Join and Anti Join) that tell you which of the four the planner actually got."
 minutes: 22
 objectives:
   - Write a semi join with EXISTS and with IN, and say why neither duplicates rows
@@ -26,12 +26,12 @@ resources:
     note: "How MySQL turns IN and EXISTS subqueries into semi joins, and when it cannot."
 ---
 
-The joins so far produce pairs. These two produce rows from one side only, decided by whether the other side has a match. They have no keyword of their own — you get them by writing `EXISTS`, `IN` or an outer join with an `IS NULL`, and the planner recognises the shape.
+The joins so far produce pairs. These two produce rows from one side only, decided by whether the other side has a match. They have no keyword of their own. You get them by writing `EXISTS`, `IN` or an outer join with an `IS NULL`, and the planner recognises the shape.
 
 - A **semi join** keeps a left row if **at least one** right row matches. It never duplicates and it never adds columns.
 - An **anti join** keeps a left row if **no** right row matches.
 
-The same tables as the rest of the module, including one book whose `author_id` is null — which is the whole story of the second half of this lesson:
+The same tables as the rest of the module, including one book whose `author_id` is null, which is the whole story of the second half of this lesson:
 
 ```console runnable
 $ psql -c "select * from books order by id"
@@ -53,7 +53,7 @@ $ psql -tA -F '|' -c "select (select count(*) from authors a where a.id in (sele
 2|2|3|2
 ```
 
-Three of the four agree. The odd one out is the plain join, which returns 3 because Ana wrote two books and appears twice — it answers "which author-book pairs exist", a different question that happens to look the same when you only select the author's name. `SELECT DISTINCT` patches it back to 2, at the price of sorting or hashing the result to find the duplicates it should not have made.
+Three of the four agree. The odd one out is the plain join, which returns 3 because Ana wrote two books and appears twice. It answers "which author-book pairs exist", a different question that happens to look the same when you only select the author's name. `SELECT DISTINCT` patches it back to 2, at the price of sorting or hashing the result to find the duplicates it should not have made.
 
 ```console runnable
 $ psql -tA -c "select name from authors a where exists (select 1 from books b where b.author_id = a.id) order by name"
@@ -76,7 +76,7 @@ LINE 1: select a.name, b.title from authors a where exists (select 1...
                        ^
 ```
 
-If you need a column from the other table, you need a real join — and then you need to think about duplicates. That is the trade, and it is the honest reason both forms exist.
+If you need a column from the other table, you need a real join, and then you need to think about duplicates. That is the trade, and it is the honest reason both forms exist.
 
 ## The anti join, four ways
 
@@ -87,7 +87,7 @@ $ psql -tA -F '|' -c "select (select count(*) from authors a where a.id not in (
 0|1|1|1
 ```
 
-Three say one — Cy — and `NOT IN` says none at all.
+Three say one (Cy) and `NOT IN` says none at all.
 
 ## The NOT IN that can never say yes
 
@@ -98,9 +98,9 @@ $ psql -tA -F '|' -c "select coalesce((3 not in (1,2,null))::text,'null'), coale
 null|null|true
 ```
 
-`3 not in (1, 2, null)` expands to `3 <> 1 and 3 <> 2 and 3 <> null`. The first two are true and the third is **unknown**, and true and unknown is unknown — so the whole expression is null, which `WHERE` treats as not true, so the row is dropped. Remove the null and the same test is plainly true.
+`3 not in (1, 2, null)` expands to `3 <> 1 and 3 <> 2 and 3 <> null`. The first two are true and the third is **unknown**, and true and unknown is unknown, so the whole expression is null, which `WHERE` treats as not true, so the row is dropped. Remove the null and the same test is plainly true.
 
-The consequence is severe and silent: **if the subquery of a `NOT IN` yields even one null, the query returns no rows, whatever the data.** Not an error, not a warning — an empty result that looks like "there are none", which is a perfectly plausible answer.
+The consequence is severe and silent: **if the subquery of a `NOT IN` yields even one null, the query returns no rows, whatever the data.** Not an error, not a warning: an empty result that looks like "there are none", which is a perfectly plausible answer.
 
 Removing the nulls restores it:
 
@@ -116,11 +116,11 @@ $ psql -tA -c "select name from authors a where not exists (select 1 from books 
 cy
 ```
 
-`NOT EXISTS` asks whether a matching row was produced. A book whose `author_id` is null does not match `b.author_id = a.id` for any author, so it simply is not a match — there is no three-valued arithmetic to go wrong, because the question is about rows, not about values.
+`NOT EXISTS` asks whether a matching row was produced. A book whose `author_id` is null does not match `b.author_id = a.id` for any author, so it simply is not a match: there is no three-valued arithmetic to go wrong, because the question is about rows, not about values.
 
 The `LEFT JOIN … WHERE b.id IS NULL` form from the outer-joins lesson is equally safe, for the same reason. `EXCEPT` is safe too, and it deduplicates and compares whole rows, which is sometimes what you want and sometimes a surprise; [[subqueries-ctes-and-sets]] covers it.
 
-**Use `NOT EXISTS`.** It is the only one of the four that is correct by construction, readable, and fast — and the comparison with `IN` from [[filtering-in-depth]] is the same argument seen from the value side rather than the row side.
+**Use `NOT EXISTS`.** It is the only one of the four that is correct by construction, readable, and fast, and the comparison with `IN` from [[filtering-in-depth]] is the same argument seen from the value side rather than the row side.
 
 ## What the planner makes of them
 
@@ -152,7 +152,7 @@ $ psql -c "explain (costs off) select * from authors a where not exists (select 
 
 A semi join stops scanning a left row's matches as soon as it finds one, and an anti join stops as soon as it finds one and discards the row. Neither builds the pairs, which is why both are usually faster than the join-plus-`DISTINCT` that returns the same answer.
 
-`IN` gets the same treatment — the planner recognises the shape, not the keyword:
+`IN` gets the same treatment. The planner recognises the shape, not the keyword:
 
 ```console runnable
 $ psql -c "explain (costs off) select * from authors a where a.id in (select author_id from books)"
@@ -216,7 +216,7 @@ $ mysql learner -N -B -e "create table a3 (id int); create table b3 (aid int); i
 1
 ```
 
-Two, none, one — in all three engines. The `NOT IN` null trap is in the SQL standard, not in any one implementation, so it travels with your query wherever you take it. [[other-engines]] has the differences that do not.
+Two, none, one, in all three engines. The `NOT IN` null trap is in the SQL standard, not in any one implementation, so it travels with your query wherever you take it. [[other-engines]] has the differences that do not.
 
 ```quiz
 id: semi-vs-join
@@ -246,12 +246,12 @@ explain: "NOT IN expands to a chain of <> joined by AND. A comparison with null 
 id: semi-not-exists-safe
 question: "Why does NOT EXISTS give the right answer where NOT IN does not?"
 options:
-  - text: "It asks whether a matching row was produced, and a row whose key is null simply never matches — there is no three-valued value comparison to go wrong"
+  - text: "It asks whether a matching row was produced, and a row whose key is null simply never matches: there is no three-valued value comparison to go wrong"
     correct: true
   - text: "It ignores nulls in the subquery by definition"
   - text: "It evaluates the subquery once and caches the non-null values"
   - text: "It implicitly adds IS NOT NULL to the correlation condition"
-explain: "The question is about the existence of a row, not the truth of a value comparison across a list. A book with a null author_id fails the correlation for every author, so it contributes nothing — which is exactly what you meant. The same holds for a LEFT JOIN with IS NULL."
+explain: "The question is about the existence of a row, not the truth of a value comparison across a list. A book with a null author_id fails the correlation for every author, so it contributes nothing, which is exactly what you meant. The same holds for a LEFT JOIN with IS NULL."
 ```
 
 ```quiz
@@ -270,11 +270,11 @@ explain: "An anti join means 'no matching row', which is not the same as 'the NO
 id: semi-exists-select
 question: "Does it matter what the subquery of EXISTS selects?"
 options:
-  - text: "No — the select list is never evaluated, so select 1, select * and anything else behave identically"
+  - text: "No: the select list is never evaluated, so select 1, select * and anything else behave identically"
     correct: true
-  - text: "Yes — select * is faster because the planner can use a covering index"
-  - text: "Yes — the subquery must select exactly one column or it is an error"
-  - text: "Yes — selecting a null column makes EXISTS return unknown"
+  - text: "Yes: select * is faster because the planner can use a covering index"
+  - text: "Yes: the subquery must select exactly one column or it is an error"
+  - text: "Yes: selecting a null column makes EXISTS return unknown"
 explain: "EXISTS asks only whether a row was produced. The convention of writing select 1 is a habit from engines that once evaluated the list; it has no effect on PostgreSQL's plan or result, and neither does the number of columns."
 ```
 
@@ -421,7 +421,7 @@ goal: |
      `EXISTS` plan, an anti join in the `NOT EXISTS` plan, an anti join in the `NOT IN` plan, and
      an anti join in the left-join-with-`IS NULL` plan.
   2. Write `subplan.txt`: the number of lines in the `NOT IN` plan that are a sub-plan heading on
-     their own — a line consisting of the word SubPlan and a number.
+     their own: a line consisting of the word SubPlan and a number.
   3. Write `filter.txt`: the number of lines mentioning `IS NULL` in the left-join plan.
   4. Write `engines.txt`: one line, `a|b|c`, from SQLite over a three-row table and a four-row
      table whose key column holds a null: the counts returned by `IN`, by `NOT IN` and by

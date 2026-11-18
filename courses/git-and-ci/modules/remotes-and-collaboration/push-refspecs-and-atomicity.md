@@ -31,7 +31,7 @@ resources:
 
 ## Pushing is a refspec, read the other way round
 
-A push uses the same `+<source>:<destination>` refspec as a fetch, with the ends swapped: the source is a ref in your repository, the destination is a ref on the server. Everything else follows from that — a branch can land under another name, a push can target a ref that is not a branch at all, and an empty source means delete.
+A push uses the same `+<source>:<destination>` refspec as a fetch, with the ends swapped: the source is a ref in your repository, the destination is a ref on the server. Everything else follows from that: a branch can land under another name, a push can target a ref that is not a branch at all, and an empty source means delete.
 
 The lab's server has an opinion, which is the second half of the lesson. It runs an `update` hook, and that hook refuses one class of branch.
 
@@ -66,7 +66,7 @@ esac
 exit 0
 ```
 
-The clone has three local branches. Only `main` has an upstream, in brackets; `specials` and `wip/experiment` have never been pushed. There are three tags locally — `v1`, which came with the clone, plus `v2` and `scratch`, which were made here.
+The clone has three local branches. Only `main` has an upstream, in brackets; `specials` and `wip/experiment` have never been pushed. There are three tags locally: `v1`, which came with the clone, plus `v2` and `scratch`, which were made here.
 
 `git ls-remote origin` is the server's side of the story: `HEAD`, one branch, and the tag `v1` listed twice. The second line for a tag, the one ending in `^{}`, is the **peeled** value: the first line gives the id of the tag object itself, the peeled line gives the commit that tag object points at. A tag with two lines is annotated; one with a single line is lightweight. That distinction decides which tags `--follow-tags` will send later.
 
@@ -85,7 +85,7 @@ e709e20dbeb50d520057bed8fe01bc6bf329bdbd	refs/heads/main
 
 `git push --dry-run origin specials` prints the push it would perform: the destination URL on the first line, then one line per ref. `* [new branch] specials -> specials` reads as: the destination does not exist yet, the source is the local branch `specials`, and it would be created under that name on the server.
 
-`git ls-remote --heads origin` is the proof that nothing happened — the server still has only `main`. A dry run is worth the keystrokes on any push you have not run before, because the per-ref lines name exactly what will be created, updated, deleted or refused.
+`git ls-remote --heads origin` is the proof that nothing happened: the server still has only `main`. A dry run is worth the keystrokes on any push you have not run before, because the per-ref lines name exactly what will be created, updated, deleted or refused.
 
 The short name for the destination comes from a guess. `git push origin specials` has no colon, so Git applies `push.default`, which is `simple` out of the box: push the current branch to a branch of the same name, and refuse if the names do not agree with the upstream. With an argument naming a branch, the same-name rule is what produces `specials -> specials`.
 
@@ -164,7 +164,7 @@ e709e20dbeb50d520057bed8fe01bc6bf329bdbd	refs/heads/main
 72607aa4cbafc1382c0f2c2400e6b0c4d4a4359d	refs/heads/specials
 ```
 
-One command, two refs, two different outcomes: `morning` was created, `wip/experiment` was refused, and the command exited 1. The server is now in a state nobody asked for — half of a change that was meant to arrive together.
+One command, two refs, two different outcomes: `morning` was created, `wip/experiment` was refused, and the command exited 1. The server is now in a state nobody asked for: half of a change that was meant to arrive together.
 
 For two unrelated branches that hardly matters. For a release that is a branch plus a tag, or for a pair of branches that only make sense together, it matters a great deal, and the failure is easy to miss because the push did report an error.
 
@@ -186,7 +186,7 @@ e709e20dbeb50d520057bed8fe01bc6bf329bdbd	refs/heads/main
 
 `--atomic` asks the server to treat the whole push as one transaction. The hook still declines `wip/experiment`, but now the other ref is refused too, with a reason of its own: `! [remote rejected] specials -> afternoon (atomic push failure)`. `git ls-remote --heads origin` confirms that `afternoon` was never created.
 
-Two things are worth knowing about it. The transaction happens on the server, so the server has to support it — every modern Git does, over every transport, but an old or unusual host may not, in which case the push simply behaves as it would without the flag. And `--atomic` is about all-or-nothing, not about correctness: it would have made this push leave nothing behind, but it would not have made the refused branch acceptable.
+Two things are worth knowing about it. The transaction happens on the server, so the server has to support it: every modern Git does, over every transport, but an old or unusual host may not, in which case the push simply behaves as it would without the flag. And `--atomic` is about all-or-nothing, not about correctness: it would have made this push leave nothing behind, but it would not have made the refused branch acceptable.
 
 ## Publishing tags
 
@@ -226,7 +226,7 @@ e709e20dbeb50d520057bed8fe01bc6bf329bdbd	refs/tags/v2^{}
 
 Locally there are three tags; the server has only `v1`. `git push --follow-tags origin main` sends `v2` and nothing else, reporting `* [new tag] v2 -> v2`.
 
-Two filters are at work. `--follow-tags` sends **annotated** tags only, and only those reachable from the commits being pushed. `v2` is annotated and sits on the tip of `main`, so it goes. `scratch` is lightweight — one line in `ls-remote`, no tag object — so `--follow-tags` leaves it alone no matter where it points.
+Two filters are at work. `--follow-tags` sends **annotated** tags only, and only those reachable from the commits being pushed. `v2` is annotated and sits on the tip of `main`, so it goes. `scratch` is lightweight (one line in `ls-remote`, no tag object), so `--follow-tags` leaves it alone no matter where it points.
 
 `git push --tags origin` has no such judgement: it pushes every tag in the repository, and here that means `scratch` as well. The server ends up with all four lines for its two annotated tags and one line for the lightweight one.
 
@@ -245,7 +245,7 @@ $ git ls-remote origin 'refs/review/*'
 
 `git push origin specials:refs/review/7` writes a ref the server has no branch for, and the output names it differently: `* [new reference] specials -> refs/review/7`, because the destination is not under `refs/heads/`.
 
-No clone will fetch it by accident — the default fetch refspec covers branches only, which is the point of the review namespace, and the fetch side of this arrangement was the previous lesson. This is the mechanism behind every hosted review system: your push creates a proposal ref, and the server's own rules decide what may be written there.
+No clone will fetch it by accident: the default fetch refspec covers branches only, which is the point of the review namespace, and the fetch side of this arrangement was the previous lesson. This is the mechanism behind every hosted review system: your push creates a proposal ref, and the server's own rules decide what may be written there.
 
 ## Deleting what is on the server
 
@@ -281,9 +281,9 @@ $ git branch -r
 $ git fetch --prune
 ```
 
-Both spellings delete. `git push origin --delete old-sale` says it in words; `git push origin :board` says it as a refspec with an empty source — nothing on the left, so nothing is sent, and the destination is removed. The output line is `- [deleted]` followed by the name, and `git ls-remote --heads origin` is down to `main`.
+Both spellings delete. `git push origin --delete old-sale` says it in words; `git push origin :board` says it as a refspec with an empty source: nothing on the left, so nothing is sent, and the destination is removed. The output line is `- [deleted]` followed by the name, and `git ls-remote --heads origin` is down to `main`.
 
-Then the detail people get wrong. `git branch -r` before the deletions listed `origin/board` and `origin/old-sale`; afterwards both are gone without any pruning, and the `git fetch --prune` prints nothing because there is nothing left to prune. A push that deletes a branch updates this clone's remote-tracking ref at the same time. Every **other** clone still has the old refs and will need the prune from the previous lesson — the clone that did the deleting is the one clone that does not.
+Then the detail people get wrong. `git branch -r` before the deletions listed `origin/board` and `origin/old-sale`; afterwards both are gone without any pruning, and the `git fetch --prune` prints nothing because there is nothing left to prune. A push that deletes a branch updates this clone's remote-tracking ref at the same time. Every **other** clone still has the old refs and will need the prune from the previous lesson. The clone that did the deleting is the one clone that does not.
 
 ```console runnable
 $ git push origin --delete main
@@ -331,7 +331,7 @@ $ git branch -vv
   wip/experiment 412fb2e Try a longer prove
 ```
 
-The server now has the branches that were pushed — `evening`, `morning` and `specials` — plus `main`, a review ref, and all the tags. The clone is unchanged: three local branches, one upstream, nothing merged, nothing rewritten.
+The server now has the branches that were pushed (`evening`, `morning` and `specials`), plus `main`, a review ref, and all the tags. The clone is unchanged: three local branches, one upstream, nothing merged, nothing rewritten.
 
 That asymmetry is the summary of the lesson. A push changes the other end, not this one; what it changes is decided by refspecs you can spell out in full; whether it is allowed is decided by the server; and whether a multi-ref push is all-or-nothing is decided by one flag.
 

@@ -124,7 +124,7 @@ LINE 1: ...region, count(*) as n from sale group by region having n > 1
                                                                   ^
 ```
 
-Repeat the aggregate. It is evaluated once either way — the planner does not compute `count(*)` twice because you wrote it twice — so the repetition costs nothing but typing. If the expression is long enough to be worth naming, wrap the whole query in a subquery or a CTE and filter outside, which [[subqueries-ctes-and-sets]] covers.
+Repeat the aggregate. It is evaluated once either way (the planner does not compute `count(*)` twice because you wrote it twice), so the repetition costs nothing but typing. If the expression is long enough to be worth naming, wrap the whole query in a subquery or a CTE and filter outside, which [[subqueries-ctes-and-sets]] covers.
 
 ## A bare column still has to be grouped
 
@@ -184,7 +184,7 @@ HashAggregate  (cost=1.14..1.18 rows=4 width=13)
         Filter: (region <> 'west'::text)
 ```
 
-The `Filter` is on the **scan**, not on the aggregate — the planner recognised that a predicate on the grouping key can be applied before grouping and moved it there. So the usual claim that `HAVING` is slower for this is false here. The reasons to write `WHERE` anyway are better ones:
+The `Filter` is on the **scan**, not on the aggregate. The planner recognised that a predicate on the grouping key can be applied before grouping and moved it there. So the usual claim that `HAVING` is slower for this is false here. The reasons to write `WHERE` anyway are better ones:
 
 - It says what you mean. "Ignore the west rows" is a statement about rows.
 - Not every engine does the rewrite, and the one that does may stop doing it when the predicate gets complicated.
@@ -267,7 +267,7 @@ The filter stayed on the aggregate in the first, because moving it would have ch
 
 ## HAVING with no GROUP BY
 
-There is still a group — the single implicit one — so the clause is legal and acts as a gate on the whole result:
+There is still a group (the single implicit one) so the clause is legal and acts as a gate on the whole result:
 
 ```console runnable
 $ psql -c "select count(*), sum(amount) from sale having count(*) > 5"
@@ -306,7 +306,7 @@ $ psql -c "select p.path from page p left join visit v on v.page_id = p.id where
 (1 row)
 ```
 
-Both work. The `HAVING` form groups the whole join and then throws away all but one group; the `WHERE` form never builds the groups at all, and `NOT EXISTS` — the form [[joins]] recommends — does not even build the join. Prefer the anti join when the answer is "which parents have no children", and keep `HAVING count(…) = 0` for when you want the count alongside it.
+Both work. The `HAVING` form groups the whole join and then throws away all but one group; the `WHERE` form never builds the groups at all, and `NOT EXISTS` (the form [[joins]] recommends) does not even build the join. Prefer the anti join when the answer is "which parents have no children", and keep `HAVING count(…) = 0` for when you want the count alongside it.
 
 ## What it is really for
 
@@ -328,7 +328,7 @@ $ psql -c "select region, rep, count(*) from sale group by region, rep having co
 (1 row)
 ```
 
-One rep appears three times overall, and exactly one region-and-rep pair appears more than once. Run this against the columns you are about to declare unique and you find out, before the constraint does, whether the data will let you — [[constraints]] is where that declaration goes.
+One rep appears three times overall, and exactly one region-and-rep pair appears more than once. Run this against the columns you are about to declare unique and you find out, before the constraint does, whether the data will let you. [[constraints]] is where that declaration goes.
 
 And groups with more than one of something:
 
@@ -341,7 +341,7 @@ $ psql -c "select region, count(distinct rep) from sale group by region having c
 (2 rows)
 ```
 
-South has three sales by `cy`, `ana` and nobody recorded, so two distinct reps — the null not being counted, exactly as the counting lesson of this module described.
+South has three sales by `cy`, `ana` and nobody recorded, so two distinct reps, the null not being counted, exactly as the counting lesson of this module described.
 
 ```quiz
 id: hv-what-it-filters

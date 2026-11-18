@@ -1,7 +1,7 @@
 ---
 id: readonly-and-static
 title: "readonly and static"
-summary: "Two modifiers shape *where* and *when* a class member lives. `readonly` marks a field that may be set once — in its initializer or the constructor — and never reassigned afterward, so `TS2540` catches a later write at compile time. `static` moves a member off the instances and onto the class itself: one shared copy that every instance sees, reached through the class name rather than through `this`. This lesson marks fields `readonly`, builds a shared counter and a helper with `static`, and shows the `TS2576` error you get for reaching a static member through an instance by mistake."
+summary: "Two modifiers shape *where* and *when* a class member lives. `readonly` marks a field that may be set once (in its initializer or the constructor) and never reassigned afterward, so `TS2540` catches a later write at compile time. `static` moves a member off the instances and onto the class itself: one shared copy that every instance sees, reached through the class name rather than through `this`. This lesson marks fields `readonly`, builds a shared counter and a helper with `static`, and shows the `TS2576` error you get for reaching a static member through an instance by mistake."
 minutes: 22
 objectives:
   - "Mark a field `readonly` and set it in the constructor"
@@ -20,7 +20,7 @@ sources:
 
 ## readonly: set once, then frozen
 
-A `readonly` field can be assigned in exactly two places — its declaration line, or the constructor — and nowhere else. After the instance is built, the field is fixed, and any later assignment is a compile error. It is the class-field version of writing a value you never mean to change:
+A `readonly` field can be assigned in exactly two places (its declaration line, or the constructor) and nowhere else. After the instance is built, the field is fixed, and any later assignment is a compile error. It is the class-field version of writing a value you never mean to change:
 
 ```console runnable
 $ mkdir -p ~/lab/classes/readonly-and-static
@@ -39,9 +39,9 @@ $ tsc --noEmit config.ts
 config.ts(5,3): error TS2540: Cannot assign to 'url' because it is a read-only property.
 ```
 
-`TS2540` is the `readonly` wall. The field was given its value on the declaration line, and `c.url = "other"` outside the class tries to change it, which the compiler forbids. Like the visibility modifiers in the access-modifiers lesson, `readonly` is compile-time only — it is erased from the emitted JavaScript, so it protects you while you write, not at runtime. The frozen-at-the-type-level version of this idea, `as const`, lives in [[type-guards-and-assertions]]; `readonly` is its field-on-a-class counterpart.
+`TS2540` is the `readonly` wall. The field was given its value on the declaration line, and `c.url = "other"` outside the class tries to change it, which the compiler forbids. Like the visibility modifiers in the access-modifiers lesson, `readonly` is compile-time only: it is erased from the emitted JavaScript, so it protects you while you write, not at runtime. The frozen-at-the-type-level version of this idea, `as const`, lives in [[type-guards-and-assertions]]; `readonly` is its field-on-a-class counterpart.
 
-The useful case is a field set from a constructor argument and then fixed for the object's life — an id, a created-at timestamp, a configuration passed in once:
+The useful case is a field set from a constructor argument and then fixed for the object's life (an id, a created-at timestamp, a configuration passed in once):
 
 ```console runnable
 $ cat > user.ts <<'EOF'
@@ -61,13 +61,13 @@ $ node user.ts
 7
 ```
 
-Assigning `this.id = id` inside the constructor is allowed — the constructor is one of the two sanctioned places. After that, `u.id` can be read anywhere but written nowhere. The file compiles clean and prints `7`.
+Assigning `this.id = id` inside the constructor is allowed: the constructor is one of the two sanctioned places. After that, `u.id` can be read anywhere but written nowhere. The file compiles clean and prints `7`.
 
 ```quiz
 id: rs-readonly-where
 question: "Where may a `readonly` field be assigned?"
 options:
-  - text: "In its initializer or in the constructor — nowhere else"
+  - text: "In its initializer or in the constructor: nowhere else"
     correct: true
   - "Anywhere, as long as the value is the same"
   - "Only in its initializer, never in the constructor"
@@ -77,9 +77,9 @@ explain: "A `readonly` field accepts an assignment on its declaration line or in
 
 ## static: one copy on the class
 
-Every field and method you have seen so far belongs to the **instances** — each `new` object gets its own. A `static` member is the opposite: it belongs to the **class itself**. There is one copy, shared by everything, and you reach it through the class name. Use it for state that is common to all instances, or for helpers that do not need an instance at all.
+Every field and method you have seen so far belongs to the **instances**: each `new` object gets its own. A `static` member is the opposite: it belongs to the **class itself**. There is one copy, shared by everything, and you reach it through the class name. Use it for state that is common to all instances, or for helpers that do not need an instance at all.
 
-A shared counter is the classic example — give every instance a unique id by bumping one static field:
+A shared counter is the classic example. Give every instance a unique id by bumping one static field:
 
 ```console runnable
 $ cat > widget.ts <<'EOF'
@@ -102,9 +102,9 @@ $ node widget.ts
 2
 ```
 
-`Widget.count` is one value shared across every `Widget`. The constructor reads and bumps it through the class name — `Widget.count`, never `this.count`, because the counter is not on the instance. Each instance copies the new total into its own `readonly id`. After two `new Widget()` calls, `a.id` is `1`, `b.id` is `2`, and `Widget.count` is `2`. The ids are per-instance and frozen; the count is per-class and shared.
+`Widget.count` is one value shared across every `Widget`. The constructor reads and bumps it through the class name: `Widget.count`, never `this.count`, because the counter is not on the instance. Each instance copies the new total into its own `readonly id`. After two `new Widget()` calls, `a.id` is `1`, `b.id` is `2`, and `Widget.count` is `2`. The ids are per-instance and frozen; the count is per-class and shared.
 
-`static` also suits a pure helper and a shared constant — things that belong to the concept the class represents but need no particular instance:
+`static` also suits a pure helper and a shared constant, things that belong to the concept the class represents but need no particular instance:
 
 ```console runnable
 $ cat > mathhelp.ts <<'EOF'
@@ -123,11 +123,11 @@ $ node mathhelp.ts
 12.56636
 ```
 
-`MathHelp.PI` is a `static readonly` — shared and fixed, combining both modifiers. `MathHelp.area` is a `static` method you call without ever writing `new MathHelp()`. Both are reached on the class. You never make an instance, because there is nothing instance-specific here; the class is just a namespace for the constant and the helper.
+`MathHelp.PI` is a `static readonly`: shared and fixed, combining both modifiers. `MathHelp.area` is a `static` method you call without ever writing `new MathHelp()`. Both are reached on the class. You never make an instance, because there is nothing instance-specific here; the class is just a namespace for the constant and the helper.
 
 ## Reaching a static through an instance
 
-Because a static member lives on the class and not on instances, reaching it through an instance is an error — and the compiler's message points you straight at the fix:
+Because a static member lives on the class and not on instances, reaching it through an instance is an error, and the compiler's message points you straight at the fix:
 
 ```console runnable
 $ cat > wrong.ts <<'EOF'
@@ -142,7 +142,7 @@ $ tsc --noEmit wrong.ts
 wrong.ts(5,15): error TS2576: Property 'PI' does not exist on type 'Circle'. Did you mean to access the static member 'Circle.PI' instead?
 ```
 
-`TS2576` — `PI` is not on a `Circle` instance; it is on the `Circle` class. The instance `c` simply does not have it, and the compiler even suggests `Circle.PI`. Keep the rule straight: instance members through `this` or an object, static members through the class name.
+`TS2576`: `PI` is not on a `Circle` instance; it is on the `Circle` class. The instance `c` simply does not have it, and the compiler even suggests `Circle.PI`. Keep the rule straight: instance members through `this` or an object, static members through the class name.
 
 ```quiz
 id: rs-static-access
@@ -160,7 +160,7 @@ explain: "A static member belongs to the class, so you reach it as `ClassName.PI
 - **Reassigning a `readonly` field after construction.** It accepts a value only in its initializer or the constructor; a later write is `TS2540`.
 - **Trusting `readonly` at runtime.** Like the visibility keywords, it is erased on compile. It guards your code while you write, not the running JavaScript.
 - **Reading a static member off an instance.** `instance.staticThing` is `TS2576`. Static members live on the class: use `ClassName.staticThing`.
-- **Using `this` for a static member inside a static method.** In a `static` method `this` is the class, so `this.PI` can work, but `ClassName.PI` is clearer and always correct — reach shared state through the class name.
+- **Using `this` for a static member inside a static method.** In a `static` method `this` is the class, so `this.PI` can work, but `ClassName.PI` is clearer and always correct. Reach shared state through the class name.
 ```
 
 ## Practice
@@ -218,7 +218,7 @@ goal: |
 setup: |
   mkdir -p /home/learner/lab/classes/readonly-and-static
 hints:
-  - 'Set `this.title` in the constructor — that assignment is allowed.'
+  - 'Set `this.title` in the constructor: that assignment is allowed.'
   - 'The later `doc.title = "final"` is the one the wall blocks.'
   - 'Grep the compiler output for `TS2540`.'
 checks:

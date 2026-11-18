@@ -440,7 +440,7 @@ explain: "Copy out the `Copy` value you need, and the borrow ends in the same st
 id: two-phase-borrows
 question: "`v.push(v.len())` compiles and `Vec::push(&mut v, v.len())` does not. What is the difference?"
 options:
-  - text: "The method call's `&mut self` is a two-phase borrow — reserved while the argument reads `v`, activated only when `push` is called — and an `&mut` written in the source is never two-phase"
+  - text: "The method call's `&mut self` is a two-phase borrow (reserved while the argument reads `v`, activated only when `push` is called) and an `&mut` written in the source is never two-phase"
     correct: true
   - text: "`Vec::push` takes its arguments in the other order, so the borrow starts earlier"
     correct: false
@@ -448,7 +448,7 @@ options:
     correct: false
   - text: "Nothing: the second form compiles too, with a warning"
     correct: false
-explain: "The reservation phase allows reading only. `v.push(v.pop().unwrap() * 10)` is E0499 for that reason — the argument wants `v` mutably, and two mutable borrows cannot overlap however they were written."
+explain: "The reservation phase allows reading only. `v.push(v.pop().unwrap() * 10)` is E0499 for that reason. The argument wants `v` mutably, and two mutable borrows cannot overlap however they were written."
 ```
 
 ```command

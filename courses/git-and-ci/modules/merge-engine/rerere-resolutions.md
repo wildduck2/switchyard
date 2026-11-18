@@ -1,7 +1,7 @@
 ---
 id: rerere-resolutions
 title: Reusing conflict resolutions
-summary: "rerere is a tape recorder for conflict resolutions. With rerere.enabled on, every conflict Git hands you is saved as a preimage, and the way you resolved it is saved as a postimage. The next time the same conflict appears — the same text, in any branch, in a merge or a rebase — Git replays your resolution instead of asking again. git rerere status, remaining and diff show what it is holding, and git rerere forget throws away a resolution you got wrong."
+summary: "rerere is a tape recorder for conflict resolutions. With rerere.enabled on, every conflict Git hands you is saved as a preimage, and the way you resolved it is saved as a postimage. The next time the same conflict appears (the same text, in any branch, in a merge or a rebase), Git replays your resolution instead of asking again. git rerere status, remaining and diff show what it is holding, and git rerere forget throws away a resolution you got wrong."
 minutes: 45
 objectives:
   - "Turn on rerere.enabled and recognise the lines it adds to a merge"
@@ -26,7 +26,7 @@ resources:
 
 Some conflicts you resolve once. Others you resolve every week: a long-lived branch that keeps being rebased onto a moving trunk, a release branch that keeps taking the same cherry-picks from [[branches-and-merging]], a pair of teams who keep editing the same table. Each time, the conflict is the same text and the resolution is the same edit, and you do it again by hand.
 
-`rerere` — **re**use **re**corded **re**solution — is Git's answer. It is off by default, it is per-repository or global, and it records nothing about your history: it is a side cache keyed by the conflict's own text.
+`rerere` (**re**use **re**corded **re**solution) is Git's answer. It is off by default, it is per-repository or global, and it records nothing about your history: it is a side cache keyed by the conflict's own text.
 
 ```console runnable
 $ mkdir -p ~/lab/merge-engine/rerere
@@ -96,11 +96,11 @@ $ git rerere diff
 +>>>>>>> night-rota
 ```
 
-`git config get rerere.enabled` prints nothing and exits 1, so it is off; `git config set --local rerere.enabled true` turns it on for this repository. The very next merge says something new: **`Recorded preimage for 'rota.md'`**. A directory has appeared under `.git/rr-cache`, named with a hash of the conflict, holding one file called `preimage` — the conflicted file as Git produced it, with the markers but without the branch names in them, because the names are not part of what makes the conflict the same conflict.
+`git config get rerere.enabled` prints nothing and exits 1, so it is off; `git config set --local rerere.enabled true` turns it on for this repository. The very next merge says something new: **`Recorded preimage for 'rota.md'`**. A directory has appeared under `.git/rr-cache`, named with a hash of the conflict, holding one file called `preimage`: the conflicted file as Git produced it, with the markers but without the branch names in them, because the names are not part of what makes the conflict the same conflict.
 
 `git rerere status` lists the paths whose conflict has been recorded and is still waiting for you. `git rerere remaining` lists the paths you still have to deal with. Right now both say `rota.md`; they come apart later.
 
-`git rerere diff` is the useful one: it shows the difference between the preimage and the file as it stands — what you have done to the conflict so far. Before you touch anything, that is just the markers getting their labels back.
+`git rerere diff` is the useful one: it shows the difference between the preimage and the file as it stands, what you have done to the conflict so far. Before you touch anything, that is just the markers getting their labels back.
 
 ## Recording a resolution
 
@@ -154,7 +154,7 @@ $ git log --oneline --graph -3
 
 Resolving the file by hand changes what `git rerere diff` says: now it is the markers coming out and one line going in, which is a readable statement of the resolution.
 
-The resolution is recorded when the merge is **committed**, not when the file is staged: `git merge --continue` prints `Recorded resolution for 'rota.md'.` and a `postimage` file appears beside the preimage. The two files are the whole memory — this conflict, that answer — and `cat` on them shows exactly that.
+The resolution is recorded when the merge is **committed**, not when the file is staged: `git merge --continue` prints `Recorded resolution for 'rota.md'.` and a `postimage` file appears beside the preimage. The two files are the whole memory (this conflict, that answer) and `cat` on them shows exactly that.
 
 Nothing about this is in the commit. `.git/rr-cache` sits beside the objects and refs that [[git-internals]] takes apart, local to the clone; it is not pushed, not fetched, and not in any tree.
 
@@ -212,7 +212,7 @@ $ GIT_AUTHOR_DATE='2026-09-23T08:00:00+00:00' GIT_COMMITTER_DATE='2026-09-23T08:
 [main 6b32c46] Merge branch 'night-rota'
 ```
 
-The second merge still conflicts — the branches have not changed — but the line is different: **`Resolved 'rota.md' using previous resolution.`** The working tree file already holds the answer from last time.
+The second merge still conflicts (the branches have not changed) but the line is different: **`Resolved 'rota.md' using previous resolution.`** The working tree file already holds the answer from last time.
 
 Now the two commands come apart. `git status --short` still says `UU` and `git ls-files -u` still lists three stages, because rerere wrote the file but did not stage it. `git rerere status` is empty, because there is no recorded conflict waiting for an answer. `git rerere remaining` is also empty, which is the one to use in a script: it means "nothing here needs a human". `git diff` shows the combined diff of the replayed resolution, which is your chance to check it before `git add`.
 
@@ -268,7 +268,7 @@ $ GIT_AUTHOR_DATE='2026-09-24T08:00:00+00:00' GIT_COMMITTER_DATE='2026-09-24T08:
 
 `late-rota` is a different branch, made from the root with its own commit, and it has never been merged before. The conflict it raises against `main` is the same text as the one before, so `find .git/rr-cache -type d` still shows **one** entry and the merge says `Resolved 'rota.md' using previous resolution.`
 
-That is the whole design. rerere does not remember which branches conflicted, or when. It hashes the conflicted file — markers, context and all — and looks that up. The same disagreement in a different branch, a rebase, a cherry-pick or a revert all hit the same entry, which is exactly why it pays off on a branch that is rebased every day.
+That is the whole design. rerere does not remember which branches conflicted, or when. It hashes the conflicted file (markers, context and all) and looks that up. The same disagreement in a different branch, a rebase, a cherry-pick or a revert all hit the same entry, which is exactly why it pays off on a branch that is rebased every day.
 
 ## Forgetting a resolution you regret
 
@@ -327,7 +327,7 @@ Tuesday: Day Baker
 Wednesday: Day Baker, Night Baker from nine
 ```
 
-`git rerere forget rota.md` drops the recorded resolution for the conflict at that path: `Forgot resolution for 'rota.md'`, and `Updated preimage` because it re-records the conflict as unresolved. Note what it does **not** do: the working tree still holds the resolution it just forgot. `git checkout --merge rota.md` is the other half — it recreates the conflict from the index stages, markers and all, so you can answer again from a blank page.
+`git rerere forget rota.md` drops the recorded resolution for the conflict at that path: `Forgot resolution for 'rota.md'`, and `Updated preimage` because it re-records the conflict as unresolved. Note what it does **not** do: the working tree still holds the resolution it just forgot. `git checkout --merge rota.md` is the other half. It recreates the conflict from the index stages, markers and all, so you can answer again from a blank page.
 
 `git rerere status` lists the path once more, the new answer is written and staged, and committing records it. The postimage now holds the new text, and every later merge with this conflict gets the new answer.
 
@@ -364,7 +364,7 @@ $ git log --oneline -1
 6c826f3 Merge branch 'late-rota'
 ```
 
-With `rerere.autoUpdate` on, a replayed resolution is staged for you: the line becomes `Staged 'rota.md' using previous resolution.`, `git status --short` says `M` rather than `UU`, and `git ls-files -u` is empty. The merge still stops — it still says `Automatic merge failed` and still waits for you to commit — but there is nothing left to do except look and commit.
+With `rerere.autoUpdate` on, a replayed resolution is staged for you: the line becomes `Staged 'rota.md' using previous resolution.`, `git status --short` says `M` rather than `UU`, and `git ls-files -u` is empty. The merge still stops: it still says `Automatic merge failed` and still waits for you to commit, but there is nothing left to do except look and commit.
 
 It is a real convenience and a real risk. The resolution you are about to commit was decided by a past version of you, against code that has since changed, and with autoUpdate on there is no `UU` line to make you look at it. The middle road many people take is to leave `autoUpdate` off and run `git rerere remaining` to see whether anything is actually left.
 
@@ -392,7 +392,7 @@ rerere.autoupdate=true
 $ git status --short
 ```
 
-Three files per conflict, once one has been replayed: `preimage` is the conflict, `postimage` is your answer, and `thisimage` is the working copy of the current attempt. `git rerere gc` prunes the cache — resolutions that have been used expire after 60 days and unresolved preimages after 15, which `gc.rerereResolved` and `gc.rerereUnresolved` change. Nothing is pruned here, because nothing is old.
+Three files per conflict, once one has been replayed: `preimage` is the conflict, `postimage` is your answer, and `thisimage` is the working copy of the current attempt. `git rerere gc` prunes the cache. Resolutions that have been used expire after 60 days and unresolved preimages after 15, which `gc.rerereResolved` and `gc.rerereUnresolved` change. Nothing is pruned here, because nothing is old.
 
 `git config list --local` shows both settings in the repository's config, lowercased, as Git stores them. Turning rerere on globally is the usual choice once you trust it:
 
@@ -402,7 +402,7 @@ git config set --global rerere.enabled true
 
 ## What to remember
 
-`rerere.enabled true` makes Git record every conflict it hands you as a preimage under `.git/rr-cache`, and the resolution you commit as a postimage. The key is the text of the conflict, so the same disagreement is recognised in any branch and in any operation — merge, rebase, cherry-pick, revert. A replay says `Resolved … using previous resolution` and leaves the path unmerged unless `rerere.autoUpdate` is on, in which case it says `Staged …`. `git rerere status` shows conflicts waiting for an answer, `git rerere remaining` shows paths that still need a human, and `git rerere diff` shows what you have done to the conflict so far. A wrong resolution is dropped with `git rerere forget <path>` while the merge is still in progress, followed by `git checkout --merge <path>` to get the markers back. None of it is pushed: the cache is yours alone.
+`rerere.enabled true` makes Git record every conflict it hands you as a preimage under `.git/rr-cache`, and the resolution you commit as a postimage. The key is the text of the conflict, so the same disagreement is recognised in any branch and in any operation: merge, rebase, cherry-pick, revert. A replay says `Resolved … using previous resolution` and leaves the path unmerged unless `rerere.autoUpdate` is on, in which case it says `Staged …`. `git rerere status` shows conflicts waiting for an answer, `git rerere remaining` shows paths that still need a human, and `git rerere diff` shows what you have done to the conflict so far. A wrong resolution is dropped with `git rerere forget <path>` while the merge is still in progress, followed by `git checkout --merge <path>` to get the markers back. None of it is pushed: the cache is yours alone.
 
 ```quiz
 id: rerere-when-recorded
@@ -413,7 +413,7 @@ options:
   - "As soon as you save the file without markers"
   - "When you run git add on the resolved path"
   - "When the next merge raises the same conflict"
-explain: "Staging is not enough — the commit is what prints `Recorded resolution` and writes the postimage. Abandon the merge after staging and nothing is remembered."
+explain: "Staging is not enough. The commit is what prints `Recorded resolution` and writes the postimage. Abandon the merge after staging and nothing is remembered."
 ```
 
 ```quiz
@@ -432,11 +432,11 @@ explain: "The cache directory is named after a hash of the conflicted file, with
 id: rerere-after-replay
 question: "A merge printed `Resolved 'rota.md' using previous resolution.` What does git status show for that path?"
 options:
-  - text: "UU — the file holds the resolution but is still unmerged"
+  - text: "UU: the file holds the resolution but is still unmerged"
     correct: true
   - "Nothing: the path is resolved and staged"
-  - "M — staged, as if you had run git add"
-  - "AA — both sides added it"
+  - "M: staged, as if you had run git add"
+  - "AA: both sides added it"
 explain: "rerere writes the working tree file and stops. Staging it is your job, unless rerere.autoUpdate is on, in which case the line says `Staged` and the status is `M`."
 ```
 
@@ -444,7 +444,7 @@ explain: "rerere writes the working tree file and stops. Staging it is your job,
 id: rerere-forget-leftover
 question: "You run git rerere forget rota.md in the middle of a merge. What is in the working tree afterwards?"
 options:
-  - text: "The resolution that was just forgotten — use git checkout --merge to get the conflict back"
+  - text: "The resolution that was just forgotten: use git checkout --merge to get the conflict back"
     correct: true
   - "The conflict, with markers, recreated automatically"
   - "The merge base's version of the file"
@@ -460,7 +460,7 @@ goal: |
 
   Turn rerere on **for this repository only**, merge `night-rota`, resolve `rota.md` so that Wednesday reads `Wednesday: Day Baker and Night Baker`, and commit the merge.
 
-  Then undo the merge with `git reset --hard HEAD~1` and run exactly the same merge again, saving everything it prints — both streams — into `reused.txt`. Finish that merge too.
+  Then undo the merge with `git reset --hard HEAD~1` and run exactly the same merge again, saving everything it prints (both streams) into `reused.txt`. Finish that merge too.
 
   You should end on one merge commit, with the rota resolved and `reused.txt` showing that Git did the work the second time.
 setup: |

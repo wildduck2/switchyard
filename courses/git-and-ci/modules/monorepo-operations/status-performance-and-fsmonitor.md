@@ -95,10 +95,10 @@ The first two lines are headers, which is why they start with `#`: the commit HE
 
 Then one line per path:
 
-- `1` means an ordinary changed entry — `2` would be a rename or copy, `u` an unmerged path, `?` untracked and `!` ignored.
+- `1` means an ordinary changed entry: `2` would be a rename or copy, `u` an unmerged path, `?` untracked and `!` ignored.
 - `M.` and `.M` are the two status letters, staged first and unstaged second, in the same order as the short format. `M.` is staged and nothing else; `.M` is modified and not staged.
 - `N...` is the submodule field: `N` for not a submodule.
-- Then three file modes — HEAD, index, working tree — and two object names: the one in HEAD and the one in the index. The working tree's content has not been hashed, which is why there are three modes and only two hashes.
+- Then three file modes (HEAD, index, working tree) and two object names: the one in HEAD and the one in the index. The working tree's content has not been hashed, which is why there are three modes and only two hashes.
 - Then the path.
 
 Put the lab back the way it was before measuring anything.
@@ -154,7 +154,7 @@ d0 | main                     | region_leave | r1  |  0.002779 |  0.000398 | sta
 
 Three of them matter here: `preload` reads the index and stats the tracked files, in parallel; `refresh` checks the ones that looked suspicious; and inside `untracked` the `read_directory` region walks the working tree looking for files Git does not know about.
 
-Between the regions sit **data** events — the counters.
+Between the regions sit **data** events: the counters.
 
 ```console runnable
 $ grep -E "sum_lstat|read_directo|count/untracked" ../trace-cold.txt | sed -e "s/.*| //"
@@ -179,7 +179,7 @@ $ git update-index --test-untracked-cache
 Testing mtime in '/home/learner/lab/monorepo-operations/status/big' ...... OK
 ```
 
-Six dots, one per check. On a filesystem that updates a directory's mtime when a file is created or deleted — which is most of them, and this one — the answer is OK, and the cache is safe to use.
+Six dots, one per check. On a filesystem that updates a directory's mtime when a file is created or deleted (which is most of them, and this one) the answer is OK, and the cache is safe to use.
 
 ```console runnable
 $ git update-index --untracked-cache
@@ -204,7 +204,7 @@ $ grep -E "read_directo" ../trace-warm.txt | sed -e "s/.*| //"
 
 The first two runs populate the cache; the third shows what it bought. `paths-visited` falls from 3044 to 44, and the new counters say why: of forty-one directories visited, Git opened **one**. The rest answered from their recorded mtimes.
 
-The cache will not trust a directory whose mtime is too close to the timestamp of the index it was recorded against — the same racy-timestamp caution Git uses for files — so in a tree that was created seconds ago the first few runs can still open everything. The numbers above come from a repository that has been sitting still while the earlier blocks of this lesson ran.
+The cache will not trust a directory whose mtime is too close to the timestamp of the index it was recorded against (the same racy-timestamp caution Git uses for files), so in a tree that was created seconds ago the first few runs can still open everything. The numbers above come from a repository that has been sitting still while the earlier blocks of this lesson ran.
 
 ## Watching it invalidate
 
@@ -228,7 +228,7 @@ count/untracked:1
 $ rm dir07/scratch.md
 ```
 
-Writing one file in `dir07` changed that directory's mtime. The counters report `directory-invalidation:2` and `opendir:2` — the directory that changed and the root above it — and `count/untracked:1`, the file we just made. Nothing else was read.
+Writing one file in `dir07` changed that directory's mtime. The counters report `directory-invalidation:2` and `opendir:2` (the directory that changed and the root above it) and `count/untracked:1`, the file we just made. Nothing else was read.
 
 ## Two ways to turn it on
 
@@ -263,7 +263,7 @@ With the extension removed, the walk is back to 3044 paths. Setting `core.untrac
 
 ## A monitor Git cannot run here
 
-The untracked cache saves the directory walk. The other half — the `lstat` per tracked file — needs something watching the filesystem and telling Git which files changed. Git ships such a thing.
+The untracked cache saves the directory walk. The other half, the `lstat` per tracked file, needs something watching the filesystem and telling Git which files changed. Git ships such a thing.
 
 ```console runnable
 $ git fsmonitor--daemon status
@@ -288,7 +288,7 @@ $ git config unset core.fsmonitor
 
 `git fsmonitor--daemon` is built for Windows and macOS. On this Linux container it refuses, and it is the daemon refusing, not the repository being wrong.
 
-Setting `core.fsmonitor=true` — the setting that asks for the built-in daemon — is accepted without complaint, and then does nothing at all: two lines in the trace, both of them Git applying an empty result. No daemon was started and no query was made. This is the thing to check when a setting that should have helped did not: the trace says whether the work happened, and the configuration only says whether it was asked for.
+Setting `core.fsmonitor=true` (the setting that asks for the built-in daemon) is accepted without complaint, and then does nothing at all: two lines in the trace, both of them Git applying an empty result. No daemon was started and no query was made. This is the thing to check when a setting that should have helped did not: the trace says whether the work happened, and the configuration only says whether it was asked for.
 
 ## A monitor you provide yourself
 
@@ -326,9 +326,9 @@ $ git status --short --branch
 ## main
 ```
 
-Git ran the hook as a child process, passing the protocol version and the token the hook returned last time, and read a thirteen-byte answer. Our hook answers with a slash, which means *assume everything changed*, so `apply_count:0` — nothing could be marked clean — and status did its usual work.
+Git ran the hook as a child process, passing the protocol version and the token the hook returned last time, and read a thirteen-byte answer. Our hook answers with a slash, which means *assume everything changed*, so `apply_count:0` (nothing could be marked clean) and status did its usual work.
 
-That is not a speed-up; it is a wiring diagram. A real monitor — watchman, or Git's daemon on a platform that has one — answers with the handful of paths that actually changed, and Git marks every other index entry as clean without stating it.
+That is not a speed-up; it is a wiring diagram. A real monitor (watchman, or Git's daemon on a platform that has one) answers with the handful of paths that actually changed, and Git marks every other index entry as clean without stating it.
 
 ```console runnable
 $ git config unset core.fsmonitor
@@ -415,7 +415,7 @@ title: Measure a status
 goal: |
   Work in `~/lab/monorepo-operations/st-trace/big`.
 
-  Collect a brief Trace2 performance trace of one `git status --porcelain=v2` into `trace.txt` in the lab folder, and write the number of paths the directory walk visited — the number alone, nothing else — into `visited.txt` beside it.
+  Collect a brief Trace2 performance trace of one `git status --porcelain=v2` into `trace.txt` in the lab folder, and write the number of paths the directory walk visited (the number alone, nothing else) into `visited.txt` beside it.
 hints:
   - '`GIT_TRACE2_PERF=1 GIT_TRACE2_PERF_BRIEF=1 git status ... 2>../trace.txt >/dev/null` puts the trace in a file and throws the status output away.'
   - 'The counter is on the line containing `paths-visited`.'
@@ -449,7 +449,7 @@ title: Make the walk cheap
 goal: |
   Work in `~/lab/monorepo-operations/st-cache/big`.
 
-  Turn the untracked cache on with the configuration setting, warm it by running `git status` twice, then trace a third `git status --porcelain=v2` into `trace.txt` in the lab folder and write the `opendir` count — the number alone — into `opendir.txt` beside it.
+  Turn the untracked cache on with the configuration setting, warm it by running `git status` twice, then trace a third `git status --porcelain=v2` into `trace.txt` in the lab folder and write the `opendir` count (the number alone) into `opendir.txt` beside it.
 hints:
   - '`git config set core.untrackedCache true` is the setting; the first status after it builds the cache.'
   - 'Run status twice before the traced one, or the trace measures the building rather than the using.'
@@ -491,7 +491,7 @@ goal: |
   Install the hook as `.git/hooks/fsmonitor-all`, point `core.fsmonitor` at it, and prove Git ran it by tracing one `git status --porcelain=v2` into `trace.txt` in the lab folder.
 hints:
   - 'Copy the hook in and keep it executable; `cp` preserves the mode.'
-  - '`core.fsmonitor` takes a path here, not `true` — `true` asks for the built-in daemon, which this platform does not have.'
+  - '`core.fsmonitor` takes a path here, not `true`: `true` asks for the built-in daemon, which this platform does not have.'
   - 'The trace proves it: look for the child process Git started.'
 checks:
   - name: The hook is installed and runnable
@@ -529,20 +529,20 @@ options:
   - text: "Unchanged; the line is reporting a mode change"
   - text: "Untracked, with the modes left over from a previous commit"
 explain: |
-  The two letters are staged first, unstaged second: `.M` is a clean index and a dirty working tree. That is also why the two object names match — they are the HEAD and index versions, which nothing has touched. The working tree's content has no object name in the line because Git has not hashed it, which is the other reason there are three modes and two hashes.
+  The two letters are staged first, unstaged second: `.M` is a clean index and a dirty working tree. That is also why the two object names match: they are the HEAD and index versions, which nothing has touched. The working tree's content has no object name in the line because Git has not hashed it, which is the other reason there are three modes and two hashes.
 ```
 
 ```quiz
 id: status-trace-counters
 question: "You want to know whether a setting made `git status` cheaper on a repository where the whole command takes four milliseconds. What is the measurement?"
 options:
-  - text: "The Trace2 counters — `sum_lstat`, `paths-visited`, `opendir` — before and after"
+  - text: "The Trace2 counters (`sum_lstat`, `paths-visited`, `opendir`) before and after"
     correct: true
   - text: "The wall clock, averaged over ten runs"
   - text: "The size of the index before and after"
   - text: "`git count-objects -v`, which reports the scan cost"
 explain: |
-  At that scale the clock measures the machine's mood, not the change: the variation between runs is larger than the difference you are looking for. The counters are deterministic — a stat per tracked file, a path per entry visited, an `opendir` per directory actually read — and they move only when Git really does less work.
+  At that scale the clock measures the machine's mood, not the change: the variation between runs is larger than the difference you are looking for. The counters are deterministic (a stat per tracked file, a path per entry visited, an `opendir` per directory actually read) and they move only when Git really does less work.
 ```
 
 ```quiz
@@ -555,7 +555,7 @@ options:
   - text: "Their filesystem failed `--test-untracked-cache`"
   - text: "The extension is in the clone, but their Git is too old to read it"
 explain: |
-  Nothing about the untracked cache travels with a clone: the index is built locally, and an index extension is part of it. `core.untrackedCache=true` is a configuration setting, and configuration is not cloned either — but it is the thing to put in a setup script, because it re-creates the extension every time the index is written.
+  Nothing about the untracked cache travels with a clone: the index is built locally, and an index extension is part of it. `core.untrackedCache=true` is a configuration setting, and configuration is not cloned either, but it is the thing to put in a setup script, because it re-creates the extension every time the index is written.
 ```
 
 ```quiz
@@ -568,5 +568,5 @@ options:
   - text: "Git falls back to the `fsmonitor-watchman` hook if one is installed"
   - text: "`git status` refuses to run until the setting is removed"
 explain: |
-  Accepting a setting is not the same as acting on it, which is exactly why the trace is worth reading: `core.fsmonitor=true` asks for the built-in daemon, and where there is no daemon there is nothing to ask. On such a platform the working option is the hook form — `core.fsmonitor` set to the path of a script that speaks the query protocol.
+  Accepting a setting is not the same as acting on it, which is exactly why the trace is worth reading: `core.fsmonitor=true` asks for the built-in daemon, and where there is no daemon there is nothing to ask. On such a platform the working option is the hook form: `core.fsmonitor` set to the path of a script that speaks the query protocol.
 ```

@@ -2,19 +2,19 @@ id: declaration-merging-and-augmentation-exam
 title: "Exam: [[declaration-merging-and-augmentation]]"
 intro: |
   Six lessons on extending types that already exist rather than writing new
-  ones. Interface merging — two interface declarations of the same name
+  ones. Interface merging: two interface declarations of the same name
   combine into one type with every member, the mechanism the standard library
   uses to assemble `Window` and `Array`, and the reason a public type you want
   others to extend should be an `interface` and not a closed `type` alias.
-  Namespace and value merging — a namespace joined to a function, class, or
+  Namespace and value merging: a namespace joined to a function, class, or
   enum of the same name, so its exported members hang off the value, with the
   catch that a namespace emits runtime code and so needs `tsx` rather than
-  Node's bare type-stripping. Module augmentation — `declare module "./path"`
+  Node's bare type-stripping. Module augmentation: `declare module "./path"`
   reopening another module's types, the two halves it takes (the type and the
   matching `prototype` assignment), and the side-effect import that loads them.
-  Global augmentation — `declare global` reaching the global scope to add a
+  Global augmentation: `declare global` reaching the global scope to add a
   method to a built-in or a typed variable to `globalThis`, inside a module or
-  else `TS2669`. The pitfalls — the silent accidental merge, the conflicting
+  else `TS2669`. The pitfalls: the silent accidental merge, the conflicting
   `TS2717`, the interface-versus-alias `TS2300`. And the judgement for when to
   augment at all: extend a type you do not own, keep the change optional, and
   prefer a wrapper or an upstream fix when those fit better.
@@ -30,7 +30,7 @@ questions:
   - id: e-dm-merge-basic
     question: "You declare `interface Box { width: number }` and, elsewhere in the same compilation, `interface Box { height: number }`. What is the type `Box`?"
     options:
-      - text: "One interface with both `width` and `height` — the declarations merge"
+      - text: "One interface with both `width` and `height`: the declarations merge"
         correct: true
       - "An error; an interface cannot be declared twice"
       - "`{ width: number }`; the first declaration wins"
@@ -39,7 +39,7 @@ questions:
   - id: e-dm-alias-collide
     question: "What happens if you declare `type Box` twice in the same scope?"
     options:
-      - text: "`TS2300: Duplicate identifier` — a type alias is closed and cannot merge"
+      - text: "`TS2300: Duplicate identifier`: a type alias is closed and cannot merge"
         correct: true
       - "They merge, just like interfaces"
       - "The second silently replaces the first"
@@ -57,18 +57,18 @@ questions:
   - id: e-dm-missing-member
     question: "After `interface Point { x: number }` and `interface Point { y: number }` merge, what does `const p: Point = { x: 1 }` produce?"
     options:
-      - text: "`TS2741` — `y` is required by the merged type and is missing"
+      - text: "`TS2741`: `y` is required by the merged type and is missing"
         correct: true
       - "Nothing; `y` is optional"
-      - "`TS2322` — type mismatch"
+      - "`TS2322`: type mismatch"
       - "`y` defaults to `undefined`"
     explain: "Both declarations contribute required members. An object missing one of them fails with `TS2741`, which proves the merge is real."
   - id: e-dm-why-interface-public
     question: "You are designing a public type you want consumers to be able to extend. Should it be an `interface` or a `type` alias?"
     options:
-      - text: "An `interface` — only an interface can be reopened and merged into"
+      - text: "An `interface`: only an interface can be reopened and merged into"
         correct: true
-      - "A `type` alias — aliases are more flexible"
+      - "A `type` alias: aliases are more flexible"
       - "Either; they behave identically"
       - "Neither; use a class"
     explain: "An interface is open to merging and augmentation; a type alias is closed. Switching a public type to an interface later is a breaking change, so choose the interface up front."
@@ -107,7 +107,7 @@ questions:
       - "Only another namespace"
       - "Only an interface"
       - "A type alias"
-    explain: "Namespaces merge with functions, classes, and enums — all values — to add members to them. They do not merge with a type alias."
+    explain: "Namespaces merge with functions, classes, and enums, all values, to add members to them. They do not merge with a type alias."
   - id: e-dm-aug-reopen
     question: "What does `declare module \"./emitter\"` let you do?"
     options:
@@ -116,7 +116,7 @@ questions:
       - "Import the module without a path"
       - "Create a brand-new module from scratch"
       - "Delete members from the module's types"
-    explain: "Module augmentation reaches across to a module you import and merges additions into its interfaces — for example, adding a method to a class it exports."
+    explain: "Module augmentation reaches across to a module you import and merges additions into its interfaces (for example, adding a method to a class it exports)."
   - id: e-dm-aug-halves
     question: "To add a working method to an imported class, what two halves must you write?"
     options:
@@ -156,11 +156,11 @@ questions:
   - id: e-dm-global-module
     question: "A file contains only a `declare global { ... }` block and no import or export. What does the compiler say?"
     options:
-      - text: "`TS2669` — a global augmentation must sit inside a module; add `export {}` to fix it"
+      - text: "`TS2669`: a global augmentation must sit inside a module; add `export {}` to fix it"
         correct: true
       - "Nothing; the augmentation applies"
-      - "`TS2300` — duplicate identifier"
-      - "`TS2741` — missing property"
+      - "`TS2300`: duplicate identifier"
+      - "`TS2741`: missing property"
     explain: "`declare global` is only legal inside a module. A file with no import or export is a script, so the block is `TS2669`. Adding `export {}` makes it a module."
   - id: e-dm-global-var
     question: "Which keyword declares a global variable inside `declare global` so it attaches to `globalThis`?"
@@ -183,12 +183,12 @@ questions:
   - id: e-dm-pitfall-2717
     question: "Two merged `interface Box` declarations give the property `size` the types `number` and `string`. What results?"
     options:
-      - text: "`TS2717` — a shared non-function member must have the same type across declarations"
+      - text: "`TS2717`: a shared non-function member must have the same type across declarations"
         correct: true
       - "They merge into `number | string`"
       - "The second type wins"
-      - "`TS2300` — duplicate identifier"
-    explain: "Merging combines members but will not reconcile disagreeing types for the same property. `TS2717` demands one type everywhere. (Methods are the exception — they form an overload set.)"
+      - "`TS2300`: duplicate identifier"
+    explain: "Merging combines members but will not reconcile disagreeing types for the same property. `TS2717` demands one type everywhere. (Methods are the exception: they form an overload set.)"
   - id: e-dm-pitfall-kind
     question: "Why do `interface Config` and `type Config` in the same scope produce `TS2300`?"
     options:
@@ -254,8 +254,8 @@ practical:
 
         - augment `./core` with a `count(): number` method via `declare module`,
           and assign `Session.prototype.count` to return `this.events.length`,
-        - declare a local interface `Meta` **twice** — once with `id: number`,
-          once with `tag: string` — so the two merge,
+        - declare a local interface `Meta` **twice**, once with `id: number`,
+          once with `tag: string`, so the two merge,
         - build `const m: Meta = { id: 1, tag: "run" }` and a `Session` with two
           events added, then print `` `${m.id}:${m.tag}` `` and `s.count()`.
 

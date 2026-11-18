@@ -27,8 +27,8 @@ and with `RETURNING` it hands the rows it touched to the rest of the statement. 
 into a one-statement pipeline: take these rows out of here, put them over there, and tell me what
 moved.
 
-It is the right tool for a small number of jobs — archiving, moving rows between tables, logging
-what a write did — and it comes with rules that no other part of SQL has. Everything in it happens
+It is the right tool for a small number of jobs: archiving, moving rows between tables, logging
+what a write did, and it comes with rules that no other part of SQL has. Everything in it happens
 in one statement, against one snapshot, in an order you do not control.
 
 ## Two tables
@@ -71,7 +71,7 @@ $ psql -c "select * from archive order by id"
 
 One statement, two tables changed, and no window in between where a row exists in both places or in
 neither. Done without a CTE this is a `SELECT`, an `INSERT` and a `DELETE`, which needs an explicit
-transaction to be safe and still has to repeat the `WHERE` clause twice — and the second copy of
+transaction to be safe and still has to repeat the `WHERE` clause twice, and the second copy of
 that clause is where the bug lives, because the rows it matches at `DELETE` time may not be the rows
 the `INSERT` copied.
 
@@ -177,8 +177,8 @@ $ psql -tAc "select count(*) from inbox"
 3
 ```
 
-Four rows still there and one row deleted, in the same breath. The deletion is real — the next
-statement sees three rows — but the `SELECT` in that statement counted the table as it stood before
+Four rows still there and one row deleted, in the same breath. The deletion is real: the next
+statement sees three rows, but the `SELECT` in that statement counted the table as it stood before
 any of it ran. The only part of the statement that can see what a write did is the write's own
 `RETURNING` output.
 
@@ -242,7 +242,7 @@ $ psql -tA -F '|' -c "select id, body from inbox where id = 1"
 
 One update matched a row and the other matched nothing, because `b` searched the same snapshot and
 found a row that the statement had already rewritten. Which of the two wins is not documented and
-not worth learning — this run says `first`, and the rule to take away is that a statement whose
+not worth learning: this run says `first`, and the rule to take away is that a statement whose
 parts write the same row is a statement to rewrite.
 
 And a `DELETE` plus an `INSERT` of the same key, which looks like the obvious way to replace a row:
@@ -259,7 +259,7 @@ $ psql -tA -F '|' -c "select id, body from inbox order by id"
 ```
 
 The `INSERT` checked the index for a conflicting key and found the row the `DELETE` was in the
-middle of removing. The statement failed as a whole, so nothing changed at all — row 1 still says
+middle of removing. The statement failed as a whole, so nothing changed at all: row 1 still says
 `first`, from the previous example. Replacing a row is `INSERT ... ON CONFLICT DO UPDATE`, which
 works perfectly well inside a CTE:
 
@@ -283,7 +283,7 @@ LINE 1: select * from (with d as (delete from inbox where id = 1 ret...
                             ^
 ```
 
-The reverse arrangement is fine and often tidier — a `WITH` in front of the `SELECT` that feeds an
+The reverse arrangement is fine and often tidier: a `WITH` in front of the `SELECT` that feeds an
 `INSERT`:
 
 ```console runnable
@@ -323,7 +323,7 @@ Insert on archive
 
 The outermost statement is the top node, the write inside the CTE is a `Delete on` node under a
 `CTE` label, and the rows travel between them through a `CTE Scan`. A data-modifying CTE is always
-materialized — there is no folding to argue about, and no keyword to apply.
+materialized: there is no folding to argue about, and no keyword to apply.
 
 With `ANALYZE` the statement actually runs, so read it on a table you are willing to change:
 
@@ -340,7 +340,7 @@ Insert on archive (actual rows=0.00 loops=1)
 ```
 
 `Delete on inbox` reports two rows because of the `RETURNING`; the `Insert` reports none because it
-has no `RETURNING` to emit. And the rows really were moved — `EXPLAIN ANALYZE` on a data-modifying
+has no `RETURNING` to emit. And the rows really were moved: `EXPLAIN ANALYZE` on a data-modifying
 statement is not a dry run. Wrap it in a transaction you roll back if that matters.
 
 ## The other two engines
@@ -375,14 +375,14 @@ options:
   - text: "A DELETE may not appear in a WITH clause"
   - text: "The CTE has to be referenced before it is defined"
   - text: "DELETE returns a count, which cannot be selected from"
-explain: "The error names the missing RETURNING. Such a CTE is still legal without one — it just cannot be read, and it still runs."
+explain: "The error names the missing RETURNING. Such a CTE is still legal without one: it just cannot be read, and it still runs."
 ```
 
 ```quiz
 id: dmc-always-runs
 question: "What happens to a data-modifying CTE that nothing in the statement references?"
 options:
-  - text: "It runs anyway — unlike a SELECT CTE, which is skipped when unreferenced"
+  - text: "It runs anyway: unlike a SELECT CTE, which is skipped when unreferenced"
     correct: true
   - text: "It is skipped, like any unreferenced CTE"
   - text: "The statement fails with a warning about an unused CTE"
@@ -479,7 +479,7 @@ goal: |
   1. Write `moved.txt`: `id|label` for the rows a single statement moves out of `job` and into
      `done`, in id order. Delete them in a CTE and let the INSERT report what it wrote.
   2. Write `left.txt`: `id|label` for the rows still in `job`, in id order.
-  3. Write `counts.txt`: one line, `job|done` — the number of rows in each table after the move.
+  3. Write `counts.txt`: one line, `job|done`, the number of rows in each table after the move.
   4. Write `again.txt`: one line, the number of rows a second run of the same move reports, which
      is not an error. Use the count of lines the RETURNING produces.
 folder: /home/learner/lab/subqueries/dmc
@@ -579,7 +579,7 @@ goal: |
   with five rows.
 
   1. Write `one.txt`: one line, the total number of rows reported by two UPDATE CTEs in a single
-     statement that both target id 1 — add the two counts together. Exactly one of them happens.
+     statement that both target id 1, add the two counts together. Exactly one of them happens.
   2. Write `label.txt`: one line, the number of rows whose label is still build after that
      statement, which is zero because one of the two updates did take effect.
   3. Write `dup.txt`: one line, the number of lines mentioning `duplicate key` in the error from a

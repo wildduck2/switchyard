@@ -1,7 +1,7 @@
 ---
 id: arithmetic-and-comparison
 title: Arithmetic and comparison
-summary: "The arithmetic operators are mostly what you expect — with two things to hold onto: division always produces a floating-point `number`, and `+` is overloaded to mean string concatenation the moment either side is a string. The comparison operators come with a sharper warning: use `===`, never `==`, because loose equality coerces its operands and produces answers no one wants. This lesson works through both, the `NaN` that is not equal to itself, and `Object.is` for the two cases `===` gets surprising."
+summary: "The arithmetic operators are mostly what you expect, with two things to hold onto: division always produces a floating-point `number`, and `+` is overloaded to mean string concatenation the moment either side is a string. The comparison operators come with a sharper warning: use `===`, never `==`, because loose equality coerces its operands and produces answers no one wants. This lesson works through both, the `NaN` that is not equal to itself, and `Object.is` for the two cases `===` gets surprising."
 minutes: 25
 objectives:
   - "Use the arithmetic operators, including `**` and `%`, and unary `+` to coerce"
@@ -29,7 +29,7 @@ resources:
 
 ## The arithmetic operators
 
-Addition, subtraction, multiplication and division are `+`, `-`, `*`, `/`. Two more are worth naming: `%` is the remainder, and `**` is exponentiation. And because every `number` is a floating-point value — the subject of an earlier module — division does not round to an integer:
+Addition, subtraction, multiplication and division are `+`, `-`, `*`, `/`. Two more are worth naming: `%` is the remainder, and `**` is exponentiation. And because every `number` is a floating-point value (the subject of an earlier module), division does not round to an integer:
 
 ```console runnable
 $ mkdir -p ~/lab/variables-and-operators/operators
@@ -50,11 +50,11 @@ $ node math.ts
 -2
 ```
 
-`7 / 2` is `3.5`, not `3` — there is no separate integer type, so division keeps the fraction. `7 % 3` is `1`, the remainder after dividing. `2 ** 10` is `1024`, two to the tenth. For integer division you round the result yourself, with `Math.floor(7 / 2)` or `Math.trunc`.
+`7 / 2` is `3.5`, not `3`: there is no separate integer type, so division keeps the fraction. `7 % 3` is `1`, the remainder after dividing. `2 ** 10` is `1024`, two to the tenth. For integer division you round the result yourself, with `Math.floor(7 / 2)` or `Math.trunc`.
 
 ## Unary + coerces to number
 
-A single `+` in front of a value is the **unary plus** operator, and its one job is to coerce whatever follows to a `number`. It is the shortest way to turn a numeric string into a number — and it produces `NaN` when the text is not numeric:
+A single `+` in front of a value is the **unary plus** operator, and its one job is to coerce whatever follows to a `number`. It is the shortest way to turn a numeric string into a number, and it produces `NaN` when the text is not numeric:
 
 ```console runnable
 $ cat > unary.ts <<'EOF'
@@ -67,7 +67,7 @@ $ node unary.ts
 NaN
 ```
 
-`+"42"` is the number `42`; `+"duck"` is `NaN`, "not a number," because `"duck"` names no number. `NaN` is itself a `number` — it is the value arithmetic produces when it has no sensible answer.
+`+"42"` is the number `42`; `+"duck"` is `NaN`, "not a number," because `"duck"` names no number. `NaN` is itself a `number`: it is the value arithmetic produces when it has no sensible answer.
 
 ## + is also string concatenation
 
@@ -84,9 +84,9 @@ a1
 12
 ```
 
-`"a" + 1` is `"a1"` and `1 + "2"` is `"12"` — not `3`. The number was turned into text and glued on. This bites when a value you thought was a number arrived as a string: `"1" + "2"` is `"12"`, a frequent surprise with form inputs. Convert first with `Number(x)` or unary `+`.
+`"a" + 1` is `"a1"` and `1 + "2"` is `"12"`, not `3`. The number was turned into text and glued on. This bites when a value you thought was a number arrived as a string: `"1" + "2"` is `"12"`, a frequent surprise with form inputs. Convert first with `Number(x)` or unary `+`.
 
-The other arithmetic operators do not have this overload — and TypeScript stops you from using them on a string at all:
+The other arithmetic operators do not have this overload, and TypeScript stops you from using them on a string at all:
 
 ```console runnable
 $ cat > minus.ts <<'EOF'
@@ -104,7 +104,7 @@ Plain JavaScript would coerce `"5"` to `5` and quietly give `4`, but TypeScript 
 id: ac-plus-overload
 question: "What does `1 + \"2\"` evaluate to?"
 options:
-  - text: "`\"12\"` — because one operand is a string, `+` concatenates"
+  - text: "`\"12\"`: because one operand is a string, `+` concatenates"
     correct: true
   - "`3`"
   - "`\"3\"`"
@@ -114,7 +114,7 @@ explain: "`+` means concatenation whenever either operand is a string, so the nu
 
 ## Comparison, and why === not ==
 
-The ordering operators — `<`, `>`, `<=`, `>=` — are unsurprising. Equality is where the danger lives. JavaScript has two equality operators, and you should use only one of them. `===` (strict) compares without coercion; `==` (loose) coerces its operands first, which produces results no one wants:
+The ordering operators (`<`, `>`, `<=`, `>=`) are unsurprising. Equality is where the danger lives. JavaScript has two equality operators, and you should use only one of them. `===` (strict) compares without coercion; `==` (loose) coerces its operands first, which produces results no one wants:
 
 ```console runnable
 $ cat > equality.ts <<'EOF'
@@ -133,7 +133,7 @@ true
 false
 ```
 
-Read those pairs. `0 == ""` is `true` because `==` coerces the empty string to `0`; `0 === ""` is the sane `false`. `"1" == 1` is `true` because the string is coerced to a number. The one place loose equality is occasionally used on purpose is `null == undefined`, which is `true` — a quick test for "either kind of nothing." But even that is clearer written out. Reach for `===` and `!==` everywhere; the handful of coercions `==` saves you are never worth the bugs it invites.
+Read those pairs. `0 == ""` is `true` because `==` coerces the empty string to `0`; `0 === ""` is the sane `false`. `"1" == 1` is `true` because the string is coerced to a number. The one place loose equality is occasionally used on purpose is `null == undefined`, which is `true`, a quick test for "either kind of nothing." But even that is clearer written out. Reach for `===` and `!==` everywhere; the handful of coercions `==` saves you are never worth the bugs it invites.
 
 TypeScript helps by refusing a comparison between types that can never be equal:
 
@@ -175,7 +175,7 @@ true
 id: ac-nan
 question: "How do you test whether a value `x` is `NaN`?"
 options:
-  - text: "`Number.isNaN(x)` — because `NaN === NaN` is `false`"
+  - text: "`Number.isNaN(x)`, because `NaN === NaN` is `false`"
     correct: true
   - "`x === NaN`"
   - "`x == NaN`"
@@ -233,7 +233,7 @@ solution: |
 id: ac-coerce-input
 title: Add two numeric strings correctly
 goal: |
-  Still in `~/lab/variables-and-operators/operators`, write `sum.ts` that has two numeric *strings*, `"20"` and `"22"`, converts each to a `number`, adds them, and prints the numeric total — not the concatenation. Because `"20" + "22"` would be `"2022"`, you must convert first (with `Number(...)` or unary `+`).
+  Still in `~/lab/variables-and-operators/operators`, write `sum.ts` that has two numeric *strings*, `"20"` and `"22"`, converts each to a `number`, adds them, and prints the numeric total, not the concatenation. Because `"20" + "22"` would be `"2022"`, you must convert first (with `Number(...)` or unary `+`).
 
   The output must be:
 
@@ -243,7 +243,7 @@ goal: |
 setup: |
   mkdir -p /home/learner/lab/variables-and-operators/operators
 hints:
-  - '`"20" + "22"` concatenates to `"2022"` — convert before adding.'
+  - '`"20" + "22"` concatenates to `"2022"`: convert before adding.'
   - '`Number("20")` or `+"20"` gives the number `20`.'
   - 'Add the two converted numbers and print the result.'
 checks:

@@ -1,7 +1,7 @@
 ---
 id: the-noinfer-utility
 title: "The NoInfer utility"
-summary: "When a type parameter appears in two argument positions, the compiler infers it from both and unions what it finds — so a value meant only to be *checked* against a set can instead silently widen the set to include itself, hiding a bug. `NoInfer<T>`, a TypeScript 5.4 utility, marks a position as 'do not infer from here': the parameter is fixed by the other positions, and this one is only validated against it. This lesson reproduces the widening bug, shows the type the compiler infers when it leaks, then wraps one position in `NoInfer` and watches the same mistake become a `TS2345`."
+summary: "When a type parameter appears in two argument positions, the compiler infers it from both and unions what it finds, so a value meant only to be *checked* against a set can instead silently widen the set to include itself, hiding a bug. `NoInfer<T>`, a TypeScript 5.4 utility, marks a position as 'do not infer from here': the parameter is fixed by the other positions, and this one is only validated against it. This lesson reproduces the widening bug, shows the type the compiler infers when it leaks, then wraps one position in `NoInfer` and watches the same mistake become a `TS2345`."
 minutes: 24
 objectives:
   - "Explain how a parameter in two positions infers from both and unions the results"
@@ -27,7 +27,7 @@ resources:
 
 ## A parameter in two positions infers from both
 
-A type parameter is inferred from every argument it touches. When it touches two, the compiler infers a candidate from each and takes the union. Usually that is helpful. But consider a function where one argument supplies the set of allowed values and another is supposed to be *one of* them — a list of colors and a default that must be among them:
+A type parameter is inferred from every argument it touches. When it touches two, the compiler infers a candidate from each and takes the union. Usually that is helpful. But consider a function where one argument supplies the set of allowed values and another is supposed to be *one of* them, a list of colors and a default that must be among them:
 
 ```console runnable
 $ mkdir -p ~/lab/generic-constraints-and-defaults/noinfer
@@ -43,7 +43,7 @@ $ echo "exit $?"
 exit 0
 ```
 
-No error. `"blue"` is plainly not one of the colors, yet the call type-checks. Here is why: `C` appears in both `colors: C[]` and `fallback: C`. The compiler infers `C` as `"red" | "yellow" | "green"` from the array *and* `"blue"` from the fallback, then unions them — so `C` becomes `"red" | "yellow" | "green" | "blue"`. Against that `C`, `"blue"` is valid. The fallback was meant to be *checked* against the list, but by being a source of inference it widened the very set it should have been checked against. The bug is invisible.
+No error. `"blue"` is plainly not one of the colors, yet the call type-checks. Here is why: `C` appears in both `colors: C[]` and `fallback: C`. The compiler infers `C` as `"red" | "yellow" | "green"` from the array *and* `"blue"` from the fallback, then unions them, so `C` becomes `"red" | "yellow" | "green" | "blue"`. Against that `C`, `"blue"` is valid. The fallback was meant to be *checked* against the list, but by being a source of inference it widened the very set it should have been checked against. The bug is invisible.
 
 ## Read the leak
 
@@ -62,7 +62,7 @@ declare function streetLight<C extends string>(colors: C[], fallback: C): C;
 declare const picked: "blue" | "green" | "red" | "yellow";
 ```
 
-`picked` is `"blue" | "green" | "red" | "yellow"` — `"blue"` is right there in the union. That is the proof: the fallback leaked into `C`. Any downstream code that trusted `picked` to be one of the three real colors is now working with a fourth that does not belong.
+`picked` is `"blue" | "green" | "red" | "yellow"`: `"blue"` is right there in the union. That is the proof: the fallback leaked into `C`. Any downstream code that trusted `picked` to be one of the three real colors is now working with a fourth that does not belong.
 
 ```quiz
 id: gc-noinfer-why
@@ -91,7 +91,7 @@ $ tsc --noEmit fixed.ts
 fixed.ts(4,41): error TS2345: Argument of type '"blue"' is not assignable to parameter of type '"green" | "red" | "yellow"'.
 ```
 
-`TS2345` — `"blue"` is not assignable to `"green" | "red" | "yellow"`. One change, `fallback: NoInfer<C>`, and the bug is a compile error. Now `C` is inferred only from `colors`, so it is exactly `"red" | "yellow" | "green"`, and the fallback is validated against that fixed set. The parameter's job flipped from *contributing* a type to *being checked* against one — which is what the design intended all along. Read `NoInfer<C>` as "this argument gets its type from elsewhere; here, only verify it fits."
+`TS2345`: `"blue"` is not assignable to `"green" | "red" | "yellow"`. One change, `fallback: NoInfer<C>`, and the bug is a compile error. Now `C` is inferred only from `colors`, so it is exactly `"red" | "yellow" | "green"`, and the fallback is validated against that fixed set. The parameter's job flipped from *contributing* a type to *being checked* against one, which is what the design intended all along. Read `NoInfer<C>` as "this argument gets its type from elsewhere; here, only verify it fits."
 
 ```quiz
 id: gc-noinfer-effect
@@ -118,7 +118,7 @@ explain: "`NoInfer<C>` blocks inference at its position. The parameter is still 
 id: gc-noinfer-fix
 title: Block the leak with NoInfer
 goal: |
-  Work in `~/lab/generic-constraints-and-defaults/noinfer`. Write `pick.ts` with a function `pick<T extends string>(options: T[], chosen: NoInfer<T>): T` that returns `chosen`, then call it as `pick(["sm", "md", "lg"], "xl")` — a `chosen` that is not in the list. Confirm the compiler rejects the call with `TS2345`.
+  Work in `~/lab/generic-constraints-and-defaults/noinfer`. Write `pick.ts` with a function `pick<T extends string>(options: T[], chosen: NoInfer<T>): T` that returns `chosen`, then call it as `pick(["sm", "md", "lg"], "xl")`, a `chosen` that is not in the list. Confirm the compiler rejects the call with `TS2345`.
 
   Run `tsc --noEmit pick.ts` and capture the error.
 setup: |

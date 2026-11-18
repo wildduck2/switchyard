@@ -275,7 +275,7 @@ questions:
       - "Yes: it compares the whole public API, so whatever it doesn't report isn't a break"
       - "Yes, for minor releases. It's only for major releases that it skips its checks"
       - "No: it checks functions, and not types or traits"
-    explain: "Its README asks whether it catches every semver violation, and answers: \"No, it will not — not yet!\" Version 0.51.0, for one, says nothing when a public function's return type changes from `f64` to `Option<f64>`, and a caller that used the `f64` doesn't compile."
+    explain: "Its README asks whether it catches every semver violation, and answers: \"No, it will not, not yet!\" Version 0.51.0, for one, says nothing when a public function's return type changes from `f64` to `Option<f64>`, and a caller that used the `f64` doesn't compile."
 
   - id: fs-sealed-why
     question: "Why can a sealed trait get a new required method in a minor release, when a public trait other crates implement can't?"

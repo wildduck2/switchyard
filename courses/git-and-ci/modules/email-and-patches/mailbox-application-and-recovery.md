@@ -36,7 +36,7 @@ resources:
 
 ## From mail back to commits
 
-`git format-patch` turns commits into mail. `git am` — apply mailbox — turns mail back into commits. It reads a file in mbox format, and for each message it finds it extracts the author, the date, the subject and body, applies the diff and commits the result. Nothing about the sender is kept: the commits are authored by whoever wrote them and committed by whoever applied them.
+`git format-patch` turns commits into mail. `git am` (apply mailbox) turns mail back into commits. It reads a file in mbox format, and for each message it finds it extracts the author, the date, the subject and body, applies the diff and commits the result. Nothing about the sender is kept: the commits are authored by whoever wrote them and committed by whoever applied them.
 
 The interesting half of `git am` is what happens when a patch does not apply, because then it stops in the middle of a series with state on disk and four different ways out.
 
@@ -166,7 +166,7 @@ nothing to commit, working tree clean
 
 The first two applied and are committed. The third collides with `Open the yard at six`, which changed the same line after the patch was written, so `git am` stops and says which patch stopped it: `Patch failed at 0003 Open the yard earlier`. The hints spell out the ways out, and the exit status is not zero.
 
-Two things to notice. The branch has moved — the first two commits are really there — and the working tree is clean: the failed patch was not applied at all, so there is nothing half-written on disk.
+Two things to notice. The branch has moved (the first two commits are really there) and the working tree is clean: the failed patch was not applied at all, so there is nothing half-written on disk.
 
 ## The session on disk
 
@@ -211,12 +211,12 @@ GIT_AUTHOR_DATE='Wed, 23 Sep 2026 07:00:00 +0000'
 
 `git am` is not holding anything in memory between commands. Everything it needs is in `.git/rebase-apply`:
 
-- `0001`, `0002`, `0003` — the mail messages, split out of the mailbox, one file each.
-- `next` and `last` — the number it is working on and how many there are.
-- `final-commit` and `msg` — the commit message for the current patch.
-- `author-script` — the author's name, address and date, as shell assignments, ready to be read back when the commit is finally made.
-- `patch` — the diff of the current message.
-- `apply-opt`, `threeway`, `sign`, `keep`, `scissors`, `utf8` — the options the session was started with, so `--continue` behaves the same way.
+- `0001`, `0002`, `0003`: the mail messages, split out of the mailbox, one file each.
+- `next` and `last`: the number it is working on and how many there are.
+- `final-commit` and `msg`: the commit message for the current patch.
+- `author-script`: the author's name, address and date, as shell assignments, ready to be read back when the commit is finally made.
+- `patch`: the diff of the current message.
+- `apply-opt`, `threeway`, `sign`, `keep`, `scissors`, `utf8`: the options the session was started with, so `--continue` behaves the same way.
 
 That is also how `git status` knows to say that an am session is in progress: the directory is there.
 
@@ -251,7 +251,7 @@ index 06e5293..7d62536 100644
 2.53.0
 ```
 
-`git am --show-current-patch` prints the whole message — headers, body and diff — exactly as it sits in `.git/rebase-apply`. `=diff` prints only the part below the three dashes, which is the half you want when the question is why it did not apply.
+`git am --show-current-patch` prints the whole message (headers, body and diff) exactly as it sits in `.git/rebase-apply`. `=diff` prints only the part below the three dashes, which is the half you want when the question is why it did not apply.
 
 The diff names the line it needs: `The yard opens at five.`, which this branch no longer has.
 
@@ -438,7 +438,7 @@ $ rm -f yard.md.rej
 $ git status --short
 ```
 
-`--reject` is passed down to `git apply`: every hunk that fits is applied, and the ones that do not are written to a `.rej` file. The session still stops at the failing patch, but now there is something on disk to work from — the `.rej` file is a patch in its own right, and the error message shows the text Git was searching for and could not find.
+`--reject` is passed down to `git apply`: every hunk that fits is applied, and the ones that do not are written to a `.rej` file. The session still stops at the failing patch, but now there is something on disk to work from: the `.rej` file is a patch in its own right, and the error message shows the text Git was searching for and could not find.
 
 Note that `--abort` leaves the `.rej` file behind. It is not tracked and Git will not clean it up for you.
 
@@ -471,7 +471,7 @@ c9c3ec3 Open the yard at six
 $ git status --short
 ```
 
-Plain `git am` refuses: the patch expects the old content, and the file no longer has it. With `--3way` the merge produces nothing new and `git am` says so — `No changes -- Patch already applied.` — and ends the session without committing anything.
+Plain `git am` refuses: the patch expects the old content, and the file no longer has it. With `--3way` the merge produces nothing new and `git am` says so (`No changes -- Patch already applied.`) and ends the session without committing anything.
 
 This is a normal thing to see when a contributor sends a series and one of the patches has already been taken from somebody else.
 
@@ -494,13 +494,13 @@ stalls.mbox
 
 Back where we started, with the four mailboxes untouched. Every experiment in this lesson was undone by `git reset --hard start`, which works because a tag was put there before anything was applied.
 
-The next lesson takes the same mailboxes apart with the plumbing underneath `git am` — `git mailsplit` and `git mailinfo` — and the conflict markers above are the same ones [[merge-engine]] explains in detail.
+The next lesson takes the same mailboxes apart with the plumbing underneath `git am` (`git mailsplit` and `git mailinfo`) and the conflict markers above are the same ones [[merge-engine]] explains in detail.
 
 ## The whole loop
 
 1. `git am <mbox>` applies each message in a mailbox as a commit, keeping the author, the author date and the message; the committer is you.
 2. `-s` adds your sign-off; `--committer-date-is-author-date` makes the committer date match the author's.
-3. A patch that does not apply stops the run, names itself — `Patch failed at 0003 …` — and leaves the earlier commits in place.
+3. A patch that does not apply stops the run, names itself (`Patch failed at 0003 …`) and leaves the earlier commits in place.
 4. The whole session lives in `.git/rebase-apply`: the split messages, `next` and `last`, the message, the author script and the options.
 5. `git am --show-current-patch` shows the stopped message; `=diff` shows only its diff.
 6. `--skip` drops the patch and carries on, `--abort` undoes everything, `--quit` keeps what was applied and ends the session.
@@ -665,7 +665,7 @@ title: Finish the whole series
 goal: |
   Apply all three patches of `supplied/series.mbox` to `book`, falling back to a three-way merge so that the last one can be merged rather than refused.
 
-  Resolve the conflict in favour of the patch — the first line of `yard.md` is to read `The yard opens at half past four.` — and let the series finish, so that `main` has three new commits and the last one is still authored by the person who wrote it.
+  Resolve the conflict in favour of the patch (the first line of `yard.md` is to read `The yard opens at half past four.`) and let the series finish, so that `main` has three new commits and the last one is still authored by the person who wrote it.
 hints:
   - 'One flag makes git am fall back to a merge using the blob hashes in the patch.'
   - 'A resolved file is marked resolved with git add.'

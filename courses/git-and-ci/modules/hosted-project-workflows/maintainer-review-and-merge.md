@@ -38,9 +38,9 @@ resources:
 
 The previous lesson was the contributor's half of the cycle: fork, branch, push, rebase, force-push. This lesson is the maintainer's half, and it starts the moment a proposal exists.
 
-A hosting service shows you a diff in a browser and a green button. Underneath, it has done something you can do yourself: it fetched the contributor's branch out of their fork and wrote it into a ref inside the project's repository. Once that ref exists, every Git command you already know works on the proposal — `git diff`, `git show`, `git log`, `git range-diff`, `git merge`, `git rebase` — because it is no longer somebody else's branch, it is a commit in your object store with a name.
+A hosting service shows you a diff in a browser and a green button. Underneath, it has done something you can do yourself: it fetched the contributor's branch out of their fork and wrote it into a ref inside the project's repository. Once that ref exists, every Git command you already know works on the proposal (`git diff`, `git show`, `git log`, `git range-diff`, `git merge`, `git rebase`) because it is no longer somebody else's branch, it is a commit in your object store with a name.
 
-Where that name lives matters. A review ref is deliberately kept out of `refs/heads`, so it is not a branch you can wander onto and commit to by accident, and out of `refs/remotes`, so an ordinary `git fetch` does not quietly move it. Services use something like `refs/pull/7/head` or `refs/merge-requests/7/head`; this lesson uses `refs/review/7/head`. The namespace is yours to choose — see [[refs-and-storage]] for what Git does and does not care about in a ref name.
+Where that name lives matters. A review ref is deliberately kept out of `refs/heads`, so it is not a branch you can wander onto and commit to by accident, and out of `refs/remotes`, so an ordinary `git fetch` does not quietly move it. Services use something like `refs/pull/7/head` or `refs/merge-requests/7/head`; this lesson uses `refs/review/7/head`. The namespace is yours to choose: see [[refs-and-storage]] for what Git does and does not care about in a ref name.
 
 ## What the maintainer starts with
 
@@ -78,7 +78,7 @@ $ jq '.requests[0]' reviews.json
 }
 ```
 
-Two remotes, two different relationships. `origin` is the project: the maintainer can push to it. `fork` is the contributor's fork: the maintainer only reads from it. The project's `main` has three commits and knows nothing of the proposal. `reviews.json` stands in for the service's database, and proposal 7 names a branch, a base, a `head` commit and an `approved` commit — both of them the same hash, which is the normal state of an approved proposal: somebody looked at exactly that commit and said yes.
+Two remotes, two different relationships. `origin` is the project: the maintainer can push to it. `fork` is the contributor's fork: the maintainer only reads from it. The project's `main` has three commits and knows nothing of the proposal. `reviews.json` stands in for the service's database, and proposal 7 names a branch, a base, a `head` commit and an `approved` commit, both of them the same hash, which is the normal state of an approved proposal: somebody looked at exactly that commit and said yes.
 
 Note that the proposal's `head` matches what `git ls-remote` reports for the fork's `specials`, and that nothing of it is in the maintainer's clone yet.
 
@@ -110,9 +110,9 @@ the ref is at the commit the record names
 
 The refspec is the whole trick. On the left, the ref to fetch as it is named in the other repository, `refs/heads/specials`. On the right, where to write it here, `refs/review/7/head`. Git does not care that the destination is not a branch.
 
-`git for-each-ref` shows the result, and it shows one more ref than was asked for. `refs/review/7/head` is the one from the refspec. `refs/remotes/fork/specials` appeared because `git remote add` wrote a default fetch refspec into the configuration, and a fetch with an explicit refspec also updates the configured ones opportunistically — the same behaviour described in [[remotes-and-collaboration]]. That extra ref is a convenience here, and in a moment it is the thing that makes a failure legible.
+`git for-each-ref` shows the result, and it shows one more ref than was asked for. `refs/review/7/head` is the one from the refspec. `refs/remotes/fork/specials` appeared because `git remote add` wrote a default fetch refspec into the configuration, and a fetch with an explicit refspec also updates the configured ones opportunistically, the same behaviour described in [[remotes-and-collaboration]]. That extra ref is a convenience here, and in a moment it is the thing that makes a failure legible.
 
-With the ref in place, `main..refs/review/7/head` is a range like any other: two commits, and the count agrees. The last command compares the ref against the hash the record names, which is the check worth making before reading anything — a record and a repository can disagree, and when they do, the repository is the one telling the truth about what the commits are.
+With the ref in place, `main..refs/review/7/head` is a range like any other: two commits, and the count agrees. The last command compares the ref against the hash the record names, which is the check worth making before reading anything: a record and a repository can disagree, and when they do, the repository is the one telling the truth about what the commits are.
 
 ## Reading the change
 
@@ -193,7 +193,7 @@ $ git -C maintainer diff --stat $PREV refs/review/7/head
 
 Read this block in two halves.
 
-The first half is the contributor's side, done here with a temporary clone: they amend the tip, so the content becomes three lines, the subject becomes a different sentence, and the hash changes. Then they force-push, and the fork's branch moves sideways — `+ 1698ef7...e403d08 specials -> specials (forced update)`.
+The first half is the contributor's side, done here with a temporary clone: they amend the tip, so the content becomes three lines, the subject becomes a different sentence, and the hash changes. Then they force-push, and the fork's branch moves sideways: `+ 1698ef7...e403d08 specials -> specials (forced update)`.
 
 The second half is the maintainer's side, and the first attempt fails. The same refspec that worked a moment ago is now refused: `! [rejected] specials -> refs/review/7/head (non-fast-forward)`. A refspec without a leading plus is a promise that the destination ref only ever moves forward, and the new commit is not a descendant of the old one, so Git declines and exits non-zero. Look at the second line of the same output, though: `refs/remotes/fork/specials` *was* updated, forced, because the refspec `git remote add` wrote into the configuration has the plus in it.
 
@@ -223,7 +223,7 @@ $ jq '.requests[0]' reviews.json
 }
 ```
 
-The record still named the first version twice over — `head` and `approved` both at `1698ef7`. After the reroll, `head` has to move, and `approved` has to go, because the approval was given for a commit that is no longer being proposed. Nobody has looked at the new one yet.
+The record still named the first version twice over: `head` and `approved` both at `1698ef7`. After the reroll, `head` has to move, and `approved` has to go, because the approval was given for a commit that is no longer being proposed. Nobody has looked at the new one yet.
 
 `previous_head` is written down for a reason. The ref has moved, so in this clone the first version is now unreachable: it is still an object, and it will stay one until housekeeping removes unreachable objects, but no name points at it any more. The hash in the record is what lets anybody ask for it while it lasts.
 
@@ -296,7 +296,7 @@ Three branches off `main`, three policies, one contribution.
 
 `git switch -c land-rebase refs/review/7/head` followed by `git rebase main` replays the two commits onto `main`, which gives two new commits, no merge commit, and a straight line. Note what `--quiet` buys here: without it, `git rebase` writes a progress line that is useless in a transcript.
 
-The last command is the point of the whole block. All three branches have the same tree. The content that lands is identical; the three policies differ only in how much of the contributor's history the project keeps — three commits, one commit, two commits. That is a project policy decision, not a technical one, and [[merge-engine]] covers what the merge machinery is doing underneath all three.
+The last command is the point of the whole block. All three branches have the same tree. The content that lands is identical; the three policies differ only in how much of the contributor's history the project keeps: three commits, one commit, two commits. That is a project policy decision, not a technical one, and [[merge-engine]] covers what the merge machinery is doing underneath all three.
 
 ## Landing it
 
@@ -331,7 +331,7 @@ $ git -C /srv/git/review/yard.git rev-list --parents -1 main | awk '{print NF-1}
 
 Only one of the three can be `main`, and the merge is the one this project chose. Switching back to `main` and merging `land-merge` with `--ff-only` moves `main` to the already-built merge commit without making a second one: the work of deciding the shape was done on the throwaway branch, and landing it is a pointer move.
 
-The push updates the project. Reading the graph out of the bare repository afterwards shows the merge arrived whole, and the two-parent count confirms it from the server's side — which is the only side that matters to the next person who clones.
+The push updates the project. Reading the graph out of the bare repository afterwards shows the merge arrived whole, and the two-parent count confirms it from the server's side, which is the only side that matters to the next person who clones.
 
 ## Recording what happened
 
@@ -345,7 +345,7 @@ $ git -C maintainer merge-base --is-ancestor refs/review/7/head main; echo "the 
 the proposed commit is in main: 0
 ```
 
-The record gets three things: the state, the policy that was used, and the commit the change landed as. `merged_as` is the useful one — a proposal's `head` is the commit that was proposed, which under the squash and rebase policies is not a commit that exists in the project at all. Without `merged_as`, a squashed proposal leaves no way to find what it became.
+The record gets three things: the state, the policy that was used, and the commit the change landed as. `merged_as` is the useful one. A proposal's `head` is the commit that was proposed, which under the squash and rebase policies is not a commit that exists in the project at all. Without `merged_as`, a squashed proposal leaves no way to find what it became.
 
 The last command is the honest test, and it only passes under this policy: `git merge-base --is-ancestor` exits 0, so the exact commit that was proposed is in the project's history. Under a squash or a rebase it would exit 1, with the change landed and the commit absent, and the record would be the only link between the two.
 

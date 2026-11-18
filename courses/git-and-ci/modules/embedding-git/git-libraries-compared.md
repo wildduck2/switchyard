@@ -1,7 +1,7 @@
 ---
 id: git-libraries-compared
 title: "libgit2, JGit and go-git"
-summary: "libgit2 in C, JGit in Java and go-git in Go each reimplement Git rather than drive it, and none of the three is installed here — which is the right starting point, because what matters about them is not their API but the contract every reimplementation signs. This lesson measures the surface a library has to cover, builds six repositories whose only difference is a line of configuration, and watches `core.repositoryFormatVersion` and `extensions.*` decide which of them an implementation is allowed to open. Dulwich stands in as the live library: it reads SHA-256 and reftable, and refuses partial clone and an invented extension. Then three shapes of the same hundred questions are timed, and the process count is proved with a counting shim."
+summary: "libgit2 in C, JGit in Java and go-git in Go each reimplement Git rather than drive it, and none of the three is installed here, which is the right starting point, because what matters about them is not their API but the contract every reimplementation signs. This lesson measures the surface a library has to cover, builds six repositories whose only difference is a line of configuration, and watches `core.repositoryFormatVersion` and `extensions.*` decide which of them an implementation is allowed to open. Dulwich stands in as the live library: it reads SHA-256 and reftable, and refuses partial clone and an invented extension. Then three shapes of the same hundred questions are timed, and the process count is proved with a counting shim."
 minutes: 100
 objectives:
   - "Say what libgit2, JGit and go-git each are, and what reimplementing Git commits them to"
@@ -66,9 +66,9 @@ This is the honest state of the machine, and it is a better place to start than 
 
 What the three are, from their own documentation:
 
-**libgit2** is a C library, deliberately dependency-light and embeddable, and it is the one most other languages reach for: Rugged for Ruby, pygit2 for Python, git2-rs for Rust, NodeGit for JavaScript are bindings over the same C code. It is a library, not a program, which has a consequence worth remembering before you use it — it does not run your hooks. A commit made through libgit2 does not fire `pre-commit` unless the calling application fires it, because there is no `git commit` in the picture to do it.
+**libgit2** is a C library, deliberately dependency-light and embeddable, and it is the one most other languages reach for: Rugged for Ruby, pygit2 for Python, git2-rs for Rust, NodeGit for JavaScript are bindings over the same C code. It is a library, not a program, which has a consequence worth remembering before you use it: it does not run your hooks. A commit made through libgit2 does not fire `pre-commit` unless the calling application fires it, because there is no `git commit` in the picture to do it.
 
-**JGit** is a pure-Java reimplementation, maintained under Eclipse, and it is what Gerrit and EGit are built on. It is the most server-shaped of the three, and it is where reftable was designed — the format exists because Gerrit had repositories with millions of references and one-file-per-reference stopped working. Git grew its own reftable implementation later.
+**JGit** is a pure-Java reimplementation, maintained under Eclipse, and it is what Gerrit and EGit are built on. It is the most server-shaped of the three, and it is where reftable was designed: the format exists because Gerrit had repositories with millions of references and one-file-per-reference stopped working. Git grew its own reftable implementation later.
 
 **go-git** is a pure-Go reimplementation with no cgo, which is why it is popular in tools that want a single static binary. It publishes a compatibility document listing which commands and features it supports, which is the honest shape for a project of its kind.
 
@@ -98,7 +98,7 @@ gitformat-signature.5.gz
 
 Before choosing a library, it is worth knowing what "a Git library" is promising to be a version of.
 
-A hundred and ninety-five lines of command list. A hundred and seventy-three programs in the exec path, which is what `git` dispatches to. Seven hundred and five documented configuration variables, counted by matching the dotted names that begin an entry in `git help config`. And seven on-disk formats with manual pages of their own — pack files, the index, the commit-graph, the chunk framing those use, bundles, loose objects and signatures — each of which a library must read and write byte-for-byte correctly or produce a repository Git will reject.
+A hundred and ninety-five lines of command list. A hundred and seventy-three programs in the exec path, which is what `git` dispatches to. Seven hundred and five documented configuration variables, counted by matching the dotted names that begin an entry in `git help config`. And seven on-disk formats with manual pages of their own (pack files, the index, the commit-graph, the chunk framing those use, bundles, loose objects and signatures), each of which a library must read and write byte-for-byte correctly or produce a repository Git will reject.
 
 No library implements all of that, and no library claims to. They implement the part their users need, and the honest ones publish which part. [[git-internals]] is the module that covers these formats from the other direction, as things Git itself writes.
 
@@ -165,7 +165,7 @@ Six repositories, identical in content. Every one of them holds the same single 
 
 `worktree-config` is version `1`, with `extensions.worktreeConfig = true`. Version 1 means: look at the `extensions.*` section, and if there is anything in it you do not recognise, do not touch this repository. `git repo info --all` reports it as an ordinary files-and-SHA-1 repository, because that extension changes where configuration is read from rather than how objects are stored.
 
-`invented` is version 1 with `extensions.inventedByUs = true`, a key no implementation has ever heard of, and Git refuses the repository outright — `fatal: unknown repository extension found`, exit 128, printed by `git repo info`, which does nothing but describe the repository. The refusal happens before any work, because the point of the rule is that an implementation which does not understand an extension cannot know what reading the repository would even mean.
+`invented` is version 1 with `extensions.inventedByUs = true`, a key no implementation has ever heard of, and Git refuses the repository outright: `fatal: unknown repository extension found`, exit 128, printed by `git repo info`, which does nothing but describe the repository. The refusal happens before any work, because the point of the rule is that an implementation which does not understand an extension cannot know what reading the repository would even mean.
 
 That is the mechanism in full. A one-line version number, an allow-list of extension names, and a hard failure when they do not match. It is the reason a reimplementation can be a subset of Git without being dangerous.
 
@@ -238,9 +238,9 @@ $ od -c reftable/.git/reftable/*.ref | head -3
 
 Two extensions are worth building, because they change what is on disk rather than merely where configuration lives.
 
-`extensions.objectFormat = sha256` makes a repository whose object names are SHA-256. The same three-line file, committed at the same second by the same author, is `48ae55a9…` in `plain` and `d1aee939…` in `sha256` — forty hexadecimal digits against sixty-four. A library that assumes a twenty-byte object id, anywhere, is not reading this repository; it is reading the first twenty bytes of each of its names. [[git-internals]] covers the hash transition itself.
+`extensions.objectFormat = sha256` makes a repository whose object names are SHA-256. The same three-line file, committed at the same second by the same author, is `48ae55a9…` in `plain` and `d1aee939…` in `sha256`: forty hexadecimal digits against sixty-four. A library that assumes a twenty-byte object id, anywhere, is not reading this repository; it is reading the first twenty bytes of each of its names. [[git-internals]] covers the hash transition itself.
 
-`extensions.refStorage = reftable` keeps SHA-1 object names but replaces the entire reference store, and this is where a library that guesses gets hurt. In `plain`, the branch is where thirty years of scripts expect it: `.git/refs/heads/main`, a file containing the commit id and a newline. In `reftable`, `.git/refs` holds exactly one entry, named `heads` — and it is not a directory. Listing it as one fails with `Not a directory` and exit 2. It is a regular file, forty-one bytes, and reading it gives you a sentence in English: this repository uses the reftable format.
+`extensions.refStorage = reftable` keeps SHA-1 object names but replaces the entire reference store, and this is where a library that guesses gets hurt. In `plain`, the branch is where thirty years of scripts expect it: `.git/refs/heads/main`, a file containing the commit id and a newline. In `reftable`, `.git/refs` holds exactly one entry, named `heads`, and it is not a directory. Listing it as one fails with `Not a directory` and exit 2. It is a regular file, forty-one bytes, and reading it gives you a sentence in English: this repository uses the reftable format.
 
 The branch itself is in `.git/reftable/`, in a binary table whose first four bytes are the letters `REFT`, listed by a `tables.list` the way a pack directory is indexed. The hex suffix in that table's filename is different in every repository, so never match on it.
 
@@ -289,9 +289,9 @@ Dulwich is the one Git reimplementation installed here, so it is the one that ca
 
 Four open, two are refused.
 
-`sha256` opens and prints a sixty-four-digit head, so Dulwich implements the hash. `reftable` opens and reports a `ReftableRefsContainer` rather than the `DiskRefsContainer` the other four get, and resolves HEAD to the same `48ae55a9…` as `plain` — the objects were never the difference, only the reference store. `worktree-config` opens because Dulwich knows that extension too.
+`sha256` opens and prints a sixty-four-digit head, so Dulwich implements the hash. `reftable` opens and reports a `ReftableRefsContainer` rather than the `DiskRefsContainer` the other four get, and resolves HEAD to the same `48ae55a9…` as `plain`: the objects were never the difference, only the reference store. `worktree-config` opens because Dulwich knows that extension too.
 
-`partial-clone` and `invented` both raise `UnsupportedExtension`, naming the key that stopped them. Note what the first of those means: `extensions.partialClone` is a real Git feature, from [[sparse-and-partial]], and Git itself handles this repository without complaint. Dulwich refuses it anyway. A library is allowed to be stricter than Git, and when it is, this is exactly how it should say so — by name, at open time, before any object is read.
+`partial-clone` and `invented` both raise `UnsupportedExtension`, naming the key that stopped them. Note what the first of those means: `extensions.partialClone` is a real Git feature, from [[sparse-and-partial]], and Git itself handles this repository without complaint. Dulwich refuses it anyway. A library is allowed to be stricter than Git, and when it is, this is exactly how it should say so: by name, at open time, before any object is read.
 
 ## Ten lines decide it
 
@@ -317,11 +317,11 @@ git on the partial-clone repository, exit 0
 
 The whole of Dulwich's compatibility policy is ten lines in `repo.py`, and reading them explains every result above.
 
-Walk the `extensions` section. `refStorage` is accepted only when its value is exactly `reftable`; any other value raises. Everything else must be `worktreeconfig` or `objectformat` by name, or it raises. Three names understood, one of them with a value check, and no fourth case — which is why `partialClone` fails, and why an extension nobody has invented yet will fail the same way the day it appears.
+Walk the `extensions` section. `refStorage` is accepted only when its value is exactly `reftable`; any other value raises. Everything else must be `worktreeconfig` or `objectformat` by name, or it raises. Three names understood, one of them with a value check, and no fourth case, which is why `partialClone` fails, and why an extension nobody has invented yet will fail the same way the day it appears.
 
-That shape is worth copying. It is an allow-list, not a block-list: unknown input is refused rather than ignored. Every library in this lesson has some version of these ten lines, and the version each one has is the real compatibility statement — more reliable than any feature table, because it is the code that runs.
+That shape is worth copying. It is an allow-list, not a block-list: unknown input is refused rather than ignored. Every library in this lesson has some version of these ten lines, and the version each one has is the real compatibility statement, more reliable than any feature table, because it is the code that runs.
 
-Then the asymmetry, printed at the end of the block: `git status` on the same `partial-clone` repository succeeds, exit 0. A subprocess harness has no compatibility problem with this repository, because the thing doing the work is Git. That is the trade in one line — a library gives you in-process speed and typed objects, and takes on a compatibility surface that Git, by definition, does not have.
+Then the asymmetry, printed at the end of the block: `git status` on the same `partial-clone` repository succeeds, exit 0. A subprocess harness has no compatibility problem with this repository, because the thing doing the work is Git. That is the trade in one line: a library gives you in-process speed and typed objects, and takes on a compatibility surface that Git, by definition, does not have.
 
 ## Check before you open
 
@@ -362,7 +362,7 @@ invented         subprocess: extensions.inventedByUs is not understood
 
 If a library can refuse, an application that uses one needs an answer for what to do when it does. Catching the exception at the point of use is the worst version of that answer, because by then you are deep inside a request with half a result.
 
-`gate.py` makes the check deliberate and early. It declares what the caller understands — a dictionary of extension names, with a set of acceptable values where the value matters and `None` where any value is fine — then reads the repository's configuration directly, with Dulwich's config parser rather than its `Repo` class, so that reading never triggers the refusal it is trying to predict.
+`gate.py` makes the check deliberate and early. It declares what the caller understands (a dictionary of extension names, with a set of acceptable values where the value matters and `None` where any value is fine), then reads the repository's configuration directly, with Dulwich's config parser rather than its `Repo` class, so that reading never triggers the refusal it is trying to predict.
 
 Version other than 1 means no extensions are consulted, so the library may be used. Version 1 means every key in the section must be in the allow-list, and its value acceptable, or the answer is a subprocess.
 
@@ -426,9 +426,9 @@ $ cd ..; rm -f calls.txt; unset GIT_CALL_COUNTER
 
 The other half of the choice is cost, and there are three shapes, not two.
 
-A hundred questions, each asked by its own `git cat-file -e` process. A hundred questions written down the standard input of one `git cat-file --batch-check`. A hundred lookups in one Python process using the library. The numbers here are from this machine on this day and yours will differ, which is why the two runs are both shown — what survives the difference is the shape: one process per question costs tens of milliseconds, the batch costs about one, and the library's time is almost entirely the interpreter starting, not the lookups.
+A hundred questions, each asked by its own `git cat-file -e` process. A hundred questions written down the standard input of one `git cat-file --batch-check`. A hundred lookups in one Python process using the library. The numbers here are from this machine on this day and yours will differ, which is why the two runs are both shown. What survives the difference is the shape: one process per question costs tens of milliseconds, the batch costs about one, and the library's time is almost entirely the interpreter starting, not the lookups.
 
-Then the measurement that does not depend on a clock at all. `tools/counting/git` is a four-line shim that appends a line to a file and then executes the real Git, and putting its directory first on `PATH` turns "how long did it take" into "how many processes were there". The loop makes four. The batch makes one, and answers all four questions in it — a commit, a tree, a blob and the commit again, each with its type and size.
+Then the measurement that does not depend on a clock at all. `tools/counting/git` is a four-line shim that appends a line to a file and then executes the real Git, and putting its directory first on `PATH` turns "how long did it take" into "how many processes were there". The loop makes four. The batch makes one, and answers all four questions in it: a commit, a tree, a blob and the commit again, each with its type and size.
 
 Note the shape of those two commands: emptying the counter, the measured calls and the count are one command line each. A prompt that shows the branch and whether the tree is dirty runs Git to find out, and the shim is first on `PATH` for it too, so a prompt drawn between the emptying and the count puts its own calls in the measurement.
 
@@ -480,11 +480,11 @@ Five passages, and the first is the shortest entry in this lesson.
 
 `git-config(1)` on `core.repositoryFormatVersion`: an internal variable identifying the repository format and layout version. Two lines, for the number everything else here depends on.
 
-On `extensions.*`: unless otherwise stated, it is an error to specify an extension if `core.repositoryFormatVersion` is not 1. That is the other half of the rule — not only must version 1 repositories be checked, version 0 repositories must not carry extensions at all, so a version 0 repository can never surprise an old implementation.
+On `extensions.*`: unless otherwise stated, it is an error to specify an extension if `core.repositoryFormatVersion` is not 1. That is the other half of the rule: not only must version 1 repositories be checked, version 0 repositories must not carry extensions at all, so a version 0 repository can never surprise an old implementation.
 
 On `objectFormat`: the acceptable values are `sha1` and `sha256`, and the setting should only be set by `git init` or `git clone`, because changing it afterwards will not work.
 
-On `refStorage`: `files` for loose files with packed-refs, which is the default, and `reftable` for the reftable format — described as experimental, with internals subject to change. Worth reading as written, because "subject to change" is precisely why the allow-list checks the value and not just the name.
+On `refStorage`: `files` for loose files with packed-refs, which is the default, and `reftable` for the reftable format, described as experimental, with internals subject to change. Worth reading as written, because "subject to change" is precisely why the allow-list checks the value and not just the name.
 
 And `git-cat-file(1)` on `--batch-check`: print object information for each object provided on standard input. One process, one line of output per line of input, which is the cheap shape measured above.
 
@@ -661,7 +661,7 @@ title: Count the processes instead of the milliseconds
 goal: |
   `~/lab/embedding-git/processes` holds the same six repositories and `tools/counting/git`, a shim that records every call and then runs the real Git.
 
-  Ask the `plain` repository the same six questions twice — once with one process per question, once with a single batch process — and count the processes rather than timing them. The six revisions, in order, are `HEAD`, `HEAD^{tree}`, `HEAD:core.txt`, and then those three again.
+  Ask the `plain` repository the same six questions twice (once with one process per question, once with a single batch process) and count the processes rather than timing them. The six revisions, in order, are `HEAD`, `HEAD^{tree}`, `HEAD:core.txt`, and then those three again.
 
   Put the shim's directory first on `PATH` and point `GIT_CALL_COUNTER` at a file it can append to. Write four files in the lab directory:
 
@@ -713,13 +713,13 @@ solution: |
 id: lib-version-zero-promise
 question: "A repository's `core.repositoryFormatVersion` is 0, and someone has added `extensions.partialClone = origin` to its configuration. What does Git do with that key?"
 options:
-  - text: "Nothing — extensions are not consulted at version 0, so the key is inert and the repository stays readable by every implementation"
+  - text: "Nothing: extensions are not consulted at version 0, so the key is inert and the repository stays readable by every implementation"
     correct: true
   - text: "Honours it, because the key is present and its meaning does not depend on the version number"
   - text: "Refuses the repository, because an extension at version 0 is a configuration error"
   - text: "Raises the version to 1 automatically the next time it writes the configuration"
 explain: |
-  Version 0 is a promise rather than a setting: this repository uses nothing an old implementation would not understand. Honouring an extension there would break that promise, so the whole section is ignored, and a key written into it by hand does nothing at all. The manual states the other half of the rule — it is an error to specify an extension when the version is not 1 — which is a statement about what tools should write, not a check that fires on every read. The practical consequence is that enabling a feature means two edits, the version and the key, and tools like `git init --object-format=sha256` make both.
+  Version 0 is a promise rather than a setting: this repository uses nothing an old implementation would not understand. Honouring an extension there would break that promise, so the whole section is ignored, and a key written into it by hand does nothing at all. The manual states the other half of the rule (it is an error to specify an extension when the version is not 1), which is a statement about what tools should write, not a check that fires on every read. The practical consequence is that enabling a feature means two edits, the version and the key, and tools like `git init --object-format=sha256` make both.
 ```
 
 ```quiz
@@ -732,7 +732,7 @@ options:
   - text: "Because reftable repositories are always detached, and `.invalid` is how Git spells a detached HEAD on disk"
   - text: "It is a leftover from initialisation that Git removes when the repository is packed"
 explain: |
-  The real HEAD lives in the reftable now, but too much software assumes `.git/HEAD` exists to simply delete it. So Git leaves a file whose content cannot possibly resolve: `.invalid` is not a legal component of a reference name, so a naive reader gets a clean failure instead of an answer. The repository in this lesson has a commit and a branch, and `git rev-parse HEAD` resolves it perfectly — only the loose-file path is poisoned. It is the same instinct as the allow-list on extensions: when an implementation cannot be sure it understands the storage, an error is the correct output and a plausible-looking commit id is the dangerous one.
+  The real HEAD lives in the reftable now, but too much software assumes `.git/HEAD` exists to simply delete it. So Git leaves a file whose content cannot possibly resolve: `.invalid` is not a legal component of a reference name, so a naive reader gets a clean failure instead of an answer. The repository in this lesson has a commit and a branch, and `git rev-parse HEAD` resolves it perfectly: only the loose-file path is poisoned. It is the same instinct as the allow-list on extensions: when an implementation cannot be sure it understands the storage, an error is the correct output and a plausible-looking commit id is the dangerous one.
 ```
 
 ```quiz
@@ -745,18 +745,18 @@ options:
   - text: "Dulwich is out of date; any current version of any library would open it"
   - text: "The extension only takes effect for libraries, so Git is ignoring a setting it should honour"
 explain: |
-  Every reimplementation covers part of Git, and the extensions allow-list is where it states which part. Dulwich understands `objectFormat`, `worktreeConfig` and `refStorage = reftable`, so a repository carrying anything else is refused by name before a single object is read. That is the contract working: a wrong answer would be far worse than a refusal. It also shows the asymmetry that decides architecture — a subprocess harness cannot have a compatibility problem of this kind, because the program doing the work is Git itself, which is why a sound design gates the library call and falls back rather than treating the exception as unexpected.
+  Every reimplementation covers part of Git, and the extensions allow-list is where it states which part. Dulwich understands `objectFormat`, `worktreeConfig` and `refStorage = reftable`, so a repository carrying anything else is refused by name before a single object is read. That is the contract working: a wrong answer would be far worse than a refusal. It also shows the asymmetry that decides architecture: a subprocess harness cannot have a compatibility problem of this kind, because the program doing the work is Git itself, which is why a sound design gates the library call and falls back rather than treating the exception as unexpected.
 ```
 
 ```quiz
 id: lib-what-costs
 question: "Asking Git a hundred one-object questions with a hundred `git cat-file -e` processes takes tens of milliseconds; one `git cat-file --batch-check` fed the same hundred revisions takes about one. What is the difference made of?"
 options:
-  - text: "Process creation and Git's per-start work — opening the repository, reading configuration, setting up the object store — paid a hundred times instead of once"
+  - text: "Process creation and Git's per-start work (opening the repository, reading configuration, setting up the object store) paid a hundred times instead of once"
     correct: true
   - text: "Object lookup itself, which the batch command performs with a faster algorithm"
   - text: "Output buffering; the one-shot form flushes after every object and the batch form does not"
   - text: "Disk reads, since the batch command keeps the pack files mapped and the one-shot form re-reads them from disk every time"
 explain: |
-  The lookups are the same lookups. What changes is how often everything around them happens: fork and exec, dynamic linking, finding the repository, reading three levels of configuration, opening the object store. The counting shim makes this exact rather than inferred — six calls become six processes, or one. The same reasoning is why a library is fast: it pays that cost once per process too. Reach for the batch commands first, because they give you most of the saving with no compatibility surface at all, and reach for a library when you also need typed objects in memory rather than lines of text.
+  The lookups are the same lookups. What changes is how often everything around them happens: fork and exec, dynamic linking, finding the repository, reading three levels of configuration, opening the object store. The counting shim makes this exact rather than inferred: six calls become six processes, or one. The same reasoning is why a library is fast: it pays that cost once per process too. Reach for the batch commands first, because they give you most of the saving with no compatibility surface at all, and reach for a library when you also need typed objects in memory rather than lines of text.
 ```

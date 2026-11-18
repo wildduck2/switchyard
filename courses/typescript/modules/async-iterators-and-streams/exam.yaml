@@ -1,28 +1,28 @@
 id: async-iterators-and-streams-exam
 title: "Exam: [[async-iterators-and-streams]]"
 intro: |
-  Six lessons on sequences that arrive over time. The async iterable protocol
-  — the single `[Symbol.asyncIterator]` method, an async iterator whose
+  Six lessons on sequences that arrive over time. The async iterable protocol,
+  the single `[Symbol.asyncIterator]` method, an async iterator whose
   `next()` returns a `Promise<IteratorResult<T>>`, and the `TS2504` a missing
-  one gives. Async generators — `async function*`, `await` between yields to
+  one gives. Async generators: `async function*`, `await` between yields to
   pace a sequence, the inferred `AsyncGenerator<Y, R, N>` type, and the
-  `TS2322` a wrong `yield` raises. Consuming with `for await...of` — the pull
+  `TS2322` a wrong `yield` raises. Consuming with `for await...of`: the pull
   each turn, leaving early with `break` and the `return()` cleanup it fires,
   the synchronous-iterator fallback that awaits an array of promises, and the
-  `TS1103` the loop gives outside an async function. Web streams — building a
+  `TS1103` the loop gives outside an async function. Web streams: building a
   `ReadableStream` from an underlying source, reading it high-level with
   `for await` or low-level with a reader, and piping a source through a
-  `TransformStream` into a `WritableStream`. Node streams — a `Readable` that
+  `TransformStream` into a `WritableStream`. Node streams: a `Readable` that
   is async-iterable, object mode, and `stream.pipeline` from
-  `node:stream/promises`. And backpressure — why streaming runs in bounded
+  `node:stream/promises`. And backpressure: why streaming runs in bounded
   memory, how a pull-based generator makes its producer wait for its consumer,
   and how a push-based stream reaches the same place through a high-water mark.
 
   The questions check that you can name the one method, predict a reader's
   result, tell `pipeThrough` from `pipeTo`, read an inferred async-generator
   type, and explain why a producer cannot outrun its consumer. The practical
-  gives you a sandbox: build an async-iteration toolkit — a `range`, a generic
-  `map` transform, and a bounded `take` — and prove they compose and
+  gives you a sandbox: build an async-iteration toolkit (a `range`, a generic
+  `map` transform, and a bounded `take`) and prove they compose and
   type-check under strict.
 passPercent: 80
 minutes: 25
@@ -40,7 +40,7 @@ questions:
   - id: e-ais-next-shape
     question: "What does an async iterator's `next()` return?"
     options:
-      - text: "A `Promise<IteratorResult<T>>` — a promise of `{ value, done }`"
+      - text: "A `Promise<IteratorResult<T>>`: a promise of `{ value, done }`"
         correct: true
       - "A bare `{ value, done }` object"
       - "The next value directly"
@@ -49,21 +49,21 @@ questions:
   - id: e-ais-ts2504
     question: "`for await (const v of 42)` inside an async function fails to compile with which error?"
     options:
-      - text: "`TS2504` — the type must have a `[Symbol.asyncIterator]()` method that returns an async iterator"
+      - text: "`TS2504`: the type must have a `[Symbol.asyncIterator]()` method that returns an async iterator"
         correct: true
-      - "`TS2488` — the type must have a `[Symbol.iterator]()` method"
-      - "`TS1103` — `for await` outside an async function"
+      - "`TS2488`: the type must have a `[Symbol.iterator]()` method"
+      - "`TS1103`: `for await` outside an async function"
       - "No error; any value can follow `for await`"
     explain: "`TS2504` is the async twin of `TS2488`. It says the value needs `[Symbol.asyncIterator]` (or a sync `[Symbol.iterator]` fallback); a number has neither. `TS1103` is about the *loop's context*, not the value."
   - id: e-ais-array-not-async
     question: "Does a plain array carry `[Symbol.asyncIterator]`?"
     options:
-      - text: "No — only the synchronous `[Symbol.iterator]`; `for await` consumes an array through that fallback"
+      - text: "No: only the synchronous `[Symbol.iterator]`; `for await` consumes an array through that fallback"
         correct: true
-      - "Yes — every array is async-iterable"
+      - "Yes: every array is async-iterable"
       - "Only arrays of promises carry it"
       - "No, and `for await` cannot consume an array at all"
-    explain: "An array has no async-iterator method — a runtime probe returns `undefined`. It does have the sync `[Symbol.iterator]`, and `for await...of` falls back to it, awaiting each value. So `for await` over an array works, through the sync fallback, not an async method."
+    explain: "An array has no async-iterator method; a runtime probe returns `undefined`. It does have the sync `[Symbol.iterator]`, and `for await...of` falls back to it, awaiting each value. So `for await` over an array works, through the sync fallback, not an async method."
   - id: e-ais-readablestream-async
     question: "Why can you write `for await (const chunk of readableStream)` over a web `ReadableStream`?"
     options:
@@ -72,7 +72,7 @@ questions:
       - "`for await` special-cases streams by name"
       - "A stream is secretly an array"
       - "You cannot; a stream needs `getReader()` always"
-    explain: "`ReadableStream.prototype` carries `[Symbol.asyncIterator]` — streaming data is async-iterable by design. `for await` is the high-level way to read one; `getReader()` is the low-level alternative, not a requirement."
+    explain: "`ReadableStream.prototype` carries `[Symbol.asyncIterator]`; streaming data is async-iterable by design. `for await` is the high-level way to read one; `getReader()` is the low-level alternative, not a requirement."
   - id: e-ais-async-gen-call
     question: "What does calling an `async function*` return?"
     options:
@@ -90,7 +90,7 @@ questions:
       - "Collect all yielded values into one array before returning"
       - "Turn the generator into a plain promise"
       - "Emit several values from a single `yield`"
-    explain: "The point of an async generator is that it may `await` between `yield`s — pacing a sequence against real delays, I/O, or timers. Each `yield` still emits exactly one value; `await` governs *when* the next one is produced."
+    explain: "The point of an async generator is that it may `await` between `yield`s, pacing a sequence against real delays, I/O, or timers. Each `yield` still emits exactly one value; `await` governs *when* the next one is produced."
   - id: e-ais-infer
     question: "An unannotated `async function*` yields `1` then `2`. What type does the compiler infer?"
     options:
@@ -99,29 +99,29 @@ questions:
       - "`AsyncGenerator<number, void, unknown>`"
       - "`Promise<number[]>`"
       - "`AsyncIterable<any>`"
-    explain: "The yield type is a union of the literal types actually yielded — `1 | 2`, not the wide `number`. Return type is `void` (no `return` value); the `next()` channel is `unknown` (no `yield` result read). The same `Y, R, N` positions as a sync `Generator`, with `Async` in front."
+    explain: "The yield type is a union of the literal types actually yielded (`1 | 2`, not the wide `number`). Return type is `void` (no `return` value); the `next()` channel is `unknown` (no `yield` result read). The same `Y, R, N` positions as a sync `Generator`, with `Async` in front."
   - id: e-ais-yield-error
     question: "In `async function* nums(): AsyncGenerator<number>`, the line `yield \"two\"` gives which error?"
     options:
-      - text: "`TS2322` — `string` is not assignable to `number`"
+      - text: "`TS2322`: `string` is not assignable to `number`"
         correct: true
       - "`TS2504`"
       - "`TS1103`"
       - "No error; `yield` accepts any value"
-    explain: "The annotated yield type `number` makes the compiler check every `yield`. A yielded string is `TS2322`, the same assignability error seen for variables and returns — now guarding the generator's yield channel."
+    explain: "The annotated yield type `number` makes the compiler check every `yield`. A yielded string is `TS2322`, the same assignability error seen for variables and returns, now guarding the generator's yield channel."
   - id: e-ais-chaining
     question: "When you stack async generators (a `source`, a `filter`, a `map`), how much data sits between stages?"
     options:
-      - text: "One value at a time — each stage pulls from the one before only when its own consumer pulls"
+      - text: "One value at a time: each stage pulls from the one before only when its own consumer pulls"
         correct: true
       - "The whole sequence is buffered into an array at each stage"
       - "Two values, because one is always read ahead"
       - "It depends on the array length"
-    explain: "A chained async-generator pipeline is pull-driven end to end. Each stage holds one value and asks the previous stage for the next only when asked itself. Nothing is collected into an array in between — that is what keeps a stream's memory bounded."
+    explain: "A chained async-generator pipeline is pull-driven end to end. Each stage holds one value and asks the previous stage for the next only when asked itself. Nothing is collected into an array in between: that is what keeps a stream's memory bounded."
   - id: e-ais-spread-async
     question: "What happens if you try `[...asyncGen()]` on an async generator?"
     options:
-      - text: "`TS2488` — spread uses the synchronous iterator, which an async generator does not have"
+      - text: "`TS2488`: spread uses the synchronous iterator, which an async generator does not have"
         correct: true
       - "It collects all yielded values into an array"
       - "It returns an array of promises"
@@ -130,37 +130,37 @@ questions:
   - id: e-ais-break
     question: "A `for await...of` loop over an async generator `break`s after the second of four possible values. How many values does the generator produce?"
     options:
-      - text: "Two — the loop stops pulling, so the generator is never resumed past its second `yield`"
+      - text: "Two: the loop stops pulling, so the generator is never resumed past its second `yield`"
         correct: true
-      - "Four — the generator always runs to completion"
-      - "Three — one value is always buffered ahead"
-      - "Zero — `break` discards what the loop read"
+      - "Four: the generator always runs to completion"
+      - "Three: one value is always buffered ahead"
+      - "Zero: `break` discards what the loop read"
     explain: "A pull sequence only runs as far as its consumer pulls. `break` stops the pulling, so the generator never resumes past the point it last yielded, and it also calls the iterator's `return()` to run any `finally` for cleanup. The two values already logged stand."
   - id: e-ais-return-cleanup
     question: "What does `for await...of` call on the iterator when the loop exits early via `break`?"
     options:
-      - text: "`return()` — the iterator's cleanup hook, so a generator's `finally` or a stream's close runs"
+      - text: "`return()`: the iterator's cleanup hook, so a generator's `finally` or a stream's close runs"
         correct: true
-      - "`throw()` — to abort the iterator with an error"
+      - "`throw()`: to abort the iterator with an error"
       - "`next()` one last time with `done: true`"
-      - "Nothing — early exit leaks the producer"
+      - "Nothing: early exit leaks the producer"
     explain: "Leaving a `for await` loop early calls the async iterator's `return()`, its cleanup hook. A generator's `finally` block runs; a stream backed by a file handle or socket gets to close it. Early exit is a supported, clean operation."
   - id: e-ais-sync-fallback-promises
     question: "`for await (const v of [p(1), p(2), p(3)])` where each `p(n)` returns a `Promise<number>`. What is `v` each turn?"
     options:
-      - text: "The resolved `number` — the loop awaits each promise through the array's sync iterator"
+      - text: "The resolved `number`: the loop awaits each promise through the array's sync iterator"
         correct: true
       - "The pending `Promise<number>`, unwrapped by you"
       - "An array of all three resolved numbers"
-      - "It throws — an array of promises is not iterable"
+      - "It throws: an array of promises is not iterable"
     explain: "The array has only the sync `[Symbol.iterator]`; `for await` reads each promise through it and awaits it, binding the resolved value. This is the everyday way to await a fixed list of promises *in order*. `Promise.all` is for awaiting them concurrently."
   - id: e-ais-ts1103
     question: "Writing `for await (const x of items)` inside a plain (non-async) `function` gives which error?"
     options:
-      - text: "`TS1103` — `for await` is only allowed within async functions and at module top level"
+      - text: "`TS1103`: `for await` is only allowed within async functions and at module top level"
         correct: true
-      - "`TS2504` — the type needs a `[Symbol.asyncIterator]` method"
-      - "`TS2322` — type mismatch"
+      - "`TS2504`: the type needs a `[Symbol.asyncIterator]` method"
+      - "`TS2322`: type mismatch"
       - "No error; `for await` works in any function"
     explain: "`TS1103` guards the *context*: `for await` suspends on `await`, so it needs an async function or module top level. Mark the enclosing function `async` to fix it. `TS2504` is about the value, a different check."
   - id: e-ais-promiseall-vs-forawait
@@ -175,11 +175,11 @@ questions:
   - id: e-ais-reader-result
     question: "What does `await reader.read()` resolve to, for a reader from `stream.getReader()`?"
     options:
-      - text: "`{ value, done }` — the same result shape as an iterator's `next()`, awaited"
+      - text: "`{ value, done }`: the same result shape as an iterator's `next()`, awaited"
         correct: true
       - "The chunk value directly, with no wrapper"
       - "An array of all remaining chunks"
-      - "`void` — `read()` only signals readiness"
+      - "`void`: `read()` only signals readiness"
     explain: "A reader's `read()` returns a `Promise<{ value, done }>`, the async-iterator result shape. `for await...of` over a stream is sugar over exactly this loop: await `read()`, use `value`, stop on `done`."
   - id: e-ais-pipethrough
     question: "In `source.pipeThrough(transform).pipeTo(sink)`, what does `pipeThrough` return?"
@@ -189,11 +189,11 @@ questions:
       - "A promise that resolves when everything has been written"
       - "The original source stream, unchanged"
       - "The writable side of the transform"
-    explain: "`pipeThrough(transform)` connects the source into the transform's writable side and returns the transform's *readable* side — a stream you pipe onward. `pipeTo(writable)` is the one that returns the completion promise."
+    explain: "`pipeThrough(transform)` connects the source into the transform's writable side and returns the transform's *readable* side, a stream you pipe onward. `pipeTo(writable)` is the one that returns the completion promise."
   - id: e-ais-locked
     question: "What happens if you call `getReader()` or `pipeTo` twice on the same `ReadableStream`?"
     options:
-      - text: "The second throws — acquiring a reader or piping *locks* the stream, and it can be consumed once"
+      - text: "The second throws: acquiring a reader or piping *locks* the stream, and it can be consumed once"
         correct: true
       - "Both readers share the chunks evenly"
       - "The second silently returns an empty stream"
@@ -207,13 +207,13 @@ questions:
       - "Node streams are arrays underneath"
       - "`for await` converts the stream to a web `ReadableStream` first"
       - "You cannot; Node streams need `.on('data')` callbacks"
-    explain: "Node's own `Readable` is async-iterable, so everything you know about `for await...of` works on it — the same protocol as a web stream, a different library. `Readable.from(iterable)` even turns any iterable into one."
+    explain: "Node's own `Readable` is async-iterable, so everything you know about `for await...of` works on it, the same protocol as a web stream, a different library. `Readable.from(iterable)` even turns any iterable into one."
   - id: e-ais-object-mode
     question: "A hand-built Node `Transform` passes string *values* (not byte buffers) and omits `objectMode: true`. What goes wrong?"
     options:
       - text: "The stream treats chunks as bytes and tries to coerce each value to a `Buffer`, which throws for a non-buffer value"
         correct: true
-      - "Nothing — object mode is always inferred"
+      - "Nothing: object mode is always inferred"
       - "It runs but silently drops every chunk"
       - "It throws `TS2504` at compile time"
     explain: "Without `objectMode`, a Node stream is byte-oriented and expects `Buffer`/string chunks. Pushing arbitrary values makes it attempt a `Buffer` coercion that throws at runtime. `Readable.from` sets object mode for you; hand-built stages must opt in."
@@ -234,7 +234,7 @@ questions:
       - "`console.log` buffers and reorders output"
       - "The generator produces everything up front and replays it slowly"
       - "The event loop randomly interleaves them"
-    explain: "A pull-based async generator advances only when its consumer calls `next()` (which `for await` does each turn). It yields, suspends, and does not resume until pulled again. The producer physically cannot outpace the consumer — pull-based backpressure."
+    explain: "A pull-based async generator advances only when its consumer calls `next()` (which `for await` does each turn). It yields, suspends, and does not resume until pulled again. The producer physically cannot outpace the consumer, pull-based backpressure."
   - id: e-ais-high-water-mark
     question: "Why does a push-based web `ReadableStream` need a high-water mark while a pull-based async generator does not?"
     options:
@@ -243,7 +243,7 @@ questions:
       - "A generator has no backpressure; the high-water mark adds it"
       - "The high-water mark disables backpressure to go faster"
       - "Async generators cannot hold more than one value, so no limit is needed"
-    explain: "Pull-based generators get backpressure for free — the producer runs only on a pull. Push-based streams can enqueue eagerly, so they measure their internal queue against a high-water mark and pause the source when it fills. Both end rate-limited by the consumer; they reach it differently."
+    explain: "Pull-based generators get backpressure for free; the producer runs only on a pull. Push-based streams can enqueue eagerly, so they measure their internal queue against a high-water mark and pause the source when it fills. Both end rate-limited by the consumer; they reach it differently."
   - id: e-ais-stream-vs-collect
     question: "Why stream a ten-gigabyte source with `for await...of` instead of collecting it into an array first?"
     options:
@@ -252,7 +252,7 @@ questions:
       - "Collecting is always faster and uses less memory"
       - "An array cannot hold more than a thousand elements"
       - "There is no difference; both buffer everything"
-    explain: "Streaming's whole point is bounded memory and backpressure: a `for await` loop holds one value at a time while the producer waits for each pull. Collecting into an array buffers the entire sequence — fine for small, bounded data, impossible for a huge or endless source."
+    explain: "Streaming's whole point is bounded memory and backpressure: a `for await` loop holds one value at a time while the producer waits for each pull. Collecting into an array buffers the entire sequence: fine for small, bounded data, impossible for a huge or endless source."
 practical:
   intro: |
     Starting resets the sandbox and empties `~/lab`, so the task builds its

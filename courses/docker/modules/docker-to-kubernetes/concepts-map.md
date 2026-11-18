@@ -198,7 +198,7 @@ status:
 ```
 
 - `port` and `targetPort` are the two halves of `-p 80:8080`, and they keep the same meaning: the port callers use, and the port the container listens on.
-- `selector: app: web` is the whole of how a Service finds Pods. It is a label query, not a list — nothing records which Pods belong to it, so Pods can come and go and the Service keeps working.
+- `selector: app: web` is the whole of how a Service finds Pods. It is a label query, not a list: nothing records which Pods belong to it, so Pods can come and go and the Service keeps working.
 - `type: ClusterIP` is reachable inside the cluster only, which makes it the equivalent of Compose's `expose:` rather than `ports:`. Publishing outside is `NodePort` or `LoadBalancer`.
 
 `environment:` becomes a ConfigMap:
@@ -228,7 +228,7 @@ $ echo bGFicGFzcw== | base64 -d
 labpass
 ```
 
-The value is base64, which is an encoding and not encryption — anyone who can read the object can read the password, exactly as with a ConfigMap. What a Secret buys is that it is a separate kind, so access to it can be refused separately, and that it is kept out of logs and `describe` output. Encryption at rest is a cluster setting, not something this object does.
+The value is base64, which is an encoding and not encryption: anyone who can read the object can read the password, exactly as with a ConfigMap. What a Secret buys is that it is a separate kind, so access to it can be refused separately, and that it is kept out of logs and `describe` output. Encryption at rest is a cluster setting, not something this object does.
 
 A one-off `docker run` that exits becomes a Job:
 
@@ -254,7 +254,7 @@ spec:
 status: {}
 ```
 
-`restartPolicy: Never` is what makes it a task rather than a service: a Deployment's Pods are restarted forever, and this one is allowed to finish. Note where the arguments went — into `command:`, which *replaces* the image's entrypoint rather than adding to it. That is the second mistake in the list below, and the generator will not warn you about it.
+`restartPolicy: Never` is what makes it a task rather than a service: a Deployment's Pods are restarted forever, and this one is allowed to finish. Note where the arguments went: into `command:`, which *replaces* the image's entrypoint rather than adding to it. That is the second mistake in the list below, and the generator will not warn you about it.
 
 ### Where the offline trick stops
 

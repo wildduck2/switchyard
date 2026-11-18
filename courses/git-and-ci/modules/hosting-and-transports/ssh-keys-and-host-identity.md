@@ -125,7 +125,7 @@ ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAICowyg/LLHbj1nSRrZuDuf1L07AW2OInnQNt62eyjPMf
 
 Two files come out. `lab` is the private half, mode 600, and it never leaves the machine. `lab.pub` is the public half, mode 644, one line, three fields: the key type, the key itself in base64, and the comment. That line is what you give to a server.
 
-`ssh-keygen -lf` prints the **fingerprint**: the key's length, a SHA-256 digest of the public key, the comment, and the type. The fingerprint is how keys are compared by eye — and `ssh-keygen -y -f ~/.ssh/lab` prints the public half straight out of the private file, which is the way back when a `.pub` is lost. The randomart beside the fingerprint is the same digest drawn as a picture, on the theory that people notice a changed picture faster than a changed string.
+`ssh-keygen -lf` prints the **fingerprint**: the key's length, a SHA-256 digest of the public key, the comment, and the type. The fingerprint is how keys are compared by eye, and `ssh-keygen -y -f ~/.ssh/lab` prints the public half straight out of the private file, which is the way back when a `.pub` is lost. The randomart beside the fingerprint is the same digest drawn as a picture, on the theory that people notice a changed picture faster than a changed string.
 
 Your own fingerprints will not match the ones here. They are this machine's keys, generated when the lab was built; only their shape is the same.
 
@@ -145,7 +145,7 @@ $ stat -c "%a %U %n" ~/.ssh ~/.ssh/authorized_keys ~/.ssh/lab ~/.ssh/lab.pub
 
 `authorized_keys` is a list of public keys, one per line, and a key in it may log in as the account that owns the file. Appending with `>>` is the habit worth keeping: a `>` truncates it, and on a real server that is how you lock yourself out.
 
-The modes are not decoration. `sshd` runs a check it calls **strict modes** and refuses to use an `authorized_keys` that the group or the world may write, along with a home directory or an `.ssh` that is group-writable — because anybody who can write the file can add their own key. `ssh-keygen` creates `~/.ssh` as 700 for the same reason, and 600 on `authorized_keys` is the convention that keeps it out of trouble.
+The modes are not decoration. `sshd` runs a check it calls **strict modes** and refuses to use an `authorized_keys` that the group or the world may write, along with a home directory or an `.ssh` that is group-writable, because anybody who can write the file can add their own key. `ssh-keygen` creates `~/.ssh` as 700 for the same reason, and 600 on `authorized_keys` is the convention that keeps it out of trouble.
 
 ## Starting a server of our own
 
@@ -164,11 +164,11 @@ $ cat sshd.pid
 163047
 ```
 
-`sshd -t` is the configuration test. It parses the file, checks the host key, prints nothing when there is nothing to say, and exits 0 — the thing to run before a restart rather than after one. The configuration file has to be named by an absolute path, which is why `$PWD` is in both commands.
+`sshd -t` is the configuration test. It parses the file, checks the host key, prints nothing when there is nothing to say, and exits 0, the thing to run before a restart rather than after one. The configuration file has to be named by an absolute path, which is why `$PWD` is in both commands.
 
 Then the server starts: `sudo` because `sshd` needs root to read shadow and to switch to the account logging in, `-f` for our configuration and `-E` for a log file of our own. It daemonizes immediately and says nothing.
 
-`ss -ltn` shows a listening socket on `127.0.0.1:2222` and nothing else; the address matters, because the same server bound to `0.0.0.0` would be reachable from outside the machine. `pgrep -ax sshd` shows the process with the arguments it was started with and the `[listener]` state, and the pid file named in the configuration holds that number — which is how it gets restarted later.
+`ss -ltn` shows a listening socket on `127.0.0.1:2222` and nothing else; the address matters, because the same server bound to `0.0.0.0` would be reachable from outside the machine. `pgrep -ax sshd` shows the process with the arguments it was started with and the `[listener]` state, and the pid file named in the configuration holds that number, which is how it gets restarted later.
 
 ## The first connection
 
@@ -179,7 +179,7 @@ Host key verification failed.
 
 `Host key verification failed.`, exit status 255. Nothing is wrong with the key, the account or the server: the client has never seen this host's key, and it will not take a key on trust.
 
-In your own terminal the first connection is a question rather than a refusal — the authenticity of the host cannot be established, here is the fingerprint, do you want to continue. Answering yes writes the key into `~/.ssh/known_hosts` and the question never comes again. `-o BatchMode=yes` is what turns the question into the refusal above, and it is the right option for anything run by a script, by a timer, or by Git in a pipeline: a prompt no one can answer is a hang.
+In your own terminal the first connection is a question rather than a refusal: the authenticity of the host cannot be established, here is the fingerprint, do you want to continue. Answering yes writes the key into `~/.ssh/known_hosts` and the question never comes again. `-o BatchMode=yes` is what turns the question into the refusal above, and it is the right option for anything run by a script, by a timer, or by Git in a pipeline: a prompt no one can answer is a hang.
 
 Answering yes also means trusting whatever answered, which is fine on a network you control and the weak point of the whole arrangement elsewhere. The alternative is to put the key there yourself, deliberately.
 
@@ -227,7 +227,7 @@ UsePAM no
 
 Now the client knows the host, and the connection gets further: `Permission denied (publickey,keyboard-interactive)`. The parenthesis lists the methods the server offered, and it is tempting to read this as a key problem and start regenerating keys.
 
-The log says otherwise. `User learner not allowed because account is locked` — the server refused the account before it ever got to the key. `passwd -S` explains it: `L` for locked, because this account was created without a password and has never had one. It logs in with a key and has no password to lock or unlock, which is normal for an account on a machine like this.
+The log says otherwise. `User learner not allowed because account is locked`. The server refused the account before it ever got to the key. `passwd -S` explains it: `L` for locked, because this account was created without a password and has never had one. It logs in with a key and has no password to lock or unlock, which is normal for an account on a machine like this.
 
 So why does the server care? Because of `UsePAM no`. With PAM out of the picture, `sshd` does its own account check and reads a locked password as a disabled account. With `UsePAM yes` the decision goes to PAM, whose Ubuntu configuration allows a key-only account, and which is what the machine's own SSH service runs with.
 
@@ -287,11 +287,11 @@ From ssh://127.0.0.1:2222/srv/git/keys/yard
    e709e20..a176450  main       -> origin/main
 ```
 
-`ssh://learner@127.0.0.1:2222/srv/git/keys/yard.git` is the explicit form of an SSH URL: scheme, account, host, port, and an absolute path on the far side. `GIT_SSH_COMMAND` is how you hand Git the options that `ssh` would otherwise have to guess — here the key to use, since this machine has no default key in `~/.ssh/id_ed25519`.
+`ssh://learner@127.0.0.1:2222/srv/git/keys/yard.git` is the explicit form of an SSH URL: scheme, account, host, port, and an absolute path on the far side. `GIT_SSH_COMMAND` is how you hand Git the options that `ssh` would otherwise have to guess, here the key to use, since this machine has no default key in `~/.ssh/id_ed25519`.
 
 The clone works, the remote keeps the URL, and the clone has `main`, `specials` and an `origin/HEAD`. Then the first fetch fails, and it fails for a reason worth seeing once: `GIT_SSH_COMMAND` was an environment variable that lived for one command, the clone kept no record of it, and without the key the server has nothing to let in.
 
-`git config set core.sshCommand` is the durable form of the same thing, stored in the clone's own config. With it in place, a commit pushed into the server from the working repository arrives in the clone on the next fetch — `e709e20..a176450  main -> origin/main`, the ordinary fetch output, now travelling over SSH. Where that setting can live and which config file wins is [[configuration-and-credentials]].
+`git config set core.sshCommand` is the durable form of the same thing, stored in the clone's own config. With it in place, a commit pushed into the server from the working repository arrives in the clone on the next fetch: `e709e20..a176450  main -> origin/main`, the ordinary fetch output, now travelling over SSH. Where that setting can live and which config file wins is [[configuration-and-credentials]].
 
 ## Naming the server
 
@@ -324,9 +324,9 @@ yard:/srv/git/keys/yard.git
 
 `~/.ssh/config` lets the client keep what it knows about a server under a name. `Host yard` opens a block; `HostName`, `Port` and `User` say where and as whom; `IdentityFile` names the key; `IdentitiesOnly yes` tells `ssh` to offer that key and nothing else, which matters once an agent is holding several and the server starts refusing after too many tries.
 
-`ssh -G` resolves the configuration without connecting and prints what the client would actually use — the one command to reach for when a connection behaves as though your config file were not read. Note that it prints the identity file unexpanded; the tilde is the client's to resolve.
+`ssh -G` resolves the configuration without connecting and prints what the client would actually use, the one command to reach for when a connection behaves as though your config file were not read. Note that it prints the identity file unexpanded; the tilde is the client's to resolve.
 
-With the alias in place, `yard:/srv/git/keys/yard.git` is a complete Git URL. That is the scp-style form — a host, a colon, a path — and the host part can be any name the SSH client knows, which is why a cloned-from-GitHub remote and a `git@github.com` alias in your config are the same thing to Git. The clone remembers the alias rather than the address, so a server that moves needs one line changed in `~/.ssh/config` and nothing changed in any repository.
+With the alias in place, `yard:/srv/git/keys/yard.git` is a complete Git URL. That is the scp-style form (a host, a colon, a path) and the host part can be any name the SSH client knows, which is why a cloned-from-GitHub remote and a `git@github.com` alias in your config are the same thing to Git. The clone remembers the alias rather than the address, so a server that moves needs one line changed in `~/.ssh/config` and nothing changed in any repository.
 
 ## When the host key changes
 
@@ -380,7 +380,7 @@ Please make sure you have the correct access rights
 and the repository exists.
 ```
 
-The host key is replaced, the server restarts with it, and the next connection is a wall of warning text rather than a session. Read what it offers: the fingerprint the server sent, the file and the **line number** of the offending entry, and the `ssh-keygen -R` command that removes it. Exit status 255, and `git fetch` gets the same treatment with `fatal: Could not read from remote repository` tacked on — Git reporting that its transport would not start.
+The host key is replaced, the server restarts with it, and the next connection is a wall of warning text rather than a session. Read what it offers: the fingerprint the server sent, the file and the **line number** of the offending entry, and the `ssh-keygen -R` command that removes it. Exit status 255, and `git fetch` gets the same treatment with `fatal: Could not read from remote repository` tacked on, Git reporting that its transport would not start.
 
 This is the client doing its job. The key in `known_hosts` is a promise that the host had this identity, and a different key means the promise is broken; whether it was a rebuild or an interception is not something the client can know.
 
@@ -411,9 +411,9 @@ connected again
 $ git -C clone fetch
 ```
 
-`ssh-keygen -F` searches `known_hosts` for a host and prints the entry it finds along with the line it is on. `ssh-keygen -R` removes every entry for that host, keeps the old file as `known_hosts.old`, and leaves the comment line behind — a comment is not an entry. Then the new key is scanned in, the fingerprint matches the server's rebuilt key, and both `ssh` and `git fetch` work again.
+`ssh-keygen -F` searches `known_hosts` for a host and prints the entry it finds along with the line it is on. `ssh-keygen -R` removes every entry for that host, keeps the old file as `known_hosts.old`, and leaves the comment line behind: a comment is not an entry. Then the new key is scanned in, the fingerprint matches the server's rebuilt key, and both `ssh` and `git fetch` work again.
 
-The discipline is: find out why the key changed, from somewhere other than the connection in front of you, and only then remove the entry. `ssh-keygen -R` is a quick command and that is its danger — it is also exactly what someone intercepting your traffic would like you to run.
+The discipline is: find out why the key changed, from somewhere other than the connection in front of you, and only then remove the entry. `ssh-keygen -R` is a quick command and that is its danger. It is also exactly what someone intercepting your traffic would like you to run.
 
 ## Where this leaves us
 
@@ -447,7 +447,7 @@ a176450 Note the compost day
 
 `~/.ssh` now holds the pair of keys, the authorized list, the known hosts with its backup, and the client config; the lab holds two clones, the server's key, its configuration, its log and its pid file. The server is still listening on the loopback address, and the clone's `origin/main` carries the commit that was pushed into it.
 
-What this arrangement still gives away is a shell: anybody who can log in with a key gets a login on the machine, not just access to the repositories. Narrowing that down to Git and nothing else is the next lesson's job. What is underneath — what the client and server actually say to each other once the transport is up, and how a fetch decides what to send — is [[protocols-and-negotiation]].
+What this arrangement still gives away is a shell: anybody who can log in with a key gets a login on the machine, not just access to the repositories. Narrowing that down to Git and nothing else is the next lesson's job. What is underneath (what the client and server actually say to each other once the transport is up, and how a fetch decides what to send) is [[protocols-and-negotiation]].
 
 ```quiz
 id: sshkeys-two-identities

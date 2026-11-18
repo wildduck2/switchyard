@@ -32,7 +32,7 @@ A URL can name a script and then carry more path after it: `/wiki.php/Main_Page`
 
 | Syntax | Default | Context |
 | --- | --- | --- |
-| `fastcgi_split_path_info regex;` | — | `location` |
+| `fastcgi_split_path_info regex;` | n/a | `location` |
 
 [`fastcgi_split_path_info`](https://nginx.org/en/docs/http/ngx_http_fastcgi_module.html#fastcgi_split_path_info) "Defines a regular expression that captures a value for the `$fastcgi_path_info` variable. The regular expression should have two captures: the first becomes a value of the `$fastcgi_script_name` variable, the second becomes a value of the `$fastcgi_path_info` variable." So `$fastcgi_script_name` stops meaning the whole URL and starts meaning just the script, and `$fastcgi_path_info` holds the rest. The docs' own example and request: with `^(.+\.php)(.*)$` and the request `/show.php/article/0001`, `SCRIPT_FILENAME` is `/path/to/php/show.php` and `PATH_INFO` is `/article/0001`.
 

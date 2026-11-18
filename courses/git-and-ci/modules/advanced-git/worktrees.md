@@ -1,7 +1,7 @@
 ---
 id: worktrees
 title: Worktrees
-summary: "A repository can have more than one working tree checked out at once. git worktree add makes a second folder with its own HEAD, its own index and its own branch, sharing one object store and one set of branches with the first. That is how you fix something urgent without stashing, or read one branch while another is building. The rest of the command set — list, move, lock, remove and prune — is the bookkeeping that keeps the folders and the repository agreeing with each other."
+summary: "A repository can have more than one working tree checked out at once. git worktree add makes a second folder with its own HEAD, its own index and its own branch, sharing one object store and one set of branches with the first. That is how you fix something urgent without stashing, or read one branch while another is building. The rest of the command set (list, move, lock, remove and prune) is the bookkeeping that keeps the folders and the repository agreeing with each other."
 minutes: 45
 objectives:
   - "Add a second working tree for an existing branch with git worktree add"
@@ -111,7 +111,7 @@ $ cat .git/worktrees/yard-signs/gitdir
 
 `git worktree add ../yard-signs signs` made a folder next to this one with `signs` checked out in it. Three things to notice.
 
-The new folder has the branch's files and a `.git` — but `.git` there is a *file*, not a directory, and it holds one line: `gitdir:` followed by a path inside the original repository. That is the whole trick. A linked worktree has no object store and no refs of its own; it has a pointer to the repository that owns it.
+The new folder has the branch's files and a `.git`, but `.git` there is a *file*, not a directory, and it holds one line: `gitdir:` followed by a path inside the original repository. That is the whole trick. A linked worktree has no object store and no refs of its own; it has a pointer to the repository that owns it.
 
 The repository has grown a `.git/worktrees/` directory with one entry per linked tree, named after the folder. That entry is where the linked tree's own HEAD and index live.
 
@@ -147,7 +147,7 @@ $ git rev-parse --git-dir --git-common-dir --show-toplevel
 
 From inside, it is a repository like any other. `git status` says `On branch signs`, the log is the branch's log, and the files are the branch's files.
 
-`git rev-parse` is where the difference shows. `--git-dir` is this worktree's own directory, the one under `.git/worktrees/`, which holds its HEAD, its index and its own `ORIG_HEAD` and merge state. `--git-common-dir` is the shared one — the real `.git` — which holds the objects, the branches, the tags, the remotes and the configuration. Every Git command uses both.
+`git rev-parse` is where the difference shows. `--git-dir` is this worktree's own directory, the one under `.git/worktrees/`, which holds its HEAD, its index and its own `ORIG_HEAD` and merge state. `--git-common-dir` is the shared one (the real `.git`), which holds the objects, the branches, the tags, the remotes and the configuration. Every Git command uses both.
 
 ## What the list says
 
@@ -202,7 +202,7 @@ The commit was made in the linked tree, and the main tree can see it immediately
 
 `git branch -v` from the main tree shows a `+` in front of `signs`. That marker means the branch is checked out in some other worktree. `*` is still the branch of the tree you are standing in.
 
-And the main tree did not move. Its own `git status` is clean, `ls` shows only its own files, and `sign.md` is not there — the commit went to the branch, not to this folder.
+And the main tree did not move. Its own `git status` is clean, `ls` shows only its own files, and `sign.md` is not there: the commit went to the branch, not to this folder.
 
 So: the object store, the branches, the tags, the remotes, the configuration and the hooks are shared. HEAD, the index, the working tree, the bisect state and the in-progress merge or rebase state belong to one worktree each. That split is the whole design, and it is why two worktrees can be in the middle of two different operations at once without interfering.
 
@@ -234,7 +234,7 @@ $ git worktree list
 /home/learner/lab/advanced-git/trees/yard-signs 8cf4117 [signs]
 ```
 
-Both attempts fail the same way, with status 128: `fatal: 'signs' is already used by worktree at …`, naming the folder that has it. This is a feature — it is Git refusing to let you commit to one branch from two directions.
+Both attempts fail the same way, with status 128: `fatal: 'signs' is already used by worktree at …`, naming the folder that has it. This is a feature: it is Git refusing to let you commit to one branch from two directions.
 
 When you only want to *read* a branch that is already checked out, `--detach` is the way through: the new tree gets the same commit with a detached HEAD, so no ref is claimed and nothing is fighting. It is the right tool for a second look at a branch somebody else's build is using.
 
@@ -278,7 +278,7 @@ Rack oven: 25 minutes
 
 `git worktree add -b <branch> <path> <start-point>` creates the branch and checks it out in the new folder in one step: the usual way to start a piece of work that will live beside what you are already doing. `-B` does the same thing to a branch that already exists, resetting it.
 
-The commit made in `../yard-fix` is on `oven-fix`, visible from the main tree, and `oven.md` in the main tree is untouched — the two folders hold two different versions of the same file at the same time, which is exactly what this is for.
+The commit made in `../yard-fix` is on `oven-fix`, visible from the main tree, and `oven.md` in the main tree is untouched: the two folders hold two different versions of the same file at the same time, which is exactly what this is for.
 
 ## Defaults, and moving one
 
@@ -324,11 +324,11 @@ $ git worktree list
 /home/learner/lab/advanced-git/trees/yard-signs 8cf4117 [signs]
 ```
 
-With no branch named, `git worktree add <path>` makes a new branch named after the folder — `yard-notes` here — starting from HEAD. It is the quickest way to open a scratch tree.
+With no branch named, `git worktree add <path>` makes a new branch named after the folder (`yard-notes` here) starting from HEAD. It is the quickest way to open a scratch tree.
 
 `git worktree move` relocates a worktree and updates both halves of the pointer pair, which is what makes it different from `mv`. Moving the folder by hand leaves the admin directory pointing at a path that no longer exists, and the tree stops working until `git worktree repair` is run from it.
 
-Removing the worktree does not remove the branch — `git branch -D yard-notes` is a separate step, and Git will not do it for you.
+Removing the worktree does not remove the branch: `git branch -D yard-notes` is a separate step, and Git will not do it for you.
 
 ## Locking
 
@@ -422,7 +422,7 @@ There are two ways a worktree goes away, and only one of them is tidy.
 
 `git worktree remove <path>` is the tidy one: it checks that the tree has nothing uncommitted, deletes the folder, and deletes the admin directory. It refuses if there is work in there, and `-f` overrides that. The branch stays.
 
-Deleting the folder with `rm -rf` is the other one. Nothing breaks, but the registration is left behind: `git worktree list` keeps showing the tree, now marked `prunable`, and `--porcelain` says why — `gitdir file points to non-existent location`. `git worktree prune` clears those out, and `--dry-run --verbose` prints what it would remove without removing it. Once the last one is gone, so is `.git/worktrees` itself.
+Deleting the folder with `rm -rf` is the other one. Nothing breaks, but the registration is left behind: `git worktree list` keeps showing the tree, now marked `prunable`, and `--porcelain` says why (`gitdir file points to non-existent location`). `git worktree prune` clears those out, and `--dry-run --verbose` prints what it would remove without removing it. Once the last one is gone, so is `.git/worktrees` itself.
 
 ```console runnable
 $ git worktree list --porcelain
@@ -442,17 +442,17 @@ $ ls ~/lab/advanced-git/trees
 yard
 ```
 
-One worktree, three branches, nothing uncommitted, and one folder on disk. The branches that the removed worktrees were on are still there with their commits — removing a worktree is about folders, not about history.
+One worktree, three branches, nothing uncommitted, and one folder on disk. The branches that the removed worktrees were on are still there with their commits: removing a worktree is about folders, not about history.
 
 ## What to remember
 
-`git worktree add <path> <branch>` checks a branch out in a second folder that shares the repository. The folder's `.git` is a file pointing into `.git/worktrees/<name>`, which holds that tree's HEAD and index; everything else — objects, branches, tags, config — is shared. The deeper layout is [[git-internals]].
+`git worktree add <path> <branch>` checks a branch out in a second folder that shares the repository. The folder's `.git` is a file pointing into `.git/worktrees/<name>`, which holds that tree's HEAD and index; everything else (objects, branches, tags, config) is shared. The deeper layout is [[git-internals]].
 
 A branch can be checked out in one worktree at a time; `--detach` is how you look at one that is taken. `-b` makes the branch and the tree together, and a bare `git worktree add <path>` names the branch after the folder.
 
 `git worktree list` and `--porcelain` tell you what exists, including `detached`, `locked` and `prunable`. `git worktree remove` is the tidy way out, `git worktree prune` cleans up after folders deleted by hand, and `git worktree move` is how to relocate one without breaking the pointers.
 
-Worktrees are a per-machine convenience, not something the history records: nothing about them is pushed, and a clone of this repository knows nothing about them. What *is* worth carrying over is the habit — [[branches-and-merging]] made branches cheap, and worktrees make having two of them open at once cheap too, which is the groundwork for the large-repository patterns in [[monorepo-operations]].
+Worktrees are a per-machine convenience, not something the history records: nothing about them is pushed, and a clone of this repository knows nothing about them. What *is* worth carrying over is the habit: [[branches-and-merging]] made branches cheap, and worktrees make having two of them open at once cheap too, which is the groundwork for the large-repository patterns in [[monorepo-operations]].
 
 ```quiz
 id: worktree-dot-git
@@ -462,7 +462,7 @@ options:
     correct: true
   - "A full copy of the original .git directory"
   - "A symbolic link to the original .git directory"
-  - "Nothing — a linked worktree has no .git at all"
+  - "Nothing: a linked worktree has no .git at all"
 explain: "It is one line of text. The linked tree has no objects and no refs of its own; the pointer is how every Git command run inside it finds the repository that owns it."
 ```
 
@@ -608,7 +608,7 @@ goal: |
 
   Then record the state for somebody else to read: save the machine-readable listing of all three worktrees into `trees.txt` inside `yard/`.
 
-  Make no commits — this task is only about what is checked out where.
+  Make no commits: this task is only about what is checked out where.
 setup: |
   WORKTREE_DIR=/home/learner/lab/advanced-git/report
   @include shared/worktree-start.sh
@@ -655,7 +655,7 @@ goal: |
 
   Both are finished with. Take `yard-signs/` away the tidy way, with the command that deletes the folder and its registration together. Then delete the `yard-look/` folder by hand with `rm -rf`, look at what `git worktree list` says about it afterwards, and clear the leftover registration.
 
-  When only `yard/` is left, save the machine-readable listing into `after.txt` inside it. Leave both branches alone — this is about folders, not history.
+  When only `yard/` is left, save the machine-readable listing into `after.txt` inside it. Leave both branches alone: this is about folders, not history.
 setup: |
   WORKTREE_DIR=/home/learner/lab/advanced-git/tidy-trees
   WORKTREE_SHAPE=added

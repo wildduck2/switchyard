@@ -1,7 +1,7 @@
 ---
 id: verifying-trust-and-revocation
 title: "Verifying signatures and trust"
-summary: "A signature answers one question — were these exact bytes signed by this exact key — and people constantly read it as the answer to a second one, which is whether the key belongs to someone who should have signed. This lesson separates the two, against a history signed by three keys and by nobody, and ends by taking a key away."
+summary: "A signature answers one question (were these exact bytes signed by this exact key) and people constantly read it as the answer to a second one, which is whether the key belongs to someone who should have signed. This lesson separates the two, against a history signed by three keys and by nobody, and ends by taking a key away."
 minutes: 85
 objectives:
   - "Verify commits and tags with `git verify-commit` and `git verify-tag`, and read their exit status"
@@ -36,7 +36,7 @@ The first question is arithmetic: do these exact bytes carry a signature that th
 
 The second question is a policy: should this key count? That answer is not in the commit, not in the signature and not in the key. It is in a file somebody wrote, and if nobody wrote one, Git has nothing to say.
 
-Reading the first answer as if it were the second is the mistake this lesson is about. A commit can carry a perfectly valid signature from a key nobody has ever heard of, and the output says so — but only if you read both lines.
+Reading the first answer as if it were the second is the mistake this lesson is about. A commit can carry a perfectly valid signature from a key nobody has ever heard of, and the output says so, but only if you read both lines.
 
 The lab holds one repository whose history has been signed in four different ways.
 
@@ -118,7 +118,7 @@ Three different nothings, and they are worth telling apart.
 
 `v0.9.0` is an annotated tag made with `-a` rather than `-s`. A real tag object exists, so Git looks inside it and reports `no signature found`.
 
-`nightly` is a lightweight tag — just a name pointing straight at a commit, with no tag object anywhere. There is nothing that could hold a signature, and Git says so: it cannot verify a non-tag object.
+`nightly` is a lightweight tag: just a name pointing straight at a commit, with no tag object anywhere. There is nothing that could hold a signature, and Git says so: it cannot verify a non-tag object.
 
 ## A good signature from a stranger
 
@@ -133,7 +133,7 @@ b37307c U []
 
 Read the two lines separately.
 
-`Good "git" signature with ED25519 key SHA256:…` answers the first question: the signature is sound. Those bytes really were signed by the key with that fingerprint. Notice what is missing — there is no `for someone@somewhere`, because Git has no name to put there.
+`Good "git" signature with ED25519 key SHA256:…` answers the first question: the signature is sound. Those bytes really were signed by the key with that fingerprint. Notice what is missing: there is no `for someone@somewhere`, because Git has no name to put there.
 
 `No principal matched.` answers the second: that key is not in the file. Git exits 1, and `%G?` reports `U`, good signature with unknown validity.
 
@@ -168,11 +168,11 @@ $ git log --format="%h %G? [%GS]" -1 "$(cat ../forged-id.txt)"
 e22d2f0 B []
 ```
 
-The copy keeps the signature header, byte for byte. Only the message changed — one word — and the object was written back into the repository under a new name, because changing the content changes the hash.
+The copy keeps the signature header, byte for byte. Only the message changed, one word, and the object was written back into the repository under a new name, because changing the content changes the hash.
 
 `Signature verification failed: incorrect signature` is the first question answering no. `%G?` is `B`, for bad. This is what a tampered commit looks like, and it is a different case from the stranger above: there the arithmetic passed and the policy failed; here the arithmetic itself fails.
 
-The original commit is untouched. A signed object cannot be edited, only replaced — and the replacement does not carry a signature anyone will accept.
+The original commit is untouched. A signed object cannot be edited, only replaced, and the replacement does not carry a signature anyone will accept.
 
 ## All of it at once
 
@@ -190,7 +190,7 @@ Five tips, four outcomes. `%G?` is the quickest way to audit a range of history,
 | Letter | Meaning |
 | --- | --- |
 | `G` | Good signature from a key in the allowed signers file |
-| `B` | Bad signature — the bytes do not match |
+| `B` | Bad signature: the bytes do not match |
 | `U` | Good signature, but the key is not in the file, or not valid for this time |
 | `N` | No signature at all |
 | `E` | The signature could not be checked, for example with no allowed signers file |
@@ -231,11 +231,11 @@ Both refuse, both exit 128, and the two messages are different in the way that m
 
 `does not have a GPG signature` is the `N` case: nobody signed it.
 
-`has an untrusted GPG signature, allegedly by (null)` is the `U` case: somebody signed it, with a key nobody vouched for. The word *allegedly* is doing real work there, and `(null)` is Git printing an empty signer — there is no name to print, which is the whole problem.
+`has an untrusted GPG signature, allegedly by (null)` is the `U` case: somebody signed it, with a key nobody vouched for. The word *allegedly* is doing real work there, and `(null)` is Git printing an empty signer: there is no name to print, which is the whole problem.
 
 `main` did not move. A refused merge changes nothing.
 
-There is a `--verify-signatures` on `git pull` too, which is the same check applied to whatever the fetch brought back. Where that check is made for everybody rather than one person at a time, it belongs in a hook — [[hooks-and-policy]] builds those.
+There is a `--verify-signatures` on `git pull` too, which is the same check applied to whatever the fetch brought back. Where that check is made for everybody rather than one person at a time, it belongs in a hook. [[hooks-and-policy]] builds those.
 
 ## A key with a lifetime
 
@@ -292,7 +292,7 @@ fatal: Commit 0947f3c has a bad GPG signature allegedly by (null).
 
 With both keys listed, the commit signed by `gone` verifies: a good signature for `gone@yard.example`. Then `gpg.ssh.revocationFile` points at a file holding that public key, and the same commit, the same signature and the same allowed signers line give `Could not verify signature.`
 
-Two things to notice. `%G?` is `B`, not `U` — a revoked key is treated as a failure of the signature itself, not as an unknown signer. And the message carries no reason at all, which makes a revoked key easy to mistake for a corrupted one; the only way to tell is to look at the revocation file.
+Two things to notice. `%G?` is `B`, not `U`: a revoked key is treated as a failure of the signature itself, not as an unknown signer. And the message carries no reason at all, which makes a revoked key easy to mistake for a corrupted one; the only way to tell is to look at the revocation file.
 
 `git merge --verify-signatures` reports it as a bad signature, and refuses.
 
@@ -333,7 +333,7 @@ gpg.ssh.revocationfile=/home/learner/lab/signing-and-releases/trust/keys/revoked
 
 `main` fast-forwarded to the jam stall and stopped there. The two branches the merge refused are still unmerged, the forged commit is in the object store but on no branch at all, and three settings describe the whole policy: the format, the list of who counts, and the list of who no longer does.
 
-That forged object will be swept away the next time Git collects garbage, because nothing points at it — [[maintenance-and-integrity]] is where that happens.
+That forged object will be swept away the next time Git collects garbage, because nothing points at it. [[maintenance-and-integrity]] is where that happens.
 
 ## Practice
 
@@ -345,7 +345,7 @@ goal: |
 
   Write what `git verify-commit main` prints into `../verified.txt`.
 
-  Then write one line for each of the five branch tips — `main`, `signed-side`, `unsigned-side`, `stranger` and `revoked`, in that order — giving the short name, the signature character, the signer in square brackets and the subject, into `../summary.txt`.
+  Then write one line for each of the five branch tips (`main`, `signed-side`, `unsigned-side`, `stranger` and `revoked`, in that order), giving the short name, the signature character, the signer in square brackets and the subject, into `../summary.txt`.
 hints:
   - 'The line is the principal, a space, then the whole contents of the public key file.'
   - '`gpg.ssh.allowedSignersFile` is the setting, and it wants a full path.'
@@ -518,11 +518,11 @@ solution: |
 id: trust-two-questions
 question: "`git verify-commit` prints `Good \"git\" signature with ED25519 key SHA256:…` and then `No principal matched.`, and exits 1. Is the commit signed?"
 options:
-  - text: "No — the verification failed."
+  - text: "No: the verification failed."
   - text: "Yes, and the signature is intact; what is missing is a line in the allowed signers file saying whose key that is."
     correct: true
   - text: "Yes, but the commit was altered after signing."
-  - text: "Only partly — the message is signed but the tree is not."
+  - text: "Only partly: the message is signed but the tree is not."
 explain: "The two lines answer two different questions. The first says the bytes match a signature made by that key. The second says Git has no entry for that key, so it cannot attribute it to anyone. `%G?` reports `U`, and the exit status is 1 because the policy question failed, not the arithmetic one."
 ```
 
@@ -535,7 +535,7 @@ options:
     correct: true
   - text: "They are the same; `B` is the older spelling."
   - text: "`B` applies to tags and `U` to commits."
-explain: "`B` is a failure of the signature itself — a changed byte, or a revoked key, which SSH verification also treats as a signature failure. `U` is a sound signature whose key nobody vouched for, or whose `valid-after` or `valid-before` window does not cover the commit's timestamp."
+explain: "`B` is a failure of the signature itself (a changed byte, or a revoked key, which SSH verification also treats as a signature failure). `U` is a sound signature whose key nobody vouched for, or whose `valid-after` or `valid-before` window does not cover the commit's timestamp."
 ```
 
 ```quiz

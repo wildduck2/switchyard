@@ -14,13 +14,13 @@ questions:
         correct: true
       - "Speed: one pass over the characters is faster than the parser doing it itself"
       - "It is what makes the grammar unambiguous, which a character-level parser cannot be"
-      - "Nothing, apart from style — the two passes are a convention from the days of slow machines"
+      - "Nothing, apart from style: the two passes are a convention from the days of slow machines"
     explain: "Lexing answers what the pieces are; parsing answers how they fit together. Keeping them apart means the rules about quoting live in one function, and the rules about precedence in another."
 
   - id: ps-span-per-token
     question: "Every token carries the byte range it came from, not just its text. Why is the range kept on the token rather than recovered later?"
     options:
-      - text: "By the time the parser has a tree, the input it came from is gone — the range is the only way back to the characters a message has to point at"
+      - text: "By the time the parser has a tree, the input it came from is gone: the range is the only way back to the characters a message has to point at"
         correct: true
       - "Because a token's text is not unique, so searching for it would find the first one"
       - "Because the lexer cannot tell the parser where it stopped any other way"
@@ -30,7 +30,7 @@ questions:
   - id: ps-peek-not-pop
     question: "A recursive-descent parser decides which rule to follow by looking at the next token without taking it. Why not take it?"
     options:
-      - text: "The rule that is chosen has to see that token too — taking it means putting it back"
+      - text: "The rule that is chosen has to see that token too: taking it means putting it back"
         correct: true
       - "Taking it would be a move out of the vector, which does not compile"
       - "Because the lexer can still be running, so the token may not be final"
@@ -40,10 +40,10 @@ questions:
   - id: ps-who-says-it
     question: "`level = error?` is rejected with a message about the character at offset 13. Which half of the program produced it?"
     options:
-      - text: "The lexer — it is a character that starts no token at all"
+      - text: "The lexer: it is a character that starts no token at all"
         correct: true
-      - "The parser — a question mark is not a token it expects there"
-      - "The evaluator — it is the only part that sees the whole filter"
+      - "The parser: a question mark is not a token it expects there"
+      - "The evaluator: it is the only part that sees the whole filter"
       - "Neither: a character like that ends the input quietly and the filter is short one comparison"
     explain: "The two halves fail at different things. A character the language has no use for is the lexer's; a token in the wrong place is the parser's."
 
@@ -60,7 +60,7 @@ questions:
   - id: ps-by-hand-when
     question: "When is writing the lexer and parser by hand the right answer over reaching for a crate?"
     options:
-      - text: "When the language is small and the messages matter — a hand-written parser knows what it expected and can say so"
+      - text: "When the language is small and the messages matter: a hand-written parser knows what it expected and can say so"
         correct: true
       - "When the input is large, since a hand-written parser is always faster"
       - "When the grammar is ambiguous, which no crate can handle"
@@ -85,12 +85,12 @@ questions:
       - "In the handler, so each request gets a pattern that is certainly valid"
       - "In `main`, passed down to the handler as an argument, since a static `Regex` is not `Sync`"
       - "Wherever it reads best: compiling a pattern is a few microseconds"
-    explain: "Compiling is the expensive part — a hundred times the cost of matching, in a loop that compiles every time. `Regex` is `Send` and `Sync`, so one in a static needs no lock."
+    explain: "Compiling is the expensive part, a hundred times the cost of matching, in a loop that compiles every time. `Regex` is `Send` and `Sync`, so one in a static needs no lock."
 
   - id: ps-group-that-did-not-match
     question: "A pattern has two named groups in an alternation, and one of them took no part in the match. What does `caps.name` give for it?"
     options:
-      - text: "`None` — a group that did not participate has no text, which is different from matching nothing"
+      - text: "`None`: a group that did not participate has no text, which is different from matching nothing"
         correct: true
       - "`Some` with an empty string, since the group exists in the pattern"
       - "An error, because the group did not match"
@@ -110,7 +110,7 @@ questions:
   - id: ps-escape
     question: "A phrase a user typed is going into a pattern. What has to happen first?"
     options:
-      - text: "`regex::escape` — otherwise brackets, dots and stars in the phrase are read as pattern syntax, and an unbalanced one fails to compile at all"
+      - text: "`regex::escape`: otherwise brackets, dots and stars in the phrase are read as pattern syntax, and an unbalanced one fails to compile at all"
         correct: true
       - "Nothing: `Regex::new` treats text it cannot parse as literal"
       - "The phrase has to be wrapped in `\\Q` and `\\E`, which this crate requires"
@@ -125,7 +125,7 @@ questions:
       - "A date, with four digits, two and two, separated by dashes"
       - "Any of a hundred words, as alternatives"
       - "The same word twice in a row, when the word is one of a fixed list"
-    explain: "Counting to an unbounded depth needs a stack, and a regular expression has none — it is a finite machine. A fixed depth can be written out, which is a different problem badly disguised."
+    explain: "Counting to an unbounded depth needs a stack, and a regular expression has none. It is a finite machine. A fixed depth can be written out, which is a different problem badly disguised."
 
   - id: ps-iresult
     question: "A nom parser returns `Ok((rest, value))` and `rest` is not empty. What has happened?"
@@ -140,12 +140,12 @@ questions:
   - id: ps-parse-method
     question: "In nom 8, what is `.parse(input)` for?"
     options:
-      - text: "It is the method of the `Parser` trait that every parser and every combinator implements — the one way to run one"
+      - text: "It is the method of the `Parser` trait that every parser and every combinator implements: the one way to run one"
         correct: true
       - "It is `str::parse`, used to turn a matched slice into a number"
       - "It runs the parser and unwraps the result, panicking on failure"
       - "It is an older spelling kept for compatibility; calling the parser as a function is the current one"
-    explain: "Version 8 moved everything onto the trait: a function, a tuple of parsers, the result of a combinator — all of them are a `Parser`, and `.parse` is how you run it."
+    explain: "Version 8 moved everything onto the trait: a function, a tuple of parsers, the result of a combinator; all of them are a `Parser`, and `.parse` is how you run it."
 
   - id: ps-tuple-sequence
     question: "`(ws(field), ws(op), ws(value))` appears where a parser is expected. What is it?"
@@ -160,7 +160,7 @@ questions:
   - id: ps-alt-order
     question: "`alt((tag(\"<\"), tag(\"<=\")))` is given `bytes <= 500`. What matches?"
     options:
-      - text: "`<` — `alt` tries its branches in order and takes the first that succeeds, so the longer one is never reached"
+      - text: "`<`: `alt` tries its branches in order and takes the first that succeeds, so the longer one is never reached"
         correct: true
       - "`<=`, because `alt` prefers the longest match"
       - "Neither: the ambiguity is an error at run time"
@@ -170,7 +170,7 @@ questions:
   - id: ps-offset
     question: "A nom parser failed and you want the byte it stopped at. Where does the number come from?"
     options:
-      - text: "`input.len() - e.input.len()` — the error holds the remaining input, which is a slice of the original"
+      - text: "`input.len() - e.input.len()`: the error holds the remaining input, which is a slice of the original"
         correct: true
       - "`e.offset`, which the error carries for this purpose"
       - "There is none: a nom error knows only which combinator failed"
@@ -190,7 +190,7 @@ questions:
   - id: ps-caret-column
     question: "A mistake has the span `30..32`, and the input before it contains an `é`. How many spaces go in front of the carets?"
     options:
-      - text: "29 — the carets line up with characters, and `é` is two bytes of the thirty"
+      - text: "29: the carets line up with characters, and `é` is two bytes of the thirty"
         correct: true
       - "30, one per byte, which is what the span counts"
       - "32, since the carets go under the end of the span"
@@ -200,7 +200,7 @@ questions:
   - id: ps-every-mistake
     question: "A parser collects every mistake it finds rather than returning the first. What does that cost?"
     options:
-      - text: "The parser has to keep going after a failure, which means deciding where to pick up again — and later mistakes may be nonsense caused by the first"
+      - text: "The parser has to keep going after a failure, which means deciding where to pick up again, and later mistakes may be nonsense caused by the first"
         correct: true
       - "Nothing beyond memory for the list, since parsing continues anyway"
       - "The spans, which cannot be kept once the parser has recovered"
@@ -220,7 +220,7 @@ questions:
   - id: ps-help-line
     question: "What is a help line under a diagnostic for?"
     options:
-      - text: "The repair — the thing to type instead, which the message itself only implies"
+      - text: "The repair: the thing to type instead, which the message itself only implies"
         correct: true
       - "The span, written out as numbers for a tool to read"
       - "The rule of the grammar that failed, by name"
@@ -250,7 +250,7 @@ questions:
   - id: ps-loop-shape
     question: "The `and` rule is a loop: parse a comparison, then while the next token is `and`, parse another. What shape of tree does that build?"
     options:
-      - text: "A left-leaning one — each new operand is hung off the tree built so far"
+      - text: "A left-leaning one: each new operand is hung off the tree built so far"
         correct: true
       - "A flat list of operands with one `and` node over all of them"
       - "A right-leaning one, because the loop builds the last pair first"
@@ -265,7 +265,7 @@ questions:
       - "Nothing: deep input is a slow parse, not a crash"
       - "A larger stack for the thread that parses, which removes the limit"
       - "`catch_unwind` around the parse, which turns the overflow into an error"
-    explain: "Nesting is recursion, and recursion a stranger controls is a stack overflow — an abort, not an unwind, so there is nothing to catch. The limit is a few lines and has to be a number you chose."
+    explain: "Nesting is recursion, and recursion a stranger controls is a stack overflow: an abort, not an unwind, so there is nothing to catch. The limit is a few lines and has to be a number you chose."
 
   - id: ps-pratt
     question: "A Pratt parser replaces the per-level functions with what?"
@@ -280,7 +280,7 @@ questions:
   - id: ps-grammar-at-build
     question: "`#[grammar = \"filter.pest\"]` is on a struct. When is the file read?"
     options:
-      - text: "While the crate compiles — the derive macro reads it and writes the parser and the `Rule` enum into the crate"
+      - text: "While the crate compiles: the derive macro reads it and writes the parser and the `Rule` enum into the crate"
         correct: true
       - "At startup, the first time the parser is used"
       - "On every call to `parse`, so the grammar can be changed while the program runs"
@@ -290,7 +290,7 @@ questions:
   - id: ps-modifiers
     question: "A pest rule is written `_{ .. }`. What changes?"
     options:
-      - text: "It still has to match, and it produces no pair — which is what `WHITESPACE` is written with"
+      - text: "It still has to match, and it produces no pair, which is what `WHITESPACE` is written with"
         correct: true
       - "No whitespace is skipped inside it"
       - "It becomes optional"
@@ -305,7 +305,7 @@ questions:
       - "It is skipped before the parse starts, trimming the input"
       - "Nothing special: the name is ordinary, and the rule has to be used by hand"
       - "It is tried between the parts of every rule, atomic ones included"
-    explain: "`WHITESPACE` and `COMMENT` are two names pest knows. Writing a comment syntax is one line and nothing else in the grammar changes — and an atomic rule is exactly the place where the skipping has to stop."
+    explain: "`WHITESPACE` and `COMMENT` are two names pest knows. Writing a comment syntax is one line and nothing else in the grammar changes, and an atomic rule is exactly the place where the skipping has to stop."
 
   - id: ps-pest-left-recursion
     question: "A pest grammar is given `or_expr = { or_expr ~ \"or\" ~ and_expr | and_expr }`. What happens?"
@@ -328,7 +328,7 @@ questions:
     explain: "`SOI` produces nothing and `EOI` produces a pair, which is a small surprise the first time. Taking the first inner pair, or matching the rules you know and ignoring the rest, is how a walk stays honest."
 
 practical:
-  intro: Starting resets the sandbox, which empties `~/lab`. The three folders are one small language three times over — cut into pieces by hand, glued together out of nom's combinators, and written down as a grammar pest reads while the crate builds.
+  intro: Starting resets the sandbox, which empties `~/lab`. The three folders are one small language three times over (cut into pieces by hand, glued together out of nom's combinators, and written down as a grammar pest reads while the crate builds).
   tasks:
     - id: p-lex
       title: The pieces, and where each one came from
@@ -340,7 +340,7 @@ practical:
         - Everything already there keeps working, the carets included: they count characters, not bytes, so `level=café?` still puts one caret under the question mark.
       hints:
         - "The kinds are an enum, and a string is one more variant in it. The output comes from `{:?}` on the kind, so the variant's name is what gets printed."
-        - "`rest[1..].find('\"')` gives the offset of the closing quote, counted from after the opening one — or `None`, which is the unterminated string."
+        - "`rest[1..].find('\"')` gives the offset of the closing quote, counted from after the opening one, or `None`, which is the unterminated string."
         - "Two numbers out of that one: the text is `rest[1..1 + end]`, and the token ends at `at + end + 2`, the two being the quotes."
         - "A let-else is the short way to write it: take the offset, or return the mistake."
         - "The mistake's range is `at..input.len()`, and `report` turns that into carets for you."
@@ -498,7 +498,7 @@ practical:
     - id: p-nom
       title: A list of conditions, out of combinators
       goal: |
-        `~/lab/exam_nom` parses one condition with nom — a field, one of `=`, `>` and `<`, and a value, with whitespace allowed around each. Make it parse a whole selector.
+        `~/lab/exam_nom` parses one condition with nom: a field, one of `=`, `>` and `<`, and a value, with whitespace allowed around each. Make it parse a whole selector.
 
         - A selector is one or more conditions separated by `;`, and every condition is printed on its own line: `level=error;bytes>500` gives `level = error` and then `bytes > 500`.
         - Whitespace stays allowed anywhere: ` level = error ; msg = disk ` gives the same two lines.
@@ -633,7 +633,7 @@ practical:
         - "`primary = { name | \"(\" ~ or_expr ~ \")\" }` is what makes brackets recursive, and the literals produce no pairs."
         - "The `Expr` enum needs `Not` and `Or`, and `show` and `eval` an arm each. `eval` for `Not` is `eval(e, set) == false`."
         - "In `build`, a `not_expr` pair holds the `not_op` pairs and then the primary: take the last one off the end, build it, and wrap it once per `not_op` that is left."
-        - "Left recursion is a build error here, so write the repetition form — `and_expr = { not_expr ~ (\"and\" ~ not_expr)* }` — and fold the pairs the same way the `and` rule already does."
+        - "Left recursion is a build error here, so write the repetition form, `and_expr = { not_expr ~ (\"and\" ~ not_expr)* }`, and fold the pairs the same way the `and` rule already does."
       folder: /home/learner/lab/exam_peg
       setup: |
         @include shared/exam.sh

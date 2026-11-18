@@ -34,7 +34,7 @@ The mechanism is a response header, `X-Accel-Redirect`, and an **internal** loca
 
 | Syntax | Default | Context |
 | --- | --- | --- |
-| `internal;` | — | `location` |
+| `internal;` | n/a | `location` |
 
 [`internal`](https://nginx.org/en/docs/http/ngx_http_core_module.html#internal) "Specifies that a given location can only be used for internal requests. For external requests, the client error 404 (Not Found) is returned." The docs list what counts as internal: requests redirected by `error_page`, `index`, `try_files` and friends, requests changed by `rewrite`, subrequests, and "requests redirected by the `X-Accel-Redirect` response header field from an upstream server." So an `internal` location holding the real files cannot be reached by a client typing its URL, only by nginx itself following a redirect.
 

@@ -1,7 +1,7 @@
 ---
 id: editor-integration-boundaries
 title: "Editor integration boundaries"
-summary: "Every editor integration ends at the same place: Git writes a file, runs a command, waits for it to exit, and reads the file back. Everything an editor can get wrong about Git is a variation on that sentence — an editor that returns before it saves, an editor whose path has a space in it, an editor that fails after you typed, a sequence editor that is a different setting from the message editor, and a crashed editor that left `.git/index.lock` behind. This lesson sets each one off deliberately against fake editors you can read, and recovers from each."
+summary: "Every editor integration ends at the same place: Git writes a file, runs a command, waits for it to exit, and reads the file back. Everything an editor can get wrong about Git is a variation on that sentence: an editor that returns before it saves, an editor whose path has a space in it, an editor that fails after you typed, a sequence editor that is a different setting from the message editor, and a crashed editor that left `.git/index.lock` behind. This lesson sets each one off deliberately against fake editors you can read, and recovers from each."
 minutes: 100
 objectives:
   - "Read the editor Git will run with `git var GIT_EDITOR` and `git var GIT_SEQUENCE_EDITOR`"
@@ -99,7 +99,7 @@ dumb with nothing 1
 
 Five sources, in this order: `GIT_EDITOR`, then `core.editor`, then `VISUAL`, then `EDITOR`, then the compiled default. The four commands above walk up that list, each one adding the source that beats the previous answer.
 
-Then the exception, and it is a real one. If the terminal is dumb — `TERM` unset or set to `dumb` — Git skips `VISUAL` entirely. The reasoning is that `VISUAL` means a full-screen editor and a dumb terminal cannot run one. With `VISUAL=vim` and nothing else, a dumb terminal leaves Git with no editor at all, and `git var` exits 1 having printed nothing.
+Then the exception, and it is a real one. If the terminal is dumb (`TERM` unset or set to `dumb`), Git skips `VISUAL` entirely. The reasoning is that `VISUAL` means a full-screen editor and a dumb terminal cannot run one. With `VISUAL=vim` and nothing else, a dumb terminal leaves Git with no editor at all, and `git var` exits 1 having printed nothing.
 
 Try to commit in that state and Git says so: `error: Terminal is dumb, but EDITOR unset`, followed by the advice to use `-m` or `-F`. This is what a cron job, a CI step or a Git hook hits, because none of them has a terminal. It is not a broken installation; it is the rule above, applied to an environment with no `TERM`.
 
@@ -146,9 +146,9 @@ Pinning the dates first means every object id below is the one you will see too.
 
 Here is the agreement in full. Git writes the message template to `.git/COMMIT_EDITMSG`, runs the editor with that path as its argument, waits for the editor process to exit, and then reads the file. `wait-ed` honours it: it writes the file, then returns, and the commit gets the message.
 
-`fork-ed` is every windowed editor you have ever configured wrongly. It hands the file to a background job and returns immediately — which is what `code`, `gvim`, `subl` and the rest do by default, because their point is to open a window in an application that is already running. Git's wait is over before anything has been typed, so Git reads an unchanged template, finds no message in it, and refuses: `Aborting commit due to empty commit message.`
+`fork-ed` is every windowed editor you have ever configured wrongly. It hands the file to a background job and returns immediately, which is what `code`, `gvim`, `subl` and the rest do by default, because their point is to open a window in an application that is already running. Git's wait is over before anything has been typed, so Git reads an unchanged template, finds no message in it, and refuses: `Aborting commit due to empty commit message.`
 
-The last command is the proof. Three seconds later the background job finishes and the message is in the file — the right message, in the right place, two seconds after the only moment anyone was reading it. This is why `code --wait`, `subl -w` and `gvim -f` exist. The flag does not change the editor; it changes whether the command returns before or after the window closes.
+The last command is the proof. Three seconds later the background job finishes and the message is in the file: the right message, in the right place, two seconds after the only moment anyone was reading it. This is why `code --wait`, `subl -w` and `gvim -f` exist. The flag does not change the editor; it changes whether the command returns before or after the window closes.
 
 ## The value is a shell command
 
@@ -176,7 +176,7 @@ a message from the editor
 
 The editor setting is not a path. It is a fragment of shell, and Git appends the file name to it, so anything a shell can do is available: `sed -i` with a script in it is a perfectly good `GIT_EDITOR`, and it commits without opening anything.
 
-That flexibility is also the trap. An editor whose path contains a space — which is every editor installed into `Program Files`, and the `my editors` directory here — is split into words by the shell, and `../my` is not a program. The error has two halves worth reading separately: the shell's `not found`, and then Git's `error: there was a problem with the editor`, which is what Git says whenever the editor exits with a non-zero status.
+That flexibility is also the trap. An editor whose path contains a space (which is every editor installed into `Program Files`, and the `my editors` directory here) is split into words by the shell, and `../my` is not a program. The error has two halves worth reading separately: the shell's `not found`, and then Git's `error: there was a problem with the editor`, which is what Git says whenever the editor exits with a non-zero status.
 
 The fix is to quote inside the value. The quotes are part of the string Git hands to the shell, so the value contains its own quoting. On Windows this is the single most common reason a correctly installed editor does not open.
 
@@ -209,7 +209,7 @@ the message I was typing
 
 `half-ed` writes the message and then exits 1, which is what a real editor does when the disk is full, when its window is closed by the window manager, or when you quit it in a way it treats as a cancellation.
 
-Git refuses the commit, and the refusal is the right behaviour: a failed editor is not a confirmed message. What matters is the next line. `.git/COMMIT_EDITMSG` still holds what was written, because Git never deletes it — the file is reused by the next commit in the same repository, and overwritten only then.
+Git refuses the commit, and the refusal is the right behaviour: a failed editor is not a confirmed message. What matters is the next line. `.git/COMMIT_EDITMSG` still holds what was written, because Git never deletes it: the file is reused by the next commit in the same repository, and overwritten only then.
 
 So the recovery is one command: commit with `-F` pointing at that file. You lose nothing. The same file is where to look after any failed commit, including one you aborted on purpose and then regretted, and [[undo-and-recovery]] has the rest of the places Git leaves things lying around.
 
@@ -259,7 +259,7 @@ the message I was typing
 
 Counting the lines of the buffer, with `grep -c` standing in for an editor, is a quick way to see what Git prepared. Eight lines plainly: a blank first line and the comment block. With `-v`, twenty-two, because `-v` appends the staged diff below a cut line so you can read what you are committing while you describe it.
 
-`head -4` shows the top of that buffer. `core.commentChar` changes the character those lines start with, which matters when your message itself begins with a hash — the setting exists so that Git can tell your text from its own.
+`head -4` shows the top of that buffer. `core.commentChar` changes the character those lines start with, which matters when your message itself begins with a hash: the setting exists so that Git can tell your text from its own.
 
 What happens after the editor exits is `--cleanup`, and the default strips the comment lines and trailing whitespace. `--cleanup=verbatim` turns that off, and the commit message then contains Git's own instructions, which is almost never what you want but is exactly what you get when a tool sets the mode and forgets the editor.
 
@@ -343,9 +343,9 @@ Successfully rebased and updated refs/heads/main.
 
 `add-break` inserts a `break` line at the top of the todo, so the rebase stops before replaying anything and hands the shell back to you.
 
-While it is stopped, the todo is an ordinary file at `.git/rebase-merge/git-rebase-todo`, and it holds the commands that have not run yet — in full object id form, which is the form Git wrote for itself rather than the abbreviated one it showed the editor.
+While it is stopped, the todo is an ordinary file at `.git/rebase-merge/git-rebase-todo`, and it holds the commands that have not run yet, in full object id form, which is the form Git wrote for itself rather than the abbreviated one it showed the editor.
 
-`git rebase --edit-todo` opens that file properly, with the abbreviated ids and the comment block back, and this is the supported way to change your mind halfway through: drop a commit you no longer want, reorder what is left, turn a `pick` into an `edit`. The comment block is slightly different from the first one — it ends by telling you to run `git rebase --continue` when you are done, because that is where you are.
+`git rebase --edit-todo` opens that file properly, with the abbreviated ids and the comment block back, and this is the supported way to change your mind halfway through: drop a commit you no longer want, reorder what is left, turn a `pick` into an `edit`. The comment block is slightly different from the first one: it ends by telling you to run `git rebase --continue` when you are done, because that is where you are.
 
 ## Two bits that make an editor invisible
 
@@ -379,7 +379,7 @@ $ git update-index --no-skip-worktree core.txt; git checkout -q -- core.txt; git
 
 This is the other direction of the same boundary: not Git failing to run an editor, but an editor telling Git to stop looking at a file.
 
-`git update-index --assume-unchanged` sets a bit that promises the file will not change, and Git takes the promise at its word — short status is empty, `git diff` is empty, and the line that was appended is really in the file. `git ls-files -v` is how you see it: the tag drops from `H` to lower-case `h`.
+`git update-index --assume-unchanged` sets a bit that promises the file will not change, and Git takes the promise at its word. Short status is empty, `git diff` is empty, and the line that was appended is really in the file. `git ls-files -v` is how you see it: the tag drops from `H` to lower-case `h`.
 
 Clear the bit and the modification is there, where it has been all along. `skip-worktree` is the neighbouring bit, shown by `S`, and means something subtly different: not "this will not change" but "do not take this file from the worktree at all", which is how sparse checkouts hide files. [[sparse-and-partial]] uses it deliberately.
 
@@ -404,7 +404,7 @@ $ rm -f .git/index.lock; git add -A; print "unlocked $?"
 unlocked 0
 ```
 
-The last boundary is the oldest one. Git takes `.git/index.lock` before touching the index and removes it afterwards, so two Git processes cannot write the index at once. An editor that was killed with a commit open — or a Git process inside an IDE that died — leaves the file behind, and every later command refuses.
+The last boundary is the oldest one. Git takes `.git/index.lock` before touching the index and removes it afterwards, so two Git processes cannot write the index at once. An editor that was killed with a commit open, or a Git process inside an IDE that died, leaves the file behind, and every later command refuses.
 
 Read the message: it names the editor case explicitly, because that is where it usually comes from. The advice is also correct and in the right order: make sure nothing is actually running first, then remove the file by hand. Removing a lock that a live process is holding is how two writers corrupt an index.
 
@@ -449,9 +449,9 @@ $ MANWIDTH=78 git help config 2>/dev/null | col -bx | sed -n "/^       sequence.
 
 Four passages, and they say the same thing from four angles.
 
-`git-var(1)` on `GIT_EDITOR` gives the order of preference in one sentence, with the examples deliberately chosen to show that the value is shell text rather than a path — including a Windows path with a space and a flag after it. The last line of that entry is generated: the manual tells you what this particular build chose as its default.
+`git-var(1)` on `GIT_EDITOR` gives the order of preference in one sentence, with the examples deliberately chosen to show that the value is shell text rather than a path, including a Windows path with a space and a flag after it. The last line of that entry is generated: the manual tells you what this particular build chose as its default.
 
-`git-var(1)` on `GIT_SEQUENCE_EDITOR` gives the second chain, and the last clause is the one people miss — when nothing is configured, the sequence editor is whatever `git var GIT_EDITOR` answers.
+`git-var(1)` on `GIT_SEQUENCE_EDITOR` gives the second chain, and the last clause is the one people miss: when nothing is configured, the sequence editor is whatever `git var GIT_EDITOR` answers.
 
 `git-config(1)` on `core.editor` is careful about the precedence from the other end: the variable is used when it is set *and* `GIT_EDITOR` is not.
 
@@ -649,13 +649,13 @@ solution: |
 id: ed-why-wait
 question: "You set `core.editor` to a windowed editor's command without its waiting flag. You run `git commit`, the window opens, you type a message and save. What does Git commit?"
 options:
-  - text: "Nothing — Git read the unchanged template the moment the command returned, found no message in it, and aborted before you finished typing"
+  - text: "Nothing: Git read the unchanged template the moment the command returned, found no message in it, and aborted before you finished typing"
     correct: true
   - text: "The message you typed, because Git re-reads the file when it changes on disk"
   - text: "An empty commit with no message, since the file was empty when Git read it"
   - text: "The message you typed, but only if the editor saves before Git's internal timeout expires"
 explain: |
-  There is no watching and no timeout. Git writes the template, runs the editor command, waits for that command to exit, reads the file, and decides. A windowed editor's command exists to pass the file to an application that is already running, so it exits in milliseconds and Git reads a file nobody has touched. The template is comments only, the stripped message is empty, and Git prints `Aborting commit due to empty commit message.` and exits 1. Your text arrives in `.git/COMMIT_EDITMSG` seconds later, correct and useless. The flag that fixes it — `--wait`, `-w`, `-f` depending on the editor — makes the command stay alive until the window closes.
+  There is no watching and no timeout. Git writes the template, runs the editor command, waits for that command to exit, reads the file, and decides. A windowed editor's command exists to pass the file to an application that is already running, so it exits in milliseconds and Git reads a file nobody has touched. The template is comments only, the stripped message is empty, and Git prints `Aborting commit due to empty commit message.` and exits 1. Your text arrives in `.git/COMMIT_EDITMSG` seconds later, correct and useless. The flag that fixes it (`--wait`, `-w`, `-f` depending on the editor) makes the command stay alive until the window closes.
 ```
 
 ```quiz
@@ -668,20 +668,20 @@ options:
   - text: "CI environments strip `VISUAL` from the environment before running the job"
   - text: "`vim` is not installed on the runner, so Git fell through to the next source"
 explain: |
-  The order of preference is `GIT_EDITOR`, `core.editor`, `VISUAL`, `EDITOR`, then the compiled-in default — with one exception written into Git: on a dumb terminal the `VISUAL` step is skipped, because the whole point of `VISUAL` is that it names an editor that needs a real screen. A CI runner, a cron job and a Git hook all have no `TERM`, so all three hit this. Note what Git does *not* do: it does not fall through to the compiled default either, because that would also be a terminal editor. The fix is never to rely on an editor in automation — pass `-m` or `-F`, or set `GIT_EDITOR`, which is checked before the dumb-terminal rule applies.
+  The order of preference is `GIT_EDITOR`, `core.editor`, `VISUAL`, `EDITOR`, then the compiled-in default, with one exception written into Git: on a dumb terminal the `VISUAL` step is skipped, because the whole point of `VISUAL` is that it names an editor that needs a real screen. A CI runner, a cron job and a Git hook all have no `TERM`, so all three hit this. Note what Git does *not* do: it does not fall through to the compiled default either, because that would also be a terminal editor. The fix is never to rely on an editor in automation: pass `-m` or `-F`, or set `GIT_EDITOR`, which is checked before the dumb-terminal rule applies.
 ```
 
 ```quiz
 id: ed-sequence-editor
 question: "Your `core.editor` is set and works everywhere, but `git rebase -i` opens the todo list in something else entirely. What is happening?"
 options:
-  - text: "The todo list uses `GIT_SEQUENCE_EDITOR` or `sequence.editor`, which fall back to `core.editor` only when neither is set — so one of them is set"
+  - text: "The todo list uses `GIT_SEQUENCE_EDITOR` or `sequence.editor`, which fall back to `core.editor` only when neither is set, so one of them is set"
     correct: true
   - text: "`core.editor` applies to commit messages only; rebase always uses the compiled-in default"
   - text: "The todo list is opened by the rebase backend, which reads `EDITOR` and ignores Git configuration"
   - text: "`git rebase -i` opens the todo in the pager, not in an editor, so `core.pager` is what you are seeing"
 explain: |
-  An interactive rebase opens two different files with two different settings. The instruction list goes to `GIT_SEQUENCE_EDITOR`, then `sequence.editor`, and only then to whatever `git var GIT_EDITOR` answers; any message a `reword` or `squash` asks for goes to the message editor as usual. Both values are shell text, so both obey the same quoting rules. This separation is useful on purpose — `GIT_SEQUENCE_EDITOR=:` runs a rebase with no todo editing at all, which is how `--autosquash` is scripted — and confusing by accident, which is how a tool that set `sequence.editor` once leaves you editing todo lists in an editor you do not remember choosing.
+  An interactive rebase opens two different files with two different settings. The instruction list goes to `GIT_SEQUENCE_EDITOR`, then `sequence.editor`, and only then to whatever `git var GIT_EDITOR` answers; any message a `reword` or `squash` asks for goes to the message editor as usual. Both values are shell text, so both obey the same quoting rules. This separation is useful on purpose (`GIT_SEQUENCE_EDITOR=:` runs a rebase with no todo editing at all, which is how `--autosquash` is scripted) and confusing by accident, which is how a tool that set `sequence.editor` once leaves you editing todo lists in an editor you do not remember choosing.
 ```
 
 ```quiz

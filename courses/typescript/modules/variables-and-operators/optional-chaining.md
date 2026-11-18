@@ -24,7 +24,7 @@ resources:
   - title: "MDN: Optional chaining with function calls"
     url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Operators/Optional_chaining#optional_chaining_with_function_calls
     kind: docs
-    note: "The `?.()` form for calling a method that may not exist — the exact case of an optional callback or a feature-detected API. Worth reading for the one gotcha: it checks for null/undefined, not for \"is it callable.\""
+    note: "The `?.()` form for calling a method that may not exist, the exact case of an optional callback or a feature-detected API. Worth reading for the one gotcha: it checks for null/undefined, not for \"is it callable.\""
 ---
 
 ## Reaching into what might be missing
@@ -49,11 +49,11 @@ Lovelace
 undefined
 ```
 
-`a.addr?.city` reads `"Lovelace"` because `a.addr` is present. `b.addr?.city` is `undefined` — `b` has no `addr`, so `?.` stops there and returns `undefined` instead of throwing "cannot read properties of undefined." The `?` sits on the side that might be missing: `a.addr?.city` means "if `addr` exists, read its `city`."
+`a.addr?.city` reads `"Lovelace"` because `a.addr` is present. `b.addr?.city` is `undefined`: `b` has no `addr`, so `?.` stops there and returns `undefined` instead of throwing "cannot read properties of undefined." The `?` sits on the side that might be missing: `a.addr?.city` means "if `addr` exists, read its `city`."
 
 ## Three forms: property, call and index
 
-`?.` comes in three shapes. You have seen property access. **Optional call** `?.()` calls a function only if it exists — the right tool for an optional callback:
+`?.` comes in three shapes. You have seen property access. **Optional call** `?.()` calls a function only if it exists, the right tool for an optional callback:
 
 ```console runnable
 $ cat > call.ts <<'EOF'
@@ -70,7 +70,7 @@ LOG hi
 done
 ```
 
-`loud.log?.("hi")` calls the function and prints `LOG hi`. `silent.log?.("nope")` does nothing at all — `log` is undefined, so `?.()` short-circuits and never calls it, which is why `"nope"` never appears. **Optional index** `?.[]` does the same for bracket access:
+`loud.log?.("hi")` calls the function and prints `LOG hi`. `silent.log?.("nope")` does nothing at all: `log` is undefined, so `?.()` short-circuits and never calls it, which is why `"nope"` never appears. **Optional index** `?.[]` does the same for bracket access:
 
 ```console runnable
 $ cat > index.ts <<'EOF'
@@ -88,7 +88,7 @@ undefined
 id: oc-short-circuit
 question: "`b` has no `addr` property. What does `b.addr?.city` evaluate to?"
 options:
-  - text: "`undefined` — `?.` short-circuits the whole access when the left side is nullish"
+  - text: "`undefined`: `?.` short-circuits the whole access when the left side is nullish"
     correct: true
   - "It throws a TypeError"
   - "`null`"
@@ -98,7 +98,7 @@ explain: "Optional chaining checks the value on its left; because `b.addr` is `u
 
 ## The type becomes T | undefined
 
-Because `?.` can produce `undefined`, the type of the whole expression gains `undefined`. The compiler makes this explicit — emit a declaration file and read the inferred return type:
+Because `?.` can produce `undefined`, the type of the whole expression gains `undefined`. The compiler makes this explicit. Emit a declaration file and read the inferred return type:
 
 ```console runnable
 $ cat > typed.ts <<'EOF'
@@ -117,11 +117,11 @@ declare function cityOf(u: {
 }): string | undefined;
 ```
 
-`city` is a `string`, but `cityOf` returns `string | undefined`, because the `?.` might short-circuit. That `| undefined` is not noise — it is the compiler telling you the value may be missing, so you must handle that case before using it as a `string`. Trying to use the result directly as a `string` would be a type error, the kind [[narrowing]] teaches you to resolve.
+`city` is a `string`, but `cityOf` returns `string | undefined`, because the `?.` might short-circuit. That `| undefined` is not noise: it is the compiler telling you the value may be missing, so you must handle that case before using it as a `string`. Trying to use the result directly as a `string` would be a type error, the kind [[narrowing]] teaches you to resolve.
 
 ## Finishing the chain with ??
 
-The natural partner is `??` from the previous lesson. An optional chain produces `undefined` when something is missing; `??` turns that `undefined` into a real default, and the result is a plain value again — no `| undefined` left to handle:
+The natural partner is `??` from the previous lesson. An optional chain produces `undefined` when something is missing; `??` turns that `undefined` into a real default, and the result is a plain value again, no `| undefined` left to handle:
 
 ```console runnable
 $ cat > fallback.ts <<'EOF'
@@ -138,7 +138,7 @@ unknown
 Paris
 ```
 
-`cityOr({})` is `"unknown"`: `?.` yields `undefined`, then `??` supplies the default. `cityOr({ addr: { city: "Paris" } })` is `"Paris"`: the chain succeeds, so `??` keeps it. `value?.deep?.path ?? fallback` is one of the most common lines you will write — reach safely, then default.
+`cityOr({})` is `"unknown"`: `?.` yields `undefined`, then `??` supplies the default. `cityOr({ addr: { city: "Paris" } })` is `"Paris"`: the chain succeeds, so `??` keeps it. `value?.deep?.path ?? fallback` is one of the most common lines you will write. Reach safely, then default.
 
 ```mistakes
 - **Using `?.` everywhere "to be safe".** Only put it where a value genuinely can be nullish. On a value the type says is always present, `?.` adds a spurious `| undefined` to the result and hides real mistakes.
@@ -196,7 +196,7 @@ solution: |
 id: oc-optional-call
 title: Call a callback only if it was given
 goal: |
-  Still in `~/lab/variables-and-operators/chaining`, write `notify.ts` with a function `run(onDone?: () => void)` that does its work (prints `working`) and then calls `onDone` with `?.()` — so it is called only when one was passed.
+  Still in `~/lab/variables-and-operators/chaining`, write `notify.ts` with a function `run(onDone?: () => void)` that does its work (prints `working`) and then calls `onDone` with `?.()`, so it is called only when one was passed.
 
   Call `run()` with no argument, then `run(() => console.log("finished"))`. The output must be:
 

@@ -37,7 +37,7 @@ resources:
 
 ## Converting charsets
 
-[[serving-static-content]] used the [charset module](https://nginx.org/en/docs/http/ngx_http_charset_module.html) to label text with `charset utf-8`. The same module can also "convert data from one charset to another, with some limitations: conversion is performed one way — from server to client, only single-byte charsets can be converted or single-byte charsets to/from UTF-8." It is for old content kept in ISO-8859-1, Windows-1251 or KOI8-R, served to browsers that expect UTF-8, without rewriting the files.
+[[serving-static-content]] used the [charset module](https://nginx.org/en/docs/http/ngx_http_charset_module.html) to label text with `charset utf-8`. The same module can also "convert data from one charset to another, with some limitations: conversion is performed one way (from server to client), only single-byte charsets can be converted or single-byte charsets to/from UTF-8." It is for old content kept in ISO-8859-1, Windows-1251 or KOI8-R, served to browsers that expect UTF-8, without rewriting the files.
 
 | Directive | Syntax | Default | Context |
 | --- | --- | --- | --- |

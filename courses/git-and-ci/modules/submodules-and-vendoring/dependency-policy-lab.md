@@ -32,7 +32,7 @@ resources:
 
 ## The machine with no route out
 
-This is the build machine. It has the project, it has a mirror of the dependency servers, and it has no way to reach the servers themselves. Everything it needs is on the disk already — if the pins and the mirror agree.
+This is the build machine. It has the project, it has a mirror of the dependency servers, and it has no way to reach the servers themselves. Everything it needs is on the disk already, if the pins and the mirror agree.
 
 They do not quite agree. That is the lab.
 
@@ -91,7 +91,7 @@ $ git submodule status --recursive
 
 Two readings of the same fact.
 
-`git ls-tree HEAD deps/` reads the recorded commit out of the superproject's tree: mode `160000`, type `commit`, and the id of the commit each dependency is pinned to. This is the pin, and it is a property of the superproject's history — it is true whether or not anything has ever been cloned.
+`git ls-tree HEAD deps/` reads the recorded commit out of the superproject's tree: mode `160000`, type `commit`, and the id of the commit each dependency is pinned to. This is the pin, and it is a property of the superproject's history: it is true whether or not anything has ever been cloned.
 
 `git submodule status --recursive` reads the checkouts. The leading `-` on each line means there is no checkout at all yet, so what it prints is the pin again, for want of anything better. Once there are checkouts the two readings can disagree, and the rest of this lesson is largely about that disagreement.
 
@@ -131,7 +131,7 @@ Failed to clone 'deps/benchkit' a second time, aborting
 
 Two attempts each, in Git's own retry order, then it gives up. Read the first line of each pair: Git is doing exactly what the project told it to do, and `/srv/yard` is not there.
 
-The job is to point those URLs somewhere that exists, **without editing `.gitmodules`** — that file belongs to the project, it is the same for every developer, and a build machine's local arrangements have no business in it.
+The job is to point those URLs somewhere that exists, **without editing `.gitmodules`**: that file belongs to the project, it is the same for every developer, and a build machine's local arrangements have no business in it.
 
 ## Redirecting the URLs
 
@@ -171,7 +171,7 @@ Failed to clone 'deps/benchkit' a second time, aborting
 $ git config unset --local url."$HOME/lab/submodules-and-vendoring/policy-lab/mirror/".insteadOf
 ```
 
-Nothing changed. Git read the setting — it is in `.git/config` and `git config get` would show it — and declined to apply it to the submodule clones.
+Nothing changed. Git read the setting (it is in `.git/config` and `git config get` would show it) and declined to apply it to the submodule clones.
 
 This is the same rule as `protocol.file.allow`, and for the same reason: when Git clones a submodule it is acting on instructions from the repository, so settings taken from that repository cannot be allowed to redirect where the clone goes. A repository that could rewrite its own submodule URLs could send a clone anywhere. The setting is honoured from the user's global config, or from the command line, because both of those are the operator speaking rather than the project.
 
@@ -190,7 +190,7 @@ Both clones ran. One of them still failed, and the failure is a different kind.
 
 ## A mirror behind the pin
 
-Read the three lines again. The fetch succeeded — the mirror answered, the clone completed — and then Git asked for the pinned commit and the mirror said it had never heard of it. That is what the remote error means: upload-pack was asked for a commit that is not reachable from any ref it serves.
+Read the three lines again. The fetch succeeded (the mirror answered, the clone completed), and then Git asked for the pinned commit and the mirror said it had never heard of it. That is what the remote error means: upload-pack was asked for a commit that is not reachable from any ref it serves.
 
 ```console runnable
 $ git submodule status
@@ -212,7 +212,7 @@ D  yardlib.md
 
 The `+` is the signal. `deps/benchkit` has a checkout, and it is sitting on a commit that is **not** the pin: the mirror's own tip, which is as far as the clone could get. The project wants `ceb54d5`; the disk has `644a9ff`.
 
-`git status` adds a second signal, in a column most people never read. Uppercase `M` against `deps/benchkit` means the gitlink is at a different commit from the one recorded. Lowercase `m` against `deps/yardlib` means that one **is** at the right commit, but its working tree is dirty — and dirty here turns out to mean empty.
+`git status` adds a second signal, in a column most people never read. Uppercase `M` against `deps/benchkit` means the gitlink is at a different commit from the one recorded. Lowercase `m` against `deps/yardlib` means that one **is** at the right commit, but its working tree is dirty, and dirty here turns out to mean empty.
 
 That is the part worth remembering. `git submodule update` clones without a checkout and populates each directory afterwards, one submodule at a time. The abort came before yardlib's turn, so the clone is there, HEAD is on the pin, and not one file has been written. The submodule's own status says it plainly: the file is staged as deleted, because the index holds it and the directory does not.
 
@@ -245,7 +245,7 @@ ok      deps/yardlib e0ba90d601a1931888a72f0cc20f38f3b25203ab
 
 Eleven lines of shell. It reads the pins out of HEAD exactly as `git ls-tree` did above, and for each one asks the matching mirror repository a single question: do you have this commit? `git cat-file -e <sha>^{commit}` answers with its exit status and prints nothing, which is all a check needs.
 
-Run it before the build and the gap is a line of output rather than a failed job. Run it in a pre-push hook and a pin the mirror cannot serve never reaches the project at all — [[hooks-and-policy]] covers where that hook goes.
+Run it before the build and the gap is a line of output rather than a failed job. Run it in a pre-push hook and a pin the mirror cannot serve never reaches the project at all. [[hooks-and-policy]] covers where that hook goes.
 
 ## Filling the gap from a bundle
 
@@ -309,7 +309,7 @@ $ git submodule status
 
 And there is the other half of the mess, untouched. `deps/yardlib` is still empty, and `git submodule status` still calls it clean.
 
-That is the limit of the command, and it is worth being exact about. `git submodule status` compares commits: the one recorded in the superproject against the one the submodule's HEAD points at. Those two agree, so the line gets a space. Whether the files that commit describes are on the disk is a question it never asks — and `submodule update` did not write them, because HEAD was already where it wanted it.
+That is the limit of the command, and it is worth being exact about. `git submodule status` compares commits: the one recorded in the superproject against the one the submodule's HEAD points at. Those two agree, so the line gets a space. Whether the files that commit describes are on the disk is a question it never asks, and `submodule update` did not write them, because HEAD was already where it wanted it.
 
 ```console runnable
 $ git -c protocol.file.allow=always -c url."$HOME/lab/submodules-and-vendoring/policy-lab/mirror/".insteadOf=file:///srv/yard/ submodule update --force
@@ -428,7 +428,7 @@ solution: |
 id: policy-build-from-the-mirror
 title: Build what the mirror can serve
 goal: |
-  In the lab, work in `book`. Initialise the submodules from the mirror by rewriting `file:///srv/yard/` to the lab's own `mirror` directory on the command line, saving everything the command prints — including its errors — into `../build.log`.
+  In the lab, work in `book`. Initialise the submodules from the mirror by rewriting `file:///srv/yard/` to the lab's own `mirror` directory on the command line, saving everything the command prints, including its errors, into `../build.log`.
 
   One dependency will come out at its pin and one will not. Do not repair anything yet.
 hints:
@@ -464,7 +464,7 @@ solution: |
 id: policy-repair-the-mirror
 title: Repair the mirror and finish the build
 goal: |
-  In the lab, work in `book`. Bring the mirror up to the pin by fetching `updates/benchkit.bundle` into `mirror/benchkit.git` with the refspec `refs/heads/*:refs/heads/*`, confirm the policy script is satisfied, and then complete the build — every dependency, including the one nested inside `deps/benchkit`.
+  In the lab, work in `book`. Bring the mirror up to the pin by fetching `updates/benchkit.bundle` into `mirror/benchkit.git` with the refspec `refs/heads/*:refs/heads/*`, confirm the policy script is satisfied, and then complete the build: every dependency, including the one nested inside `deps/benchkit`.
 hints:
   - 'A bundle is a valid source for `git fetch`; name it with an absolute path, since `git -C` has already changed directory.'
   - 'Re-run `sh ../policy/check-mirror.sh ../mirror` before building and the answer should be two `ok` lines.'
@@ -508,7 +508,7 @@ goal: |
 hints:
   - 'The submodule is its own repository: `cd deps/yardlib` and commit there first.'
   - 'Back in the superproject, `git add deps/yardlib` stages the moved gitlink.'
-  - 'The new commit exists only in your checkout, so the mirror cannot serve it — which is the point.'
+  - 'The new commit exists only in your checkout, so the mirror cannot serve it, which is the point.'
 setup: |
   POLL_DIR=/home/learner/lab/submodules-and-vendoring/checking
   @include shared/policy-lab-start.sh
@@ -566,11 +566,11 @@ id: policy-mirror-behind
 question: "A build reports that it fetched in a submodule path but the result did not contain the pinned commit, and direct fetching of that commit failed. What is wrong?"
 options:
   - text: "The submodule URL is wrong, so the fetch reached the wrong repository."
-  - text: "The remote answered, but it does not have the pinned commit — typically a mirror that has not been refreshed since the pin moved."
+  - text: "The remote answered, but it does not have the pinned commit: typically a mirror that has not been refreshed since the pin moved."
     correct: true
   - text: "The pinned commit was garbage collected in the superproject."
   - text: "The working tree in the submodule has local modifications."
-explain: "The fetch worked; the commit is simply not reachable from anything the remote serves. Fixing it means getting those objects into the remote — from the real server, or from a bundle — not changing anything in the superproject."
+explain: "The fetch worked; the commit is simply not reachable from anything the remote serves. Fixing it means getting those objects into the remote (from the real server, or from a bundle), not changing anything in the superproject."
 ```
 
 ```quiz
@@ -590,7 +590,7 @@ id: policy-check-before-build
 question: "Why read the pins and interrogate the mirror before starting a build, when the build would discover the same problem itself?"
 options:
   - text: "The build's error message does not say which commit is missing."
-  - text: "The check costs nothing, names the gap precisely, and can run anywhere the pins and the mirror are readable — including in a hook, before a bad pin is ever published."
+  - text: "The check costs nothing, names the gap precisely, and can run anywhere the pins and the mirror are readable: including in a hook, before a bad pin is ever published."
     correct: true
   - text: "`git submodule update` cannot be run twice on the same repository."
   - text: "Reading the pins repairs the mirror as a side effect."

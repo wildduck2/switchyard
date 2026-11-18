@@ -1,7 +1,7 @@
 ---
 id: command-line-git-from-code
 title: "Command-line Git from an application"
-summary: "The Git command line is a stable, documented, fully featured API, and calling it from a program is a respectable architecture rather than a shortcut — most of the tools you use do exactly this. It has six rules, and this lesson sets each one against a real repository through a Python harness you can read: no shell, bytes rather than text, an explicit repository, an explicit environment, an exit status that is read rather than assumed, and a subprocess that can be cancelled. The awkward file names in the fixture are there on purpose."
+summary: "The Git command line is a stable, documented, fully featured API, and calling it from a program is a respectable architecture rather than a shortcut. Most of the tools you use do exactly this. It has six rules, and this lesson sets each one against a real repository through a Python harness you can read: no shell, bytes rather than text, an explicit repository, an explicit environment, an exit status that is read rather than assumed, and a subprocess that can be cancelled. The awkward file names in the fixture are there on purpose."
 minutes: 110
 objectives:
   - "Call Git as a list of arguments with `subprocess`, and say what a shell would have done to the same arguments"
@@ -58,7 +58,7 @@ Python 3.14.4 (main, Aug 20 2026, 10:41:58) [GCC 15.2.0]
 
 A repository with two commits and four tracked files, two of which are deliberately difficult: one has a space and a dollar sign in its name, and one is not ASCII. Both are legal everywhere Git runs, both appear in real repositories, and both break naive code.
 
-Notice `git ls-files` already doing something a program has to cope with. The accented name comes back as `"caf\303\251.txt"` — quoted, with the bytes written as octal escapes — while the name with a space does not. That is a Git convention, not a Python one, and the lesson comes back to it.
+Notice `git ls-files` already doing something a program has to cope with. The accented name comes back as `"caf\303\251.txt"` (quoted, with the bytes written as octal escapes) while the name with a space does not. That is a Git convention, not a Python one, and the lesson comes back to it.
 
 The `tools` directory holds the harness this lesson is built from. Every one of its files is short enough to read in full, and the lesson prints each before running it.
 
@@ -231,7 +231,7 @@ Look at the raw output first, with every NUL turned into a line break so the rec
 
 The parser handles that by advancing its own index when it sees a `2`. The other detail worth copying is how it finds the path: `split(b" ", 9)` keeps the path whole no matter how many spaces are in it, where splitting from the right would have found the last word instead.
 
-`git status --porcelain` — version 1 — is a different format with a different rename syntax, and [[environments-and-editors]] reads both field by field.
+`git status --porcelain` (version 1) is a different format with a different rename syntax, and [[environments-and-editors]] reads both field by field.
 
 ## One process, many questions
 
@@ -339,7 +339,7 @@ still waiting for a request after a second; terminated: -15
 
 Not every non-zero status is an error, and treating them alike is the most common bug in code that drives Git.
 
-`git cat-file -e` returns 0 or 1 and prints nothing, because the exit status *is* the answer. So does `git rev-parse --verify --quiet`: status 1, empty standard output, empty standard error. There is nothing to log and nothing has gone wrong — the reference simply does not exist.
+`git cat-file -e` returns 0 or 1 and prints nothing, because the exit status *is* the answer. So does `git rev-parse --verify --quiet`: status 1, empty standard output, empty standard error. There is nothing to log and nothing has gone wrong: the reference simply does not exist.
 
 128 is the one that means a real failure. Here it is a repository that is not there, and standard error carries a sentence worth passing on to whoever asked. As a rule of thumb: 1 is usually an answer, 128 is usually Git refusing, and anything else deserves reading.
 
@@ -418,11 +418,11 @@ with GIT_OPTIONAL_LOCKS=0 the index was left alone
 
 A detail that only matters once your program is one of several looking at the same repository.
 
-`git status` refreshes the index as a side effect — it re-stats the working tree and writes what it learned back to `.git/index`, so that the next command is faster. That is a write, it takes `.git/index.lock`, and it happens on a command every editor, prompt and status bar runs constantly.
+`git status` refreshes the index as a side effect: it re-stats the working tree and writes what it learned back to `.git/index`, so that the next command is faster. That is a write, it takes `.git/index.lock`, and it happens on a command every editor, prompt and status bar runs constantly.
 
 The timestamps are the proof. Pin the index's modification time to the start of the year, run a plain `git status`, and the time has moved. Pin it again, run the same command with `GIT_OPTIONAL_LOCKS=0`, and it has not.
 
-Two things follow. A background process polling `git status` can block a human's commit with lock contention, and that is exactly what the variable exists to prevent. And a read-only tool must not assume it has write access to the repository at all — with the variable set, it does not need it.
+Two things follow. A background process polling `git status` can block a human's commit with lock contention, and that is exactly what the variable exists to prevent. And a read-only tool must not assume it has write access to the repository at all: with the variable set, it does not need it.
 
 ## What the manual says
 
@@ -464,7 +464,7 @@ Four passages, one per rule.
 
 `git(1)` on `-C` is more useful than it looks: repeated `-C` options compose, each relative one interpreted against the one before, and an empty one is a no-op. That makes it safe to pass a `-C` unconditionally.
 
-`git(1)` on `GIT_OPTIONAL_LOCKS` names the exact case from the previous section — preventing `git status` from refreshing the index — and the exact reason: background processes that should not contend for locks.
+`git(1)` on `GIT_OPTIONAL_LOCKS` names the exact case from the previous section (preventing `git status` from refreshing the index) and the exact reason: background processes that should not contend for locks.
 
 `git-cat-file(1)` on `--batch` confirms the protocol: objects are read from standard input one per line and answered in the order they were read. The ordering guarantee is what makes a pipelined client possible.
 
@@ -668,11 +668,11 @@ question: "Your code builds the string `git -C /srv/repo log -- \"$path\"` and r
 options:
   - text: "The shell is a second parser you cannot escape your way out of; passing an argument list removes it, and then no quoting is needed at all"
     correct: true
-  - text: "Nothing, as long as the quoting handles spaces — those are the only characters a shell treats specially in an argument"
+  - text: "Nothing, as long as the quoting handles spaces: those are the only characters a shell treats specially in an argument"
   - text: "`-C` does not work when the command goes through a shell, so the repository has to be selected with `cd` instead"
   - text: "The shell discards Git's exit status, so the status has to be captured separately"
 explain: |
-  Quoting is a patch over the real problem, which is that two parsers are reading your arguments and only one of them is Git's. The shell has opinions about `$`, backticks, `*`, `?`, `;`, `&`, newlines, and whitespace, and the set of characters it cares about is a property of the shell rather than of your data. A file legitimately named with a dollar sign in it — which the fixture has — breaks the careful version in a way the author never tested. Passing a list of arguments to the spawn call, with no shell in between, means every element arrives at Git byte for byte. In Python that is `subprocess` without `shell=True`; everywhere else it is whichever call takes an argument vector.
+  Quoting is a patch over the real problem, which is that two parsers are reading your arguments and only one of them is Git's. The shell has opinions about `$`, backticks, `*`, `?`, `;`, `&`, newlines, and whitespace, and the set of characters it cares about is a property of the shell rather than of your data. A file legitimately named with a dollar sign in it (which the fixture has) breaks the careful version in a way the author never tested. Passing a list of arguments to the spawn call, with no shell in between, means every element arrives at Git byte for byte. In Python that is `subprocess` without `shell=True`; everywhere else it is whichever call takes an argument vector.
 ```
 
 ```quiz
@@ -685,20 +685,20 @@ options:
   - text: "Version 2 reports a rename as a deletion and an addition, and the parser counted both"
   - text: "The old path is appended to the entry after a tab, and splitting on NUL leaves it attached"
 explain: |
-  In version 2 a rename or copy entry — the ones beginning with `2` — is followed by a second NUL-terminated record holding the original path. The design is deliberate: both paths can contain any byte except NUL, so neither can be embedded in the other with a separator, and giving the old path its own record is the only unambiguous way. A parser has to recognise `2` and consume the next record itself. The tab-separated form in the question is real, but it belongs to version 1 without `-z`, where the entry reads `R  old -> new` and the arrow is just as unparseable as it looks.
+  In version 2 a rename or copy entry (the ones beginning with `2`) is followed by a second NUL-terminated record holding the original path. The design is deliberate: both paths can contain any byte except NUL, so neither can be embedded in the other with a separator, and giving the old path its own record is the only unambiguous way. A parser has to recognise `2` and consume the next record itself. The tab-separated form in the question is real, but it belongs to version 1 without `-z`, where the entry reads `R  old -> new` and the arrow is just as unparseable as it looks.
 ```
 
 ```quiz
 id: emb-exit-128
 question: "Your wrapper logs every non-zero exit from Git as an error. Which call will fill the log with nothing worth reading?"
 options:
-  - text: "`git cat-file -e <id>`, whose exit status is the answer — 1 simply means the object is not there"
+  - text: "`git cat-file -e <id>`, whose exit status is the answer, and 1 simply means the object is not there"
     correct: true
   - text: "`git -C /missing status`, which exits 128 because the path does not exist"
   - text: "`git push`, which exits 1 when the remote rejects a non-fast-forward update"
   - text: "`git commit`, which exits 1 when the message is empty"
 explain: |
-  Some Git commands answer a yes-or-no question with their exit status and print nothing at all: `cat-file -e`, `merge-base --is-ancestor`, `diff --quiet`, `check-ignore -q`, and `rev-parse --verify --quiet`. For those, 1 is the answer `no`, with no message because there is nothing wrong. 128 is Git's status for refusing — a bad repository, a bad argument, a bad reference — and it almost always comes with a sentence on standard error that is worth logging and often worth showing the user. The habit to build is to decide, per command, what each status means, and the clue is whether the command prints anything when it fails.
+  Some Git commands answer a yes-or-no question with their exit status and print nothing at all: `cat-file -e`, `merge-base --is-ancestor`, `diff --quiet`, `check-ignore -q`, and `rev-parse --verify --quiet`. For those, 1 is the answer `no`, with no message because there is nothing wrong. 128 is Git's status for refusing (a bad repository, a bad argument, a bad reference) and it almost always comes with a sentence on standard error that is worth logging and often worth showing the user. The habit to build is to decide, per command, what each status means, and the clue is whether the command prints anything when it fails.
 ```
 
 ```quiz
@@ -711,5 +711,5 @@ options:
   - text: "Remove `.git/index.lock` from a cron job, since the file is only ever a leftover"
   - text: "Run the dashboard's `git status` with `--porcelain`, which is the read-only output mode"
 explain: |
-  `git status` refreshes the index as a side effect — it re-stats the working tree and saves what it learned, which makes the next command faster and which is a write that takes `.git/index.lock`. A process doing that every few seconds will sooner or later hold the lock at the moment a human runs `git add`. `GIT_OPTIONAL_LOCKS=0` tells Git to skip any sub-operation that would need a lock, which turns the status into a genuine read, at the cost of the caching it would have done. `--porcelain` changes the output format and nothing else. Deleting a lock file that a live process is holding is how two writers corrupt an index.
+  `git status` refreshes the index as a side effect: it re-stats the working tree and saves what it learned, which makes the next command faster and which is a write that takes `.git/index.lock`. A process doing that every few seconds will sooner or later hold the lock at the moment a human runs `git add`. `GIT_OPTIONAL_LOCKS=0` tells Git to skip any sub-operation that would need a lock, which turns the status into a genuine read, at the cost of the caching it would have done. `--porcelain` changes the output format and nothing else. Deleting a lock file that a live process is holding is how two writers corrupt an index.
 ```

@@ -1,7 +1,7 @@
 ---
 id: ambient-pitfalls
 title: "Ambient pitfalls"
-summary: "Ambient and global declarations reach the whole program, so their mistakes are program-wide: a file you thought was private leaks its names into the global scope, two global declarations clash, or a declared global is never given a runtime value and crashes. This lesson reproduces each one — the `TS2451` from a leaked `const`, the `TS2403` from two incompatible declarations, the collision with a built-in global, and the clean compile that throws `ReferenceError` at runtime — and shows the small habits that prevent them."
+summary: "Ambient and global declarations reach the whole program, so their mistakes are program-wide: a file you thought was private leaks its names into the global scope, two global declarations clash, or a declared global is never given a runtime value and crashes. This lesson reproduces each one (the `TS2451` from a leaked `const`, the `TS2403` from two incompatible declarations, the collision with a built-in global, and the clean compile that throws `ReferenceError` at runtime) and shows the small habits that prevent them."
 minutes: 25
 objectives:
   - "Explain how a script file leaks its top-level names into the global scope"
@@ -10,17 +10,17 @@ objectives:
   - "Avoid naming globals after existing built-ins"
   - "Remember that a global declaration still needs a runtime value"
 sources:
-  - title: "TypeScript Handbook: Modules — Scripts vs. modules"
+  - title: "TypeScript Handbook: Modules (Scripts vs. modules)"
     url: https://www.typescriptlang.org/docs/handbook/modules/theory.html#scripts-and-modules
   - title: "TypeScript Handbook: Declaration Merging"
     url: https://www.typescriptlang.org/docs/handbook/declaration-merging.html
   - title: "MDN: Window name"
     url: https://developer.mozilla.org/en-US/docs/Web/API/Window/name
 resources:
-  - title: "TypeScript Handbook: Modules — Theory"
+  - title: "TypeScript Handbook: Modules (Theory)"
     url: https://www.typescriptlang.org/docs/handbook/modules/theory.html
     kind: docs
-    note: "The script-versus-module rule at the root of leaked globals — a file with no import or export is a script, and its top-level names are global. The module system itself is [[modules]]."
+    note: "The script-versus-module rule at the root of leaked globals. A file with no import or export is a script, and its top-level names are global. The module system itself is [[modules]]."
   - title: "TypeScript Handbook: declaration files do's and don'ts"
     url: https://www.typescriptlang.org/docs/handbook/declaration-files/do-s-and-don-ts.html
     kind: reference
@@ -29,7 +29,7 @@ resources:
 
 ## The accidental global
 
-The rule from the first lesson cuts both ways. A file with no `import` and no `export` is a script, and a script's top-level declarations live in the **global scope** — which is exactly what you want for a deliberate ambient `.d.ts`, and exactly what you do not want for an ordinary code file. Write two unrelated files that each happen to declare a top-level `REGION`, forget to make them modules, and they collide at the global scope:
+The rule from the first lesson cuts both ways. A file with no `import` and no `export` is a script, and a script's top-level declarations live in the **global scope**, which is exactly what you want for a deliberate ambient `.d.ts`, and exactly what you do not want for an ordinary code file. Write two unrelated files that each happen to declare a top-level `REGION`, forget to make them modules, and they collide at the global scope:
 
 ```console runnable
 $ mkdir -p ~/lab/ambient-and-global-types/pitfalls
@@ -104,7 +104,7 @@ $ tsc --noEmit settings.d.ts
 settings.d.ts(2,13): error TS2403: Subsequent variable declarations must have the same type.  Variable 'CACHE_TTL' must be of type 'string', but here has type 'number'.
 ```
 
-`TS2403` is the "you declared this global twice and the types do not match" error. It happens most often when two different `.d.ts` files — perhaps one you wrote and one from a dependency — describe the same global differently. The fix is to make them agree, or to stop declaring it in one place.
+`TS2403` is the "you declared this global twice and the types do not match" error. It happens most often when two different `.d.ts` files (perhaps one you wrote and one from a dependency) describe the same global differently. The fix is to make them agree, or to stop declaring it in one place.
 
 A subtler version is colliding with a global that already exists in the built-in library. The DOM declares a global `name` (it is `window.name`, a `string`), so declaring your own global `name` clashes with it:
 
@@ -117,7 +117,7 @@ $ tsc --noEmit shadow.ts
 shadow.ts(1,15): error TS2451: Cannot redeclare block-scoped variable 'name'.
 ```
 
-The compiler also prints a second line pointing into `lib.dom.d.ts`, where `name` is already declared — your declaration is fighting the standard library. Built-in global names like `name`, `origin`, `top`, `event`, `length`, and `status` are easy to reach for and each one is already taken. Give your globals distinctive names — `appName`, not `name` — so they never collide with the environment.
+The compiler also prints a second line pointing into `lib.dom.d.ts`, where `name` is already declared. Your declaration is fighting the standard library. Built-in global names like `name`, `origin`, `top`, `event`, `length`, and `status` are easy to reach for and each one is already taken. Give your globals distinctive names (`appName`, not `name`), so they never collide with the environment.
 
 ```quiz
 id: ap-clash-builtin
@@ -128,7 +128,7 @@ options:
   - "`name` is a reserved keyword in TypeScript"
   - "A `declare const` always needs an initializer"
   - "`number` is not a valid type for a global"
-explain: "The ambient library already declares many globals — `name`, `origin`, `top`, `length`, and more. Declaring your own global with one of those names clashes with the built-in declaration. Choosing a distinctive name avoids the collision entirely."
+explain: "The ambient library already declares many globals (`name`, `origin`, `top`, `length`, and more). Declaring your own global with one of those names clashes with the built-in declaration. Choosing a distinctive name avoids the collision entirely."
 ```
 
 ## A declaration is still only a promise
@@ -152,7 +152,7 @@ $ echo "exit $?"
 exit 0
 ```
 
-Clean, exit zero — the compiler believes `SESSION_ID` is a `string`. But nothing ever assigned it, so running the file throws:
+Clean, exit zero: the compiler believes `SESSION_ID` is a `string`. But nothing ever assigned it, so running the file throws:
 
 ```console runnable
 $ tsx promise.ts
@@ -161,7 +161,7 @@ $ tsx promise.ts
 ReferenceError: SESSION_ID is not defined
 ```
 
-The declaration promised a value that no code delivered. This is the same lesson as the `declare` keyword in [[declaration-files]]: an ambient declaration describes the world, it does not create anything. When you declare a global, make sure something real — a bundler, a script, an assignment — actually provides it, or the crash you avoided at compile time simply moves to runtime.
+The declaration promised a value that no code delivered. This is the same lesson as the `declare` keyword in [[declaration-files]]: an ambient declaration describes the world, it does not create anything. When you declare a global, make sure something real (a bundler, a script, an assignment) actually provides it, or the crash you avoided at compile time simply moves to runtime.
 
 ```mistakes
 - **Leaving ordinary files as scripts.** A code file with no import or export shares its top-level names globally and can collide with another file. Keep every real module a module; reserve script files for deliberate ambient declarations.
@@ -226,7 +226,7 @@ solution: |
 id: ap-fix-clash
 title: Reconcile a clashing declaration
 goal: |
-  Still in `~/lab/ambient-and-global-types/pitfalls-task`, a `config.d.ts` declares the global `MAX_CONNECTIONS` twice — once as `string`, once as `number` — which is `TS2403`. The value is a count, so fix the file so the declaration is a single consistent `number`, and the file type-checks.
+  Still in `~/lab/ambient-and-global-types/pitfalls-task`, a `config.d.ts` declares the global `MAX_CONNECTIONS` twice (once as `string`, once as `number`), which is `TS2403`. The value is a count, so fix the file so the declaration is a single consistent `number`, and the file type-checks.
 
   A clean compile prints:
 

@@ -562,7 +562,7 @@ $ readelf -d target/debug/callc | grep -E 'NEEDED|RUNPATH'
 
 ## Linking statically
 
-A static library is an archive of object files, made with `ar`. The Reference lists the kinds of library: "dylib — Indicates a dynamic library. This is the default if kind is not specified." and "static — Indicates a static library."
+A static library is an archive of object files, made with `ar`. The Reference lists the kinds of library: "dylib. Indicates a dynamic library. This is the default if kind is not specified." and "static. Indicates a static library."
 
 ```console runnable
 $ ar rcs csrc/libgreet.a csrc/greet.o

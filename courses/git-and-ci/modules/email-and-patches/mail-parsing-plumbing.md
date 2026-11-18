@@ -34,7 +34,7 @@ resources:
 
 ## The three programs inside git am
 
-`git am` is a shell of a program around three small ones. It splits the mailbox into messages with `git mailsplit`, pulls each message apart with `git mailinfo`, and applies the diff with `git apply`. Every one of them can be run by hand, and running them by hand is the only way to deal with mail that is nearly but not quite a patch — a reply with a patch quoted inside it, a message with an editor's comment lines left in, a mailbox where one message needs different treatment from the rest.
+`git am` is a shell of a program around three small ones. It splits the mailbox into messages with `git mailsplit`, pulls each message apart with `git mailinfo`, and applies the diff with `git apply`. Every one of them can be run by hand, and running them by hand is the only way to deal with mail that is nearly but not quite a patch: a reply with a patch quoted inside it, a message with an editor's comment lines left in, a mailbox where one message needs different treatment from the rest.
 
 These are plumbing commands: they read from files and standard input, write to files and standard output, and say nothing they do not have to.
 
@@ -112,7 +112,7 @@ $ rm -rf ../mail2
 
 `git mailsplit` writes one file per message and prints how many it wrote. The flag is `-o<directory>`, with no space before the directory, and the directory has to exist already.
 
-The names are numbers with four digits by default. `-d` chooses how many digits, and `-f` says how many numbers to skip, so a second mailbox can be split into the same directory and carry on where the first left off — which is exactly what `git am` does when it is given several mailboxes at once.
+The names are numbers with four digits by default. `-d` chooses how many digits, and `-f` says how many numbers to skip, so a second mailbox can be split into the same directory and carry on where the first left off, which is exactly what `git am` does when it is given several mailboxes at once.
 
 Each file is a whole message, headers and all: the same bytes that were in the mailbox, minus the `From ` line that separated them.
 
@@ -144,7 +144,7 @@ index 246281c..680dcea 100644
 
 - to standard output, four lines of header information: `Author`, `Email`, `Subject` and `Date`;
 - to the first file, the commit message body, with the subject and the diff removed;
-- to the second file, everything from the three dashes down — the part `git apply` can read.
+- to the second file, everything from the three dashes down, the part `git apply` can read.
 
 The subject has already been cleaned up: `[PATCH 2/2]` is gone, and so is any `Re:`. The body keeps the sign-off, because a sign-off is part of the message.
 
@@ -219,7 +219,7 @@ $ head -4 ../mail/reply.patch
  1 file changed, 1 insertion(+)
 ```
 
-The reply is not a patch: it is a human answer with a patch below a scissors line, `-- >8 --`, which is the convention for "cut here". Run as it stands, `git mailinfo` takes the subject from the mail header — `Re:` removed — and hands back the whole human answer as the commit message, scissors and all. Committing that would be wrong twice over.
+The reply is not a patch: it is a human answer with a patch below a scissors line, `-- >8 --`, which is the convention for "cut here". Run as it stands, `git mailinfo` takes the subject from the mail header (`Re:` removed) and hands back the whole human answer as the commit message, scissors and all. Committing that would be wrong twice over.
 
 `--scissors` throws away everything above the line, and then everything changes: the subject comes from the `Subject:` line below the scissors, the body is the part that belongs to the patch, and the diff is the patch that was quoted. That is the flag to reach for whenever somebody sends a patch inside a conversation; `git am --scissors` passes it down, and `mailinfo.scissors` turns it on for a repository.
 
@@ -429,7 +429,7 @@ explain: "Plain `stripspace` is about whitespace only; `--strip-comments` is wha
 id: parse-split-the-mailbox
 title: Cut the mailbox up
 goal: |
-  Split `supplied/series.mbox` into a directory called `pieces` in the lab folder, so that the two messages are written as `000011` and `000012` — six digits, starting at eleven.
+  Split `supplied/series.mbox` into a directory called `pieces` in the lab folder, so that the two messages are written as `000011` and `000012` (six digits, starting at eleven).
 hints:
   - 'The output directory is part of the flag, and it has to exist first.'
   - 'One flag sets how many digits the names have.'
@@ -461,11 +461,11 @@ title: Pull a message apart
 goal: |
   Take the second message of `supplied/series.mbox` and, in the lab folder, write:
 
-  `author.txt` — one line, the author's name and address in the form `Name <address>`, taken from the mail rather than typed out.
+  `author.txt`: one line, the author's name and address in the form `Name <address>`, taken from the mail rather than typed out.
 
-  `body.txt` — the commit message body, without the subject line and without the diff.
+  `body.txt`: the commit message body, without the subject line and without the diff.
 
-  `patch.txt` — the diff, ready for `git apply`.
+  `patch.txt`: the diff, ready for `git apply`.
 hints:
   - 'Split the mailbox first; mailinfo reads one message on standard input.'
   - 'mailinfo takes the two file names as arguments and prints the header information.'
@@ -507,7 +507,7 @@ title: Rescue a patch from a reply
 goal: |
   `supplied/reply.mbox` is a reply with a patch below its scissors line.
 
-  Apply that patch to `book` and commit it, with the subject, body, author and author date the mail gives below the scissors — not the subject of the reply, and not your own name or the date today.
+  Apply that patch to `book` and commit it, with the subject, body, author and author date the mail gives below the scissors, not the subject of the reply, and not your own name or the date today.
 hints:
   - 'One flag makes mailinfo cut everything above the scissors line.'
   - 'git apply --index puts the change in the working tree and the index at once.'

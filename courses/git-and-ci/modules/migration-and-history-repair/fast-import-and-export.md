@@ -124,14 +124,14 @@ $ grep -c "^commit " yard.fi; grep -c "^mark " yard.fi; grep -c "^data " yard.fi
 
 Read it command by command, because every one of them appears in the streams the rest of this module produces.
 
-- `blob` announces file content with no name and no place in a tree yet. `mark :1` gives that blob a handle for the rest of the stream — a mark is a label of the form `:N`, chosen by whoever writes the stream, and it means nothing outside this one run.
+- `blob` announces file content with no name and no place in a tree yet. `mark :1` gives that blob a handle for the rest of the stream: a mark is a label of the form `:N`, chosen by whoever writes the stream, and it means nothing outside this one run.
 - `data 8` is the exact-byte-count form: the next 8 bytes are the content. `entry 1` is seven characters and the newline makes eight, and the newline that ends the `data` line itself is not counted.
-- `data <<EOT` is the delimited form: read until a line that is exactly `EOT`. It is what makes a stream writable by hand, and the manual is blunt about when to use it — more on that at the end of the lesson.
+- `data <<EOT` is the delimited form: read until a line that is exactly `EOT`. It is what makes a stream writable by hand, and the manual is blunt about when to use it, more on that at the end of the lesson.
 - `commit refs/heads/main` starts a commit **and names the ref it will update**. There is no separate command to create a branch: a branch exists because a commit command named it.
 - `author` and `committer` carry a name, an address in angle brackets, and a date. `1785747600 +0000` is the raw format: seconds since the epoch, a space, and the offset from UTC.
 - The `data` after the committer line is the commit message.
 - `from :10` sets the parent. The first commit has no `from`, so it is a root commit; the `rota` commit has `from :10` and therefore starts a branch from the first commit rather than continuing the second.
-- `M 100644 :1 entry1.md` puts a file in the tree: `M` for modify-or-add, then the mode, then the content — either a mark, or the word `inline` followed by its own `data` command, as `run.sh` and `rota.md` use here. `M 100755` is how an executable file is written.
+- `M 100644 :1 entry1.md` puts a file in the tree: `M` for modify-or-add, then the mode, then the content (either a mark, or the word `inline` followed by its own `data` command, as `run.sh` and `rota.md` use here). `M 100755` is how an executable file is written.
 - `D entry1.md` removes a path from the tree of the commit being built.
 - `tag v1` creates an annotated tag: `from :11` names the object it points at, `tagger` is an identity and a date exactly like a committer line, and the `data` is the tag message.
 
@@ -175,7 +175,7 @@ status 0
 Then comes the statistics block, which fast-import prints on the error stream when it finishes. It is worth reading once in full.
 
 - `Alloc'd objects: 5000` is the size of its internal object table, allocated in blocks as it goes; it is not a count of what was imported.
-- `Total objects: 13` is, and the four lines under it break it down: 4 blobs, 4 trees, 4 commits, 1 tag. Four blobs for `entry1.md`, `entry2.md`, `run.sh` and `rota.md`; four trees because each of the four commits has a different root tree; four commits and the one annotated tag. The `duplicates` column counts content that was sent twice and stored once, and the `deltas` columns say how many objects were stored as differences against another — three of the four trees here.
+- `Total objects: 13` is, and the four lines under it break it down: 4 blobs, 4 trees, 4 commits, 1 tag. Four blobs for `entry1.md`, `entry2.md`, `run.sh` and `rota.md`; four trees because each of the four commits has a different root tree; four commits and the one annotated tag. The `duplicates` column counts content that was sent twice and stored once, and the `deltas` columns say how many objects were stored as differences against another, three of the four trees here.
 - `Total branches: 2` with `2 loads` counts the refs the stream wrote through `commit` commands, and how many times fast-import had to read an existing branch tip to continue it.
 - `marks: 1024 (6 unique)` is the same shape as the first line: a table allocated in blocks of 1024, holding our six marks.
 - `Memory total`, `pools` and `objects` are its own allocation, and the `pack_report` lines below the rule are bookkeeping about the pack file it wrote while reading: the page size, the configured window and limit for memory-mapping packs, and how many times it mapped one.
@@ -229,9 +229,9 @@ status 0
 
 `git log --all --graph` with `%p` for the parents prints the shape the `from` lines asked for. The newest commit has one parent, `8e173b2`; that commit's parent is `aa696c6`; `57b949a` on the other line of the graph also has `aa696c6` as its parent, which is the `from :10` in the `rota` commit; and the root commit's parent column is empty. Parentage is the part of an import that is easiest to get wrong and hardest to notice later, so check it with `%p` rather than by looking at a graph drawing.
 
-The two `ls-tree` outputs show the file commands took effect. On `main`, `entry1.md` is gone — that is the `D` command in the last commit — and `run.sh` has mode `100755` from `M 100755 inline run.sh`. On `rota`, which branched before any of that, `entry1.md` is still there beside `rota.md`. If this were a real conversion you would compare these listings against the old system's file list at the matching revision; see [[index-and-tree-plumbing]] for the other things `ls-tree` can tell you.
+The two `ls-tree` outputs show the file commands took effect. On `main`, `entry1.md` is gone (that is the `D` command in the last commit) and `run.sh` has mode `100755` from `M 100755 inline run.sh`. On `rota`, which branched before any of that, `entry1.md` is still there beside `rota.md`. If this were a real conversion you would compare these listings against the old system's file list at the matching revision; see [[index-and-tree-plumbing]] for the other things `ls-tree` can tell you.
 
-`git cat-file -p main` prints the commit object exactly as it is stored: a tree id, one parent, the author and committer lines with the epoch seconds and offset from the stream, a blank line and the message. Nothing was reformatted on the way in — the author line in the object is the author line from the stream. `git cat-file -p v1` does the same for the tag object: the commit it points at, the type, the tag name, the tagger and the message. Finally `git fsck --full` prints nothing and exits 0, so every object the import wrote is well formed and reachable from a ref.
+`git cat-file -p main` prints the commit object exactly as it is stored: a tree id, one parent, the author and committer lines with the epoch seconds and offset from the stream, a blank line and the message. Nothing was reformatted on the way in. The author line in the object is the author line from the stream. `git cat-file -p v1` does the same for the tag object: the commit it points at, the type, the tag name, the tagger and the message. Finally `git fsck --full` prints nothing and exits 0, so every object the import wrote is well formed and reachable from a ref.
 
 ## The repository has no HEAD you asked for
 
@@ -265,7 +265,7 @@ clean 0
 
 This is the trap that follows every first import into a non-bare repository, and it looks like a failure when it is not one.
 
-`git symbolic-ref HEAD` shows `refs/heads/master`: `git init` pointed `HEAD` at its default branch name, and the stream never created a branch by that name. So `git status` reports being on branch `master` with no commits yet and nothing to commit, while `for-each-ref` has just listed three refs full of history. The working tree is empty for the same reason — fast-import writes objects and refs and does not touch the index or the files on disk.
+`git symbolic-ref HEAD` shows `refs/heads/master`: `git init` pointed `HEAD` at its default branch name, and the stream never created a branch by that name. So `git status` reports being on branch `master` with no commits yet and nothing to commit, while `for-each-ref` has just listed three refs full of history. The working tree is empty for the same reason: fast-import writes objects and refs and does not touch the index or the files on disk.
 
 The fix is two commands. `git symbolic-ref HEAD refs/heads/main` points `HEAD` at a branch that exists, and now `git status --short` shows two staged deletions, `D entry2.md` and `D run.sh`: the index is still empty, so against the newly reachable `HEAD` every file in the commit looks deleted. `git reset --hard` resets the index and the working tree to `HEAD`, prints the commit it landed on, and after it `ls` shows the two files and `git status --short` prints nothing.
 
@@ -295,7 +295,7 @@ $ MANWIDTH=78 git help fast-import 2>/dev/null | col -bx | sed -n "/^       --ex
            safely given to --import-marks.
 ```
 
-The marks file is one line per mark: the mark as written in the stream, a space, and the object id fast-import gave it. Blobs are in there as well as commits — `:1` and `:2` are the two blobs, `:10` to `:13` the four commits — and the one spot check in the block shows why that matters: `:11` is `8e173b20…`, and `git rev-parse main~1` resolves to the same id, so the second commit in the stream is the commit before the tip. That is how you check an import at the level of individual objects instead of counting.
+The marks file is one line per mark: the mark as written in the stream, a space, and the object id fast-import gave it. Blobs are in there as well as commits (`:1` and `:2` are the two blobs, `:10` to `:13` the four commits), and the one spot check in the block shows why that matters: `:11` is `8e173b20…`, and `git rev-parse main~1` resolves to the same id, so the second commit in the stream is the commit before the tip. That is how you check an import at the level of individual objects instead of counting.
 
 The manual gives the two uses, and both are about doing this at scale. A frontend can read the marks file after the run to validate what it produced, which is exactly the spot check above done for every commit; and it can keep the file between runs, so an **incremental** conversion loads yesterday's marks with `--import-marks`, refers to commits it already sent by their old marks, and sends only what is new. Note the sentence about truncation: the file is only opened and truncated at completion or at a `checkpoint`, so the same path can be given to both options.
 
@@ -364,11 +364,11 @@ $ MANWIDTH=78 git help fast-export 2>/dev/null | col -bx | sed -n "/^       --ex
 
 `git fast-export` writes the same language it reads. Here it runs with `-C yard` and `--all`, which means every ref, and its own `--export-marks`; the redirect puts the stream in the lab directory next to the one we hand-wrote.
 
-The two streams are the same length, 64 lines, and the exported one is 26 bytes shorter. The first ten lines look familiar — `blob`, `mark :1`, `data 8`, the content — and the difference shows up in the counts: nine `data` commands with a byte count and none with a delimiter. That is the manual's advice for production frontends followed by Git's own, and it is why `data 22` and `data 34` appear in the body of the export where our hand-written stream said `data <<EOT`.
+The two streams are the same length, 64 lines, and the exported one is 26 bytes shorter. The first ten lines look familiar (`blob`, `mark :1`, `data 8`, the content), and the difference shows up in the counts: nine `data` commands with a byte count and none with a delimiter. That is the manual's advice for production frontends followed by Git's own, and it is why `data 22` and `data 34` appear in the body of the export where our hand-written stream said `data <<EOT`.
 
 Two things in the exported stream surprise people. The mark numbers are not the ones we wrote: the export numbers its own marks from 1 in the order it walks the history, so the commit we called `:11` is `:7` here. And one commit command names `refs/tags/v1` rather than a branch, because fast-export walks refs in turn and emits each commit under the ref it reached it through; the `tag v1` command at the end of the stream then replaces that ref with the annotated tag object. It looks wrong and is harmless, which the next block proves.
 
-The export's marks file is four lines where the import's was six, and its manual passage says why: only marks for revisions are dumped, and marks for blobs are ignored. The numbers are its own, the ids are the same commits, and the last sentence is the one to remember for incremental exports — the file is not written at all if nothing new was exported.
+The export's marks file is four lines where the import's was six, and its manual passage says why: only marks for revisions are dumped, and marks for blobs are ignored. The numbers are its own, the ids are the same commits, and the last sentence is the one to remember for incremental exports: the file is not written at all if nothing new was exported.
 
 ## The round trip
 
@@ -393,9 +393,9 @@ status 0
 
 A second empty repository, the exported stream fed into it with `--quiet`, and then the only comparison that settles the question: `git for-each-ref` on both, written to two files and run through `diff`, which prints nothing and lets `print identical` run.
 
-Identical means identical object ids, not merely the same shape. A commit's id is the hash of its bytes — the tree id, the parent ids, the author and committer lines down to the second and the offset, and the message — so if any of those had been altered on the way out or back in, every id from that commit forward would differ and `diff` would print the lot. Four commits with the same ids as the original, the same tag object, and `git fsck --full` quiet on the new repository as well.
+Identical means identical object ids, not merely the same shape. A commit's id is the hash of its bytes (the tree id, the parent ids, the author and committer lines down to the second and the offset, and the message), so if any of those had been altered on the way out or back in, every id from that commit forward would differ and `diff` would print the lot. Four commits with the same ids as the original, the same tag object, and `git fsck --full` quiet on the new repository as well.
 
-This is the strongest check in the module, and it costs two commands. Any tool that claims to rewrite nothing — a filter run with no filters, a stream copied through a program of your own, a backup and restore — can be held to it: export, re-import, compare the ref lists. [[maintenance-and-integrity]] has the companion check for a repository you did not just build.
+This is the strongest check in the module, and it costs two commands. Any tool that claims to rewrite nothing (a filter run with no filters, a stream copied through a program of your own, a backup and restore) can be held to it: export, re-import, compare the ref lists. [[maintenance-and-integrity]] has the companion check for a repository you did not just build.
 
 ## When the stream is wrong
 
@@ -462,7 +462,7 @@ fast-import stops with `fatal: mark :99 not declared`, writes a crash report int
 The other three runs are the failure modes worth rehearsing before a real conversion.
 
 - `--done` tells fast-import to insist on an explicit `done` command at the end of the stream. Our stream has none, so it stops with `fatal: stream ends early` rather than importing a truncated history and calling it a success. If your frontend can emit `done`, pass this option: a frontend that crashes half way through otherwise produces a repository that looks complete.
-- `--date-format=now` refuses the author line outright — the date in an identity must be the word `now` under that format — and nothing is imported.
+- `--date-format=now` refuses the author line outright (the date in an identity must be the word `now` under that format) and nothing is imported.
 - `--date-format=rfc2822` accepts the same stream, exits 0, and produces the same tip commit with the same date. The date parser read the epoch seconds happily. So a mismatched date format is **not** guaranteed to be an error: check the dates in the imported history against the inventory, as the previous lesson did, rather than trusting the flag you passed.
 
 ## The manual on data and dates
@@ -504,13 +504,13 @@ $ MANWIDTH=78 git help fast-import 2>/dev/null | col -bx | sed -n "/^       --do
 
 Four passages worth having read before you write a stream of your own.
 
-The first says what `data` is for — blob content, commit messages and tag messages — and then draws the line this lesson has been standing on: real frontends intended for production-quality conversions should always use the exact byte count format, as it is more robust and performs better, and the delimited format is intended primarily for testing. A byte count cannot be fooled by content that happens to contain the delimiter, and the reader does not have to search for anything. Our stream is hand-written to be read by a person, which is the one case where the delimited form earns its place; `git fast-export` counts bytes, and so should anything you generate.
+The first says what `data` is for (blob content, commit messages and tag messages) and then draws the line this lesson has been standing on: real frontends intended for production-quality conversions should always use the exact byte count format, as it is more robust and performs better, and the delimited format is intended primarily for testing. A byte count cannot be fooled by content that happens to contain the delimiter, and the reader does not have to search for anything. Our stream is hand-written to be read by a person, which is the one case where the delimited form earns its place; `git fast-export` counts bytes, and so should anything you generate.
 
 The second gives the delimited form's grammar. The third says that raw is the Git native format and fast-import's default when `--date-format` is not specified, which is why passing `--date-format=raw` changes nothing here and is still worth writing down: it states the contract between the frontend and the importer in the command line, where the next person will read it.
 
-The fourth is `--done`, and the sentence after the one shown explains the case it protects against — a frontend that terminates before it has finished writing.
+The fourth is `--done`, and the sentence after the one shown explains the case it protects against: a frontend that terminates before it has finished writing.
 
-The stream is now something you can read, write, feed in and check. The next lesson uses that to fix the three things an import gets wrong most often: the authors, the branch names and the tags — [[git-internals]] is the lesson to revisit if the object types in the statistics block still feel abstract, and [[packs-and-performance]] is where the pack those objects went into is taken apart.
+The stream is now something you can read, write, feed in and check. The next lesson uses that to fix the three things an import gets wrong most often: the authors, the branch names and the tags. [[git-internals]] is the lesson to revisit if the object types in the statistics block still feel abstract, and [[packs-and-performance]] is where the pack those objects went into is taken apart.
 
 ```task
 id: fie-feed-the-stream
@@ -703,27 +703,27 @@ options:
   - text: "The byte count form is older and kept only for compatibility with streams written before delimiters existed"
   - text: "The delimited form is required whenever the content contains a newline, which is why hand-written streams use it"
 explain: |
-  A count tells the reader exactly how many bytes to take, so nothing in the content can be mistaken for the end of the data and no searching is needed; a delimiter has to be scanned for and can in principle appear in the content. The delimited form exists so that a stream can be written and read by a person, which is the one case this lesson is in. Anything generated — by a conversion tool, by a script of yours — should count its bytes, as Git's own exporter does.
+  A count tells the reader exactly how many bytes to take, so nothing in the content can be mistaken for the end of the data and no searching is needed; a delimiter has to be scanned for and can in principle appear in the content. The delimited form exists so that a stream can be written and read by a person, which is the one case this lesson is in. Anything generated (by a conversion tool, by a script of yours) should count its bytes, as Git's own exporter does.
 ```
 
 ```quiz
 id: fie-head-after-import
 question: "A stream imports cleanly into a freshly initialised repository: `git for-each-ref` lists `main`, `rota` and `v1`. But `git status` says it is on branch `master` with no commits yet, and the directory is empty. What happened?"
 options:
-  - text: "fast-import writes objects and the refs the stream names, and touches neither `HEAD` nor the index — `HEAD` still points at the branch name `git init` chose, which the stream never created"
+  - text: "fast-import writes objects and the refs the stream names, and touches neither `HEAD` nor the index: `HEAD` still points at the branch name `git init` chose, which the stream never created"
     correct: true
   - text: "The import silently failed and the refs it reports come from the stream file rather than the repository"
   - text: "The branches are there but unborn until the first `git commit`, which is what the status message means"
   - text: "`git status` needs a `git fsck` first to notice refs that were written by a tool other than commit"
 explain: |
-  Nothing is wrong with the import. `git init` pointed `HEAD` at its default branch name, the stream created `main` and `rota` instead, and fast-import never updates `HEAD` or the working tree. Point `HEAD` at a branch that exists with `git symbolic-ref HEAD refs/heads/main` and the staged deletions appear — the index is empty against a `HEAD` that now has files — then `git reset --hard` fills in the index and the working tree. The habit that avoids the confusion entirely is to import into a bare repository and clone from it.
+  Nothing is wrong with the import. `git init` pointed `HEAD` at its default branch name, the stream created `main` and `rota` instead, and fast-import never updates `HEAD` or the working tree. Point `HEAD` at a branch that exists with `git symbolic-ref HEAD refs/heads/main` and the staged deletions appear (the index is empty against a `HEAD` that now has files), then `git reset --hard` fills in the index and the working tree. The habit that avoids the confusion entirely is to import into a bare repository and clone from it.
 ```
 
 ```quiz
 id: fie-what-a-mark-is
 question: "The import's marks file maps `:11` to the second commit; the export's maps that same commit to `:7`, and has four lines where the import's had six. What is a mark?"
 options:
-  - text: "A handle for an object within one stream, chosen by whoever writes it — not an identity, not stored in the repository, and renumbered freely by the next tool"
+  - text: "A handle for an object within one stream, chosen by whoever writes it, not an identity, not stored in the repository, and renumbered freely by the next tool"
     correct: true
   - text: "A short name for a commit that Git records alongside the object id, which is why two tools disagree about it"
   - text: "A sequence number for the order commits were created in, which the export recomputes from the dates"
@@ -742,5 +742,5 @@ options:
   - text: "rfc2822 is the safest format to pass, because it accepts everything the other two do"
   - text: "The identical object ids prove the option is ignored unless the stream contains a `feature date-format` command"
 explain: |
-  The `now` format demands the literal word, so the epoch seconds in the stream are rejected and nothing is imported — a loud, safe failure. The rfc2822 parser accepted the epoch seconds and produced identical ids, which is a quiet success that happens to be right here and might not be elsewhere. Raw is fast-import's default anyway; passing `--date-format=raw` records the contract in the command line for the next reader, and the actual verification is the one from the previous lesson, comparing dates in `git log` against the old system's inventory.
+  The `now` format demands the literal word, so the epoch seconds in the stream are rejected and nothing is imported, a loud, safe failure. The rfc2822 parser accepted the epoch seconds and produced identical ids, which is a quiet success that happens to be right here and might not be elsewhere. Raw is fast-import's default anyway; passing `--date-format=raw` records the contract in the command line for the next reader, and the actual verification is the one from the previous lesson, comparing dates in `git log` against the old system's inventory.
 ```

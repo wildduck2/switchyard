@@ -1,7 +1,7 @@
 ---
 id: fork-and-contribution-cycle
 title: Forks and contributions
-summary: "A fork is a bare clone somebody else cannot push to, a proposal is a row pointing at a commit, and the contribution cycle is four Git commands around them. This lesson builds the whole thing on one machine — it forks a project with git clone --bare, compares that with --mirror, wires origin and upstream into one clone, pushes a topic branch, writes the proposal into a JSON file, lets the project move on underneath it, rebases, force-pushes with a lease, and watches the recorded approval go stale."
+summary: "A fork is a bare clone somebody else cannot push to, a proposal is a row pointing at a commit, and the contribution cycle is four Git commands around them. This lesson builds the whole thing on one machine: it forks a project with git clone --bare, compares that with --mirror, wires origin and upstream into one clone, pushes a topic branch, writes the proposal into a JSON file, lets the project move on underneath it, rebases, force-pushes with a lease, and watches the recorded approval go stale."
 minutes: 55
 objectives:
   - "Say what a fork is in Git terms, and how git clone --bare differs from git clone --mirror"
@@ -32,9 +32,9 @@ resources:
 
 ## What a fork actually is
 
-A fork, on a hosting service, is a copy of a repository under your own account. The service makes it with the same command you would: a bare clone. What makes it a fork rather than a backup is who may push to it — you may push to yours, you may not push to the project's — and the fact that the service remembers which repository it was copied from, so it can offer to carry a branch from one to the other.
+A fork, on a hosting service, is a copy of a repository under your own account. The service makes it with the same command you would: a bare clone. What makes it a fork rather than a backup is who may push to it (you may push to yours, you may not push to the project's) and the fact that the service remembers which repository it was copied from, so it can offer to carry a branch from one to the other.
 
-Everything else about the arrangement is ordinary Git. Your clone has two remotes, because there are two repositories you care about: your fork, which you push to, and the project, which you follow. The proposal — a pull request, a merge request, whatever the service calls it — is a row in the service's database holding a branch name, a base branch and a commit hash. It is not a copy of your work. The work is in the repositories; the proposal points at it.
+Everything else about the arrangement is ordinary Git. Your clone has two remotes, because there are two repositories you care about: your fork, which you push to, and the project, which you follow. The proposal (a pull request, a merge request, whatever the service calls it) is a row in the service's database holding a branch name, a base branch and a commit hash. It is not a copy of your work. The work is in the repositories; the proposal points at it.
 
 This lesson does all of it on one machine, with a JSON file where the service's database would be, because the parts that matter are the Git parts and they are the same either way.
 
@@ -96,7 +96,7 @@ remote.origin.mirror=true
 $ rm -rf /srv/git/fork/yard-mirror.git
 ```
 
-`git clone --bare` is the fork. The copy has the project's branch at the same commit, and its configuration records where it came from in `remote.origin.url` — which is as much as the service needs to know to say *forked from the yard*.
+`git clone --bare` is the fork. The copy has the project's branch at the same commit, and its configuration records where it came from in `remote.origin.url`, which is as much as the service needs to know to say *forked from the yard*.
 
 The comparison with `--mirror` is worth making once, because the two are easy to confuse and they behave differently. A mirror adds three settings: a fetch refspec of `+refs/*:refs/*`, which is *every* ref including the ones Git does not normally copy, `mirror = true`, and `tagopt = --no-tags`. A `git remote update` in a mirror therefore overwrites its refs with whatever the other end now has. That is right for a backup or a replica and wrong for a fork: a fork is supposed to diverge, and anything that overwrote your branches every time the project moved would throw your work away. Forks get `--bare`; replicas get `--mirror`.
 
@@ -131,7 +131,7 @@ $ git -C work config set --local user.name 'Night Baker'
 $ git -C work config set --local user.email night@yard.example
 ```
 
-The clone is made from the fork, so `origin` is the fork — the repository you can push to. The project is added by hand under the name `upstream`, which is a convention and nothing more; Git attaches no meaning to either name.
+The clone is made from the fork, so `origin` is the fork, the repository you can push to. The project is added by hand under the name `upstream`, which is a convention and nothing more; Git attaches no meaning to either name.
 
 After the fetch, `git branch -avv` shows the whole picture in one screen: a local `main` tracking `origin/main`, the fork's branches under `remotes/origin/`, and the project's under `remotes/upstream/`. All three are at the same commit, because nothing has happened yet. Setting the identity per repository is the last piece of housekeeping: the commits in a contribution carry the address the project will see, and a fork is exactly the place where a machine-local default address slips into somebody else's history.
 
@@ -190,9 +190,9 @@ $ jq '.requests[0]' reviews.json
 }
 ```
 
-Two commands describe the contribution before anything is recorded. `git log upstream/main..specials` lists the commits that are on the branch and not on the project's main — the commits being proposed. `git diff upstream/main...specials`, with three dots, is the diff a reviewer reads: not *branch against the project's tip*, which would include everything the project did meanwhile, but *branch against the commit they parted at*.
+Two commands describe the contribution before anything is recorded. `git log upstream/main..specials` lists the commits that are on the branch and not on the project's main, the commits being proposed. `git diff upstream/main...specials`, with three dots, is the diff a reviewer reads: not *branch against the project's tip*, which would include everything the project did meanwhile, but *branch against the commit they parted at*.
 
-Then the proposal itself: a number, a title, the branch, the base, the commit at the head of the branch, and the state. The `approved` field is the one to watch for the rest of this lesson. A real service keeps the same things — and, crucially, keeps them *beside* the repository, which is why none of this comes with a clone.
+Then the proposal itself: a number, a title, the branch, the base, the commit at the head of the branch, and the state. The `approved` field is the one to watch for the rest of this lesson. A real service keeps the same things, and, crucially, keeps them *beside* the repository, which is why none of this comes with a clone.
 
 ## The project moves on
 
@@ -238,7 +238,7 @@ ancestor: 1
 
 While the proposal sat there, the project gained two commits. The graph shows the shape that follows: a shared trunk, the project's two commits on one side, the contribution's two on the other.
 
-Two ways to measure it, both worth keeping. `git rev-list --left-right --count upstream/main...specials` prints two counts, `2` and `2` — two commits only the project has, two only the branch has. And `git merge-base --is-ancestor upstream/main specials` prints nothing at all and answers with its exit status, which is `1` here: the project's tip is *not* an ancestor of the branch, so the branch cannot be fast-forwarded in. That exit status is the question every service is asking when it tells you a proposal is out of date.
+Two ways to measure it, both worth keeping. `git rev-list --left-right --count upstream/main...specials` prints two counts, `2` and `2`: two commits only the project has, two only the branch has. And `git merge-base --is-ancestor upstream/main specials` prints nothing at all and answers with its exit status, which is `1` here: the project's tip is *not* an ancestor of the branch, so the branch cannot be fast-forwarded in. That exit status is the question every service is asking when it tells you a proposal is out of date.
 
 ## Rebasing onto the new base
 
@@ -273,7 +273,7 @@ $ git -C work rev-list --left-right --count upstream/main...specials
 
 `git rebase upstream/main` takes the commits that are only on the branch and applies them again on top of the project's current tip. With `--quiet` it says nothing; without it, Git prints its progress and a line saying it rebased the branch.
 
-The graph afterwards tells the story in two halves: the branch now sits on top of the project's two commits, and the commits it had before are still there, off to one side, held by nothing but the reflog. **They are different commits.** Same changes, same authors, new parents, new hashes — your hashes will not be the ones printed here, because a rebase writes the committer date as *now*.
+The graph afterwards tells the story in two halves: the branch now sits on top of the project's two commits, and the commits it had before are still there, off to one side, held by nothing but the reflog. **They are different commits.** Same changes, same authors, new parents, new hashes: your hashes will not be the ones printed here, because a rebase writes the committer date as *now*.
 
 `git range-diff` is how you prove the changes survived. Reading its output: `=` means the commit on the left and the commit on the right make the same change, so the two entries that matter are unchanged; the two `-: ------- >` lines are the project's commits, which are new to this range and were not in the old one. Nothing says `!`, so nothing was altered in the move.
 
@@ -309,9 +309,9 @@ the approval is for a commit that is no longer proposed
 
 The branch in the fork is now behind a history that no longer matches, so an ordinary push is refused and `--force-with-lease` is the right tool: it overwrites the fork's branch only if the fork's branch is still where this clone last saw it. The `+` and `(forced update)` on the output line are the rewrite landing.
 
-Then the part people learn the hard way. The proposal's recorded `head` still names the commit that existed before the rebase, so the first comparison says the approval is for the commit being proposed. Update `head` to the new tip — which is what a service does for you, by watching the branch — and the same comparison now says the approval is for a commit that is no longer proposed.
+Then the part people learn the hard way. The proposal's recorded `head` still names the commit that existed before the rebase, so the first comparison says the approval is for the commit being proposed. Update `head` to the new tip (which is what a service does for you, by watching the branch) and the same comparison now says the approval is for a commit that is no longer proposed.
 
-That is not a bookkeeping detail; it is the whole reason a rebase during review is a real cost. **An approval is an approval of a commit.** Rewrite the commit and the approval refers to something nobody is proposing any more, which is why a service either drops its approvals on a force push or makes a point of showing you that they are stale — and why a rule that *this* commit must be approved before it may be pushed has to compare hashes, which is what [[hooks-and-policy]] does with a `pre-receive` hook.
+That is not a bookkeeping detail; it is the whole reason a rebase during review is a real cost. **An approval is an approval of a commit.** Rewrite the commit and the approval refers to something nobody is proposing any more, which is why a service either drops its approvals on a force push or makes a point of showing you that they are stale, and why a rule that *this* commit must be approved before it may be pushed has to compare hashes, which is what [[hooks-and-policy]] does with a `pre-receive` hook.
 
 ## Bringing the fork level
 
@@ -339,7 +339,7 @@ $ git -C /srv/git/fork/yard.git log --format="%h  %s" -1 main
 8b006b8  Note the compost day
 ```
 
-The fork's `main` was left behind when the project moved. `git merge --ff-only upstream/main` moves the local branch forward and refuses to do anything else — no merge commit, no surprise — and pushing it to `origin` leaves the fork's main exactly level with the project's. Both repositories now have the same commit at `main`.
+The fork's `main` was left behind when the project moved. `git merge --ff-only upstream/main` moves the local branch forward and refuses to do anything else (no merge commit, no surprise) and pushing it to `origin` leaves the fork's main exactly level with the project's. Both repositories now have the same commit at `main`.
 
 Doing this before starting the next branch is the whole maintenance burden of a fork. Skip it and every topic branch starts from a stale base, and every one of them needs the rebase this lesson just did.
 
@@ -374,7 +374,7 @@ work
 
 What the finished contribution looks like: `main` level with the project in both the clone and the fork, `specials` two commits ahead of it in both, and a proposal naming the current head with an approval that no longer matches it.
 
-The cycle, with no service involved: fork with `clone --bare`, clone the fork, add `upstream`, branch, commit, `push -u origin`, open the proposal; when the project moves, `fetch upstream`, `rebase upstream/main`, `push --force-with-lease`; when the proposal lands, `merge --ff-only upstream/main` and push the fork's main. Every one of those is a Git command. The service adds a button, a web page and a database row — and [[remotes-and-collaboration]] is where the refspecs under `push -u` and `fetch upstream` come from, while [[rewriting-history]] is where the rebase itself is taken apart.
+The cycle, with no service involved: fork with `clone --bare`, clone the fork, add `upstream`, branch, commit, `push -u origin`, open the proposal; when the project moves, `fetch upstream`, `rebase upstream/main`, `push --force-with-lease`; when the proposal lands, `merge --ff-only upstream/main` and push the fork's main. Every one of those is a Git command. The service adds a button, a web page and a database row, and [[remotes-and-collaboration]] is where the refspecs under `push -u` and `fetch upstream` come from, while [[rewriting-history]] is where the rebase itself is taken apart.
 
 ```quiz
 id: fork-bare-or-mirror
@@ -430,7 +430,7 @@ title: Fork the project and wire up both remotes
 goal: |
   `/srv/git/fork-make/yard.git` is the project. There is no fork yet, and no clone.
 
-  Make the fork at `/srv/git/fork-make/yard-fork.git` — a bare copy of the project, the kind a service makes — then clone the fork into `work` inside the lab folder and add the project to it as `upstream`.
+  Make the fork at `/srv/git/fork-make/yard-fork.git` (a bare copy of the project, the kind a service makes), then clone the fork into `work` inside the lab folder and add the project to it as `upstream`.
 hints:
   - 'A bare clone is a fork; a mirror clone is something else, and the difference is in its config.'
   - 'Clone the fork, not the project, so that origin is the repository you can push to.'
@@ -519,7 +519,7 @@ goal: |
   Put the branch's two commits on top of the project's current tip, update the fork so it holds the rebased branch, and set the proposal's `head` to the new tip. Leave `approved` exactly as it is.
 hints:
   - 'git fetch upstream first, or you will rebase onto a stale idea of the project.'
-  - 'The fork holds the old commits, so the push has to be forced — with a lease, not a hammer.'
+  - 'The fork holds the old commits, so the push has to be forced, with a lease, not a hammer.'
   - 'jq --arg sha "$H" with .requests[0].head = $sha writes the new tip into the record.'
 setup: |
   FORK_DIR=/home/learner/lab/hosted-project-workflows/fork-rebase

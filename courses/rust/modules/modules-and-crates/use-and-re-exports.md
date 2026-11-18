@@ -731,7 +731,7 @@ explain: "A re-export is a new public name for the item; the canonical path keep
 
 ```quiz
 id: self-inside-braces
-question: "`use std::collections::{self, BTreeMap};` — what does the `self` bring in?"
+question: "`use std::collections::{self, BTreeMap};`. What does the `self` bring in?"
 options:
   - text: "The module `collections` itself, so `collections::HashSet` works with no further `use`, alongside `BTreeMap` by its own name"
     correct: true

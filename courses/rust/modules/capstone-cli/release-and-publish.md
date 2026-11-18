@@ -68,7 +68,7 @@ $ ./target/release/logq -f count app.jsonl
 6
 ```
 
-- `--release` builds with the release profile — `opt-level = 3`, no debug info, no overflow checks — into `target/release`, beside the dev build rather than over it. That is why all 23 dependencies compile again: a crate built for one profile is not an artifact the other can use.
+- `--release` builds with the release profile (`opt-level = 3`, no debug info, no overflow checks) into `target/release`, beside the dev build rather than over it. That is why all 23 dependencies compile again: a crate built for one profile is not an artifact the other can use.
 - 17,693,328 bytes against 1,219,064. The dev binary is fourteen times the size, and almost all of the difference is debug info: the line tables and type descriptions a debugger reads, which the release profile doesn't emit at all.
 - The release binary answers what the dev one answered: `-f count app.jsonl` is 6, the spec's log having six records. An optimized build that gives a different answer is a bug, in the program or in the compiler, and the tests of lesson 5 are what would catch the first.
 
@@ -107,13 +107,13 @@ test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fin
 test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
 ```
 
-- It is the root package's table that counts. A `[profile]` table in a dependency's manifest is ignored, so these four lines are `logq`'s and not `clap`'s — and because the table is in the package, they are also what someone's `cargo install` of `logq` will build with.
-- `lto = true` is fat link-time optimization: instead of handing LLVM one crate at a time, rustc hands it the whole program, so a function from `clap` can be inlined into ours and anything nothing reaches can be dropped. `codegen-units = 1` stops splitting our own crate into units that compile in parallel, which gives LLVM all of it at once. Together they take 350,008 bytes off — 1,219,064 to 869,056 — and the build goes from 9.08 to 11.93 seconds. That trade is the whole point of a release profile: time you pay once for size and speed every user gets.
-- `panic = "abort"` is 29,472 bytes more, 839,584. A panic no longer unwinds the stack, so the tables that say what to drop on the way out — `.gcc_except_table` and the landing pads in the code — aren't needed. What it costs is real: `std::panic::catch_unwind` can catch nothing, destructors don't run as a panic leaves, and the process dies on `SIGABRT` rather than returning a status. For a tool whose panics are bugs and whose errors all go through `Failure` and `ExitCode`, that is a fair trade; [[error-handling]] is the long version of the choice.
+- It is the root package's table that counts. A `[profile]` table in a dependency's manifest is ignored, so these four lines are `logq`'s and not `clap`'s, and because the table is in the package, they are also what someone's `cargo install` of `logq` will build with.
+- `lto = true` is fat link-time optimization: instead of handing LLVM one crate at a time, rustc hands it the whole program, so a function from `clap` can be inlined into ours and anything nothing reaches can be dropped. `codegen-units = 1` stops splitting our own crate into units that compile in parallel, which gives LLVM all of it at once. Together they take 350,008 bytes off (1,219,064 to 869,056), and the build goes from 9.08 to 11.93 seconds. That trade is the whole point of a release profile: time you pay once for size and speed every user gets.
+- `panic = "abort"` is 29,472 bytes more, 839,584. A panic no longer unwinds the stack, so the tables that say what to drop on the way out (`.gcc_except_table` and the landing pads in the code) aren't needed. What it costs is real: `std::panic::catch_unwind` can catch nothing, destructors don't run as a panic leaves, and the process dies on `SIGABRT` rather than returning a status. For a tool whose panics are bugs and whose errors all go through `Failure` and `ExitCode`, that is a fair trade; [[error-handling]] is the long version of the choice.
 - `strip = "symbols"` is the largest cut, 179,192 bytes: the symbol table, which is a name for every function in the program and every one it pulled in from the standard library. `strip = true` means the same thing, and `strip = "debuginfo"` would keep the names and drop only debug sections. `readelf -S` lists the binary's sections, and the only name-like one left is `.shstrtab`, the names of the sections themselves: there is no `.symtab`, so a backtrace out of this binary is addresses. A release build had no debug info to begin with, so there wasn't a readable backtrace to lose.
 - 660,392 bytes, 54% of the plain release build, for four lines of manifest and two seconds of build time.
 - `cargo test` still runs 33 tests and passes all of them. Tests are built with the `test` profile, which inherits from `dev`, so nothing above touches them: the binary a user gets aborts on a panic, and the tests that prove it still unwind. `cargo test --release` is the command that would use these settings.
-- None of this is a recipe to copy. The numbers are this program's — a program that is mostly argument parsing and JSON will answer differently from one that is mostly arithmetic — and the way to know is to measure, which is three commands.
+- None of this is a recipe to copy. The numbers are this program's (a program that is mostly argument parsing and JSON will answer differently from one that is mostly arithmetic), and the way to know is to measure, which is three commands.
 
 ## One file, and what it needs
 
@@ -131,7 +131,7 @@ $ ./target/release/logq -l warn app.jsonl
 ```
 
 - `file` reads the ELF header: a 64-bit `pie executable`, position-independent so the loader can place it anywhere; `ARM aarch64`, because this sandbox runs on ARM, and the same source builds the same way for x86-64; `dynamically linked` with `/lib/ld-linux-aarch64.so.1` as its loader; `for GNU/Linux 3.7.0`, the oldest kernel it asks for; and `stripped`, which is the setting above.
-- `ldd` lists what it needs at run time, and the list is short: `libc.so.6`, `libgcc_s.so.1` for the unwinder the C library wants, the kernel's `linux-vdso.so.1`, and the loader. There is no Rust library among them — the standard library is inside those 660KB. It is why a Rust program runs on a machine that has never had a toolchain on it.
+- `ldd` lists what it needs at run time, and the list is short: `libc.so.6`, `libgcc_s.so.1` for the unwinder the C library wants, the kernel's `linux-vdso.so.1`, and the loader. There is no Rust library among them: the standard library is inside those 660KB. It is why a Rust program runs on a machine that has never had a toolchain on it.
 - So the install of this tool is one file. Copy it to another Linux machine of the same architecture with a glibc no older, and `logq` works there; for a binary that needs nothing at all, not even a C library, the musl target is the usual answer.
 
 ## What the registry will say about it
@@ -168,7 +168,7 @@ strip = "symbols"
 - `license = "MIT OR Apache-2.0"` is an SPDX expression, and the two together are what most Rust crates offer: a user may take whichever suits them. `license-file` names a file instead, for a licence with no SPDX name.
 - `repository` is where the source is. `https://example.invalid/logq` is a placeholder on purpose: `.invalid` is the top-level domain reserved for names that are meant never to resolve.
 - `readme = "README.md"` sends the file to the registry, which shows it on the package's page. Without the key Cargo would find a `README.md` anyway; writing it says which file, and makes it an error if that file disappears.
-- `keywords` is for the search — crates.io takes at most five — and `categories` comes from the registry's own list, of which `command-line-utilities` is one.
+- `keywords` is for the search (crates.io takes at most five), and `categories` comes from the registry's own list, of which `command-line-utilities` is one.
 - `rust-version = "1.90"` is the oldest toolchain this crate claims to build with. Cargo refuses to build it with an older one and says which version is needed, and the registry records it, so a resolver on an old toolchain can skip a version it couldn't compile.
 - `publish = ["sy"]` is a guard: this crate may go to the lab registry and nowhere else. A `cargo publish` typed in the wrong window can't reach crates.io, and with exactly one registry allowed, `cargo publish` needs no `--registry` at all.
 - `[profile.release]` stays at the bottom, below the dependencies. It is not metadata and the registry shows nothing of it, but it is in the package, which is what makes an install of `logq` build the binary the way this lesson built it.
@@ -255,11 +255,11 @@ keywords = [
 ```
 
 - `cargo package --list` prints the files a publish would send. `app.jsonl` is in it: the spec's sample log, which the lessons have been querying and which has no business in a published crate. Cargo leaves out `target/` and anything the version control system ignores, and here there is no version control, so everything else is in.
-- `exclude` is a list of glob patterns to leave out, and `include` is the other way round — the only files to package. The `sed` line inserts the key before `publish`, with `-i` editing the file in place; in the editor it is one line typed into `[package]`.
+- `exclude` is a list of glob patterns to leave out, and `include` is the other way round: the only files to package. The `sed` line inserts the key before `publish`, with `-i` editing the file in place; in the editor it is one line typed into `[package]`.
 - With `exclude = ["*.jsonl"]`, the list is ten files, and the sample log is gone. Nothing was deleted: `exclude` is about the package, and `app.jsonl` is still in the folder, where the next `logq app.jsonl` will read it.
 - `cargo package` writes `target/package/logq-0.1.0.crate` and then verifies it: it unpacks the archive into `target/package/logq-0.1.0` and builds that copy. A file left out by an `exclude` that was too wide fails there, in a build of the package, rather than in a user's.
-- `tar tzf` lists the archive: ten files under a `logq-0.1.0/` folder, which is what a download unpacks into. `Cargo.lock` is in it because the package has a binary — a library's lock file is nobody's business, but `cargo install --locked` of a tool builds it with the versions the author tested.
-- The `Cargo.toml` inside is not the one I wrote; that one is `Cargo.toml.orig`. Cargo normalizes the manifest for older versions of Cargo: it writes out what it resolved and spells out what it inferred — `build = false` because there is no build script, `autolib`, `autobins`, `autoexamples`, `autotests` and `autobenches` all `false` because the targets are now listed explicitly, and the keywords one to a line.
+- `tar tzf` lists the archive: ten files under a `logq-0.1.0/` folder, which is what a download unpacks into. `Cargo.lock` is in it because the package has a binary. A library's lock file is nobody's business, but `cargo install --locked` of a tool builds it with the versions the author tested.
+- The `Cargo.toml` inside is not the one I wrote; that one is `Cargo.toml.orig`. Cargo normalizes the manifest for older versions of Cargo: it writes out what it resolved and spells out what it inferred, `build = false` because there is no build script, `autolib`, `autobins`, `autoexamples`, `autotests` and `autobenches` all `false` because the targets are now listed explicitly, and the keywords one to a line.
 
 ## The dry run
 
@@ -349,8 +349,8 @@ error: crate logq@0.1.0 already exists on `sy` index
 - `cargo publish` with no registry picks ours, with a note that it found `sy` as the only allowed registry and is publishing to it automatically. That is the `publish = ["sy"]` line earning its place.
 - Then the steps, in order: it updates the `sy` index, packages the ten files, verifies them by building the copy, uploads 11.1KiB, and waits for the version to appear in the index, because the server writes that file after it takes the upload and Cargo won't claim a publish it can't see. The last line is the one that counts: published, version 0.1.0, at registry `sy`.
 - `cargo search --registry sy logq` is the description doing its job: the name, the version, and the line a user reads before deciding.
-- The index entry is one JSON object per version, and this is the whole contract between the registry and Cargo: the name and `vers`; the two dependencies with the requirement each was written with, their features, and a `registry` field pointing at crates.io, because a dependency keeps the registry it came from — which is why a crate on an alternate registry may depend on crates.io and a crate on crates.io may not depend on an alternate one; `cksum`, the SHA-256 of the `.crate` file, which is how Cargo knows a download is the file the index named; `yanked: false`; `v: 2`, the version of the index format itself; and `rust_version`, from the manifest.
-- Publishing the same version twice is an error: the crate `logq@0.1.0` already exists on the `sy` index. A published version is immutable — that is what makes a lock file worth anything — so a fix is 0.1.1, never a quieter 0.1.0.
+- The index entry is one JSON object per version, and this is the whole contract between the registry and Cargo: the name and `vers`; the two dependencies with the requirement each was written with, their features, and a `registry` field pointing at crates.io, because a dependency keeps the registry it came from, which is why a crate on an alternate registry may depend on crates.io and a crate on crates.io may not depend on an alternate one; `cksum`, the SHA-256 of the `.crate` file, which is how Cargo knows a download is the file the index named; `yanked: false`; `v: 2`, the version of the index format itself; and `rust_version`, from the manifest.
+- Publishing the same version twice is an error: the crate `logq@0.1.0` already exists on the `sy` index. A published version is immutable (that is what makes a lock file worth anything), so a fix is 0.1.1, never a quieter 0.1.0.
 
 ## Installed, the way a user would
 
@@ -374,7 +374,7 @@ $ cargo install --locked --registry sy logq 2>&1 | tail -n 2
      Ignored package `logq v0.1.0 (registry `sy`)` is already installed, use --force to override
 ```
 
-- `cargo install --registry sy logq` is what someone else types. It downloads the `.crate`, builds it in release with the profile the package carries — 13.42 seconds, the fat-LTO build — and puts the binary in `~/.cargo/bin`, which the sandbox has on the PATH.
+- `cargo install --registry sy logq` is what someone else types. It downloads the `.crate`, builds it in release with the profile the package carries (13.42 seconds, the fat-LTO build) and puts the binary in `~/.cargo/bin`, which the sandbox has on the PATH.
 - `which logq` says `/home/learner/.cargo/bin/logq`, and `logq --version` says `logq 0.1.0`, which is `env!("CARGO_PKG_VERSION")` from lesson 3 reading the manifest at compile time.
 - Then the spec's own example, typed as a user would type it, by name and not by path: `logq -l warn -f json` over the sample log prints the two records at `warn` and above, as JSON, exactly as lesson 1's spec said it should.
 - `cargo install --list` prints what is installed, by package: `logq v0.1.0`, the index it came from, and the one program it installed.
@@ -450,7 +450,7 @@ options:
     why: "That was the second largest, and it is names rather than code: the program does exactly as much after it."
   - text: "`panic = \"abort\"`, 29,472 bytes of unwinding tables"
     why: "The smallest of the three, and the only one that changes how the program behaves."
-explain: "1,219,064 bytes to 660,392, and the order of the cuts isn't the order anyone guesses — which is the argument for measuring your own program."
+explain: "1,219,064 bytes to 660,392, and the order of the cuts isn't the order anyone guesses, which is the argument for measuring your own program."
 ```
 
 ```quiz
@@ -462,7 +462,7 @@ options:
   - text: "The panic message: an aborting program dies without printing anything"
     why: "The message is printed by the panic hook, before the abort. What's gone is the unwinding that would have followed it."
   - text: "Errors: a program that aborts can't return an exit status"
-    why: "Errors in this tool never panic — they go through `Failure` and `ExitCode`. Only a panic aborts."
+    why: "Errors in this tool never panic. They go through `Failure` and `ExitCode`. Only a panic aborts."
 explain: "A panic in `logq` is a bug, not a condition to recover from, so there is nothing here that wanted to catch one."
 ```
 
@@ -502,19 +502,19 @@ options:
     why: "A registry holds source, not binaries. The 13 seconds are the build, and the LTO in the manifest is why there were 13 of them."
   - text: "It built it with the default release profile, because a profile isn't published"
     why: "The profile table is part of `Cargo.toml`, and the manifest is in the package."
-explain: "A profile in a dependency's manifest is ignored — but an installed tool is the root package, so its profile is the one in force."
+explain: "A profile in a dependency's manifest is ignored, but an installed tool is the root package, so its profile is the one in force."
 ```
 
 ```quiz
 id: what-a-dry-run-proves
 question: "`cargo publish --dry-run` ended with `warning: aborting upload due to dry run` and no complaint. What does that prove?"
 options:
-  - text: "That the package builds from the files it would send — not that a registry will accept it"
+  - text: "That the package builds from the files it would send, not that a registry will accept it"
     correct: true
   - text: "That the metadata is complete, since Cargo checks it before packaging"
     why: "Cargo warns only when a manifest has none of description, license, documentation, homepage or repository. The registry is what enforces its own rules."
   - text: "That the version isn't taken yet on the registry"
-    why: "A dry run does say so when it knows the registry — as a warning, which doesn't stop it."
+    why: "A dry run does say so when it knows the registry, as a warning, which doesn't stop it."
 explain: "The verification build is the valuable half: it compiles the unpacked archive, so a file left out of the package fails here instead of in someone's install."
 ```
 
@@ -535,7 +535,7 @@ goal: |
 hints:
   - "`[profile.release]` goes at the bottom of `Cargo.toml`, below `[dependencies]`: a profile is neither metadata nor a dependency."
   - "`lto = true` is fat link-time optimization, `codegen-units = 1` stops splitting the crate into parallel units, `panic = \"abort\"` drops the unwinding tables and `strip = \"symbols\"` drops the names."
-  - "`readelf -S target/release/logq | grep symtab` prints nothing at all when the symbol table is gone — the `.shstrtab` line is the section names, which every binary keeps."
+  - "`readelf -S target/release/logq | grep symtab` prints nothing at all when the symbol table is gone. The `.shstrtab` line is the section names, which every binary keeps."
   - "Tests are built with the `test` profile, which inherits from `dev`, so none of this reaches them. `cargo test --release` is the command that would use the settings."
 folder: /home/learner/lab/logq
 setup: |

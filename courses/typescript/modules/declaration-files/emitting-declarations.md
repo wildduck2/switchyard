@@ -20,7 +20,7 @@ resources:
   - title: "TypeScript Handbook: Publishing declaration files"
     url: https://www.typescriptlang.org/docs/handbook/declaration-files/publishing.html
     kind: docs
-    note: "The end-to-end story of shipping types with a package — where the `.d.ts` goes, how `types` and `exports` point at it, and the bundled-vs-DefinitelyTyped choice. The practical sequel to this lesson."
+    note: "The end-to-end story of shipping types with a package (where the `.d.ts` goes, how `types` and `exports` point at it, and the bundled-vs-DefinitelyTyped choice). The practical sequel to this lesson."
   - title: "TSConfig: outDir"
     url: https://www.typescriptlang.org/tsconfig/#outDir
     kind: reference
@@ -29,7 +29,7 @@ resources:
 
 ## Types are part of what you ship
 
-A published TypeScript library is JavaScript — that is what runs. But a *typed* library ships its `.d.ts` files too, so that when someone installs it, their compiler knows the API without ever seeing your source. You do not write those declaration files by hand. The compiler generates them from the same source it compiles, with one flag: `--declaration`.
+A published TypeScript library is JavaScript: that is what runs. But a *typed* library ships its `.d.ts` files too, so that when someone installs it, their compiler knows the API without ever seeing your source. You do not write those declaration files by hand. The compiler generates them from the same source it compiles, with one flag: `--declaration`.
 
 Build a small library and send the output to a `dist` folder:
 
@@ -64,7 +64,7 @@ Two files came out of one. `--outDir dist` put the build in its own folder inste
 
 ## The two halves of the build
 
-Read what landed in `dist`. The `.js` is the runtime — the three declarations compiled to plain JavaScript, types erased:
+Read what landed in `dist`. The `.js` is the runtime, the three declarations compiled to plain JavaScript, types erased:
 
 ```console runnable
 $ cat dist/geometry.js
@@ -76,7 +76,7 @@ export function perimeter(r) {
 }
 ```
 
-The `interface Rect` is gone from the `.js` — an interface has no runtime, so it compiles to nothing. The `.d.ts` is where it survives, alongside the signatures of the two functions:
+The `interface Rect` is gone from the `.js`: an interface has no runtime, so it compiles to nothing. The `.d.ts` is where it survives, alongside the signatures of the two functions:
 
 ```console runnable
 $ cat dist/geometry.d.ts
@@ -88,7 +88,7 @@ export declare function area(r: Rect): number;
 export declare function perimeter(r: Rect): number;
 ```
 
-This is the file a consumer's compiler reads. It has the full public API — the `Rect` shape, both function signatures — and none of the bodies. Ship `dist/geometry.js` and `dist/geometry.d.ts` together and someone who installs your package gets working code *and* full type-checking, with autocomplete on `area`, `perimeter` and every field of `Rect`.
+This is the file a consumer's compiler reads. It has the full public API (the `Rect` shape, both function signatures) and none of the bodies. Ship `dist/geometry.js` and `dist/geometry.d.ts` together and someone who installs your package gets working code *and* full type-checking, with autocomplete on `area`, `perimeter` and every field of `Rect`.
 
 ## Pointing consumers at the types
 
@@ -103,7 +103,7 @@ Emitting the `.d.ts` is half the job; the package also has to tell the compiler 
 }
 ```
 
-`main` points at the runtime entry, `types` at the declaration entry. When someone writes `import { area } from "geometry"`, their compiler reads `main` to find the code and `types` to find the API. A package with `main` but no `types` is the untyped package from the last lesson — the one that makes a consumer write an ambient `declare module` or reach for `@types`. Emitting declarations and pointing `types` at them is what makes a package typed out of the box.
+`main` points at the runtime entry, `types` at the declaration entry. When someone writes `import { area } from "geometry"`, their compiler reads `main` to find the code and `types` to find the API. A package with `main` but no `types` is the untyped package from the last lesson, the one that makes a consumer write an ambient `declare module` or reach for `@types`. Emitting declarations and pointing `types` at them is what makes a package typed out of the box.
 
 ```quiz
 id: emit-types-field
@@ -111,7 +111,7 @@ question: "A package ships `dist/index.js` and `dist/index.d.ts`. What makes a c
 options:
   - text: "A `types` (or `typings`) field in `package.json` pointing at `dist/index.d.ts`"
     correct: true
-  - "Nothing — the compiler always finds a `.d.ts` by guessing"
+  - "Nothing: the compiler always finds a `.d.ts` by guessing"
   - "The consumer must copy the `.d.ts` into their own project"
   - "The `.d.ts` only works if it sits in the project root"
 explain: "The `types` field tells the compiler where the package's declarations are, the way `main` tells it where the runtime entry is. Without it, the compiler cannot find the bundled `.d.ts` and treats the package as untyped."
@@ -119,7 +119,7 @@ explain: "The `types` field tells the compiler where the package's declarations 
 
 ## Types in their own folder
 
-Sometimes you want the declarations separate from the JavaScript — a `types` tree beside a `dist` tree, say. `--declarationDir` sends every `.d.ts` to its own folder, and pairing it with `--emitDeclarationOnly` emits just the types:
+Sometimes you want the declarations separate from the JavaScript (a `types` tree beside a `dist` tree, say). `--declarationDir` sends every `.d.ts` to its own folder, and pairing it with `--emitDeclarationOnly` emits just the types:
 
 ```console runnable
 $ tsc --declaration --emitDeclarationOnly --declarationDir types geometry.ts
@@ -128,13 +128,13 @@ $ ls types
 geometry.d.ts
 ```
 
-Only `types/geometry.d.ts` came out — no `.js`, because `--emitDeclarationOnly` skipped the runtime, and the declaration went to `types/` because `--declarationDir` redirected it. This is the layout you use when a bundler builds your JavaScript and you only want the compiler for the types: let the bundler write `dist`, let `tsc` write `types`, and point `package.json` at each.
+Only `types/geometry.d.ts` came out: no `.js`, because `--emitDeclarationOnly` skipped the runtime, and the declaration went to `types/` because `--declarationDir` redirected it. This is the layout you use when a bundler builds your JavaScript and you only want the compiler for the types: let the bundler write `dist`, let `tsc` write `types`, and point `package.json` at each.
 
 ```quiz
 id: emit-declarationdir
 question: "What does `tsc --declaration --emitDeclarationOnly --declarationDir types geometry.ts` produce?"
 options:
-  - text: "Only `types/geometry.d.ts` — declarations, in the `types` folder, with no JavaScript"
+  - text: "Only `types/geometry.d.ts`: declarations, in the `types` folder, with no JavaScript"
     correct: true
   - "Both `geometry.js` and `geometry.d.ts` in the `types` folder"
   - "A single `types.d.ts` combining every input"
@@ -195,7 +195,7 @@ solution: |
 id: emit-types-only
 title: Emit declarations into their own folder
 goal: |
-  Still working from `~/lab/declaration-files/types-task`, a `color.ts` library is present. Emit only its declarations into a `dts` folder — no JavaScript — using `--emitDeclarationOnly` and `--declarationDir`.
+  Still working from `~/lab/declaration-files/types-task`, a `color.ts` library is present. Emit only its declarations into a `dts` folder (no JavaScript) using `--emitDeclarationOnly` and `--declarationDir`.
 
   A check that the types landed alone should print:
 

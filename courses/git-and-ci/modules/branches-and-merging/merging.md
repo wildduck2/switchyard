@@ -35,7 +35,7 @@ resources:
 
 A merge answers one question: *take the work on that branch and make it part of this one*. How Git answers depends entirely on whether this branch has moved since the other one started.
 
-Build the simple case first — a branch two commits ahead of `main`, with nothing new on `main`.
+Build the simple case first: a branch two commits ahead of `main`, with nothing new on `main`.
 
 ```console runnable
 $ mkdir -p ~/lab/branches-and-merging/merging
@@ -125,7 +125,7 @@ $ git merge --ff-only oven-timer
 Already up to date.
 ```
 
-No commit was made. `Updating d2d6949..53b034e` and `Fast-forward` mean Git did the only thing it needed to do: it wrote the branch's hash into `main`'s file and updated the working tree. Afterwards `git rev-parse main oven-timer` prints the same hash twice — the two names are the same commit — and the graph is still a straight line.
+No commit was made. `Updating d2d6949..53b034e` and `Fast-forward` mean Git did the only thing it needed to do: it wrote the branch's hash into `main`'s file and updated the working tree. Afterwards `git rev-parse main oven-timer` prints the same hash twice (the two names are the same commit) and the graph is still a straight line.
 
 `%p` in a format string prints the parent hashes, and `HEAD` has exactly one, so nothing in the history records that a merge happened at all. That is the point of a fast-forward and the reason some projects dislike it: the branch's commits are now `main`'s commits, and the fact that they were reviewed together as a unit is not written down anywhere.
 
@@ -197,11 +197,11 @@ fatal: Not possible to fast-forward, aborting.
 $ git config unset merge.ff
 ```
 
-Both counts are **1** now, and that is the definition of **diverged**: each branch has a commit the other does not. `git log --graph` draws it as a fork — the `|/` line is where the two lines of work split.
+Both counts are **1** now, and that is the definition of **diverged**: each branch has a commit the other does not. `git log --graph` draws it as a fork. The `|/` line is where the two lines of work split.
 
 `git merge --ff-only delivery-window` cannot do what it was told, so it does nothing. The hint names the two ways forward, `git merge --no-ff` and `git rebase`, and the last line is the failure: `fatal: Not possible to fast-forward, aborting.` Nothing was changed, no commit was made, and the working tree is as it was.
 
-`merge.ff = only` makes that refusal the default for every merge in the repository, which is how you make an accidental merge commit impossible. The same command without the flag now fails the same way. It is a strong setting — every integration becomes a decision rather than a default — and `git config unset merge.ff` puts it back.
+`merge.ff = only` makes that refusal the default for every merge in the repository, which is how you make an accidental merge commit impossible. The same command without the flag now fails the same way. It is a strong setting (every integration becomes a decision rather than a default) and `git config unset merge.ff` puts it back.
 
 ## A merge commit has two parents
 
@@ -262,7 +262,7 @@ The late van leaves at eight.
 
 `Merge made by the 'ort' strategy.` is Git telling you which merge engine ran. **ort** is the default three-way merge: it finds the commit where the two branches split, compares each side against it, and combines the two sets of changes. The file both sides left alone comes through untouched; the file one side changed takes that change; a file both sides changed in the same place is a conflict, which is the next lesson.
 
-The commit it made is the thing to look at. `%p` now prints **two** hashes, and `git cat-file -p HEAD` shows why — the raw object has two `parent` lines. `HEAD^1` is the first parent, the commit `main` was on, and `HEAD^2` is the second, the tip of the branch that was merged in. The order is not cosmetic: the first parent is the branch you were standing on when you merged.
+The commit it made is the thing to look at. `%p` now prints **two** hashes, and `git cat-file -p HEAD` shows why: the raw object has two `parent` lines. `HEAD^1` is the first parent, the commit `main` was on, and `HEAD^2` is the second, the tip of the branch that was merged in. The order is not cosmetic: the first parent is the branch you were standing on when you merged.
 
 That order is what makes `--first-parent` useful. `git log --oneline --first-parent` walks the trunk and steps over the merged-in commits entirely, so a long-lived `main` reads as a list of integrations instead of every commit anybody ever made. `--merges` is the complement, listing only the merge commits.
 
@@ -316,7 +316,7 @@ ec86514 Merge branch 'delivery-window'
 53b034e Time the deck oven
 ```
 
-`price-list` is one commit ahead of `main` and `main` has nothing new — `git rev-list --count price-list..main` is 0 — so this merge *could* fast-forward. `--no-ff` forbids it and makes the merge commit anyway, with the same two parents as any other merge.
+`price-list` is one commit ahead of `main` and `main` has nothing new (`git rev-list --count price-list..main` is 0) so this merge *could* fast-forward. `--no-ff` forbids it and makes the merge commit anyway, with the same two parents as any other merge.
 
 The reason to do that is the record. The merge commit is where the branch is named, where a pull request number can go, and where `--first-parent` will later show one entry instead of however many commits the branch happened to contain. Many projects configure it as the default for exactly that reason, and `git log --graph` shows the result: a trunk with a bubble for each integration.
 
@@ -389,7 +389,7 @@ Deleted branch rota-sheet (was 408593a).
 
 `Squash commit -- not updating HEAD` says that no merge happened. Git combined the branch's changes and put them in the index and the working tree, and stopped: `git status --short` shows `M  rota.md` staged, and `git log -1` still shows the old tip. The commit is yours to make, which is why the message is yours to write.
 
-What you get is an ordinary commit with **one** parent, holding the sum of the branch's two commits. `rota.md` has both new lines. The two things that are gone are the branch's individual commits — the history inside the work — and any record that the branch was integrated at all.
+What you get is an ordinary commit with **one** parent, holding the sum of the branch's two commits. `rota.md` has both new lines. The two things that are gone are the branch's individual commits (the history inside the work) and any record that the branch was integrated at all.
 
 That second loss has a visible consequence. `git log main..rota-sheet` still lists two commits as *not in main*, because they genuinely are not: `main` has a different commit with the same content. So `git branch -d` refuses the branch as not fully merged, and `-D` is the only way to remove it. If you squash, delete the branch deliberately and accept that Git will never tell you it was merged.
 
@@ -442,7 +442,7 @@ $ git branch -v
 
 Three integrations, three shapes, one history. `git log --graph --all` shows a straight stretch where the first merge fast-forwarded, a bubble for the merge of `delivery-window`, another for the forced merge of `price-list`, and a plain commit on top where the squash landed.
 
-The counts are the summary. **11** commits reachable from `HEAD`, **2** of them merges, **9** not. And `--first-parent` is the eight-entry version of the same history: the trunk, with each merge counted once and the squash as a single commit. Those two views — the full graph and the first-parent trunk — are what you reach for when somebody asks what happened on `main`.
+The counts are the summary. **11** commits reachable from `HEAD`, **2** of them merges, **9** not. And `--first-parent` is the eight-entry version of the same history: the trunk, with each merge counted once and the squash as a single commit. Those two views (the full graph and the first-parent trunk) are what you reach for when somebody asks what happened on `main`.
 
 ```quiz
 id: merging-ff-no-commit
@@ -533,7 +533,7 @@ title: Fast-forward and prove nothing was committed
 goal: |
   The button below creates `~/lab/branches-and-merging/forward/`: three commits on `main`, and `oven-timer` two commits ahead of it.
 
-  On `main`, merge `oven-timer` with the option that **refuses to do anything but a fast-forward**. Then write `parents.txt` holding the parent hashes of the commit `main` now points at — the short form, as `%p` prints them.
+  On `main`, merge `oven-timer` with the option that **refuses to do anything but a fast-forward**. Then write `parents.txt` holding the parent hashes of the commit `main` now points at: the short form, as `%p` prints them.
 setup: |
   MERGE_DIR=/home/learner/lab/branches-and-merging/forward
   @include shared/merge-start.sh
@@ -616,7 +616,7 @@ title: Force the record of an integration
 goal: |
   `~/lab/branches-and-merging/record/` has `oven-timer` two commits ahead of `main`, so a merge would fast-forward.
 
-  Merge it into `main` so that a merge commit is made anyway, with the message Git generates. Then write `trunk.txt` holding the subject line of every commit on `main`'s trunk — the first-parent path — newest first, one per line.
+  Merge it into `main` so that a merge commit is made anyway, with the message Git generates. Then write `trunk.txt` holding the subject line of every commit on `main`'s trunk (the first-parent path), newest first, one per line.
 setup: |
   MERGE_DIR=/home/learner/lab/branches-and-merging/record
   @include shared/merge-start.sh

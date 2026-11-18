@@ -1,7 +1,7 @@
 ---
 id: reachability-and-object-walks
 title: "Reachability and object walks"
-summary: "Git keeps an object because something can be reached from a ref — and deletes it when nothing can. This lesson walks the object graph with `git rev-list --objects`, counts the gap between what exists and what is reachable, asks the question a push asks with `<candidate> --not --all`, and then reads the four words `git fsck` uses for an object's standing: reachable, unreachable, dangling, missing. It ends by breaking a repository on purpose and putting it back."
+summary: "Git keeps an object because something can be reached from a ref, and deletes it when nothing can. This lesson walks the object graph with `git rev-list --objects`, counts the gap between what exists and what is reachable, asks the question a push asks with `<candidate> --not --all`, and then reads the four words `git fsck` uses for an object's standing: reachable, unreachable, dangling, missing. It ends by breaking a repository on purpose and putting it back."
 minutes: 95
 objectives:
   - "Walk every reachable object with `git rev-list --objects --all` and read its name column"
@@ -17,7 +17,7 @@ sources:
     url: https://git-scm.com/docs/git-rev-list
   - title: "git-fsck(1)"
     url: https://git-scm.com/docs/git-fsck
-  - title: "Git Internals — Maintenance and Data Recovery"
+  - title: "Git Internals: Maintenance and Data Recovery"
     url: https://git-scm.com/book/en/v2/Git-Internals-Maintenance-and-Data-Recovery
 resources:
   - title: "gitrevisions(7)"
@@ -34,7 +34,7 @@ resources:
 
 Git has no reference counts and no delete command for objects. An object survives because a walk can arrive at it, starting from the refs and following the only links objects have: a commit to its parents, a commit to its tree, a tree to its subtrees and blobs, a tag to the thing it tags. Reachable means kept. Everything else is waiting to be collected.
 
-The lab is a small repository with two branches, a tag, and — deliberately — some rubbish in it.
+The lab is a small repository with two branches, a tag, and, deliberately, some rubbish in it.
 
 ```console runnable
 $ ls
@@ -79,7 +79,7 @@ a73183460a2c58182234890e77c181ef946c474f hours.md
 8ea40d1b26b0c62d3afef688bfaa100858768212 
 ```
 
-Sixteen lines. The commits come first, as bare names. Everything after that has a second column — the path the object was first seen under during the walk — except the root trees, which have nothing to be called and print a trailing space and no name. The tag object `c708a675…` prints with the tag's own name, `v1`.
+Sixteen lines. The commits come first, as bare names. Everything after that has a second column (the path the object was first seen under during the walk) except the root trees, which have nothing to be called and print a trailing space and no name. The tag object `c708a675…` prints with the tag's own name, `v1`.
 
 Two blobs are called `season.md`, because they are two versions of that file and each version is its own object. The name column is a hint for humans and for packing heuristics, not part of the object: the same blob under two paths prints whichever path the walk found first.
 
@@ -93,7 +93,7 @@ $ git cat-file --batch-all-objects --batch-check | wc -l
 20
 ```
 
-Sixteen objects are reachable. Twenty exist. The four-object difference is the part of the repository that nothing points at — and `git gc` would delete it, which is the subject [[packs-and-performance]] and [[maintenance-and-integrity]] both circle around. Finding out what those four are is the second half of this lesson.
+Sixteen objects are reachable. Twenty exist. The four-object difference is the part of the repository that nothing points at, and `git gc` would delete it, which is the subject [[packs-and-performance]] and [[maintenance-and-integrity]] both circle around. Finding out what those four are is the second half of this lesson.
 
 ## Counting one branch
 
@@ -108,7 +108,7 @@ $ git rev-list --objects main | wc -l
 9
 ```
 
-`--count` replaces the output with a number. Five commits across all refs, three on `main`, and nine objects reachable from `main` — three commits, three trees and three blobs, since each commit here added one file to the root.
+`--count` replaces the output with a number. Five commits across all refs, three on `main`, and nine objects reachable from `main`: three commits, three trees and three blobs, since each commit here added one file to the root.
 
 ## What one ref adds over another
 
@@ -165,11 +165,11 @@ cdeb7dd04c5a212dcb6537cade8ddf29e9a6987e hay.md
 
 Three things happened there worth separating.
 
-The commit was made on a detached HEAD, so no branch points at it. `git switch main` noticed and warned — `you are leaving 1 commit behind, not connected to any of your branches` — and told you the one command that would keep it.
+The commit was made on a detached HEAD, so no branch points at it. `git switch main` noticed and warned (`you are leaving 1 commit behind, not connected to any of your branches`) and told you the one command that would keep it.
 
 Then the walk: `git rev-list --objects a3d5188… --not --all` printed the commit, its root tree, and the `hay.md` blob. Three objects, which is precisely what would travel if this commit were pushed to a server that already had the rest.
 
-And the subtlety worth remembering: **`--all` means every ref plus HEAD**. Asking this question while still on the detached commit prints nothing at all, because HEAD was one of the roots being subtracted and the candidate excluded itself. That is the shape of the negotiation in [[protocols-and-negotiation]] — the answer depends entirely on which roots you call "already have".
+And the subtlety worth remembering: **`--all` means every ref plus HEAD**. Asking this question while still on the detached commit prints nothing at all, because HEAD was one of the roots being subtracted and the candidate excluded itself. That is the shape of the negotiation in [[protocols-and-negotiation]]: the answer depends entirely on which roots you call "already have".
 
 ## Walking without the contents
 
@@ -191,23 +191,23 @@ $ git rev-list --objects --filter=blob:none --all | wc -l
 11
 ```
 
-Same walk, blobs omitted: eleven objects instead of sixteen. `--filter=blob:none` is the option behind a blobless partial clone — the history, the directory structure and the names arrive, and file contents are fetched only when something actually reads them.
+Same walk, blobs omitted: eleven objects instead of sixteen. `--filter=blob:none` is the option behind a blobless partial clone. The history, the directory structure and the names arrive, and file contents are fetched only when something actually reads them.
 
 ## Four words for an object's standing
 
 `git fsck` checks every object it can find and reports the ones whose standing is unusual. Its vocabulary is worth learning exactly, because the four words are not synonyms:
 
-- **reachable** — a walk from the roots arrives at it.
-- **unreachable** — no walk from the roots arrives at it.
-- **dangling** — unreachable, *and* no other unreachable object points at it. The top of a piece of abandoned history.
-- **missing** — something points at it and it is not there. This is damage.
+- **reachable**: a walk from the roots arrives at it.
+- **unreachable**: no walk from the roots arrives at it.
+- **dangling**: unreachable, *and* no other unreachable object points at it. The top of a piece of abandoned history.
+- **missing**: something points at it and it is not there. This is damage.
 
 ```console runnable
 $ git fsck
 dangling blob 6bc01eb4c01094a39d1a258a917549229a090b7e
 ```
 
-One line, from a repository we just measured as holding four unreachable objects. The reason is the default: **`git fsck` treats reflog entries as roots.** The abandoned commits in this lab are all still named in a reflog, so as far as the default run is concerned they are reachable, and the only thing left over is a blob that was written with `git hash-object -w` and never committed — no reflog mentions a blob.
+One line, from a repository we just measured as holding four unreachable objects. The reason is the default: **`git fsck` treats reflog entries as roots.** The abandoned commits in this lab are all still named in a reflog, so as far as the default run is concerned they are reachable, and the only thing left over is a blob that was written with `git hash-object -w` and never committed: no reflog mentions a blob.
 
 ```console runnable
 $ git fsck --no-reflogs
@@ -225,7 +225,7 @@ unreachable blob 6bc01eb4c01094a39d1a258a917549229a090b7e
 unreachable tree f0fd1cf5b322c5a77d1a8d5edf3ba612a90a9087
 ```
 
-With `--no-reflogs`, the real picture. Three dangling objects: two commits that nothing points at — one abandoned by a `git reset`, one left behind by that detached HEAD — and the loose blob. Seven unreachable objects: those three plus the trees and blobs hanging below the two commits.
+With `--no-reflogs`, the real picture. Three dangling objects: two commits that nothing points at (one abandoned by a `git reset`, one left behind by that detached HEAD) and the loose blob. Seven unreachable objects: those three plus the trees and blobs hanging below the two commits.
 
 That is the dangling-versus-unreachable distinction made concrete. The tree under an abandoned commit is unreachable, but it is not dangling, because the commit above it points at it. Listing dangling objects gives you the handful of starting points worth looking at; listing unreachable objects gives you everything that would be deleted.
 
@@ -264,7 +264,7 @@ dangling blob 6bc01eb4c01094a39d1a258a917549229a090b7e
 
 A copy of the repository with one loose object file deleted. `git log` still works, because a log of subjects never opens a blob. `git status` printed nothing and succeeded, because the file on disk matches the index and the index records the object name without reading it.
 
-`git cat-file -p HEAD:mill.md` fails with `fatal: Not a valid object name HEAD:mill.md` and exit status 128 — a slightly misleading message, since the name is perfectly valid and resolved to an object name; what failed was reading it.
+`git cat-file -p HEAD:mill.md` fails with `fatal: Not a valid object name HEAD:mill.md` and exit status 128, a slightly misleading message, since the name is perfectly valid and resolved to an object name; what failed was reading it.
 
 `git fsck` is the command whose job this is: `missing blob 2561a004…`, and exit status 2 rather than 0. [[maintenance-and-integrity]] is where that exit status earns its keep, as the thing a scheduled check tests.
 
@@ -290,9 +290,9 @@ Date:   Thu Sep 3 07:00:00 2026 +0000
  1 file changed, 1 insertion(+)
 ```
 
-`git cat-file -p` in the healthy clone printed the contents, `git hash-object -w --stdin` in the damaged one wrote them back — and the name it printed is the name that was missing, because the name is the hash of the bytes. `git fsck` is down to its one dangling blob again, and `git show --stat HEAD` can read the commit it could not read a moment ago.
+`git cat-file -p` in the healthy clone printed the contents, `git hash-object -w --stdin` in the damaged one wrote them back, and the name it printed is the name that was missing, because the name is the hash of the bytes. `git fsck` is down to its one dangling blob again, and `git show --stat HEAD` can read the commit it could not read a moment ago.
 
-That is the recovery story at its smallest. At a useful size it is a clone, a bundle or a backup, which is what [[bundles-and-backups]] is for — but the mechanism is this one, and it works because object names are computed rather than assigned.
+That is the recovery story at its smallest. At a useful size it is a clone, a bundle or a backup, which is what [[bundles-and-backups]] is for, but the mechanism is this one, and it works because object names are computed rather than assigned.
 
 ```console runnable
 $ cd ../book && git rev-list --objects --all | wc -l
@@ -310,7 +310,7 @@ title: Measure the gap between reachable and existing
 goal: |
   Work in `~/lab/git-internals/reach-count/book`.
 
-  Write three numbers, one per line, into `~/lab/git-internals/reach-count/counts.txt`: how many objects are reachable from all refs, how many objects exist in the repository, and the number of unreachable ones — counting reflog entries as roots for none of it.
+  Write three numbers, one per line, into `~/lab/git-internals/reach-count/counts.txt`: how many objects are reachable from all refs, how many objects exist in the repository, and the number of unreachable ones, counting reflog entries as roots for none of it.
 hints:
   - '`git rev-list --objects --all` walks what is reachable; `wc -l` counts it.'
   - '`git cat-file --batch-all-objects --batch-check` lists what exists.'
@@ -348,7 +348,7 @@ title: List what one branch adds over another
 goal: |
   Work in `~/lab/git-internals/reach-adds/book`.
 
-  Write the object names that `season-one` adds over `main` — the names alone, no path column — sorted, one per line, into `~/lab/git-internals/reach-adds/added.txt`.
+  Write the object names that `season-one` adds over `main` (the names alone, no path column), sorted, one per line, into `~/lab/git-internals/reach-adds/added.txt`.
 hints:
   - '`--not main` subtracts everything reachable from `main`.'
   - '`--objects` adds trees and blobs to the walk.'
@@ -388,7 +388,7 @@ title: Find the commit nothing points at
 goal: |
   Work in `~/lab/git-internals/reach-lost/book`.
 
-  One commit in this repository is reachable from no branch and no tag — only a reflog entry remembers it. Find it without reading the reflog, and write two lines into `~/lab/git-internals/reach-lost/lost.txt`: its full object name, then its subject line.
+  One commit in this repository is reachable from no branch and no tag: only a reflog entry remembers it. Find it without reading the reflog, and write two lines into `~/lab/git-internals/reach-lost/lost.txt`: its full object name, then its subject line.
 hints:
   - '`git fsck` counts reflog entries as roots unless you tell it not to.'
   - '`--no-reflogs` with `--unreachable`, or `--no-reflogs` alone for the dangling ones.'
@@ -461,7 +461,7 @@ solution: |
 id: reach-why-kept
 question: "Why does a blob stay in a repository?"
 options:
-  - text: "Because a walk from some root — a ref, HEAD, or a reflog entry — arrives at it through commits and trees"
+  - text: "Because a walk from some root (a ref, HEAD, or a reflog entry) arrives at it through commits and trees"
     correct: true
   - text: "Because its reference count is above zero"
   - text: "Because it is listed in `.git/index`"
@@ -474,20 +474,20 @@ explain: |
 id: reach-not-all
 question: "`git rev-list --objects <candidate> --not --all` printed nothing, but the candidate commit certainly has objects. What is the most likely reason?"
 options:
-  - text: "HEAD is one of the roots `--all` subtracts, and HEAD is at the candidate — so it excluded itself"
+  - text: "HEAD is one of the roots `--all` subtracts, and HEAD is at the candidate, so it excluded itself"
     correct: true
   - text: "`--objects` and `--not` cannot be used together"
   - text: "The candidate is unreachable, and `rev-list` skips unreachable commits"
   - text: "The objects are packed, and `--objects` only walks loose ones"
 explain: |
-  `--all` means every ref under `refs/` plus HEAD. On a detached HEAD sitting on the candidate, the candidate is among the roots being subtracted and the answer is empty — which is exactly right, since a server that already had HEAD would need nothing. Name a narrower set of roots, such as `--branches --tags`, when that is the question you meant to ask.
+  `--all` means every ref under `refs/` plus HEAD. On a detached HEAD sitting on the candidate, the candidate is among the roots being subtracted and the answer is empty, which is exactly right, since a server that already had HEAD would need nothing. Name a narrower set of roots, such as `--branches --tags`, when that is the question you meant to ask.
 ```
 
 ```quiz
 id: reach-dangling-vs-unreachable
 question: "`git fsck --no-reflogs` reported 3 dangling objects; `git fsck --no-reflogs --unreachable` reported 7. Why the difference?"
 options:
-  - text: "Dangling means unreachable and not pointed at by any other unreachable object — the other four hang below the dangling commits"
+  - text: "Dangling means unreachable and not pointed at by any other unreachable object: the other four hang below the dangling commits"
     correct: true
   - text: "The unreachable list includes reachable objects as well"
   - text: "`--unreachable` also counts objects inside packfiles, `--dangling` only loose ones"
@@ -506,5 +506,5 @@ options:
   - text: "The next `git commit`, which re-verifies the whole history"
   - text: "Nothing notices until `git gc` rebuilds the pack"
 explain: |
-  Commands read the objects they need and no others, so damage stays quiet until something asks for those exact bytes — a log of subjects never opens a blob, and a status compares the working tree against index entries that record object names without reading them. `git fsck` is the command whose job is to walk everything, which is why a scheduled integrity check is worth having rather than relying on a command tripping over it.
+  Commands read the objects they need and no others, so damage stays quiet until something asks for those exact bytes: a log of subjects never opens a blob, and a status compares the working tree against index entries that record object names without reading them. `git fsck` is the command whose job is to walk everything, which is why a scheduled integrity check is worth having rather than relying on a command tripping over it.
 ```

@@ -239,7 +239,7 @@ Terminated
 
 `wait` returned 143 (128 + 15), and the shell reported the job as `Terminated`. Same program, same signal; the only difference is the PID. The rule is in pid_namespaces(7) (from the man page):
 
-> Only signals for which the "init" process has established a signal handler can be sent to the "init" process by other members of the PID namespace. This restriction applies even to privileged processes, and prevents other members of the PID namespace from accidentally killing the "init" process. Likewise, a process in an ancestor namespace can—subject to the usual permission checks described in kill(2)—send signals to the "init" process of a child PID namespace only if the "init" process has established a handler for that signal.
+> Only signals for which the "init" process has established a signal handler can be sent to the "init" process by other members of the PID namespace. This restriction applies even to privileged processes, and prevents other members of the PID namespace from accidentally killing the "init" process. Likewise, a process in an ancestor namespace can, subject to the usual permission checks described in kill(2), send signals to the "init" process of a child PID namespace only if the "init" process has established a handler for that signal.
 
 The daemon is in an ancestor namespace, so its SIGTERM is dropped too. The kernel's check is in `sig_task_ignored` (from the source, `kernel/signal.c`); `SIGNAL_UNKILLABLE` is the flag a namespace's init carries:
 

@@ -1,7 +1,7 @@
 ---
 id: testing-the-parser
 title: "Testing the parser"
-summary: "A parser is the perfect thing to test, because its output is a plain data structure: you feed it a string and assert on the tree that comes back, with no mocks and no setup. This lesson writes a Vitest suite over the parser — `toEqual` for a whole node, `toMatchObject` for the shape that matters, `toThrow` for the errors — runs it green, then reads a real failure where the asserted tree and the actual tree disagree, which is also how you catch a precedence bug."
+summary: "A parser is the perfect thing to test, because its output is a plain data structure: you feed it a string and assert on the tree that comes back, with no mocks and no setup. This lesson writes a Vitest suite over the parser (`toEqual` for a whole node, `toMatchObject` for the shape that matters, `toThrow` for the errors), runs it green, then reads a real failure where the asserted tree and the actual tree disagree, which is also how you catch a precedence bug."
 minutes: 26
 objectives:
   - "Assert on a parsed node with `toEqual` and on part of one with `toMatchObject`"
@@ -24,18 +24,18 @@ resources:
   - title: "Vitest: toMatchObject"
     url: https://vitest.dev/api/expect.html#tomatchobject
     kind: reference
-    note: "Assert that an object contains a subset of properties — the right matcher for checking a node's shape without spelling out every leaf of a deep tree."
+    note: "Assert that an object contains a subset of properties, the right matcher for checking a node's shape without spelling out every leaf of a deep tree."
 ---
 
 ## Why a parser is easy to test
 
-Most code is awkward to test because it reaches outside itself — a database, a clock, the network — and you have to fake those. A parser reaches outside itself for nothing. It is a pure function: tokens in, tree out, the same tree every time for the same input. So a test is just "parse this string, assert on that tree," with no mocks and no fixtures. This is the payoff of the [[errors-and-result-types]] discipline and of modelling the AST as plain data — the output is a value you can compare directly.
+Most code is awkward to test because it reaches outside itself (a database, a clock, the network) and you have to fake those. A parser reaches outside itself for nothing. It is a pure function: tokens in, tree out, the same tree every time for the same input. So a test is just "parse this string, assert on that tree," with no mocks and no fixtures. This is the payoff of the [[errors-and-result-types]] discipline and of modelling the AST as plain data: the output is a value you can compare directly.
 
 The runner is Vitest, set up in [[testing]]. Here the subject under test is the `parse` function, and the assertions are about the shape of what it returns.
 
 ## Asserting on the tree
 
-`toEqual` compares a value against an expected one by structure — deep equality, the right matcher for a whole node. `toMatchObject` is looser: it checks that the actual object **contains** the properties you list, ignoring the rest, which is what you want for a deep tree where only part of the shape matters. `toThrow` asserts a function throws. The suite uses all three:
+`toEqual` compares a value against an expected one by structure (deep equality, the right matcher for a whole node). `toMatchObject` is looser: it checks that the actual object **contains** the properties you list, ignoring the rest, which is what you want for a deep tree where only part of the shape matters. `toThrow` asserts a function throws. The suite uses all three:
 
 ```ts
 import { test, expect } from "vitest"
@@ -81,13 +81,13 @@ test("a missing FROM throws a ParseError at the offending token", () => {
 })
 ```
 
-Four tests, each a different kind of check. The first asserts the full tree with `toEqual` on each part — exact node shapes for the columns and the condition. The second pins the `*` case and uses `toBeUndefined` to assert there is no `where` key. The third is the precedence test: rather than write out the whole nested tree, `toMatchObject` says only what matters — the root is `OR`, its left is an `AND`, its right is a comparison — which is precisely the claim "AND binds tighter." The fourth checks the error path two ways: `toThrow(ParseError)` confirms the class, and the `try`/`catch` reads the thrown error's `message` and `token.column` to confirm the position. The `as ParseError` is safe because the line above already proved the throw is a `ParseError`.
+Four tests, each a different kind of check. The first asserts the full tree with `toEqual` on each part: exact node shapes for the columns and the condition. The second pins the `*` case and uses `toBeUndefined` to assert there is no `where` key. The third is the precedence test: rather than write out the whole nested tree, `toMatchObject` says only what matters (the root is `OR`, its left is an `AND`, its right is a comparison), which is precisely the claim "AND binds tighter." The fourth checks the error path two ways: `toThrow(ParseError)` confirms the class, and the `try`/`catch` reads the thrown error's `message` and `token.column` to confirm the position. The `as ParseError` is safe because the line above already proved the throw is a `ParseError`.
 
 ```quiz
 id: ttp-matchobject-why
 question: "The precedence test uses `toMatchObject({ op: \"OR\", left: { op: \"AND\" }, right: { op: \"=\" } })` instead of `toEqual` with the full tree. Why?"
 options:
-  - text: "`toMatchObject` asserts only the shape that matters — the operators at each level — without respelling every leaf node, so the test states the precedence claim directly"
+  - text: "`toMatchObject` asserts only the shape that matters (the operators at each level) without respelling every leaf node, so the test states the precedence claim directly"
     correct: true
   - "`toEqual` cannot compare nested objects"
   - "`toMatchObject` is required whenever a tree is more than two levels deep"
@@ -110,11 +110,11 @@ $ vitest run parser.test.ts
    Duration  464ms (transform 54ms, setup 0ms, import 93ms, tests 7ms, environment 0ms)
 ```
 
-Read the summary from the bottom: `Tests  4 passed (4)` — all four ran and passed — and `Test Files  1 passed (1)` — the one file passed. The `Duration` and `Start at` lines change every run and are never anything to assert on. Four green checks mean the tree shapes, the precedence, and the error are all what the parser promised.
+Read the summary from the bottom: `Tests  4 passed (4)` (all four ran and passed) and `Test Files  1 passed (1)` (the one file passed). The `Duration` and `Start at` lines change every run and are never anything to assert on. Four green checks mean the tree shapes, the precedence, and the error are all what the parser promised.
 
 ## Reading a tree-shape failure
 
-A failing assertion on a tree is where Vitest's diff earns its keep. Take the precedence test and get it deliberately wrong — claim the root operator is `AND` when the parser (correctly) makes it `OR`:
+A failing assertion on a tree is where Vitest's diff earns its keep. Take the precedence test and get it deliberately wrong, claim the root operator is `AND` when the parser (correctly) makes it `OR`:
 
 ```ts
 import { test, expect } from "vitest"
@@ -160,24 +160,24 @@ AssertionError: expected { kind: 'Binary', op: 'OR', …(2) } to match object { 
       Tests  1 failed (1)
 ```
 
-The diff is small because `toMatchObject` only compared the `op`: `- "AND"` is what the test expected, `+ "OR"` is what the parser actually produced. The `AssertionError` line even previews the real node — `{ kind: 'Binary', op: 'OR', …(2) }` — and the caret under `expect(stmt.where)` points at the failing line. The diff tells you the truth here: the root really is `OR`, because `OR` binds loosest, so the test's expectation was wrong, not the parser. A real precedence **bug** would show up the same way — the asserted `op` and the actual `op` disagreeing — which is exactly why asserting on the tree catches it.
+The diff is small because `toMatchObject` only compared the `op`: `- "AND"` is what the test expected, `+ "OR"` is what the parser actually produced. The `AssertionError` line even previews the real node, `{ kind: 'Binary', op: 'OR', …(2) }`, and the caret under `expect(stmt.where)` points at the failing line. The diff tells you the truth here: the root really is `OR`, because `OR` binds loosest, so the test's expectation was wrong, not the parser. A real precedence **bug** would show up the same way: the asserted `op` and the actual `op` disagreeing, which is exactly why asserting on the tree catches it.
 
 ```quiz
 id: ttp-diff-read
 question: "The failure shows `- \"AND\"` and `+ \"OR\"` for the root `op`. What does that tell you?"
 options:
-  - text: "The parser produced `OR` at the root (the `+ Received` line); the test expected `AND` (the `- Expected` line) — and since `OR` binds loosest, the parser is right and the test is wrong"
+  - text: "The parser produced `OR` at the root (the `+ Received` line); the test expected `AND` (the `- Expected` line), and since `OR` binds loosest, the parser is right and the test is wrong"
     correct: true
   - "The parser has a precedence bug and produced `AND`"
   - "Both operators are present in the tree at the root"
   - "Vitest could not determine the root operator"
-explain: "`+ Received` is what the code produced — `OR` at the root — and `- Expected` is what the assertion wanted — `AND`. `OR` binds loosest so it belongs at the root; the parser is correct and the test's expectation is the error. The same diff shape is how a genuine precedence regression would announce itself."
+explain: "`+ Received` is what the code produced (`OR` at the root) and `- Expected` is what the assertion wanted (`AND`). `OR` binds loosest so it belongs at the root; the parser is correct and the test's expectation is the error. The same diff shape is how a genuine precedence regression would announce itself."
 ```
 
 ## Mistakes
 
 ```mistakes
-- **Asserting on a stringified tree.** Comparing `JSON.stringify(tree)` to a string is brittle — key order and whitespace break it for no reason. Assert on the object with `toEqual`/`toMatchObject` so the comparison is structural.
+- **Asserting on a stringified tree.** Comparing `JSON.stringify(tree)` to a string is brittle: key order and whitespace break it for no reason. Assert on the object with `toEqual`/`toMatchObject` so the comparison is structural.
 - **Using `toBe` on a node.** `toBe` is reference identity; two structurally equal trees fail it. Use `toEqual` for deep equality and `toMatchObject` for a partial shape.
 - **Forgetting the function wrapper in `toThrow`.** `expect(parse(lex(bad))).toThrow()` calls `parse` immediately, so it throws before `expect` can catch it. Pass a function: `expect(() => parse(lex(bad))).toThrow()`.
 - **Over-specifying with `toEqual` on a deep tree.** Spelling out every leaf to check one operator makes the test fragile and hides its point. `toMatchObject` with just the nodes that matter says what you mean.

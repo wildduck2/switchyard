@@ -144,7 +144,7 @@ Three things in that output are worth separating.
 
 `remote: proc-receive: the server opened with version=1` is the hook reporting the first packet it was handed. No extras were offered, because push options have not been turned on yet.
 
-`asked to take 0000... <new> refs/for/main/stalls` is the reference itself. The old name is forty zeros, as it always is for something that does not exist — and it will stay forty zeros for every push into this namespace, because `refs/for/main/stalls` is never created. It is a request, not a reference.
+`asked to take 0000... <new> refs/for/main/stalls` is the reference itself. The old name is forty zeros, as it always is for something that does not exist, and it will stay forty zeros for every push into this namespace, because `refs/for/main/stalls` is never created. It is a request, not a reference.
 
 The last line of the push, `[new reference] HEAD -> refs/changes/main/stalls`, is the client printing what the hook said in its `option refname` line. Git did not decide that name. The hook did, and the hook also ran the `git update-ref` that made it exist, which is why `git ls-remote` can see it.
 
@@ -328,7 +328,7 @@ $ git count-objects
 1203 objects, 4840 kilobytes
 ```
 
-`git gc --auto` printed the hook's reason, packed nothing, and exited without complaint. That is the contract: a refusal is not an error. The command that triggered the housekeeping — a commit, a fetch, a merge — must not fail because the repository declined to tidy itself. What `gc` actually does when it is allowed to run belongs to [[packs-and-performance]].
+`git gc --auto` printed the hook's reason, packed nothing, and exited without complaint. That is the contract: a refusal is not an error. The command that triggered the housekeeping (a commit, a fetch, a merge) must not fail because the repository declined to tidy itself. What `gc` actually does when it is allowed to run belongs to [[packs-and-performance]].
 
 ## Running a hook by hand
 
@@ -410,7 +410,7 @@ my ($version, $last_update_token) = @ARGV;
 
 `fsmonitor-watchman.sample` is the one worth reading. It is not a policy hook at all. It is a way to let an external file-watching service answer the question `git status` is slowest at: which files have changed since last time?
 
-The header states the whole contract. The hook is given a version — currently `2` — and the token from the previous query. It prints a new token, and then every path that has changed since the old one, relative to the top of the working tree and separated by single zero bytes. It is wired up not by its file name but by `core.fsmonitor` pointing at it.
+The header states the whole contract. The hook is given a version (currently `2`) and the token from the previous query. It prints a new token, and then every path that has changed since the old one, relative to the top of the working tree and separated by single zero bytes. It is wired up not by its file name but by `core.fsmonitor` pointing at it.
 
 ## The Perforce contracts
 

@@ -34,7 +34,7 @@ $ cargo new gat
 note: see more `Cargo.toml` keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
 ```
 
-The item wants to be a reference that lives as long as the borrow of the iterator that produced it — the `&mut self` of the call. [[lifetimes]] named such a thing in a function signature. In an `impl` there is nowhere to put the name:
+The item wants to be a reference that lives as long as the borrow of the iterator that produced it: the `&mut self` of the call. [[lifetimes]] named such a thing in a function signature. In an `impl` there is nowhere to put the name:
 
 ```console runnable
 $ cat src/main.rs
@@ -71,7 +71,7 @@ error: could not compile `gat` (bin "gat") due to 1 previous error
 ```
 
 - `type Item = &'a [u8];` names a lifetime the `impl` never declared, and E0261 says so: an undeclared lifetime name.
-- The help offers to declare it on the `impl` block, which would be a lifetime the implementer picks once, for the whole `impl` — not one per call of `next`. That is the shape of the problem, not a fix for it.
+- The help offers to declare it on the `impl` block, which would be a lifetime the implementer picks once, for the whole `impl`, not one per call of `next`. That is the shape of the problem, not a fix for it.
 
 What the `impl` can name is its own `'s`, the lifetime of the slice the windows come from:
 
@@ -133,9 +133,9 @@ error: missing required bound on `Item`
 error: could not compile `gat` (bin "gat") due to 1 previous error
 ```
 
-- `type Item<'a>;` declares the parameter, and the trait's `next` takes `&'a mut self` and returns `Self::Item<'a>` — the item's lifetime is the borrow's.
+- `type Item<'a>;` declares the parameter, and the trait's `next` takes `&'a mut self` and returns `Self::Item<'a>`: the item's lifetime is the borrow's.
 - The compiler refuses the declaration on its own: a required bound on `Item` is missing, and the help writes it out, `where Self: 'a`. Its note says the bound is there so that implementations keep their full range of choices.
-- The Reference puts the rule this way: "these where clauses are required in order to maximize the allowed definitions of the associated type in impls". `Self: 'a` is provable inside `next` from `&'a mut self` — a reference to `Self` that lives for `'a` proves `Self` outlives `'a` — so the trait has to say it where the type is declared too.
+- The Reference puts the rule this way: "these where clauses are required in order to maximize the allowed definitions of the associated type in impls". `Self: 'a` is provable inside `next` from `&'a mut self` (a reference to `Self` that lives for `'a` proves `Self` outlives `'a`), so the trait has to say it where the type is declared too.
 
 With the bound written, the trait is the lending iterator:
 
@@ -179,7 +179,7 @@ $ cargo run -q
 "ab" "bc" "cd" 
 ```
 
-- `type Item<'a> = &'a [u8] where Self: 'a;` — rustfmt puts the value and the where clause on their own lines, which is how a GAT reads in most code you'll meet.
+- `type Item<'a> = &'a [u8] where Self: 'a;`: rustfmt puts the value and the where clause on their own lines, which is how a GAT reads in most code you'll meet.
 - `fn next(&mut self) -> Option<Self::Item<'_>>` uses the anonymous lifetime: the item borrows for as long as this call's borrow of `self`. Writing `fn next<'a>(&'a mut self) -> Option<Self::Item<'a>>` says the same thing.
 - The loop prints each window in turn. The blog post that announced the feature describes what the trait buys in one line: "Fundamentally, this version of the trait allows the next function to return an item that borrows from self."
 
@@ -287,7 +287,7 @@ $ cargo run -q
 
 - `type Item<'a> = &'a mut [T]` where the iterator holds `&'s mut [T]`. `get_mut` reborrows the slice for the length of this call.
 - Each turn adds the second element of the window to the first, over the array the iterator was handed: `1, 2, 3, 4` becomes `3, 5, 7, 4`. The last element has no window of two starting at it, so `next` returns `None` and the loop stops.
-- Nothing is copied and nothing is collected. Two windows overlap, so handing out two at once would be two mutable borrows of the same element — the error from the previous section is what keeps that from happening.
+- Nothing is copied and nothing is collected. Two windows overlap, so handing out two at once would be two mutable borrows of the same element. The error from the previous section is what keeps that from happening.
 
 ## Which where clauses are required
 
@@ -468,7 +468,7 @@ error: could not compile `gat` (bin "gat") due to 1 previous error
 ```
 
 - The function compiles. The call does not: E0597 says the array doesn't live long enough, and that the argument requires it to be borrowed for `'static`.
-- The compiler names the cause in the note under the bound: a current limitation of the type system makes this bound imply a `'static` lifetime. The blog post said as much on the day the feature stabilized — "there are limitations in the initial stabilization that we plan to remove in the future" — and this is the one most code runs into.
+- The compiler names the cause in the note under the bound: a current limitation of the type system makes this bound imply a `'static` lifetime. The blog post said as much on the day the feature stabilized: "there are limitations in the initial stabilization that we plan to remove in the future", and this is the one most code runs into.
 - Nothing about the array is wrong. A local borrowed for `'static` is impossible by construction, so the bound can never be satisfied by a local, which makes the function unusable for every caller that doesn't own its data forever.
 
 The bound belongs on the associated type instead, in the trait:
@@ -518,7 +518,7 @@ $ cargo run -q
 [97, 98] [98, 99] [99, 100] 
 ```
 
-- `type Item<'a>: Debug where Self: 'a;` — every implementation's item must be `Debug`, for every lifetime, and the compiler knows it from the trait rather than from a clause at the call site.
+- `type Item<'a>: Debug where Self: 'a;`: every implementation's item must be `Debug`, for every lifetime, and the compiler knows it from the trait rather than from a clause at the call site.
 - `print_items<L: Lending>` needs no bound of its own now, and the local array is borrowed for as long as the call, which is all it was ever asked for.
 - The rule of thumb: a bound a trait can state about its own associated type goes in the trait. `for<'a>` at the use site is for bounds the trait doesn't know about, and until the limitation above is lifted, it costs the caller `'static`.
 
@@ -609,7 +609,7 @@ options:
     why: "Nothing in the trait forbids them. `slice::Windows` is implemented for a type with a lifetime parameter."
   - text: "The help would compile, but `collect` would stop working"
     why: "It would not compile for the item this lesson wants: a lifetime declared on the `impl` is unconstrained by `next`, and the body has nothing to give it."
-explain: "The item wanted the lifetime of one call's borrow of the iterator. An `impl` parameter is fixed for every call, and the trait's `type Item` has nowhere else to put a lifetime — which is the whole reason an associated type needs parameters of its own."
+explain: "The item wanted the lifetime of one call's borrow of the iterator. An `impl` parameter is fixed for every call, and the trait's `type Item` has nowhere else to put a lifetime, which is the whole reason an associated type needs parameters of its own."
 ```
 
 ```quiz
@@ -646,7 +646,7 @@ explain: "This is the trade, in both directions. `Iterator` hands out items you 
 id: the-item-that-may-be-written-through
 question: "`WindowsMut` hands out `&'a mut [T]` and the loop writes `pair[0] += pair[1]`, turning `1, 2, 3, 4` into `3, 5, 7, 4`. Why can `Iterator` not express this at all?"
 options:
-  - text: "Its `Item` has no lifetime to tie to the call, so a mutable item would have to borrow the slice for the iterator's whole life — and overlapping windows would then be two mutable borrows of the same element"
+  - text: "Its `Item` has no lifetime to tie to the call, so a mutable item would have to borrow the slice for the iterator's whole life, and overlapping windows would then be two mutable borrows of the same element"
     correct: true
   - text: "`Iterator` requires its item to implement `Copy`"
     why: "It requires nothing of the item. `&mut [T]` is not `Copy`, and neither is a `String` item."
@@ -691,7 +691,7 @@ explain: "The Reference carves it out directly: any explicit uses of `'static` o
 id: where-the-debug-bound-goes
 question: "`fn print_items<L: Lending>(mut l: L) where for<'a> L::Item<'a>: Debug` compiles, but every call with a local array fails with E0597 and a note about a `'static` lifetime. What is the fix, and why?"
 options:
-  - text: "Put the bound in the trait, as `type Item<'a>: Debug where Self: 'a` — a bound a trait can state about its own associated type belongs there, and the `for<'a>` form currently implies `'static` for the caller"
+  - text: "Put the bound in the trait, as `type Item<'a>: Debug where Self: 'a`: a bound a trait can state about its own associated type belongs there, and the `for<'a>` form currently implies `'static` for the caller"
     correct: true
   - text: "Give the caller's array a `'static` lifetime with a `Box::leak`"
     why: "That satisfies an impossible requirement by never freeing the data. The requirement itself is the defect."
@@ -706,7 +706,7 @@ explain: "The compiler names the cause in the note under the bound: due to a cur
 id: the-future-with-a-name
 question: "An `async fn` in a trait and the hand-written `type Get<'a>: Future<Output = Option<&'a str>> where Self: 'a;` compile to the same shape. What does writing it by hand buy?"
 options:
-  - text: "The type has a name, so a caller or a trait can bound it — require it to be `Send`, for instance — which the anonymous future of an `async fn` cannot be"
+  - text: "The type has a name, so a caller or a trait can bound it (require it to be `Send`, for instance), which the anonymous future of an `async fn` cannot be"
     correct: true
   - text: "It avoids the allocation an `async fn` in a trait makes"
     why: "Neither form allocates. An `async fn` in a trait compiles to a state machine, not to a boxed future."

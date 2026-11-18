@@ -76,7 +76,7 @@ Three things to fix, then: the statuses, the messages, and the pipe.
 
 ## Failures as values
 
-The two message shapes in the spec — `logq: FILE: MESSAGE` and `logq: FILE:LINE: MESSAGE` — are printed from two places in `main` today, each with its own `eprintln!`. One enum holds both, and one `Display` writes them:
+The two message shapes in the spec (`logq: FILE: MESSAGE` and `logq: FILE:LINE: MESSAGE`) are printed from two places in `main` today, each with its own `eprintln!`. One enum holds both, and one `Display` writes them:
 
 ```console runnable
 $ sed -n '/^\/\/\/ Something the spec/,/^}$/p' src/main.rs
@@ -115,7 +115,7 @@ impl Error for Failure {
 
 - `Failure::File` is a FILE that couldn't be opened or read: its name, and the `io::Error` that says why.
 - `Failure::Line` is a line that isn't a record: the FILE, the line's number counted from 1, and the `ParseError` from lesson 2.
-- `Failure::Output` is a write that failed for a reason other than a closed pipe. The spec doesn't name it, because a tool that can't write has nothing left to say — but it happens, and a message is better than silence.
+- `Failure::Output` is a write that failed for a reason other than a closed pipe. The spec doesn't name it, because a tool that can't write has nothing left to say, but it happens, and a message is better than silence.
 - `Display` writes each one the way the spec does, without the `logq: ` prefix, so whoever prints it decides on that. `{name}:{number}: {e}` is the whole of the line message's shape.
 - `Error::source` gives back the error inside, which is what a caller walks when it wants the cause chain. `Failure::File(_, e) | Failure::Output(e) => Some(e)` is one arm for the two variants that hold an `io::Error`, because an or-pattern can bind the same name in both.
 - The enum is in `main.rs`, not the library: it's about the command's messages, and a program using `logq` as a library reports its own way.
@@ -286,7 +286,7 @@ status 2
 ```
 
 - Records matched: 0.
-- Nothing matched, because the range is after every record: 1. Nothing is printed, and that's not an error — grep's 1 means the same thing.
+- Nothing matched, because the range is after every record: 1. Nothing is printed, and that's not an error: grep's 1 means the same thing.
 - Nothing matched because `level` isn't one of the other fields, so `-w level=info` can never hold: 1 again. The spec says a missing field doesn't match, and lesson 2's `Filter` is where that happened.
 - A FILE that isn't there: the message, the count that was still printed, and 2.
 - A file whose first line isn't JSON, whose second is blank and whose fourth is JSON but not an object: two messages, the one record that was good, and 2.
@@ -362,7 +362,7 @@ options:
     why: "There's no such rule. An arm below a catch-all is never reached."
   - text: "Because `ErrorKind::BrokenPipe` is a more specific type than `io::Error`"
     why: "Both arms match the same type. The guard is what tells them apart, and order is what decides."
-explain: "`Err(e) if e.kind() == io::ErrorKind::BrokenPipe` and `Err(e)` both match any error, so swapping them would make the first unreachable — and the compiler wouldn't complain, because the catch-all is still valid."
+explain: "`Err(e) if e.kind() == io::ErrorKind::BrokenPipe` and `Err(e)` both match any error, so swapping them would make the first unreachable, and the compiler wouldn't complain, because the catch-all is still valid."
 ```
 
 ```quiz
@@ -398,7 +398,7 @@ options:
   - text: "`$?` after a pipeline is the last command's status, so it's `head`'s; `set -o pipefail` is what reports the first failure instead"
     correct: true
   - text: "A pipeline hides the statuses of every command in it"
-    why: "They're available — zsh keeps them in `$pipestatus`, and `pipefail` folds them into `$?`."
+    why: "They're available. Zsh keeps them in `$pipestatus`, and `pipefail` folds them into `$?`."
   - text: "`logq` exits 0 whenever its output is a pipe"
     why: "It exits 0 for a closed pipe only. A bad file still gives 2, pipe or no pipe."
 explain: "It's worth knowing when testing a tool's statuses by hand: without `pipefail`, a pipe swallows the number you're looking for."
@@ -415,13 +415,13 @@ goal: |
   - A `Failure` enum with the two shapes the spec writes, `FILE: MESSAGE` and `FILE:LINE: MESSAGE`, in one `Display`, and a variant for a write that fails.
   - The count, the failure flag and the writer in one place, so the status comes from what the run did: 2 if anything went wrong, 1 if nothing was kept, 0 otherwise. Errors win over matches.
   - `main` returns an `ExitCode`, so no run ever prints a Rust `Error:` line.
-  - A closed pipe — `logq big.jsonl | head -n 1` — ends the run quietly, with status 0. A write that fails for any other reason is reported and exits 2.
+  - A closed pipe (`logq big.jsonl | head -n 1`) ends the run quietly, with status 0. A write that fails for any other reason is reported and exits 2.
 
   `cargo clippy --all-targets -- -D warnings` stays clean.
 hints:
   - "`fn main() -> ExitCode` is the other `Termination` the standard library implements. `ExitCode::from(2)` takes a `u8`, and `ExitCode::SUCCESS` is 0."
   - "One enum with `File(String, io::Error)`, `Line(String, usize, ParseError)` and `Output(io::Error)` holds every failure, and its `Display` is the only place the shapes live. The `logq: ` prefix belongs to whoever prints it."
-  - "A struct that owns the writer — `struct Run<W> { out: W, kept: usize, failed: bool }` — can keep lesson 3's loop as a method, count into `self.kept`, and report through a `failure` method that also sets `failed`."
+  - "A struct that owns the writer (`struct Run<W> { out: W, kept: usize, failed: bool }`) can keep lesson 3's loop as a method, count into `self.kept`, and report through a `failure` method that also sets `failed`."
   - "`match self { Run { failed: true, .. } => …, Run { kept: 0, .. } => …, _ => … }` reads the spec's table off the struct, in the spec's order."
   - "`Err(e) if e.kind() == io::ErrorKind::BrokenPipe` has to come before the catch-all `Err(e)`: arms are tried in order."
   - "`cargo run -q -- /var/tmp/big.jsonl | head -n 1; echo status $pipestatus[1]` is how to see the status of the command on the left of a pipe in zsh."

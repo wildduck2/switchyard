@@ -83,7 +83,7 @@ origin	https://yard.example/team/yard.git (push)
 $ git config get credential.helper
 ```
 
-`git config get credential.helper` prints nothing and exits 1: no helper is configured, which is the state every machine starts in. The two programs in `helpers/` stand in for things a real machine would have. `askpass` answers prompts the way a graphical password box would. `trace` is a credential helper, and it is deliberately dull — it appends everything it was given to `helper.log` and then answers with a fixed username and password, so the exchange can be read afterwards instead of guessed at.
+`git config get credential.helper` prints nothing and exits 1: no helper is configured, which is the state every machine starts in. The two programs in `helpers/` stand in for things a real machine would have. `askpass` answers prompts the way a graphical password box would. `trace` is a credential helper, and it is deliberately dull: it appends everything it was given to `helper.log` and then answers with a fixed username and password, so the exchange can be read afterwards instead of guessed at.
 
 Look at the first line of `trace` again, because the contract is all there. It is `#!/bin/sh`. A credential helper is not a plugin, a shared library or a registered extension: it is a program. Git runs it with the operation as its only argument, writes the request to its standard input, and reads the reply from its standard output.
 
@@ -104,7 +104,7 @@ password=labpass
 
 The first run is the failure worth knowing by heart. `GIT_TERMINAL_PROMPT=0` tells Git it may not ask the terminal for anything, and the error names exactly what it wanted and could not get: `could not read Username for 'https://yard.example'`. Any automated job that stalls instead of failing is a job missing this variable; any job that fails with this message is one credential short, not one network route short.
 
-The second run supplies `GIT_ASKPASS`. Git runs that program once per thing it needs, passing the prompt as the only argument — `Username for 'https://yard.example': ` first, then the password prompt — and takes the first line of its output as the answer. That is why the stand-in is a three-line `case`. The configured form is `core.askPass`; the variable wins over it, and both lose to a real helper.
+The second run supplies `GIT_ASKPASS`. Git runs that program once per thing it needs, passing the prompt as the only argument (`Username for 'https://yard.example': ` first, then the password prompt) and takes the first line of its output as the answer. That is why the stand-in is a three-line `case`. The configured form is `core.askPass`; the variable wins over it, and both lose to a real helper.
 
 The output is the request Git started from with the answers added:
 
@@ -146,7 +146,7 @@ password=labpass
 
 Both forms produce the same request, and that is the point: `url=https://yard.example/team/yard.git` becomes `protocol=https` and `host=yard.example`, and the path `team/yard.git` is dropped. Git treats a password as belonging to a host, not to a repository on it, so by default two repositories on the same server share one credential. The next section changes that.
 
-The second run shows the one part of the path Git does keep. A username written into the URL — `https://night@yard.example/...` — comes out as `username=night`, and the prompt for a username never happens, because the request already carried one. This is also what happens when a remote URL contains a username, which is the usual way of telling Git which account to use on a host where you have two.
+The second run shows the one part of the path Git does keep. A username written into the URL (`https://night@yard.example/...`) comes out as `username=night`, and the prompt for a username never happens, because the request already carried one. This is also what happens when a remote URL contains a username, which is the usual way of telling Git which account to use on a host where you have two.
 
 One rule about the format is worth stating before you write a helper of your own. A value may not contain a newline or a null byte, and Git rejects a request line that does. The protocol has no quoting, no escaping and no continuation: one `name=value` per line, a blank line to finish. Any field Git does not recognise is passed through to the helper untouched, which is how extensions get added without changing old helpers.
 
@@ -182,7 +182,7 @@ protocol=https
 host=yard.example
 ```
 
-The operation is `get`. The helper was handed the two fields of the request and nothing else — not the command that wanted the credential, not the repository, not the remote's name. It answered with two more lines on its standard output, Git merged them into the request, and the exchange was over.
+The operation is `get`. The helper was handed the two fields of the request and nothing else: not the command that wanted the credential, not the repository, not the remote's name. It answered with two more lines on its standard output, Git merged them into the request, and the exchange was over.
 
 A helper that has no entry for this request answers nothing and exits 0. A helper that fails outright is skipped. Neither stops Git: it moves to the next helper, and if none answers, it falls back to asking as it did above.
 
@@ -224,9 +224,9 @@ password=labpass
 
 `git credential approve` sends `store`: the credential worked, remember it. `git credential reject` sends `erase`: it did not work, forget it. Both read the same `name=value` block on standard input, both print nothing, and both include the username and the password, because a helper being told to save or delete something needs to know which something.
 
-Inside Git this is automatic. A `git push` that gets a `200` calls approve; one that gets a `401` calls reject, which is why a changed password usually fixes itself on the second attempt — the first attempt erases the stale entry. Running the two by hand is how you test that a helper you have just configured can actually write, rather than discovering it cannot the next time your token rotates.
+Inside Git this is automatic. A `git push` that gets a `200` calls approve; one that gets a `401` calls reject, which is why a changed password usually fixes itself on the second attempt: the first attempt erases the stale entry. Running the two by hand is how you test that a helper you have just configured can actually write, rather than discovering it cannot the next time your token rotates.
 
-Note what `store` means for a helper author. The operation is advisory: a helper may ignore it, which is exactly what a read-only helper backed by a company directory does. Git does not check that the credential was saved, and nothing goes wrong when it was not — the next request simply asks again.
+Note what `store` means for a helper author. The operation is advisory: a helper may ignore it, which is exactly what a read-only helper backed by a company directory does. Git does not check that the credential was saved, and nothing goes wrong when it was not: the next request simply asks again.
 
 ## Giving the helper the path
 
@@ -255,7 +255,7 @@ $ git config unset credential.useHttpPath
 
 With `credential.useHttpPath` set to true, `path=team/yard.git` appears in two places: in the request the helper is handed, and in the output of `fill`. The helper now sees a different request for every repository on the host, so a store that keys on the whole request keeps one entry per repository instead of one per host.
 
-That is the cost, and it is why the default is off. Turn it on globally and a host with forty repositories asks you forty times. The leading slash is not part of the field — the value is `team/yard.git`, not `/team/yard.git`.
+That is the cost, and it is why the default is off. Turn it on globally and a host with forty repositories asks you forty times. The leading slash is not part of the field: the value is `team/yard.git`, not `/team/yard.git`.
 
 ## Matching one URL and not another
 
@@ -300,7 +300,7 @@ $ git config get --url https://yard.example/other/x credential.useHttpPath
 
 `credential.https://yard.example/team.useHttpPath` turned the path on for one prefix. The first request, for `other/x.git`, came back without a path; the second, for `team/yard.git`, came back with one. The log shows both arriving at the helper exactly as they came out.
 
-There is a knot in that sentence worth untying. Git decides whether the setting applies by matching the key against the **whole** URL, path included — otherwise `.../team` could never match anything. It then decides what to put in the request, and only there does `useHttpPath` apply. Matching always sees the path; the helper sees it only when told to.
+There is a knot in that sentence worth untying. Git decides whether the setting applies by matching the key against the **whole** URL, path included, because otherwise `.../team` could never match anything. It then decides what to put in the request, and only there does `useHttpPath` apply. Matching always sees the path; the helper sees it only when told to.
 
 The matching rules are short:
 
@@ -380,11 +380,11 @@ username=day
 password=labpass
 ```
 
-Git consults them in the order they are configured and stops at the first one that supplies what is still missing. Here `second` is asked first, answers nothing, and `trace` is asked after it — both lines appear in the log. Reverse the order and the log holds only the first helper, because the request was already complete.
+Git consults them in the order they are configured and stops at the first one that supplies what is still missing. Here `second` is asked first, answers nothing, and `trace` is asked after it: both lines appear in the log. Reverse the order and the log holds only the first helper, because the request was already complete.
 
-Two details in that log are worth reading closely. Each request now carries `username=day`, which came from the `credential.https://yard.example.username` setting of the previous section, not from either helper — configuration goes into the request before the first helper sees it. And `approve` reached **both** helpers, not just one: `get` stops at the first answer, while `store` and `erase` are broadcast to every helper in the list. A chain of a fast cache in front of a slow keychain depends on exactly that, which is the arrangement the next lesson builds.
+Two details in that log are worth reading closely. Each request now carries `username=day`, which came from the `credential.https://yard.example.username` setting of the previous section, not from either helper: configuration goes into the request before the first helper sees it. And `approve` reached **both** helpers, not just one: `get` stops at the first answer, while `store` and `erase` are broadcast to every helper in the list. A chain of a fast cache in front of a slow keychain depends on exactly that, which is the arrangement the next lesson builds.
 
-The one way to shorten the list is to set an empty value. `credential.helper` set to the empty string resets the list to nothing at that point, which is how a repository or a URL-scoped section throws away a helper the global configuration added — there is no way to remove a single entry from the middle.
+The one way to shorten the list is to set an empty value. `credential.helper` set to the empty string resets the list to nothing at that point, which is how a repository or a URL-scoped section throws away a helper the global configuration added. There is no way to remove a single entry from the middle.
 
 ```quiz
 id: cred-order
@@ -415,9 +415,9 @@ helpers
 $ git status --short
 ```
 
-`helper.log` is still there, with the whole conversation in it, and `git status` is clean: nothing in this lesson touched a single tracked file. The local configuration holds the four `credential.*` values the lesson set, and `git config list --local --show-names` is the way to read them back — note that the key Git stores is lower-cased in the variable part (`usehttppath`) while the URL in the middle keeps its case, because that middle part is a subsection name and subsection names are case-sensitive.
+`helper.log` is still there, with the whole conversation in it, and `git status` is clean: nothing in this lesson touched a single tracked file. The local configuration holds the four `credential.*` values the lesson set, and `git config list --local --show-names` is the way to read them back. Note that the key Git stores is lower-cased in the variable part (`usehttppath`) while the URL in the middle keeps its case, because that middle part is a subsection name and subsection names are case-sensitive.
 
-What to take away. A credential request is a few lines of text, and `git credential fill` lets you send it by hand. `approve` and `reject` are the other half of the contract, and a helper that cannot do them will quietly ask you for a password forever. The path is not in the request unless you ask for it, while URL matching always sees it. And when something does not work, the first question is not "is my password right" but "which helper was asked, and what did it get" — a tracing helper like this one answers that in one run.
+What to take away. A credential request is a few lines of text, and `git credential fill` lets you send it by hand. `approve` and `reject` are the other half of the contract, and a helper that cannot do them will quietly ask you for a password forever. The path is not in the request unless you ask for it, while URL matching always sees it. And when something does not work, the first question is not "is my password right" but "which helper was asked, and what did it get". A tracing helper like this one answers that in one run.
 
 Where credentials actually get used over the wire is [[hosting-and-transports]]; what the HTTP transport does with the answer, including the authentication round trip that triggers approve and reject, is [[protocols-and-negotiation]].
 
@@ -482,7 +482,7 @@ goal: |
 
   Leave `../helper.log` holding that one exchange and nothing else.
 
-  Then write `../answered.txt` with the two lines the helper added to the request — the username and the password, in that order, and nothing else.
+  Then write `../answered.txt` with the two lines the helper added to the request: the username and the password, in that order, and nothing else.
 hints:
   - '`git config set --local credential.helper <path>` takes a command; an absolute path is run directly.'
   - 'The helper appends, so remove `../helper.log` before the run if anything has already been written to it.'
@@ -561,7 +561,7 @@ solution: |
 id: cred-store-and-erase
 title: Tell both helpers what happened
 goal: |
-  In the lab's `book`, configure both fixture helpers — `second` first, then `trace` — as credential helpers for this repository.
+  In the lab's `book`, configure both fixture helpers (`second` first, then `trace`) as credential helpers for this repository.
 
   With `../helper.log` emptied first, tell Git that the credential `day` / `labpass` for `https://yard.example` worked, and then that it did not, in that order.
 

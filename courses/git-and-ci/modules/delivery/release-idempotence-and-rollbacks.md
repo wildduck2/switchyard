@@ -1,7 +1,7 @@
 ---
 id: release-idempotence-and-rollbacks
 title: "Release idempotence and rollback"
-summary: "A pipeline that runs once is a demonstration; a pipeline runs again. This lesson replays one tag event three times and watches the publisher refuse to build the same version twice, recovers a lost local record from the registry without replacing anything, and then takes a release that passes every check in the previous lesson and fails its health check — and puts the last working release back from its signed manifest, building nothing."
+summary: "A pipeline that runs once is a demonstration; a pipeline runs again. This lesson replays one tag event three times and watches the publisher refuse to build the same version twice, recovers a lost local record from the registry without replacing anything, and then takes a release that passes every check in the previous lesson and fails its health check, and puts the last working release back from its signed manifest, building nothing."
 minutes: 120
 objectives:
   - "Replay a tag event from a file with `act push --eventpath`, and read how a job learns which version it is publishing"
@@ -36,11 +36,11 @@ resources:
     note: "Rollback as a first-class operation rather than an emergency, written by people who have had to do it at three in the morning."
 ---
 
-The pipelines in this module have each run once. One tag, one build, one promotion, one verification — and that is the easy case, because the hard questions about a release pipeline are all about the second time.
+The pipelines in this module have each run once. One tag, one build, one promotion, one verification, and that is the easy case, because the hard questions about a release pipeline are all about the second time.
 
 A tag event arrives twice because someone re-ran a failed job, or because a runner died after pushing and before recording, or because an operator replayed last week's release to test a change to the pipeline itself. What should happen? Not "a build", because the build would produce different bytes and the version would silently come to mean something new. Not "an error", because re-running a pipeline is a normal thing to do and a pipeline that panics when asked to repeat itself is a pipeline nobody will dare re-run.
 
-And the other hard question: what do you do when a release passes everything the previous lesson taught — signed tag, matching checksums, correct digest, clean policy — and then does not work? Verification is a test of the artifact. The deployment is a test of the contract between the artifact and everything around it, and nothing but a deployment can run it.
+And the other hard question: what do you do when a release passes everything the previous lesson taught (signed tag, matching checksums, correct digest, clean policy) and then does not work? Verification is a test of the artifact. The deployment is a test of the contract between the artifact and everything around it, and nothing but a deployment can run it.
 
 This lesson is those two questions, in one lab: a publisher that can be replayed, and a deployment that can be undone.
 
@@ -95,7 +95,7 @@ v1.1.0
 
 Six tools, a hundred and seventy lines of shell between them. `build.sh` makes a tarball and an image from one commit and writes down what it produced; `manifest.sh` writes the signed record of a published version; `publish.sh` is the one this lesson is about; `deploy.sh` runs what a manifest names and insists that it answers; `rollback.sh` puts an earlier release back; `tag-event.sh` writes the event file a tag push would have sent.
 
-There are two ledgers and they are not the same ledger. `state/releases.txt` gets a line each time something is **built**: version, digest, commit. `state/deployed.txt` gets a line each time something is **deployed**, with the one extra fact that building can never tell you — whether it worked. Right now each has a single line, both about 1.0.0, and the front door on `127.0.0.1:8086` is serving it: `app 1.0.0 8f92f7c99705`, with `/health` answering `ok`.
+There are two ledgers and they are not the same ledger. `state/releases.txt` gets a line each time something is **built**: version, digest, commit. `state/deployed.txt` gets a line each time something is **deployed**, with the one extra fact that building can never tell you (whether it worked). Right now each has a single line, both about 1.0.0, and the front door on `127.0.0.1:8086` is serving it: `app 1.0.0 8f92f7c99705`, with `/health` answering `ok`.
 
 Two tags exist, `v1.0.0` and `v1.1.0`. The registry has exactly one thing in it: `1.0.0`. So `v1.1.0` is a decision that has been made and not yet acted on, which is the state a tag push event is about to find.
 
@@ -152,7 +152,7 @@ Then the important line, and the whole idea of the lesson is in it:
 
 `now=$(crane digest --insecure "$REGISTRY/app:$v" 2> /dev/null) || now=""`
 
-Before deciding what to do, ask the registry what already exists. `crane digest` fetches a tag's manifest digest without pulling the image — one request, no layers — and if the tag is not there it fails, which is why its complaint goes to `/dev/null` and the failure is turned into an empty string. The local record is read the same careful way: `if [ -f "state/digest-$v.txt" ]; then was=$(cat ...); fi`, because under `set -e` a bare `[ -f file ] && was=$(cat file)` would end the script the moment the file is missing — which is exactly the situation this tool exists to survive.
+Before deciding what to do, ask the registry what already exists. `crane digest` fetches a tag's manifest digest without pulling the image (one request, no layers) and if the tag is not there it fails, which is why its complaint goes to `/dev/null` and the failure is turned into an empty string. The local record is read the same careful way: `if [ -f "state/digest-$v.txt" ]; then was=$(cat ...); fi`, because under `set -e` a bare `[ -f file ] && was=$(cat file)` would end the script the moment the file is missing, which is exactly the situation this tool exists to survive.
 
 From the two answers, four outcomes:
 
@@ -206,7 +206,7 @@ Stage  Job ID   Job name  Workflow name  Workflow file  Events
 0      publish  publish   publish        publish.yml    push  
 ```
 
-An event file is the JSON GitHub would have posted to the runner, and `[[ci-fundamentals]]` has the full mechanism; what matters here are the fields this job reads. `ref` is `refs/tags/v1.1.0`, which becomes `GITHUB_REF`, and the last path component becomes `GITHUB_REF_NAME` — `v1.1.0`. `ref_type` becomes `GITHUB_REF_TYPE` — `tag`. `head_commit.id` is there because a real tag push event carries it, and because a job that wants to know what it is publishing should be able to read it from the event rather than from whatever the working tree is on.
+An event file is the JSON GitHub would have posted to the runner, and `[[ci-fundamentals]]` has the full mechanism; what matters here are the fields this job reads. `ref` is `refs/tags/v1.1.0`, which becomes `GITHUB_REF`, and the last path component becomes `GITHUB_REF_NAME` (`v1.1.0`). `ref_type` becomes `GITHUB_REF_TYPE` (`tag`). `head_commit.id` is there because a real tag push event carries it, and because a job that wants to know what it is publishing should be able to read it from the event rather than from whatever the working tree is on.
 
 The workflow turns that into a version with one substitution: `${GITHUB_REF_NAME#v}` strips a leading `v`, so `v1.1.0` becomes `1.1.0`. No argument, no input, no guess. The version is a property of the event.
 
@@ -266,11 +266,11 @@ $ curl -s http://127.0.0.1:8086/
 app 1.1.0 93223af3b553
 ```
 
-The same command, the same file, the same everything — and this time the middle line is `publish: 1.1.0 is already published as sha256:5e598c2177fa…; nothing to do`. No build. No push. No new manifest. The job succeeds, `act` exits 0, and the registry still serves the digest it served before.
+The same command, the same file, the same everything, and this time the middle line is `publish: 1.1.0 is already published as sha256:5e598c2177fa…; nothing to do`. No build. No push. No new manifest. The job succeeds, `act` exits 0, and the registry still serves the digest it served before.
 
-Look closely at the two ledgers, because they tell different stories on purpose. `state/releases.txt` has one line for 1.1.0 and will never get another, because nothing built. `state/deployed.txt` has **two** 1.1.0 lines, one per run, because the second run really did deploy — it stopped the container and started another one from the same digest.
+Look closely at the two ledgers, because they tell different stories on purpose. `state/releases.txt` has one line for 1.1.0 and will never get another, because nothing built. `state/deployed.txt` has **two** 1.1.0 lines, one per run, because the second run really did deploy: it stopped the container and started another one from the same digest.
 
-That is what idempotence means in a pipeline, and it is worth stating precisely: not that a repeated run does nothing, but that a repeated run leaves the same state behind. The published artifact is identical because it was never rebuilt. The deployment is identical because it is addressed by digest rather than by tag. What differs is the record of having done it, and a record of each attempt is a feature — it is how you find out that something has been re-run forty times in an hour.
+That is what idempotence means in a pipeline, and it is worth stating precisely: not that a repeated run does nothing, but that a repeated run leaves the same state behind. The published artifact is identical because it was never rebuilt. The deployment is identical because it is addressed by digest rather than by tag. What differs is the record of having done it, and a record of each attempt is a feature: it is how you find out that something has been re-run forty times in an hour.
 
 ## Why the publisher cannot just rebuild and compare
 
@@ -310,13 +310,13 @@ $ crane config --insecure 127.0.0.1:5000/app:1.1.0 | jq -r .created; crane confi
 2026-10-21T16:06:02.759795709Z
 ```
 
-The first rebuild uses exactly the inputs the publisher used — the same commit, archived the same way, with the same build arguments — and it produces exactly the published digest, `sha256:5e598c2177fa…`. Byte for byte identical. So far the idea works.
+The first rebuild uses exactly the inputs the publisher used (the same commit, archived the same way, with the same build arguments) and it produces exactly the published digest, `sha256:5e598c2177fa…`. Byte for byte identical. So far the idea works.
 
-The second rebuild adds `--no-cache` and nothing else. It produces `sha256:42caa182de06…`, and the `diff` of the two manifests says where they part company: the config digest differs, and so do two of the ten layers — the last one is 310 bytes in the published image and 313 in the rebuild. The two configs do not even claim to be the same age: one was created when that image was first built, the other a few minutes later, when I asked for it again.
+The second rebuild adds `--no-cache` and nothing else. It produces `sha256:42caa182de06…`, and the `diff` of the two manifests says where they part company: the config digest differs, and so do two of the ten layers (the last one is 310 bytes in the published image and 313 in the rebuild). The two configs do not even claim to be the same age: one was created when that image was first built, the other a few minutes later, when I asked for it again.
 
-Nothing was tampered with. A container image embeds times and metadata that come from the moment of the build, and a layer's bytes depend on the modification times of the files in it, so two builds of one commit agree only when the second one did not really happen — when the cache answered instead. That is a statement about a local, perishable thing. A different runner, a pruned cache, a new base image under the same tag, a week later: the bytes change while the source does not.
+Nothing was tampered with. A container image embeds times and metadata that come from the moment of the build, and a layer's bytes depend on the modification times of the files in it, so two builds of one commit agree only when the second one did not really happen, when the cache answered instead. That is a statement about a local, perishable thing. A different runner, a pruned cache, a new base image under the same tag, a week later: the bytes change while the source does not.
 
-So "rebuild and compare" is not an identity test. It is a test of your build cache, with a build's worth of time and a build's worth of risk attached. Builds *can* be made reproducible — `SOURCE_DATE_EPOCH` and friends, in the resources — and projects that do that gain something real. But even there, a registry answers "does this exist?" with one request and no build, and the answer it gives is the one that matters: not *could I make these bytes again*, but *what are the bytes that other people have already been given*.
+So "rebuild and compare" is not an identity test. It is a test of your build cache, with a build's worth of time and a build's worth of risk attached. Builds *can* be made reproducible (`SOURCE_DATE_EPOCH` and friends, in the resources) and projects that do that gain something real. But even there, a registry answers "does this exist?" with one request and no build, and the answer it gives is the one that matters: not *could I make these bytes again*, but *what are the bytes that other people have already been given*.
 
 ## When the local record is lost
 
@@ -341,13 +341,13 @@ publish: 1.1.0 is already published as sha256:5e598c2177fa4f19ef9a5a236aa1a07079
 publish exit status 0
 ```
 
-The record for 1.1.0 is deleted, and `publish.sh` refuses in three lines: what the registry serves, what this checkout records — `nothing` — and what it will not do about it. *A published version is never rebuilt; adopt what exists or release a new version.* Exit 1.
+The record for 1.1.0 is deleted, and `publish.sh` refuses in three lines: what the registry serves, what this checkout records (`nothing`) and what it will not do about it. *A published version is never rebuilt; adopt what exists or release a new version.* Exit 1.
 
-This is a deliberate choice, and the alternative is worth thinking through. The publisher could notice the missing record, build the version again, and push. The push would succeed. The registry would then serve a *different* digest under the tag `1.1.0` — the thing [[signing-and-releases]] exists to prevent, and the thing every signed manifest for 1.1.0 would now be wrong about. Everyone who had verified 1.1.0 would be holding a correct document about an image the registry no longer serves. One missing file in a workspace is not a good enough reason for that.
+This is a deliberate choice, and the alternative is worth thinking through. The publisher could notice the missing record, build the version again, and push. The push would succeed. The registry would then serve a *different* digest under the tag `1.1.0`, the thing [[signing-and-releases]] exists to prevent, and the thing every signed manifest for 1.1.0 would now be wrong about. Everyone who had verified 1.1.0 would be holding a correct document about an image the registry no longer serves. One missing file in a workspace is not a good enough reason for that.
 
 The recovery is one explicit argument. `publish.sh 1.1.0 --adopt` writes the registry's digest into the record and says so. The image is not touched; nothing is pushed; the only thing that changes is a local file that was supposed to hold that digest all along. Afterwards the publisher is a no-op again, exit 0, and the next replay of the event passes straight through.
 
-Note what `--adopt` does not restore: the manifest, the tarball, the checksum file. Those are evidence, and recovering evidence is a different subject with its own lesson — this flag restores the publisher's own bookkeeping, nothing more.
+Note what `--adopt` does not restore: the manifest, the tarball, the checksum file. Those are evidence, and recovering evidence is a different subject with its own lesson. This flag restores the publisher's own bookkeeping, nothing more.
 
 ## A run that should never have started
 
@@ -370,13 +370,13 @@ Two refusals, from the two ends of the same idea.
 
 `publish.sh 1.4.0` has no tag to publish from, and says so. Nothing in the working tree can make up for that.
 
-Then the interesting one. The event file names a branch, not a tag, and the workflow is declared `on: push` with `tags: ["v*"]`. On GitHub this run would not exist. `act` started it anyway — the ref filter is read as part of the workflow file and not applied to the event — and the job's own first step caught it in 1.7 milliseconds: `publish: this run is not a tag event; GitHub would never have started it`, failure, `act` exits 1.
+Then the interesting one. The event file names a branch, not a tag, and the workflow is declared `on: push` with `tags: ["v*"]`. On GitHub this run would not exist. `act` started it anyway (the ref filter is read as part of the workflow file and not applied to the event) and the job's own first step caught it in 1.7 milliseconds: `publish: this run is not a tag event; GitHub would never have started it`, failure, `act` exits 1.
 
-This is a fact about the tool, not a bug to work around, and it changes how a workflow should be written if you intend to run it locally. The `tags:` filter is still correct and still necessary — it is what stops the run on the hosted side — but locally it is documentation. Anything the job genuinely depends on belongs in the job: the version comes from the ref, so the job checks that the ref is the kind of ref it can read. A job that states its own preconditions is a job you can run anywhere, which is the whole bargain [[github-actions]] offers when you take a workflow off the hosted runner.
+This is a fact about the tool, not a bug to work around, and it changes how a workflow should be written if you intend to run it locally. The `tags:` filter is still correct and still necessary (it is what stops the run on the hosted side) but locally it is documentation. Anything the job genuinely depends on belongs in the job: the version comes from the ref, so the job checks that the ref is the kind of ref it can read. A job that states its own preconditions is a job you can run anywhere, which is the whole bargain [[github-actions]] offers when you take a workflow off the hosted runner.
 
 ## A release that is perfect and does not work
 
-Someone renames the health endpoint. `/health` becomes `/healthz`, which is a perfectly ordinary tidying-up — plenty of projects spell it that way — and the commit is small, obvious and correct.
+Someone renames the health endpoint. `/health` becomes `/healthz`, which is a perfectly ordinary tidying-up (plenty of projects spell it that way) and the commit is small, obvious and correct.
 
 ```console runnable
 $ git mv src/health.html src/healthz.html; sed -i -e "s|src/health\.html|src/healthz.html|" -e "s|/tmp/health\.html /usr/share/nginx/html/health|/tmp/healthz.html /usr/share/nginx/html/healthz|" -e "s|/tmp/health\.html$|/tmp/healthz.html|" Dockerfile; git diff --stat HEAD
@@ -405,7 +405,7 @@ Three lines of the Dockerfile and a rename in `src`, committed, tagged `v1.2.0` 
 
 The publish half works. `built 1.2.0 from 73da13f06cfc as sha256:9a050487569e…`, a signed manifest, `publish: 1.2.0 published as sha256:9a050487569e…`. The artifact exists and the registry serves it.
 
-The deploy half does not. `deploy: 1.2.0 is running and /health does not answer; this is not fit to serve`, then the instruction, then a failed step that took 10.87 seconds — the fifty health polls, two tenths of a second apart, that the deployment waited before giving up. `act` exits 1.
+The deploy half does not. `deploy: 1.2.0 is running and /health does not answer; this is not fit to serve`, then the instruction, then a failed step that took 10.87 seconds: the fifty health polls, two tenths of a second apart, that the deployment waited before giving up. `act` exits 1.
 
 ## Nothing was forged
 
@@ -437,7 +437,7 @@ Good "file" signature for day@yard.example with ED25519 key SHA256:E+Etnu4qaFmml
 
 This is the part to sit with. The front page is **fine**: `app 1.2.0 73da13f06cfc`, exactly what it should say. `/healthz` answers 200, because the rename worked perfectly. `/health` answers 404, because the deployment asks for `/health`.
 
-And every check from the previous lesson passes on this release. The registry serves the digest the manifest names. The manifest's signature verifies: `Good "file" signature for day@yard.example`. The tag's signature verifies: `Good "git" signature for day@yard.example`. The commit is the commit. Nothing is tampered with, nothing is missing, nobody did anything wrong. The deployment ledger has the only unkind word in the whole lab — `unhealthy` — and it is the only line in any of this that was produced by *running* the thing.
+And every check from the previous lesson passes on this release. The registry serves the digest the manifest names. The manifest's signature verifies: `Good "file" signature for day@yard.example`. The tag's signature verifies: `Good "git" signature for day@yard.example`. The commit is the commit. Nothing is tampered with, nothing is missing, nobody did anything wrong. The deployment ledger has the only unkind word in the whole lab (`unhealthy`) and it is the only line in any of this that was produced by *running* the thing.
 
 That is the division of labour between verification and deployment. Verification asks whether the artifact is what the release says it is, and it can answer completely, offline, from hashes and signatures. Deployment asks whether the artifact works where it has to work, and that question involves everything the artifact does not contain: the probe path, the load balancer's expectations, the port, the environment, the database schema, the other service's version. No amount of signing reaches any of that. The only test is to run it, which means the only safety is being able to stop.
 
@@ -477,7 +477,7 @@ printf 'rollback: %s is serving again, out of its manifest and the registry\n' "
 
 Twenty-eight lines, and it builds nothing. It reads.
 
-`cur` is the version on the last line of the deployment ledger — what is in front right now, healthy or not. With no argument, `awk` walks the ledger and keeps the last version that was recorded `healthy` and is not `cur`; with an argument, you have named the version yourself. Either way the next line is the gate that makes the whole thing possible: `release/app-$v.manifest` has to exist, because the manifest is what a rollback is made of. Then it calls `deploy.sh`, which verifies that manifest's signature, confirms the registry still has the digest it names, starts it and health-checks it. The old release has to earn the front door again, exactly like a new one.
+`cur` is the version on the last line of the deployment ledger: what is in front right now, healthy or not. With no argument, `awk` walks the ledger and keeps the last version that was recorded `healthy` and is not `cur`; with an argument, you have named the version yourself. Either way the next line is the gate that makes the whole thing possible: `release/app-$v.manifest` has to exist, because the manifest is what a rollback is made of. Then it calls `deploy.sh`, which verifies that manifest's signature, confirms the registry still has the digest it names, starts it and health-checks it. The old release has to earn the front door again, exactly like a new one.
 
 ```console runnable
 $ sh tools/rollback.sh; echo "rollback exit status $?"
@@ -502,7 +502,7 @@ $ cat state/releases.txt
 
 `rolling back 1.2.0 to 1.1.0`, and eleven seconds of failure are undone by one container start. The front door says `app 1.1.0 93223af3b553` and `/health` says `ok`.
 
-The two lines after that are the point of the exercise. What the container is running is `127.0.0.1:5000/app@sha256:5e598c2177fa…`, and what 1.1.0's manifest names is `sha256:5e598c2177fa…` — the same digest, taken from a signed file that was written when 1.1.0 was published, and resolved without a tag anywhere in the path. And `state/releases.txt` still has three lines, one per version built. **Nothing was built to recover.** That is what makes a rollback fast enough to be the first thing you reach for: the bytes you need have existed since the day they were published, and all that is required is to say which ones.
+The two lines after that are the point of the exercise. What the container is running is `127.0.0.1:5000/app@sha256:5e598c2177fa…`, and what 1.1.0's manifest names is `sha256:5e598c2177fa…`, the same digest, taken from a signed file that was written when 1.1.0 was published, and resolved without a tag anywhere in the path. And `state/releases.txt` still has three lines, one per version built. **Nothing was built to recover.** That is what makes a rollback fast enough to be the first thing you reach for: the bytes you need have existed since the day they were published, and all that is required is to say which ones.
 
 ## The same bad release, again
 
@@ -526,11 +526,11 @@ rollback: 1.1.0 is what is deployed now
 rollback exit status 1
 ```
 
-Someone replays the 1.2.0 event — maybe to see whether the failure was a flake, maybe because the pipeline re-ran itself. The publisher says `already published … nothing to do`, as it should: 1.2.0 is a real release and the registry's copy of it is not in question. Then the deployment fails again, in exactly the same way, and `act` exits 1 again.
+Someone replays the 1.2.0 event: maybe to see whether the failure was a flake, maybe because the pipeline re-ran itself. The publisher says `already published … nothing to do`, as it should: 1.2.0 is a real release and the registry's copy of it is not in question. Then the deployment fails again, in exactly the same way, and `act` exits 1 again.
 
 Idempotence does not make a bad release good. It makes it the same bad release, every time, which is the most useful property it could have: the failure is reproducible, the artifact under investigation is unchanged, and nothing is accumulating. A publisher that rebuilt on each replay would have given you three different images to debug and a tag that means something new every time you look.
 
-The rollback, run again by name, puts 1.1.0 back; run a second time it refuses — `rollback: 1.1.0 is what is deployed now`, exit 1 — because there is nothing to do. One habit worth keeping from this: a bare `rollback.sh` steps back exactly one healthy deployment, so repeating it walks further and further into the past. When you know where you want to be, name it.
+The rollback, run again by name, puts 1.1.0 back; run a second time it refuses (`rollback: 1.1.0 is what is deployed now`, exit 1) because there is nothing to do. One habit worth keeping from this: a bare `rollback.sh` steps back exactly one healthy deployment, so repeating it walks further and further into the past. When you know where you want to be, name it.
 
 ## What is left
 
@@ -564,11 +564,11 @@ app 1.1.0 93223af3b553
 ok
 ```
 
-Three tags, three published versions, nine files in `release/` — three per version — and a deployment ledger that is the only honest history of what actually ran here, including the thing that did not work. The front door is serving 1.1.0.
+Three tags, three published versions, nine files in `release/` (three per version) and a deployment ledger that is the only honest history of what actually ran here, including the thing that did not work. The front door is serving 1.1.0.
 
 Note what a rollback did **not** do. `v1.2.0` is still a tag. `1.2.0` is still published, still signed, still verifiable, still in the registry. Nothing was deleted, nothing was re-pointed, and the `unhealthy` line is still in the ledger. A rollback is to a deployment what a revert is to history in [[undo-and-recovery]]: a new state that puts back what worked, recorded as having happened, rather than a pretence that the bad state never existed.
 
-Which leaves the actual repair for whoever comes next, and it is not a rollback. Either the application keeps answering on `/health` — because that path is a contract, and other things depend on it — or the deployment learns to ask for `/healthz`; and then 1.2.1 is tagged, published once, and deployed. The rollback did not fix anything. It bought the time to fix it properly, with the site up.
+Which leaves the actual repair for whoever comes next, and it is not a rollback. Either the application keeps answering on `/health` (because that path is a contract, and other things depend on it) or the deployment learns to ask for `/healthz`; and then 1.2.1 is tagged, published once, and deployed. The rollback did not fix anything. It bought the time to fix it properly, with the site up.
 ```task
 id: rep-the-publication-that-happens-once
 title: The publication that happens once
@@ -634,7 +634,7 @@ solution: |
 id: rep-the-record-that-was-lost
 title: The record that was lost
 goal: |
-  `~/lab/delivery/adopting` holds the same lab, with `1.1.0` published and serving on `127.0.0.1:8086` — except that `work/state/digest-1.1.0.txt`, the file recording which image `1.1.0` was published as, is gone. A fresh runner, a pruned workspace, the same thing.
+  `~/lab/delivery/adopting` holds the same lab, with `1.1.0` published and serving on `127.0.0.1:8086`, except that `work/state/digest-1.1.0.txt`, the file recording which image `1.1.0` was published as, is gone. A fresh runner, a pruned workspace, the same thing.
 
   Find out what the publisher does about that, and then put the record back **without replacing the published image**. Write two files in the lab directory:
 
@@ -645,7 +645,7 @@ goal: |
 hints:
   - '`publish.sh` takes a version and, when you need it, one more argument.'
   - 'The registry is the record of what exists; `crane digest --insecure 127.0.0.1:5000/app:1.1.0` reads it.'
-  - 'The refusal goes to the error stream, so redirect both when you save it — and it is only available before you fix anything.'
+  - 'The refusal goes to the error stream, so redirect both when you save it, and it is only available before you fix anything.'
   - '`state/releases.txt` gets a line per build: it must not grow.'
   - 'The manifest in `release/` already names the digest that was published.'
 checks:
@@ -693,12 +693,12 @@ title: The release that broke the front door
 goal: |
   `~/lab/delivery/breaking` holds the same lab, with `1.1.0` published and serving on `127.0.0.1:8086`.
 
-  Rename the application's health endpoint from `/health` to `/healthz` — the file in `src` and the two places in the `Dockerfile` that copy it — commit that, tag it as a signed `v1.2.0`, write the event a push of that tag would have sent, and replay it through the workflow. Write two files in the lab directory:
+  Rename the application's health endpoint from `/health` to `/healthz` (the file in `src` and the two places in the `Dockerfile` that copy it), commit that, tag it as a signed `v1.2.0`, write the event a push of that tag would have sent, and replay it through the workflow. Write two files in the lab directory:
 
   - `run.txt`: everything the run printed, both streams;
   - `codes.txt`: two lines, the status code the front door answers with for `/health` and then the one for `/healthz`.
 
-  `1.2.0` is a real release and must end up published, signed and in the registry — the only thing wrong with it is that it does not pass the deployment's health check.
+  `1.2.0` is a real release and must end up published, signed and in the registry: the only thing wrong with it is that it does not pass the deployment's health check.
 hints:
   - '`git mv` moves the file and stages the rename in one step.'
   - 'The `Dockerfile` names the file twice after the `COPY` line: once where it is copied into place, once where it is removed.'
@@ -724,7 +724,7 @@ checks:
   - name: The deployment ledger records the attempt, and that it did not work
     run: 'cd /home/learner/lab/delivery/breaking/work && tail -n 1 state/deployed.txt | grep -c "^1.2.0 sha256:[0-9a-f]\{64\} unhealthy$"'
     expect: "1"
-  - name: The release itself is genuine — the manifest is signed by the project
+  - name: The release itself is genuine, the manifest is signed by the project
     run: 'cd /home/learner/lab/delivery/breaking/work && ssh-keygen -Y verify -f ../keys/allowed_signers -I day@yard.example -n file -s release/app-1.2.0.manifest.sig < release/app-1.2.0.manifest 2>&1 | grep -c "^Good \"file\" signature for day@yard.example"'
     expect: "1"
   - name: And the registry serves exactly the digest it names
@@ -758,7 +758,7 @@ solution: |
 id: rep-the-rollback-that-needed-no-rebuild
 title: The rollback that needed no rebuild
 goal: |
-  `~/lab/delivery/restoring` holds the lab in the state the last task left behind: `1.0.0`, `1.1.0` and `1.2.0` are all published, `1.2.0` renamed the health endpoint, and `1.2.0` is what is running — so the front door answers on `/` and the health path answers 404. The deployment failed and nobody has done anything about it yet.
+  `~/lab/delivery/restoring` holds the lab in the state the last task left behind: `1.0.0`, `1.1.0` and `1.2.0` are all published, `1.2.0` renamed the health endpoint, and `1.2.0` is what is running, so the front door answers on `/` and the health path answers 404. The deployment failed and nobody has done anything about it yet.
 
   Put the last release that worked back in front, building nothing. Write three files in the lab directory:
 
@@ -769,7 +769,7 @@ goal: |
   Leave the history alone: `v1.2.0` stays a tag, `1.2.0` stays published, and the failed deployment stays in the ledger.
 hints:
   - '`tools/rollback.sh` with no argument goes back one healthy deployment; with a version it goes to that one.'
-  - 'A rollback reads `release/app-<version>.manifest` — that file is what it is made of.'
+  - 'A rollback reads `release/app-<version>.manifest`: that file is what it is made of.'
   - '`docker inspect --format "{{.Config.Image}}" app-serve` prints what the running container was started from.'
   - 'The digest alone is the part after the `@`, which `cut -d@ -f2` keeps.'
   - '`state/releases.txt` has one line per build: if it grows, something was rebuilt.'
@@ -829,13 +829,13 @@ solution: |
 id: rep-why-ask-the-registry
 question: "The publisher decides whether a version exists by asking the registry with `crane digest`, never by building the version and comparing. Two rebuilds of the same commit were shown: the cached one reproduced the published digest exactly, and the `--no-cache` one produced different bytes in the config and two layers. What does that pair of results establish?"
 options:
-  - text: "That a rebuild answers a question about the local build cache rather than about the release, so it cannot be an identity test — while one request to the registry answers the only question that matters, which is what other people have already been given"
+  - text: "That a rebuild answers a question about the local build cache rather than about the release, so it cannot be an identity test, while one request to the registry answers the only question that matters, which is what other people have already been given"
     correct: true
   - text: "That `--no-cache` corrupts a build, so a pipeline should never use it and a cached rebuild is a sound way to check whether a version is already published"
   - text: "That image digests are random, so no comparison between builds can mean anything and only tags can identify a release"
   - text: "That the two builds used different source, since identical input to a deterministic tool cannot produce different output"
 explain: |
-  The cached rebuild agreeing to the byte is the trap: it makes "rebuild and compare" look sound, and it is the result you will get on the machine where you try it, minutes after the original build. The uncached one shows what you were actually relying on. An image embeds the moment it was made and layers embed file modification times, so two builds agree only when the second one did not really happen — when the cache answered for it. A cache is local and perishable: a different runner, a prune, a week later, and the same commit yields different bytes. Meanwhile the registry needs one request, no build, and answers the question you care about — not *could I produce these bytes again* but *what are the bytes already published under this version*. Answer **b** reads the demonstration backwards; `--no-cache` did not corrupt anything, it removed the thing that was hiding the nondeterminism. Answer **c** overshoots: digests are not random, they are exact functions of content, which is precisely why a changed timestamp changes them. Answer **d** states a reasonable principle about deterministic tools and then mistakes a build for one; builds are reproducible only when they are deliberately made so, with `SOURCE_DATE_EPOCH` and friends, which this one is not.
+  The cached rebuild agreeing to the byte is the trap: it makes "rebuild and compare" look sound, and it is the result you will get on the machine where you try it, minutes after the original build. The uncached one shows what you were actually relying on. An image embeds the moment it was made and layers embed file modification times, so two builds agree only when the second one did not really happen, when the cache answered for it. A cache is local and perishable: a different runner, a prune, a week later, and the same commit yields different bytes. Meanwhile the registry needs one request, no build, and answers the question you care about: not *could I produce these bytes again* but *what are the bytes already published under this version*. Answer **b** reads the demonstration backwards; `--no-cache` did not corrupt anything, it removed the thing that was hiding the nondeterminism. Answer **c** overshoots: digests are not random, they are exact functions of content, which is precisely why a changed timestamp changes them. Answer **d** states a reasonable principle about deterministic tools and then mistakes a build for one; builds are reproducible only when they are deliberately made so, with `SOURCE_DATE_EPOCH` and friends, which this one is not.
 ```
 ```quiz
 id: rep-what-adopt-does
@@ -847,29 +847,29 @@ options:
   - text: "Because a missing state file means the workspace is corrupt and no further work should be trusted; `--adopt` marks the workspace as repaired after a human has checked it"
   - text: "Because pushing to an existing tag is rejected by the registry; `--adopt` is how the publisher avoids an error it cannot handle"
 explain: |
-  The refusal protects everyone downstream. A rebuild would succeed and the push would succeed, and the registry would then serve a *different* image under `1.1.0` — so every signed manifest for that version, every checksum anybody verified, every record of what was tested, would be a correct document about bytes the registry no longer serves. One missing local file is not a good enough reason for that, and the tool says so rather than guessing. Adoption is the small, explicit alternative: the registry is the record of what exists, so copy its digest into the file that was supposed to hold it. No build, no push, no change to the image. And no change to the evidence either — the manifest, the tarball and the checksum file are a separate matter, which is why the flag's message mentions only the digest. Answer **b** invents a dependency: the build arguments come from the version and the tag, and the record holds one digest. Answer **d** is wrong about registries, which happily accept a new push to an existing tag — that is exactly why the publisher has to refuse, since nothing else will.
+  The refusal protects everyone downstream. A rebuild would succeed and the push would succeed, and the registry would then serve a *different* image under `1.1.0`, so every signed manifest for that version, every checksum anybody verified, every record of what was tested, would be a correct document about bytes the registry no longer serves. One missing local file is not a good enough reason for that, and the tool says so rather than guessing. Adoption is the small, explicit alternative: the registry is the record of what exists, so copy its digest into the file that was supposed to hold it. No build, no push, no change to the image. And no change to the evidence either: the manifest, the tarball and the checksum file are a separate matter, which is why the flag's message mentions only the digest. Answer **b** invents a dependency: the build arguments come from the version and the tag, and the record holds one digest. Answer **d** is wrong about registries, which happily accept a new push to an existing tag: that is exactly why the publisher has to refuse, since nothing else will.
 ```
 ```quiz
 id: rep-why-the-job-checks-its-own-trigger
-question: "The workflow is declared `on: push` with a `tags:` filter of `v*`, and yet an event file naming `refs/heads/main` started the job locally — where the job's own first step stopped it in under two milliseconds. What is the right conclusion about that filter and that step?"
+question: "The workflow is declared `on: push` with a `tags:` filter of `v*`, and yet an event file naming `refs/heads/main` started the job locally, where the job's own first step stopped it in under two milliseconds. What is the right conclusion about that filter and that step?"
 options:
-  - text: "The filter is what decides whether a hosted run happens at all and still belongs there, but `act` does not apply it, so anything the job truly depends on — here, that the ref is a tag it can read a version out of — has to be checked by the job"
+  - text: "The filter is what decides whether a hosted run happens at all and still belongs there, but `act` does not apply it, so anything the job truly depends on (here, that the ref is a tag it can read a version out of) has to be checked by the job"
     correct: true
   - text: "The filter is broken by `act` and should be deleted from workflows that are run locally, since a filter that is not applied is misleading"
   - text: "The guard step is redundant defensive programming: the branch event was a mistake of the operator's and the fix is to pass the right event file"
   - text: "`act` applied the filter correctly and the job ran because `refs/heads/main` matches the glob `v*` once the `refs/heads/` prefix is stripped"
 explain: |
-  Two true things that do not contradict each other. On GitHub the ref filter is a gate in front of the whole run: a branch push never starts this workflow, and deleting the filter would mean every push to every branch tries to publish. Locally, `act` reads the workflow and runs the job whichever ref the event names — so the filter is documentation and the gate is gone. Hence the step. The job derives its version from the ref with `${GITHUB_REF_NAME#v}`, which means a ref that is not a tag makes the version meaningless; a job that states that precondition itself keeps working wherever it is run, which is the whole bargain of taking a workflow off the hosted runner. Answer **b** throws away the hosted gate to tidy up the local story. Answer **c** mistakes the lesson for an accident: operators pass the wrong file, re-runs arrive with stale payloads, and a replay of an old event is a normal thing to do. Answer **d** is simply not what happened — `main` does not match `v*`, and the output shows `ref_type` as `branch` with the job running regardless.
+  Two true things that do not contradict each other. On GitHub the ref filter is a gate in front of the whole run: a branch push never starts this workflow, and deleting the filter would mean every push to every branch tries to publish. Locally, `act` reads the workflow and runs the job whichever ref the event names, so the filter is documentation and the gate is gone. Hence the step. The job derives its version from the ref with `${GITHUB_REF_NAME#v}`, which means a ref that is not a tag makes the version meaningless; a job that states that precondition itself keeps working wherever it is run, which is the whole bargain of taking a workflow off the hosted runner. Answer **b** throws away the hosted gate to tidy up the local story. Answer **c** mistakes the lesson for an accident: operators pass the wrong file, re-runs arrive with stale payloads, and a replay of an old event is a normal thing to do. Answer **d** is simply not what happened: `main` does not match `v*`, and the output shows `ref_type` as `branch` with the job running regardless.
 ```
 ```quiz
 id: rep-what-a-rollback-undoes
 question: "After `1.2.0` failed its health check, `rollback.sh` put `1.1.0` back from `release/app-1.1.0.manifest` and the front door recovered. At the end `v1.2.0` was still a tag, `1.2.0` was still published and verifiable, and `state/deployed.txt` still carried its `unhealthy` line. Is anything about that state wrong, and what made the rollback cheap?"
 options:
-  - text: "Nothing is wrong: a rollback replaces what is running, not what was published, and the bad release stays on the record as something that happened — and it was cheap because the digest it needed was in a signed file and in the registry already, so nothing had to be built"
+  - text: "Nothing is wrong: a rollback replaces what is running, not what was published, and the bad release stays on the record as something that happened, and it was cheap because the digest it needed was in a signed file and in the registry already, so nothing had to be built"
     correct: true
   - text: "The rollback was incomplete: `1.2.0` should have been deleted from the registry and `v1.2.0` removed, since leaving a known-bad release published invites someone to deploy it again"
   - text: "The `unhealthy` line should have been removed once the rollback succeeded, so the ledger reflects the current state of the system rather than a history of attempts"
   - text: "The rollback should have rebuilt `1.1.0` from its tag rather than reusing the published image, since reusing an old image risks deploying something that no longer matches the source"
 explain: |
-  A rollback is to a deployment what a revert is to history: a new state that restores what worked, recorded as having happened. The published artifact is not the problem and cannot be unpublished without breaking everyone who already has it; the tag is a fact about the source; and the `unhealthy` line is the single most valuable line in the lab, because it is the only one produced by actually running the thing. Cheapness follows from where the information lives: the manifest names a digest, the registry still has those bytes, and the rollback is one container start — no build, no cache, no network beyond the registry, which is what makes it the first thing to reach for rather than the last. Answer **b** proposes deleting a release to keep people from deploying it; the way to stop a bad version being deployed is a gate, not an erasure, and erasure breaks every verifier that already recorded it. Answer **c** turns a ledger into a status display and throws away the history that explains the current state. Answer **d** gets the risk exactly backwards: rebuilding is what would introduce bytes nobody has verified, and the manifest exists so that the thing you put back is provably the thing that worked.
+  A rollback is to a deployment what a revert is to history: a new state that restores what worked, recorded as having happened. The published artifact is not the problem and cannot be unpublished without breaking everyone who already has it; the tag is a fact about the source; and the `unhealthy` line is the single most valuable line in the lab, because it is the only one produced by actually running the thing. Cheapness follows from where the information lives: the manifest names a digest, the registry still has those bytes, and the rollback is one container start, with no build, no cache, no network beyond the registry, which is what makes it the first thing to reach for rather than the last. Answer **b** proposes deleting a release to keep people from deploying it; the way to stop a bad version being deployed is a gate, not an erasure, and erasure breaks every verifier that already recorded it. Answer **c** turns a ledger into a status display and throws away the history that explains the current state. Answer **d** gets the risk exactly backwards: rebuilding is what would introduce bytes nobody has verified, and the manifest exists so that the thing you put back is provably the thing that worked.
 ```

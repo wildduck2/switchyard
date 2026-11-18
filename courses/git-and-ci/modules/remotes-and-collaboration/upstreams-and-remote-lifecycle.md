@@ -70,7 +70,7 @@ $ git remote show origin
 `git remote show origin` is the long version, and it is the only one of the four that talks to the server. Field by field:
 
 - **Fetch URL** and **Push URL** are the same two addresses `-v` printed.
-- **HEAD branch** is the branch the server says is its default — what a fresh clone would check out. It is `main` here.
+- **HEAD branch** is the branch the server says is its default: what a fresh clone would check out. It is `main` here.
 - **Remote branches** lists the branches that exist on the server right now, each marked `tracked`, meaning this clone has a remote-tracking ref for it. All four are there: `cooling`, `deliveries`, `main` and `specials`.
 - **Local branch configured for 'git pull'** names the branches that have an upstream on this remote and what they merge with. Only `main` does so far.
 - **Local refs configured for 'git push'** shows where each local branch would go on a push, and whether it is `up to date`. Both `main` and `specials` match a branch of the same name on the server.
@@ -112,7 +112,7 @@ $ git branch -r
 
 `git remote add mirror <url>` says nothing when it works, which is the house style for the whole command family. `git remote -v` now lists two remotes, sorted by name, each with its fetch and push address.
 
-Adding a remote does not contact it. The first `git fetch mirror` is the moment the address is used, and it brings all four branches at once, each line reading `* [new branch]` followed by the branch name on the server, an arrow, and the remote-tracking ref it was written to. Nothing landed on a local branch: `git branch -r`, which lists remote-tracking branches only, now has two namespaces side by side — `mirror/…` and `origin/…`.
+Adding a remote does not contact it. The first `git fetch mirror` is the moment the address is used, and it brings all four branches at once, each line reading `* [new branch]` followed by the branch name on the server, an arrow, and the remote-tracking ref it was written to. Nothing landed on a local branch: `git branch -r`, which lists remote-tracking branches only, now has two namespaces side by side, `mirror/…` and `origin/…`.
 
 They hold the same commits, because `mirror.git` is a copy of `yard.git`, but they are separate refs that can drift apart the moment one of the two servers takes a push. The `mirror/HEAD -> mirror/main` line is the mirror's own idea of its default branch, recorded at fetch time.
 
@@ -146,7 +146,7 @@ remote.backup.url file:///home/learner/lab/remotes-and-collaboration/lifecycle/m
 remote.backup.fetch +refs/heads/*:refs/remotes/backup/*
 ```
 
-`git remote rename mirror backup` is again silent, and it does three things at once: it renames the config section, it rewrites the fetch refspec so new fetches land under the new name, and it **renames the existing remote-tracking refs** — `git branch -r` shows `backup/cooling`, `backup/main` and the rest, with no `mirror/` left behind. Any local branch whose upstream was on `mirror` is repointed at `backup` as well.
+`git remote rename mirror backup` is again silent, and it does three things at once: it renames the config section, it rewrites the fetch refspec so new fetches land under the new name, and it **renames the existing remote-tracking refs**. `git branch -r` shows `backup/cooling`, `backup/main` and the rest, with no `mirror/` left behind. Any local branch whose upstream was on `mirror` is repointed at `backup` as well.
 
 The config read at the end shows what a remote actually is. `git config get --all --show-names --regexp 'remote\.backup\.'` asks for every setting whose name matches that pattern and prints the name alongside the value:
 
@@ -211,7 +211,7 @@ remote.origin.fetch +refs/heads/*:refs/remotes/origin/*
 
 This is how a read-only mirror is used for fetching while writes go somewhere else, and it is also an easy way to confuse yourself, so undo it here. `git remote set-url --delete --push origin <url>` deletes the push address matching that value; with it gone, `git remote -v` shows one address again, and the config read confirms that `remote.origin.pushurl` is no longer there at all. A remote with no push address pushes to its fetch address.
 
-Note what the delete form takes: a URL, not just a flag. It removes the push addresses that match, which is why `set-url --add` and `set-url --delete` can maintain a remote with several push addresses — a push then goes to each of them in turn.
+Note what the delete form takes: a URL, not just a flag. It removes the push addresses that match, which is why `set-url --add` and `set-url --delete` can maintain a remote with several push addresses. A push then goes to each of them in turn.
 
 ## When the address changes
 
@@ -252,7 +252,7 @@ Fast-forward
  1 file changed, 1 insertion(+)
 ```
 
-`git fetch` fails with the transport's complaint — the path does not appear to be a git repository — followed by the generic advice about access rights, and exits 128. Nothing is wrong with the clone; one line of its config is out of date.
+`git fetch` fails with the transport's complaint (the path does not appear to be a git repository) followed by the generic advice about access rights, and exits 128. Nothing is wrong with the clone; one line of its config is out of date.
 
 `git remote set-url origin <url>` replaces the fetch address, and because no separate push address is set, the push address follows it: `git remote -v` shows both pointing into `attic/`. The next `git fetch` works and brings back a commit the clone had never seen, printing the range `e709e20..f9e8a6c` and the ref it updated. `git status -sb` reports `## main...origin/main [behind 1]`, and `git pull --ff-only` fast-forwards the local branch onto it.
 
@@ -294,11 +294,11 @@ $ git branch -vv
 * specials b029d7c [origin/specials] Start the specials board
 ```
 
-`git status -sb` prints `## specials` with nothing after it — no remote-tracking branch, so no ahead or behind count. `git branch -vv` shows the same thing in a different shape: `main` has `[origin/main]` in brackets before its subject line, `specials` has nothing.
+`git status -sb` prints `## specials` with nothing after it, no remote-tracking branch, so no ahead or behind count. `git branch -vv` shows the same thing in a different shape: `main` has `[origin/main]` in brackets before its subject line, `specials` has nothing.
 
 A bare `git push` from such a branch fails with exit 128 and explains itself: the current branch has no upstream, here is the command that would push it and set one, and here is the setting, `push.autoSetupRemote`, that would make it happen without being asked. That is Git refusing to guess which branch on which remote you meant.
 
-`git branch --set-upstream-to=origin/specials` sets it for the current branch and confirms in one line that `specials` is set up to track `origin/specials`. Now `git status -sb` reads `## specials...origin/specials` — the three dots separate the branch from its upstream, and no counts follow because the two are level. `git branch -vv` shows `[origin/specials]` in brackets.
+`git branch --set-upstream-to=origin/specials` sets it for the current branch and confirms in one line that `specials` is set up to track `origin/specials`. Now `git status -sb` reads `## specials...origin/specials`: the three dots separate the branch from its upstream, and no counts follow because the two are level. `git branch -vv` shows `[origin/specials]` in brackets.
 
 Nothing was fetched or pushed. Setting an upstream writes two config lines, `branch.specials.remote` and `branch.specials.merge`, and that is all.
 
@@ -396,9 +396,9 @@ $ git remote prune --dry-run origin
 
 `git remote show origin` is what spots it. The **Remote branches** section now lists `main` and `specials` as `tracked`, and the two that no longer exist on the server appear by their full ref name, `refs/remotes/origin/cooling` and `refs/remotes/origin/deliveries`, each marked `stale (use 'git remote prune' to remove)`. Stale here has a precise meaning: this clone has a remote-tracking ref for a branch the server does not have.
 
-`git remote prune --dry-run origin` prints what it would do and does nothing — a header naming the remote, the URL it asked, and one `* [would prune]` line per ref. `git branch -r` afterwards proves it: both refs are still there. Dropping `--dry-run` runs the same work for real, the lines change to `* [pruned]`, and `git branch -r` is down to `origin/HEAD`, `origin/main` and `origin/specials`.
+`git remote prune --dry-run origin` prints what it would do and does nothing (a header naming the remote, the URL it asked, and one `* [would prune]` line per ref). `git branch -r` afterwards proves it: both refs are still there. Dropping `--dry-run` runs the same work for real, the lines change to `* [pruned]`, and `git branch -r` is down to `origin/HEAD`, `origin/main` and `origin/specials`.
 
-Running it a second time prints nothing at all. Nothing to prune is not an error — the command succeeds and stays quiet, which is what makes it safe in a script.
+Running it a second time prints nothing at all. Nothing to prune is not an error: the command succeeds and stays quiet, which is what makes it safe in a script.
 
 The same work can ride along with a fetch: `git fetch --prune` fetches and then removes the refs for branches that have gone, and `fetch.prune = true` makes that the default for every fetch in the repository. Refspecs decide which refs are in scope for that deletion, and are the subject of the next two lessons.
 
@@ -451,7 +451,7 @@ and the repository exists.
 
 Four refusals worth recognising:
 
-- `git remote rename nope other` reports that there is no such remote and exits 2. So does `git remote remove nope` — the same message, the same exit status.
+- `git remote rename nope other` reports that there is no such remote and exits 2. So does `git remote remove nope`, the same message, the same exit status.
 - `git remote add origin <url>` reports that the remote already exists and exits 3. `add` never overwrites; to change an address, use `set-url`.
 - `git remote show nope` behaves differently from the rest, because `show` accepts a URL as well as a name. Given a word that is neither, it treats it as an address, fails to find a repository there and exits 128 with the transport's error rather than a remote-not-found one.
 
@@ -472,7 +472,7 @@ $ git log --oneline -1
 e709e20 Note the gate hour
 ```
 
-One remote, `origin`, pointing where it started. Two local branches, both with upstreams, one of which was set by hand after the fact. And the same commit at the tip of `main` as at the start — nothing in this lesson changed a single commit.
+One remote, `origin`, pointing where it started. Two local branches, both with upstreams, one of which was set by hand after the fact. And the same commit at the tip of `main` as at the start: nothing in this lesson changed a single commit.
 
 That is the thing to take away about remotes. They are bookkeeping: names for addresses, rules for filing refs, and per-branch defaults for pull and push. They can all be rewritten at any time without risk to history, which is why fixing a wrong one is a one-line edit rather than a repair job. The place those settings are stored, and how they combine with the rest of the configuration, is the subject of [[configuration-and-credentials]].
 

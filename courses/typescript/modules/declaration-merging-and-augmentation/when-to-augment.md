@@ -1,7 +1,7 @@
 ---
 id: when-to-augment
 title: "When to augment"
-summary: "Augmentation earns its place in one specific situation: a type you depend on but do not own is missing something your code legitimately needs, and editing the source would mean forking and maintaining a divergent copy. This lesson works that decision end to end — the `TS2353` that forces the question, the augmentation that answers it while keeping you on the upstream version, and the judgement for when a wrapper or an upstream pull request is the better call instead."
+summary: "Augmentation earns its place in one specific situation: a type you depend on but do not own is missing something your code legitimately needs, and editing the source would mean forking and maintaining a divergent copy. This lesson works that decision end to end: the `TS2353` that forces the question, the augmentation that answers it while keeping you on the upstream version, and the judgement for when a wrapper or an upstream pull request is the better call instead."
 minutes: 25
 objectives:
   - "Identify the one situation augmentation is the right tool: extending a type you do not own"
@@ -10,9 +10,9 @@ objectives:
   - "Weigh augmentation against a wrapper type or an upstream change"
   - "Document an augmentation so the next reader knows why it exists"
 sources:
-  - title: "TypeScript Handbook: Declaration Merging — Module Augmentation"
+  - title: "TypeScript Handbook: Declaration Merging (Module Augmentation)"
     url: https://www.typescriptlang.org/docs/handbook/declaration-merging.html#module-augmentation
-  - title: "TypeScript Handbook: Declaration Files — Library Structures"
+  - title: "TypeScript Handbook: Declaration Files (Library Structures)"
     url: https://www.typescriptlang.org/docs/handbook/declaration-files/library-structures.html
   - title: "TypeScript Handbook: Do's and Don'ts"
     url: https://www.typescriptlang.org/docs/handbook/declaration-files/do-s-and-don-ts.html
@@ -21,7 +21,7 @@ resources:
     url: https://www.typescriptlang.org/docs/handbook/declaration-merging.html
     kind: docs
     note: "The mechanics this lesson applies with judgement. Augmentation is the tool; this lesson is about when reaching for it is right."
-  - title: "TypeScript Handbook: Modules — Reference"
+  - title: "TypeScript Handbook: Modules (Reference)"
     url: https://www.typescriptlang.org/docs/handbook/modules/reference.html
     kind: reference
     note: "How module resolution finds the types you augment, and the related ways to describe external code in [[declaration-files]] and [[typing-an-untyped-library]]."
@@ -29,9 +29,9 @@ resources:
 
 ## The one situation that calls for augmentation
 
-Declaration merging is a sharp tool, and most of the time the right amount of it is none — a distinct interface or a plain function is clearer. There is one situation where augmentation is genuinely the best answer: **a type you depend on but do not own is missing something your code legitimately needs.** You cannot just edit the type, because it lives in a dependency; editing it there means forking the library and maintaining a divergent copy forever.
+Declaration merging is a sharp tool, and most of the time the right amount of it is none: a distinct interface or a plain function is clearer. There is one situation where augmentation is genuinely the best answer: **a type you depend on but do not own is missing something your code legitimately needs.** You cannot just edit the type, because it lives in a dependency; editing it there means forking the library and maintaining a divergent copy forever.
 
-Picture a small library — stand in for a published package — exporting a config type and a function:
+Picture a small library (stand in for a published package) exporting a config type and a function:
 
 ```console runnable
 $ mkdir -p ~/lab/declaration-merging-and-augmentation/decide
@@ -67,7 +67,7 @@ no-aug.ts(3,43): error TS2353: Object literal may only specify known properties,
 
 ## The augmentation that keeps you upstream
 
-Reopen `PluginConfig` from your own file with `declare module "./host"`, add `priority` as an optional member, and the gap closes — without touching the library:
+Reopen `PluginConfig` from your own file with `declare module "./host"`, add `priority` as an optional member, and the gap closes, without touching the library:
 
 ```console runnable
 $ cat > use-host.ts <<'EOF'
@@ -91,7 +91,7 @@ $ echo "exit $?"
 exit 0
 ```
 
-Type-checks clean. Run it and both configs work — the one with a priority and the one without:
+Type-checks clean. Run it and both configs work (the one with a priority and the one without):
 
 ```console runnable
 $ tsx use-host.ts
@@ -99,7 +99,7 @@ registered logger 5
 registered cache
 ```
 
-Two things make this a good augmentation. It is **additive and optional** — `priority?` means existing code that never set a priority still type-checks, so the change breaks nothing. And it keeps you on the **upstream version**: when the library ships `2.1.0`, you take the update like any other, and your augmentation rides along in your own source. A fork would have cost you a merge conflict on every upstream release, forever.
+Two things make this a good augmentation. It is **additive and optional**: `priority?` means existing code that never set a priority still type-checks, so the change breaks nothing. And it keeps you on the **upstream version**: when the library ships `2.1.0`, you take the update like any other, and your augmentation rides along in your own source. A fork would have cost you a merge conflict on every upstream release, forever.
 
 ```quiz
 id: wa-when
@@ -115,9 +115,9 @@ explain: "Augmentation shines when you must extend a type you do not own. For yo
 
 ## When something else is better
 
-Augmentation is right for the case above, but it is not always right. Weigh it against two alternatives. A **wrapper** — your own type or function that composes the library's — is better when the addition is really *your* concept rather than a gap in theirs: wrapping keeps your model in your namespace and leaves the dependency's types untouched for everyone else reading them. And an **upstream change** — a pull request adding the member to the library itself — is better still when the gap is general, because then every user benefits and you carry no local patch at all. Augment when the need is specific to your project and upstreaming is impractical; wrap when the concept is yours; contribute when the gap is everyone's.
+Augmentation is right for the case above, but it is not always right. Weigh it against two alternatives. A **wrapper** (your own type or function that composes the library's) is better when the addition is really *your* concept rather than a gap in theirs: wrapping keeps your model in your namespace and leaves the dependency's types untouched for everyone else reading them. And an **upstream change** (a pull request adding the member to the library itself) is better still when the gap is general, because then every user benefits and you carry no local patch at all. Augment when the need is specific to your project and upstreaming is impractical; wrap when the concept is yours; contribute when the gap is everyone's.
 
-Whatever you choose, a global or module augmentation should be **documented and findable**: keep it in one clearly named file, with a comment saying which version of which dependency it patches and why, so the next reader — possibly you, a year on — knows it exists and when it can be removed. An undocumented augmentation is a type that no one can explain, surfacing a member that appears to come from nowhere. The related techniques for describing external code from scratch, rather than extending it, are [[declaration-files]], [[typing-an-untyped-library]], and [[ambient-and-global-types]].
+Whatever you choose, a global or module augmentation should be **documented and findable**: keep it in one clearly named file, with a comment saying which version of which dependency it patches and why, so the next reader (possibly you, a year on) knows it exists and when it can be removed. An undocumented augmentation is a type that no one can explain, surfacing a member that appears to come from nowhere. The related techniques for describing external code from scratch, rather than extending it, are [[declaration-files]], [[typing-an-untyped-library]], and [[ambient-and-global-types]].
 
 ```quiz
 id: wa-alternative
@@ -128,7 +128,7 @@ options:
   - "Augment it locally and keep the patch forever"
   - "Fork the library and maintain your own copy"
   - "Disable type-checking for that import"
-explain: "A general gap is best fixed upstream — everyone benefits and you hold no local patch. Augmentation is for needs specific to your project; forking and disabling checks are worse on every axis."
+explain: "A general gap is best fixed upstream. Everyone benefits and you hold no local patch. Augmentation is for needs specific to your project; forking and disabling checks are worse on every axis."
 ```
 
 ```mistakes

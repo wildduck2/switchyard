@@ -16,7 +16,7 @@ sources:
     url: https://git-scm.com/docs/git-worktree
   - title: "gitrepository-layout(5), the worktrees directory"
     url: https://git-scm.com/docs/gitrepository-layout
-  - title: "Pro Git, Git Tools — Advanced Merging and multiple working trees"
+  - title: "Pro Git, Git Tools: Advanced Merging and multiple working trees"
     url: https://git-scm.com/book/en/v2/Git-Tools-Advanced-Merging
 resources:
   - title: "git-worktree(1), the DETAILS section"
@@ -84,7 +84,7 @@ $ git worktree list
 /home/learner/lab/monorepo-operations/worktrees/night f6df6ce [nightwork]
 ```
 
-The new directory holds a full checkout of `nightwork`, and `git worktree list` now reports two: the original — Git calls it the **main worktree** — and the one just added, each with its commit and its branch.
+The new directory holds a full checkout of `nightwork`, and `git worktree list` now reports two: the original (Git calls it the **main worktree**) and the one just added, each with its commit and its branch.
 
 Nothing was cloned. The files were written out of the objects the repository already had.
 
@@ -120,13 +120,13 @@ ref: refs/heads/main
 
 That one line is the whole trick. The worktree's `.git` file points at a per-worktree administrative directory inside the main repository, and that directory holds the small number of things a second working tree needs of its own:
 
-- `HEAD` — what this worktree has checked out, independent of the main one.
-- `index` — this worktree's staging area.
-- `gitdir` — a back-pointer to the directory holding the `.git` file, so the repository can find its worktree again.
-- `commondir` — the way back to the shared repository, here two levels up.
-- `logs` and `refs` — this worktree's reflog for HEAD, and the few refs that are per-worktree.
+- `HEAD`: what this worktree has checked out, independent of the main one.
+- `index`: this worktree's staging area.
+- `gitdir`: a back-pointer to the directory holding the `.git` file, so the repository can find its worktree again.
+- `commondir`: the way back to the shared repository, here two levels up.
+- `logs` and `refs`: this worktree's reflog for HEAD, and the few refs that are per-worktree.
 
-Everything else — objects, branches, tags, configuration, hooks — is read from the common directory, which is why `cat .git/HEAD` in the main worktree still says `main` while the other one says `nightwork`.
+Everything else (objects, branches, tags, configuration, hooks) is read from the common directory, which is why `cat .git/HEAD` in the main worktree still says `main` while the other one says `nightwork`.
 
 ## Shared means shared
 
@@ -161,7 +161,7 @@ The main worktree's own status is untouched: it is still on `main` with nothing 
 
 ## One branch, one working tree
 
-Because the branch is shared, two working trees cannot both have it checked out — one of them would be committing on top of the other.
+Because the branch is shared, two working trees cannot both have it checked out: one of them would be committing on top of the other.
 
 ```console runnable
 $ git switch nightwork
@@ -172,7 +172,7 @@ Preparing worktree (checking out 'nightwork')
 fatal: 'nightwork' is already used by worktree at '/home/learner/lab/monorepo-operations/worktrees/night'
 ```
 
-Both the switch and a second `add` refuse, and both name the directory holding the branch, so the message is also how you find where your colleague — or your past self — left it. The way to work on the same branch in two places is `git worktree add --detach`, which checks out the commit without claiming the branch.
+Both the switch and a second `add` refuse, and both name the directory holding the branch, so the message is also how you find where your colleague, or your past self, left it. The way to work on the same branch in two places is `git worktree add --detach`, which checks out the commit without claiming the branch.
 
 ## Listing them for a script
 
@@ -231,7 +231,7 @@ $ git -C ../by-hand log --oneline -1
 759c0ce night: the second shift
 ```
 
-The entry is marked `prunable` — Git is saying it can no longer find that directory, so the bookkeeping looks like rubbish it could clear away.
+The entry is marked `prunable`: Git is saying it can no longer find that directory, so the bookkeeping looks like rubbish it could clear away.
 
 The working tree itself is fine. Its `.git` file holds an absolute path into the administrative directory, and that directory has not moved, so commands run inside the worktree still work. It is only the back-pointer that is wrong. That is a dangerous half-state: the worktree works, and a `git worktree prune` would delete the bookkeeping out from under it.
 
@@ -253,7 +253,7 @@ $ cat .git/worktrees/night/gitdir
 
 It says what it corrected, the listing reports the real directory, and the entry is no longer prunable. The administrative directory is still `night`, with its reflog and its index intact, which is the difference between repairing and deleting-and-re-adding.
 
-Run from the worktree with no argument, `git worktree repair` fixes the pointer the other way round — useful when the whole repository has moved and every `.git` file is stale.
+Run from the worktree with no argument, `git worktree repair` fixes the pointer the other way round, useful when the whole repository has moved and every `.git` file is stale.
 
 ## Locking one
 
@@ -339,7 +339,7 @@ $ git worktree list
 /home/learner/lab/monorepo-operations/worktrees/rel  c2a8df4 [release]
 ```
 
-`--detach` checks out a commit without claiming a branch, which is how you get two working trees on the same history — the listing shows it as a detached HEAD. And `git worktree remove` deletes the directory and the bookkeeping in one step, refusing if the working tree has changes you have not committed. It is `prune` that cleans up after `rm -rf`; `remove` is what you use instead of `rm -rf`.
+`--detach` checks out a commit without claiming a branch, which is how you get two working trees on the same history. The listing shows it as a detached HEAD. And `git worktree remove` deletes the directory and the bookkeeping in one step, refusing if the working tree has changes you have not committed. It is `prune` that cleans up after `rm -rf`; `remove` is what you use instead of `rm -rf`.
 
 ## Where that leaves the book
 
@@ -357,9 +357,9 @@ $ ls .git/worktrees
 rel
 ```
 
-One repository, two directories, three branches. The `+` in front of `release` is how `git branch` marks a branch that is checked out in another worktree — the same information as the refusal, in the listing you already read every day.
+One repository, two directories, three branches. The `+` in front of `release` is how `git branch` marks a branch that is checked out in another worktree: the same information as the refusal, in the listing you already read every day.
 
-Worktrees are the cheapest thing in this module: no second clone, no second object store, and the same refs everywhere. What they cost is bookkeeping that can go stale, and the five commands in this lesson — `list`, `move`, `repair`, `lock`, `prune` — are the whole of keeping it honest. For how a worktree gets its own configuration, and what happens when two of them run at once, see [[git-internals]] for the layout underneath and [[refs-and-storage]] for which refs are per-worktree.
+Worktrees are the cheapest thing in this module: no second clone, no second object store, and the same refs everywhere. What they cost is bookkeeping that can go stale, and the five commands in this lesson (`list`, `move`, `repair`, `lock`, `prune`) are the whole of keeping it honest. For how a worktree gets its own configuration, and what happens when two of them run at once, see [[git-internals]] for the layout underneath and [[refs-and-storage]] for which refs are per-worktree.
 
 ## Practice
 
@@ -373,7 +373,7 @@ goal: |
 hints:
   - '`git worktree add <path> <branch>` takes the directory first and the branch second.'
   - 'Run it from inside `book`, and the path `../rel` lands beside it.'
-  - 'Nothing has to be switched in `book` first — that is the point of a worktree.'
+  - 'Nothing has to be switched in `book` first: that is the point of a worktree.'
 checks:
   - name: There are two working trees now
     run: "cd /home/learner/lab/monorepo-operations/wt-add/book && git worktree list | wc -l"
@@ -402,7 +402,7 @@ title: Find a worktree somebody moved
 goal: |
   Work in `~/lab/monorepo-operations/wt-moved`. The repository `book` has a second working tree that was created as `night` and then moved with `mv` to `by-hand`, so `git worktree list` still names the old path and marks the entry prunable.
 
-  Tell the repository where the directory went. Keep the administrative directory it already has — do not delete the entry and add it again.
+  Tell the repository where the directory went. Keep the administrative directory it already has: do not delete the entry and add it again.
 hints:
   - '`git worktree repair <path>` is given the directory the worktree is at now.'
   - 'Run it from inside `book`.'
@@ -516,7 +516,7 @@ options:
   - text: "The commit, but the branch has to be updated by hand"
   - text: "Everything, including the worktree's HEAD and index"
 explain: |
-  A worktree has its own HEAD, index and HEAD reflog, and nothing else. Objects, branches, tags, configuration and hooks all live in the one common directory, so a commit made in one working tree is on the branch everywhere the moment it is made. The one thing the main worktree does not inherit is the other worktree's HEAD — that is what makes them separate.
+  A worktree has its own HEAD, index and HEAD reflog, and nothing else. Objects, branches, tags, configuration and hooks all live in the one common directory, so a commit made in one working tree is on the branch everywhere the moment it is made. The one thing the main worktree does not inherit is the other worktree's HEAD: that is what makes them separate.
 ```
 
 ```quiz
@@ -555,5 +555,5 @@ options:
   - text: "It is still there, but detached from its commits"
   - text: "It survives only if the worktree was locked"
 explain: |
-  Prune removes an administrative directory whose `gitdir` file points nowhere — a pointer to a directory, not any history. The branch is an ordinary ref in the shared repository and the commits are ordinary objects, so both outlive the working tree they were made in. What is lost is that worktree's HEAD, index and HEAD reflog, which is why `git worktree remove` — which checks for uncommitted changes first — is the better way to finish with one.
+  Prune removes an administrative directory whose `gitdir` file points nowhere: a pointer to a directory, not any history. The branch is an ordinary ref in the shared repository and the commits are ordinary objects, so both outlive the working tree they were made in. What is lost is that worktree's HEAD, index and HEAD reflog, which is why `git worktree remove` (which checks for uncommitted changes first) is the better way to finish with one.
 ```

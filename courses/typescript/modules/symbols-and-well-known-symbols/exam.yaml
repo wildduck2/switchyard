@@ -3,7 +3,7 @@ title: "Exam: [[symbols-and-well-known-symbols]]"
 intro: |
   Six lessons on the seventh primitive and the hooks it unlocks. Creating
   symbols with the `Symbol()` factory, where every call makes a unique value
-  and the description is a debugging label, not identity — so two symbols with
+  and the description is a debugging label, not identity, so two symbols with
   the same description are never equal, while `Symbol.for` returns one shared
   symbol from a process-wide registry and `Symbol.keyFor` recovers its key.
   Symbols as property keys, unique and therefore collision-proof, and invisible
@@ -11,15 +11,15 @@ intro: |
   `getOwnPropertySymbols` still reveals them. The `unique symbol` type, the type of one
   `const`-bound symbol, which must be `const` (`TS1332`) and `static readonly`
   on a class (`TS1331`), referred to elsewhere with `typeof`. The well-known
-  symbols the runtime reads off your objects — `Symbol.iterator` for `for...of`,
+  symbols the runtime reads off your objects: `Symbol.iterator` for `for...of`,
   `Symbol.asyncIterator` for `for await`, `Symbol.hasInstance` for `instanceof`.
   `Symbol.toPrimitive`, the one method that governs every coercion through a
   `number`/`string`/`default` hint, and `Symbol.toStringTag`, which sets the
   `[object Tag]` label. And `Proxy`, which traps the fundamental operations,
   paired with `Reflect`, whose same-named methods perform them.
 
-  The questions ask you to predict symbol equality, read error codes —
-  `TS1331`, `TS1332`, `TS2345`, `TS2358` — and name which well-known symbol
+  The questions ask you to predict symbol equality, read error codes,
+  `TS1331`, `TS1332`, `TS2345`, `TS2358`, and name which well-known symbol
   governs which built-in operation. The practical gives you a sandbox: build a
   class that is both iterable and coercible, and run it.
 passPercent: 80
@@ -29,10 +29,10 @@ questions:
   - id: e-sym-unique
     question: "What does `Symbol(\"id\") === Symbol(\"id\")` evaluate to?"
     options:
-      - text: "`false` — each `Symbol()` call produces a unique value"
+      - text: "`false`: each `Symbol()` call produces a unique value"
         correct: true
-      - "`true` — equal descriptions make equal symbols"
-      - "`true` — the second call is cached"
+      - "`true`: equal descriptions make equal symbols"
+      - "`true`: the second call is cached"
       - "It throws"
     explain: "Every `Symbol()` call returns a fresh, unique symbol. The description `\"id\"` is a label only, so two symbols that share it are still distinct and compare unequal."
   - id: e-sym-typeof
@@ -47,7 +47,7 @@ questions:
   - id: e-sym-description
     question: "What is `Symbol().description`?"
     options:
-      - text: "`undefined` — a symbol made with no description has none"
+      - text: "`undefined`: a symbol made with no description has none"
         correct: true
       - "An empty string `\"\"`"
       - "`\"Symbol()\"`"
@@ -56,25 +56,25 @@ questions:
   - id: e-sym-for-equal
     question: "When does `Symbol.for(\"k\") === Symbol.for(\"k\")` hold?"
     options:
-      - text: "Always — both return the one registry symbol for the key `\"k\"`"
+      - text: "Always: both return the one registry symbol for the key `\"k\"`"
         correct: true
-      - "Never — each call makes a new symbol"
+      - "Never: each call makes a new symbol"
       - "Only inside the same module"
       - "Only after calling `Symbol.keyFor`"
     explain: "`Symbol.for` looks the key up in a process-global registry and returns the same symbol every time. Plain `Symbol(\"k\")`, by contrast, always makes a fresh symbol."
   - id: e-sym-keyfor-local
     question: "What does `Symbol.keyFor(Symbol(\"k\"))` return?"
     options:
-      - text: "`undefined` — a plain `Symbol()` is not in the registry"
+      - text: "`undefined`: a plain `Symbol()` is not in the registry"
         correct: true
-      - "`\"k\"` — the description is the key"
+      - "`\"k\"`: the description is the key"
       - "A new registry entry"
       - "An empty string"
     explain: "`Symbol.keyFor` returns a key only for a symbol that was registered with `Symbol.for`. A symbol made with the plain factory, even with a matching description, is not in the registry, so the result is `undefined`."
   - id: e-sym-no-new
     question: "What happens with `new Symbol(\"x\")` in TypeScript?"
     options:
-      - text: "`TS7009` — `Symbol` lacks a construct signature (and it throws at runtime)"
+      - text: "`TS7009`: `Symbol` lacks a construct signature (and it throws at runtime)"
         correct: true
       - "It makes a symbol wrapper object"
       - "It is the same as `Symbol(\"x\")`"
@@ -92,7 +92,7 @@ questions:
   - id: e-sym-key-json
     question: "What does `JSON.stringify({ name: \"Ada\", [Symbol(\"id\")]: 42 })` produce?"
     options:
-      - text: "`{\"name\":\"Ada\"}` — the symbol key is dropped"
+      - text: "`{\"name\":\"Ada\"}`: the symbol key is dropped"
         correct: true
       - "`{\"name\":\"Ada\",\"id\":42}`"
       - "`{\"name\":\"Ada\",\"Symbol(id)\":42}`"
@@ -110,11 +110,11 @@ questions:
   - id: e-sym-privacy
     question: "Are symbol-keyed properties truly private?"
     options:
-      - text: "No — they are hidden from ordinary iteration but revealed by `Object.getOwnPropertySymbols` and `Reflect.ownKeys`"
+      - text: "No: they are hidden from ordinary iteration but revealed by `Object.getOwnPropertySymbols` and `Reflect.ownKeys`"
         correct: true
-      - "Yes — nothing can read them"
-      - "Yes — only the declaring module can see them"
-      - "No — they appear in `Object.keys`"
+      - "Yes: nothing can read them"
+      - "Yes: only the declaring module can see them"
+      - "No: they appear in `Object.keys`"
     explain: "Symbol keys are invisible to string-based walks but not secret. `Object.getOwnPropertySymbols` and `Reflect.ownKeys` still list them. Real privacy needs a `#private` field or a `WeakMap`."
   - id: e-sym-unique-const
     question: "Why must a `unique symbol` binding be `const`?"
@@ -128,10 +128,10 @@ questions:
   - id: e-sym-1332
     question: "What error does `let s: unique symbol = Symbol()` produce?"
     options:
-      - text: "`TS1332` — a `unique symbol` variable must be `const`"
+      - text: "`TS1332`: a `unique symbol` variable must be `const`"
         correct: true
-      - "`TS1331` — must be static and readonly"
-      - "`TS2345` — argument mismatch"
+      - "`TS1331`: must be static and readonly"
+      - "`TS2345`: argument mismatch"
       - "No error"
     explain: "A `unique symbol` binding must be `const`. Using `let` reports `TS1332`."
   - id: e-sym-1331
@@ -155,9 +155,9 @@ questions:
   - id: e-sym-unique-reject
     question: "A function parameter typed `typeof tag` is called with a plain `Symbol()`. What happens?"
     options:
-      - text: "`TS2345` — `symbol` is not assignable to the specific `unique symbol`"
+      - text: "`TS2345`: `symbol` is not assignable to the specific `unique symbol`"
         correct: true
-      - "It is accepted — all symbols are interchangeable"
+      - "It is accepted: all symbols are interchangeable"
       - "`TS1332`"
       - "A runtime error"
     explain: "A plain `Symbol()` is typed `symbol`, the wide type, which is not assignable to the narrow `unique symbol` the parameter demands. A rejected argument is `TS2345`."
@@ -169,7 +169,7 @@ questions:
       - "Extending `Array`"
       - "A numeric `length` property"
       - "A method named `next`"
-    explain: "`for...of`, spread and destructuring look up `Symbol.iterator` on the value and call it. Any object with that method is iterable — array membership or a `length` property is irrelevant."
+    explain: "`for...of`, spread and destructuring look up `Symbol.iterator` on the value and call it. Any object with that method is iterable. Array membership or a `length` property is irrelevant."
   - id: e-sym-asynciterator
     question: "Which well-known symbol does `for await...of` read?"
     options:
@@ -191,7 +191,7 @@ questions:
   - id: e-sym-2358
     question: "Why does `4 instanceof EvenNumber` give `TS2358` even when `EvenNumber` defines `[Symbol.hasInstance]`?"
     options:
-      - text: "TypeScript requires the left side of `instanceof` to be `any`, an object type, or a type parameter — not a bare primitive"
+      - text: "TypeScript requires the left side of `instanceof` to be `any`, an object type, or a type parameter, not a bare primitive"
         correct: true
       - "`Symbol.hasInstance` must be an instance method"
       - "`4` is not an even number"
@@ -214,7 +214,7 @@ questions:
       - "The unary `+` only"
       - "Template strings only"
       - "`Number(obj)` only"
-    explain: "The `\"default\"` hint is used where the operation could mean either numeric or string work — chiefly the binary `+` and loose equality. `Number(obj)` and unary `+` pass `\"number\"`; template strings and `String(obj)` pass `\"string\"`."
+    explain: "The `\"default\"` hint is used where the operation could mean either numeric or string work, chiefly the binary `+` and loose equality. `Number(obj)` and unary `+` pass `\"number\"`; template strings and `String(obj)` pass `\"string\"`."
   - id: e-sym-tostringtag
     question: "What does `[Symbol.toStringTag]` control?"
     options:
@@ -232,11 +232,11 @@ questions:
       - "It blocks the assignment"
       - "It is required syntax"
       - "It stringifies the value"
-    explain: "`Reflect.set` does the actual write — honouring the prototype chain and receiver — and returns a success boolean, exactly the contract a `set` trap owes. Forwarding to it is how a trap does the default thing after guarding."
+    explain: "`Reflect.set` does the actual write, honouring the prototype chain and receiver, and returns a success boolean, exactly the contract a `set` trap owes. Forwarding to it is how a trap does the default thing after guarding."
   - id: e-sym-reflect-has
     question: "What is `Reflect.has(obj, \"k\")` equivalent to?"
     options:
-      - text: "`\"k\" in obj` — membership as a function call"
+      - text: "`\"k\" in obj`: membership as a function call"
         correct: true
       - "`obj.k === undefined`"
       - "`Object.keys(obj).includes(\"k\")`"
@@ -250,13 +250,13 @@ questions:
       - "When guarding one known property"
       - "When the object must serialize to JSON"
       - "When the object must be iterable"
-    explain: "A proxy earns its cost when the interception is generic — logging every access, validating any write, lazy-loading unknown keys. For one known property a getter/setter is simpler."
+    explain: "A proxy earns its cost when the interception is generic (logging every access, validating any write, lazy-loading unknown keys). For one known property a getter/setter is simpler."
 practical:
   intro: |
     Starting resets the sandbox and empties `~/lab`, so the task builds its
     file from nothing. You will write one class that hooks two well-known
-    symbols at once — `Symbol.iterator` so it works with `for...of`, and
-    `Symbol.toPrimitive` so it coerces to a count or a joined string — prove it
+    symbols at once: `Symbol.iterator` so it works with `for...of`, and
+    `Symbol.toPrimitive` so it coerces to a count or a joined string. Prove it
     type-checks under strict, and run it.
   tasks:
     - id: p-sym-iterable-coercible
@@ -291,7 +291,7 @@ practical:
       setup: |
         mkdir -p /home/learner/lab/exam-symbols
       hints:
-        - 'Assign the field explicitly with `this.items = items` — no parameter property, since `node` strip-mode rejects those.'
+        - 'Assign the field explicitly with `this.items = items`. No parameter property, since `node` strip-mode rejects those.'
         - 'The generator method `*[Symbol.iterator]()` yields each item in a `for...of` over `this.items`.'
         - 'Branch the `toPrimitive` method on `hint === "number"`; return the joined string otherwise.'
       checks:

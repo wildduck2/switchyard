@@ -80,9 +80,9 @@ $ act push -W .github/workflows/cond.yml --pull=false --verbose 2>&1 | grep -E "
 
 `cond.yml` is eight steps and a deliberate failure in the middle. Three steps state no condition at all, four state one, and the listing shows which is which before anything runs.
 
-Then the run, printed at step boundaries so that every step which executed is visible by name. Five of the eight ran. The failing step reports a failure and the job keeps going — but only into the steps whose condition still holds. `only on failure` runs. `whatever happened`, which says `always()`, runs. `what each step came to` runs for the same reason and prints the two values that matter: the step that worked was a success and counted as one, the step that failed was a failure and counted as one.
+Then the run, printed at step boundaries so that every step which executed is visible by name. Five of the eight ran. The failing step reports a failure and the job keeps going, but only into the steps whose condition still holds. `only on failure` runs. `whatever happened`, which says `always()`, runs. `what each step came to` runs for the same reason and prints the two values that matter: the step that worked was a success and counted as one, the step that failed was a failure and counted as one.
 
-The three that did not run are the lesson. `only when cancelled` was never going to run in a job nobody interrupted. `only on success` says so explicitly. And `no condition at all` states nothing — which is not the same as running unconditionally. A step with no condition behaves as though it said `success()`: it runs while nothing in the job has failed, and is skipped once something has. That default is why a workflow does not grind on through twenty steps after the build broke, and it is also why a cleanup step at the end of a job does nothing on the days you need it most unless you write a condition on it.
+The three that did not run are the lesson. `only when cancelled` was never going to run in a job nobody interrupted. `only on success` says so explicitly. And `no condition at all` states nothing, which is not the same as running unconditionally. A step with no condition behaves as though it said `success()`: it runs while nothing in the job has failed, and is skipped once something has. That default is why a workflow does not grind on through twenty steps after the build broke, and it is also why a cleanup step at the end of a job does nothing on the days you need it most unless you write a condition on it.
 
 The run's exit status is 1. A tolerated step would change that, and the next block but one is about how.
 
@@ -109,13 +109,13 @@ $ act push -W extra/jobif.yml --pull=false --verbose 2>&1 | wc -l; act push -W e
 10
 ```
 
-Here is the debugging problem this lesson exists for. `extra/steps.yml` has four steps with four conditions; two of them print a line. There is nothing in the log about the other two. Not a warning, not a skipped marker, nothing — the output simply has fewer lines than the file has steps, and if you did not count you would not know.
+Here is the debugging problem this lesson exists for. `extra/steps.yml` has four steps with four conditions; two of them print a line. There is nothing in the log about the other two. Not a warning, not a skipped marker, nothing: the output simply has fewer lines than the file has steps, and if you did not count you would not know.
 
-`--verbose` is the answer, and it answers precisely: it names each skipped step and the condition it was skipped for, with the condition quoted as written. The flag environment variable comparison is false, the event does not start with the word it was asked about. Note the one for the step with no condition of its own in the previous block: the reason is quoted empty, because the author wrote nothing — the default was applied to an empty string rather than to a condition you could read.
+`--verbose` is the answer, and it answers precisely: it names each skipped step and the condition it was skipped for, with the condition quoted as written. The flag environment variable comparison is false, the event does not start with the word it was asked about. Note the one for the step with no condition of its own in the previous block: the reason is quoted empty, because the author wrote nothing. The default was applied to an empty string rather than to a condition you could read.
 
 Jobs work the same way and are worse, because a whole job going missing is easy to misread as a workflow that finished early. `extra/jobif.yml` has three jobs and only one of them produces any output. Verbose names both skips and both conditions.
 
-The cost is the reason not to leave it on: the same run is nearly two hundred lines of debug output instead of ten. The habit worth having is two runs — the quiet one to see what happened, and a verbose one filtered to the skipping lines when what happened is less than you expected.
+The cost is the reason not to leave it on: the same run is nearly two hundred lines of debug output instead of ten. The habit worth having is two runs: the quiet one to see what happened, and a verbose one filtered to the skipping lines when what happened is less than you expected.
 
 ## A failure that does not count
 
@@ -154,9 +154,9 @@ run exit status 1
 
 `continue-on-error: true` on a step says that its failure is not the job's failure. `extra/soft.yml` has one, and the run shows exactly what that means: the step still fails, with its red marker and its own message, and the job carries on into the next step.
 
-The values are the interesting part. The tolerated step was a `failure` and counted as a `success` — the first is its outcome, what actually happened, and the second its conclusion, what the run made of it. Conditions read conclusions, which is why the `failure()` step at the end of that job never runs: nothing in the job concluded in a failure. And the run's exit status is 0, so a pipeline gate that only looks at the status will call this green. That combination — a red step inside a green run — is correct and surprising, and a reviewer who sees it should be sure the tolerance was intended rather than copied.
+The values are the interesting part. The tolerated step was a `failure` and counted as a `success`: the first is its outcome, what actually happened, and the second its conclusion, what the run made of it. Conditions read conclusions, which is why the `failure()` step at the end of that job never runs: nothing in the job concluded in a failure. And the run's exit status is 0, so a pipeline gate that only looks at the status will call this green. That combination (a red step inside a green run) is correct and surprising, and a reviewer who sees it should be sure the tolerance was intended rather than copied.
 
-The job-level form of the same field is the one thing in this lesson the local runner gets wrong. `extra/jobsoft.yml` marks a whole job as tolerated, and locally the job fails, the run fails with it, and the job behind it never runs. The hosted service treats that field as a statement that this job's failure must not fail the workflow run; the local runner does not implement it. So the shape to avoid in a fixture is a job-level tolerance you intend to rely on, because the two runners will not agree about the run you just went green on — and the lesson's last two blocks are the pattern for anything in that category.
+The job-level form of the same field is the one thing in this lesson the local runner gets wrong. `extra/jobsoft.yml` marks a whole job as tolerated, and locally the job fails, the run fails with it, and the job behind it never runs. The hosted service treats that field as a statement that this job's failure must not fail the workflow run; the local runner does not implement it. So the shape to avoid in a fixture is a job-level tolerance you intend to rely on, because the two runners will not agree about the run you just went green on, and the lesson's last two blocks are the pattern for anything in that category.
 
 ## Collecting results from jobs that did not run
 
@@ -179,7 +179,7 @@ run exit status 1
 
 The build fails. The deploy is skipped and says nothing about it, which by now should be unsurprising. The report job runs anyway, because it says `always()`, and prints what each of its dependencies came to: the build came to `failure` and the deploy came to `skipped`. Those are two of the four values a job result can take, the others being `success` and `cancelled`, and a reporting job that treats anything other than `success` as a failure will tell you the deploy broke when in truth it never started.
 
-Two details are worth keeping. A job that needs another and states no condition inherits the strict default — the dependency must have succeeded — so `always()` on the reporting job is not decoration, it is the only reason it runs at all. And the run still exits 1: a reporting job that succeeds does not rescue the run, which is what you want from a gate in [[ci-fundamentals]] and the reason this pattern is safe to adopt.
+Two details are worth keeping. A job that needs another and states no condition inherits the strict default (the dependency must have succeeded), so `always()` on the reporting job is not decoration, it is the only reason it runs at all. And the run still exits 1: a reporting job that succeeds does not rescue the run, which is what you want from a gate in [[ci-fundamentals]] and the reason this pattern is safe to adopt.
 
 ## Interrupting a run on purpose
 
@@ -212,11 +212,11 @@ $ sh ../tools/sweep.sh
 act containers left: 0
 ```
 
-Cancellation sounds like something only the hosted service can do, and it is not. The lesson starts the long workflow in the background, waits for the line that says the step is under way, and then sends it an interrupt — the same signal a terminal sends.
+Cancellation sounds like something only the hosted service can do, and it is not. The lesson starts the long workflow in the background, waits for the line that says the step is under way, and then sends it an interrupt, the same signal a terminal sends.
 
 The runner handles it as a cancellation rather than a crash. It says it is reevaluating the conditions because of the cancellation, the running step fails after about a second of its sixty-second sleep with the message that it has been cancelled by a signal, and then the two steps that are still eligible run: the one that says `cancelled()`, which has had nothing to do in any other run in this lesson, and the one that says `always()`. That is the mechanism you need in order to trust a cleanup step on a cancelled run, and it is testable here.
 
-Afterwards the sweep finds nothing to remove: an interrupt leaves the runner enough time to take its own containers down. The thing that does not clean up is the kill that allows no handler, which the previous lesson demonstrated — so when you want to test what a cancellation does, interrupt; when you want to test what wreckage looks like, kill.
+Afterwards the sweep finds nothing to remove: an interrupt leaves the runner enough time to take its own containers down. The thing that does not clean up is the kill that allows no handler, which the previous lesson demonstrated. So when you want to test what a cancellation does, interrupt; when you want to test what wreckage looks like, kill.
 
 ## A step that outstays its limit
 
@@ -239,11 +239,11 @@ $ s=$SECONDS; act push -W extra/slow.yml --pull=false 2>/dev/null | grep -E "^\[
 seconds taken 60
 ```
 
-`timeout-minutes` on a step is a limit the runner enforces, and the local runner enforces it too. `extra/slow.yml` gives a step one minute and a seventy-five second sleep, and the step is killed on the minute: the duration in the log reads a minute and a few thousandths of a second, the step is marked as a failure, and the step that says `always()` runs after it. The wall clock agrees — sixty seconds for the whole run.
+`timeout-minutes` on a step is a limit the runner enforces, and the local runner enforces it too. `extra/slow.yml` gives a step one minute and a seventy-five second sleep, and the step is killed on the minute: the duration in the log reads a minute and a few thousandths of a second, the step is marked as a failure, and the step that says `always()` runs after it. The wall clock agrees: sixty seconds for the whole run.
 
 The granularity is the catch. The field is minutes, and the smallest useful value is 1, so a timeout is a long way from a tight bound and is the wrong tool for asserting that something is fast. What it is for is the hung job: a test that waits on a port that will never open, a deploy waiting on a lock, a step that reads from a terminal nobody is typing at. Without a limit those jobs sit there until the platform's own ceiling ends them, which on the hosted service is hours. With one, the pipeline fails in a minute and the cleanup steps run.
 
-A job-level `timeout-minutes` exists as well and bounds the whole job; the same reasoning applies, with a number that has to accommodate the slowest honest run. Setting it from the fastest one produces a pipeline that fails on a busy morning, which teaches everyone to re-run it until it passes — and a flake nobody trusts is worse than no limit at all.
+A job-level `timeout-minutes` exists as well and bounds the whole job; the same reasoning applies, with a number that has to accommodate the slowest honest run. Setting it from the fastest one produces a pipeline that fails on a busy morning, which teaches everyone to re-run it until it passes, and a flake nobody trusts is worse than no limit at all.
 
 ## A condition the runner refuses and the linter explains
 
@@ -266,11 +266,11 @@ Error: workflow is not valid. 'badif.yml': Line: 8 Column 5: Failed to match job
 
 Conditions are expressions, and expressions have names in them that can be wrong. `extra/badif.yml` gets three of them wrong at once, and the linter reports all three.
 
-The first is in the concurrency group: a property that does not exist on the `github` context. The error is the longest in this course and the lesson truncates it, because its body is the entire type of that context, every property it has with every type — which is unreadable as an error message and genuinely useful as a reference.
+The first is in the concurrency group: a property that does not exist on the `github` context. The error is the longest in this course and the lesson truncates it, because its body is the entire type of that context, every property it has with every type, which is unreadable as an error message and genuinely useful as a reference.
 
 The second is a misspelled function, and the error lists all thirteen functions that exist. Worth reading once: the comparison helpers, the three status functions and the one nobody remembers, `cancelled()`, plus the conversion pair for JSON and the hashing function used for cache keys.
 
-The third is a reference to a step id that no step has. Note the detail in the message — the steps context is reported as having no properties at all, because no step in that job declared an id, and a step without an id never appears in that context. A condition reading a step that forgot its id is a condition that silently reads nothing.
+The third is a reference to a step id that no step has. Note the detail in the message: the steps context is reported as having no properties at all, because no step in that job declared an id, and a step without an id never appears in that context. A condition reading a step that forgot its id is a condition that silently reads nothing.
 
 The runner, by contrast, refuses the whole file. Its error names the unknown function call and then unwinds through every rule it tried to match, which is a parser's answer rather than a reviewer's. The lesson prints the first line of it and stops. The division of labour is the one this module has settled into: run what runs, and lint what cannot be.
 
@@ -298,7 +298,7 @@ Two workflows here declare `concurrency`, and they declare the two shapes worth 
 
 Run either one locally and nothing about that is honoured. The job runs, the output is one line, and there is no second run to be queued behind or cancelled by because there is no service keeping a list. Searching a verbose run for the word finds exactly one line, and it is about the runner's own job parallelism rather than anything in the file. The linter is content as well: both blocks are valid, and validity is all it was asked about.
 
-So `concurrency` is the clearest case in this course of a rule that cannot be tested where it is written. It is also the one whose failure is expensive — two deployments at once, or a cancelled release that left half its work done — which makes writing it down and reasoning about it the whole of the available defence.
+So `concurrency` is the clearest case in this course of a rule that cannot be tested where it is written. It is also the one whose failure is expensive (two deployments at once, or a cancelled release that left half its work done), which makes writing it down and reasoning about it the whole of the available defence.
 
 ## A state machine instead of a second machine
 
@@ -354,9 +354,9 @@ cancelled: 0
 
 `tools/conc.py` is that defence. It reads a workflow's group template and its cancellation setting, replays a scenario of pushes and finishes, and prints what the hosted service would have done. The rules it implements are the documented ones and there are only three: one run per group at a time, a new run with cancellation in progress cancels the one in progress, and without it the new run waits while any run that was already waiting in that group is cancelled, because only the newest pending run is kept.
 
-The scenario is three pushes to one branch. Under the integration workflow each push cancels the one before it: two runs cancelled, one finished, which is the behaviour you want for tests and the reason a busy branch does not accumulate a queue of stale runs. Under the deployment workflow the same three pushes produce something quite different — the first run keeps going, the second waits, the third takes the waiting one's place and the second is cancelled. One cancellation, and a run still waiting at the end.
+The scenario is three pushes to one branch. Under the integration workflow each push cancels the one before it: two runs cancelled, one finished, which is the behaviour you want for tests and the reason a busy branch does not accumulate a queue of stale runs. Under the deployment workflow the same three pushes produce something quite different: the first run keeps going, the second waits, the third takes the waiting one's place and the second is cancelled. One cancellation, and a run still waiting at the end.
 
-That middle case is the one people get wrong. Turning cancellation off does not mean nothing is cancelled; it means the run in progress is protected and the queue is not. The second scenario shows what happens when the first run finishes: the waiting run starts. And the third shows the group template doing its real job — three pushes to three branches share nothing, so all three run at once. A group that leaves the ref out would have serialised them, which is sometimes what you want for a deployment and never what you want for tests.
+That middle case is the one people get wrong. Turning cancellation off does not mean nothing is cancelled; it means the run in progress is protected and the queue is not. The second scenario shows what happens when the first run finishes: the waiting run starts. And the third shows the group template doing its real job: three pushes to three branches share nothing, so all three run at once. A group that leaves the ref out would have serialised them, which is sometimes what you want for a deployment and never what you want for tests.
 
 ## Pinning what cannot be run
 
@@ -391,7 +391,7 @@ The table is the same device this module has used for three lessons, with one mo
 
 Then the change that matters. Turning cancellation on for the deployment workflow is a one-word edit, it is valid, no linter objects, and it cannot be caught by running anything. The suite catches it twice over: both scenarios where the deployment queued now cancel a run that used to be protected, each is named with what was wanted and what was got, and the exit status is 1. Restoring the file restores the agreement.
 
-That is this module's whole method, in its last lesson. Run everything that can be run — events, matrices, services, conditions, cancellation, timeouts. Lint everything that is a question about the file. And for the few rules that are neither, write down what the hosted service should do, build the smallest thing that answers the same question locally, and pin it with a table that fails when somebody changes their mind without saying so.
+That is this module's whole method, in its last lesson. Run everything that can be run: events, matrices, services, conditions, cancellation, timeouts. Lint everything that is a question about the file. And for the few rules that are neither, write down what the hosted service should do, build the smallest thing that answers the same question locally, and pin it with a table that fails when somebody changes their mind without saying so.
 
 [[testing-in-pipelines]] takes this from habit to requirement: the record of a local run becomes something a push has to produce before a shared branch will accept it, with the integration services of the previous lesson doing real work behind it. [[delivery]] is where the conditions in this lesson decide whether something is published, and where a cancelled run that left half its work done stops being an exercise.
 ```task
@@ -624,7 +624,7 @@ options:
   - text: "A step with no condition is skipped whenever any step in the job has a condition"
   - text: "The step was not skipped; its output went to the failed step's section of the log"
 explain: |
-  Writing nothing is writing `success()`. That is the default every step is given, and it is the reason the ordinary case works at all: the steps after a broken one stop by themselves, with nothing stated anywhere. The log shows the default and the explicit form behaving identically — the step that says `success()` and the step that says nothing both produce no output once a step has failed — and the verbose run quotes the condition it tested for each, an empty string for the one that stated nothing. Answer **b** is what the run looks like until you add a step that says otherwise: the same run has a `failure()` step and two `always()` steps after the failure, and all three run. The default is a condition like any other, not a rule about position.
+  Writing nothing is writing `success()`. That is the default every step is given, and it is the reason the ordinary case works at all: the steps after a broken one stop by themselves, with nothing stated anywhere. The log shows the default and the explicit form behaving identically (the step that says `success()` and the step that says nothing both produce no output once a step has failed) and the verbose run quotes the condition it tested for each, an empty string for the one that stated nothing. Answer **b** is what the run looks like until you add a step that says otherwise: the same run has a `failure()` step and two `always()` steps after the failure, and all three run. The default is a condition like any other, not a rule about position.
 ```
 ```quiz
 id: conditions-outcome-and-conclusion
@@ -636,7 +636,7 @@ options:
   - text: "Both values are a failure, and only the run's exit status is changed"
   - text: "The outcome is a failure, what it counted as is a success, and the `failure()` step runs because something did fail"
 explain: |
-  Two values, two questions. The outcome is what the step's script did, and that stays a failure forever — it is how a report can say a step failed even though nobody minded. What it counted as is what the job was told, and the setting makes that a success. Everything downstream reads the second value: the job stays unbroken, so the steps with no condition keep running, `failure()` is never satisfied, and the run exits zero. Answer **b** loses the only thing worth keeping, because a setting that erased the outcome would make a tolerated failure indistinguishable from a step that worked. Answer **d** is the mistake to watch for in a real pipeline: a tolerated failure cannot trigger a failure handler, so a step that is meant to collect diagnostics has to be reached some other way, usually with `always()` and a test on the outcome itself.
+  Two values, two questions. The outcome is what the step's script did, and that stays a failure forever: it is how a report can say a step failed even though nobody minded. What it counted as is what the job was told, and the setting makes that a success. Everything downstream reads the second value: the job stays unbroken, so the steps with no condition keep running, `failure()` is never satisfied, and the run exits zero. Answer **b** loses the only thing worth keeping, because a setting that erased the outcome would make a tolerated failure indistinguishable from a step that worked. Answer **d** is the mistake to watch for in a real pipeline: a tolerated failure cannot trigger a failure handler, so a step that is meant to collect diagnostics has to be reached some other way, usually with `always()` and a test on the outcome itself.
 ```
 ```quiz
 id: conditions-results-of-jobs-that-did-not-run
@@ -648,7 +648,7 @@ options:
   - text: "The report is skipped too, because one of the jobs it needs never produced a result"
   - text: "The report runs and the run exits zero, because the last job in the graph finished cleanly"
 explain: |
-  A result is one of four words, and skipped is one of them. The deployment was never attempted, so its result is skipped rather than a failure, and distinguishing the two is the whole reason a reporting job is worth writing: one says the step ran and was wrong, the other says the graph stopped before it got there. The condition on the report is what lets it run at all — without it the report inherits the default and is skipped along with everything else behind a failure. What the report cannot do is change the verdict: a run's status comes from its jobs, the build failed, and the run exits non-zero however cleanly the report finishes. Answer **d** is the one that costs money in practice, because a reporting job that appears green at the end of the list invites the belief that the run passed.
+  A result is one of four words, and skipped is one of them. The deployment was never attempted, so its result is skipped rather than a failure, and distinguishing the two is the whole reason a reporting job is worth writing: one says the step ran and was wrong, the other says the graph stopped before it got there. The condition on the report is what lets it run at all: without it the report inherits the default and is skipped along with everything else behind a failure. What the report cannot do is change the verdict: a run's status comes from its jobs, the build failed, and the run exits non-zero however cleanly the report finishes. Answer **d** is the one that costs money in practice, because a reporting job that appears green at the end of the list invites the belief that the run passed.
 ```
 ```quiz
 id: conditions-concurrency-is-not-local
@@ -660,5 +660,5 @@ options:
   - text: "The setting works, since both runs completed without an error"
   - text: "The setting applies only to runs started by an event, which a local run is not"
 explain: |
-  Concurrency is bookkeeping the service does before a run starts, and a local runner starts whatever it is handed. Searching a verbose run for the word finds exactly one line, and it is the runner reporting how many jobs it will work on at once — a different meaning of the same word, and a trap if you are grepping for reassurance. The linter accepts the block without checking it, because the syntax is all there is to check. So this is the one part of a workflow where a green local run says nothing at all, and the honest substitute is to write the rules down and test the writing: a state machine that replays pushes and finishes against the group template, plus a table of scenarios and the number of cancellations each should produce. Then changing `cancel-in-progress` is a visible change — the table disagrees, by name and by count — instead of a line nobody can run.
+  Concurrency is bookkeeping the service does before a run starts, and a local runner starts whatever it is handed. Searching a verbose run for the word finds exactly one line, and it is the runner reporting how many jobs it will work on at once, a different meaning of the same word, and a trap if you are grepping for reassurance. The linter accepts the block without checking it, because the syntax is all there is to check. So this is the one part of a workflow where a green local run says nothing at all, and the honest substitute is to write the rules down and test the writing: a state machine that replays pushes and finishes against the group template, plus a table of scenarios and the number of cancellations each should produce. Then changing `cancel-in-progress` is a visible change (the table disagrees, by name and by count) instead of a line nobody can run.
 ```

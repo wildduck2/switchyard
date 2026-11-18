@@ -32,7 +32,7 @@ resources:
 
 ## A reference to nothing
 
-The Book: "In languages with pointers, it’s easy to erroneously create a *dangling pointer*—a pointer that references a location in memory that may have been given to someone else—by freeing some memory while preserving a pointer to that memory." The program may read the freed memory, or the memory may already hold something else, or the allocator's own bookkeeping. Rust promises the opposite: "If you have a reference to some data, the compiler will ensure that the data will not go out of scope before the reference to the data does."
+The Book: "In languages with pointers, it’s easy to erroneously create a *dangling pointer*, a pointer that references a location in memory that may have been given to someone else, by freeing some memory while preserving a pointer to that memory." The program may read the freed memory, or the memory may already hold something else, or the allocator's own bookkeeping. Rust promises the opposite: "If you have a reference to some data, the compiler will ensure that the data will not go out of scope before the reference to the data does."
 
 This lesson tries three ways to break that promise. Each is refused, with its own error code, and each has the same kind of fix.
 
@@ -406,7 +406,7 @@ explain: "`'static` means valid until the program ends. Literals are; values mad
 id: temporary-lifetime-extension
 question: "`let label = format!(\"item-{id}\").as_str();` is E0716, and `let label = &format!(\"item-{id}\");` compiles. Why?"
 options:
-  - text: "A `&` directly on a temporary in a `let` extends it to the end of the block — temporary lifetime extension — and a method call on the temporary does not qualify"
+  - text: "A `&` directly on a temporary in a `let` extends it to the end of the block, temporary lifetime extension, and a method call on the temporary does not qualify"
     correct: true
   - text: "`as_str` returns a reference and `&` returns a value, so nothing is borrowed in the second form"
     correct: false

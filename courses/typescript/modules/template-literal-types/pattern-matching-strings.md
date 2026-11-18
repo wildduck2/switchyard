@@ -1,12 +1,12 @@
 ---
 id: pattern-matching-strings
 title: "Pattern-matching strings"
-summary: "A template literal type can do more than build a string — with `infer` inside it, it can take one apart. Writing `` S extends `${infer A}-${infer B}` ? [A, B] : [S] `` matches a string type against a pattern and captures the pieces on either side of the delimiter, so `Split<\"2024-11\">` becomes `[\"2024\", \"11\"]`. This lesson uses `infer` inside a template literal to split and to grab a prefix, reads the captured literal types out of the compiler, and shows the matched type describing a real `string.split` result at runtime."
+summary: "A template literal type can do more than build a string: with `infer` inside it, it can take one apart. Writing `` S extends `${infer A}-${infer B}` ? [A, B] : [S] `` matches a string type against a pattern and captures the pieces on either side of the delimiter, so `Split<\"2024-11\">` becomes `[\"2024\", \"11\"]`. This lesson uses `infer` inside a template literal to split and to grab a prefix, reads the captured literal types out of the compiler, and shows the matched type describing a real `string.split` result at runtime."
 minutes: 24
 objectives:
   - "Capture a substring with `infer` inside a template literal pattern"
   - "Split a string type into a head and a tail at a delimiter"
-  - "Read where the match boundary falls — the first delimiter, not the last"
+  - "Read where the match boundary falls (the first delimiter, not the last)"
   - "Return the whole string in the false branch when the pattern does not match"
   - "Use a pattern-matched type to describe a real runtime `split` result"
 sources:
@@ -44,23 +44,23 @@ split.ts(2,34): error TS2322: Type '"x"' is not assignable to type '"2024"'.
 split.ts(2,39): error TS2322: Type '"y"' is not assignable to type '"11"'.
 ```
 
-Two errors, one per tuple slot, and together they read out the result: `Split<"2024-11">` is `["2024", "11"]`. The pattern `` `${infer A}-${infer B}` `` matched `"2024-11"`, bound `A` to `"2024"` and `B` to `"11"`, and the true branch returned them as a tuple. Each captured piece is an exact literal type — the compiler sliced the string at the type level.
+Two errors, one per tuple slot, and together they read out the result: `Split<"2024-11">` is `["2024", "11"]`. The pattern `` `${infer A}-${infer B}` `` matched `"2024-11"`, bound `A` to `"2024"` and `B` to `"11"`, and the true branch returned them as a tuple. Each captured piece is an exact literal type: the compiler sliced the string at the type level.
 
 ```quiz
 id: tlt-infer-captures
 question: "In `` S extends `${infer A}-${infer B}` ? [A, B] : [S] ``, what does `infer A` capture for `S = \"ab-cd\"`?"
 options:
-  - text: "`\"ab\"` — the text before the first dash"
+  - text: "`\"ab\"`: the text before the first dash"
     correct: true
-  - "`\"ab-cd\"` — the whole string"
-  - "`\"cd\"` — the text after the dash"
-  - "`string` — a placeholder cannot capture a literal"
+  - "`\"ab-cd\"`: the whole string"
+  - "`\"cd\"`: the text after the dash"
+  - "`string`: a placeholder cannot capture a literal"
 explain: "`${infer A}` captures whatever fills its slot in the match. With the pattern `` `${A}-${B}` `` against `\"ab-cd\"`, `A` binds to `\"ab\"` and `B` to `\"cd\"`. Both are exact literal types, not the wide `string`."
 ```
 
 ## The match stops at the first delimiter
 
-When a string has more than one delimiter, where does the boundary fall? A capture that is followed by a fixed delimiter matches as *little* as possible — it stops at the **first** delimiter, not the last. Grab just the head and watch:
+When a string has more than one delimiter, where does the boundary fall? A capture that is followed by a fixed delimiter matches as *little* as possible: it stops at the **first** delimiter, not the last. Grab just the head and watch:
 
 ```console runnable
 $ cat > head.ts <<'EOF'
@@ -72,11 +72,11 @@ $ tsc --noEmit head.ts
 head.ts(2,7): error TS2322: Type '1' is not assignable to type '"a"'.
 ```
 
-`FirstPart<"a-b-c">` is `"a"`, not `"a-b"`. The `${infer A}` slot ends at the first dash it can, leaving `${infer _Rest}` to absorb everything after — `"b-c"`, dashes and all. (The leading underscore in `_Rest` is a convention for a capture you do not use, so the reader knows it is intentional.) If you need the part after the *last* delimiter instead, you recurse, feeding `_Rest` back through the same pattern until no delimiter remains — the subject of the recursion lesson later in this module.
+`FirstPart<"a-b-c">` is `"a"`, not `"a-b"`. The `${infer A}` slot ends at the first dash it can, leaving `${infer _Rest}` to absorb everything after (`"b-c"`, dashes and all). (The leading underscore in `_Rest` is a convention for a capture you do not use, so the reader knows it is intentional.) If you need the part after the *last* delimiter instead, you recurse, feeding `_Rest` back through the same pattern until no delimiter remains, which is the subject of the recursion lesson later in this module.
 
 ## The false branch returns the whole string
 
-A conditional always needs a false branch — the result when the pattern does not match. For a splitter, the honest answer is "the string had no delimiter, so return it whole":
+A conditional always needs a false branch: the result when the pattern does not match. For a splitter, the honest answer is "the string had no delimiter, so return it whole":
 
 ```console runnable
 $ cat > nomatch.ts <<'EOF'
@@ -88,11 +88,11 @@ $ tsc --noEmit nomatch.ts
 nomatch.ts(2,30): error TS2322: Type 'number' is not assignable to type '"plain"'.
 ```
 
-`"plain"` has no dash, so the match failed and the false branch returned `[S]` — a one-element tuple holding the original string. The error confirms the single slot wanted `"plain"`. Designing the false branch is half the work: it is both the "no match" answer and, in a recursive splitter, the base case that stops the recursion.
+`"plain"` has no dash, so the match failed and the false branch returned `[S]`, a one-element tuple holding the original string. The error confirms the single slot wanted `"plain"`. Designing the false branch is half the work: it is both the "no match" answer and, in a recursive splitter, the base case that stops the recursion.
 
 ## The matched type describes a real value
 
-A pattern-matched string type is still a real type, so it can annotate a value and run. Here a `Head` type captures the first path segment, and the function's return is typed by it — matching what `string.split("/")[0]` actually produces at runtime:
+A pattern-matched string type is still a real type, so it can annotate a value and run. Here a `Head` type captures the first path segment, and the function's return is typed by it, matching what `string.split("/")[0]` actually produces at runtime:
 
 ```console runnable
 $ cat > segment.ts <<'EOF'
@@ -110,7 +110,7 @@ $ node segment.ts
 users
 ```
 
-The call returns `"users"`, and the compiler typed `seg` as the literal `"users"` — not the wide `string` — because `Head<"users/42/posts">` captured it. Read the derived type back from a declaration file:
+The call returns `"users"`, and the compiler typed `seg` as the literal `"users"`, not the wide `string`, because `Head<"users/42/posts">` captured it. Read the derived type back from a declaration file:
 
 ```console runnable
 $ tsc --declaration --emitDeclarationOnly segment.ts
@@ -121,23 +121,23 @@ declare function firstSegment<S extends string>(path: S): Head<S>;
 declare const seg: "users";
 ```
 
-`declare const seg: "users"` — the type the compiler sliced out of the pattern is the exact string the program prints. The one `as Head<S>` is the honest seam: the compiler cannot see that `split("/")[0]` really is the head it captured, so the assertion bridges the gap, and the pattern guarantees it is the right literal.
+`declare const seg: "users"`: the type the compiler sliced out of the pattern is the exact string the program prints. The one `as Head<S>` is the honest seam: the compiler cannot see that `split("/")[0]` really is the head it captured, so the assertion bridges the gap, and the pattern guarantees it is the right literal.
 
 ```quiz
 id: tlt-first-delim
 question: "For `` S extends `${infer A}.${infer _B}` ? A : S ``, what is `A` when `S = \"a.b.c\"`?"
 options:
-  - text: "`\"a\"` — the capture stops at the first dot"
+  - text: "`\"a\"`: the capture stops at the first dot"
     correct: true
-  - "`\"a.b\"` — the capture stops at the last dot"
-  - "`\"a.b.c\"` — the whole string"
-  - "`\"c\"` — the last segment"
+  - "`\"a.b\"`: the capture stops at the last dot"
+  - "`\"a.b.c\"`: the whole string"
+  - "`\"c\"`: the last segment"
 explain: "A capture followed by a fixed delimiter matches as little as possible, so `A` stops at the first dot and binds `\"a\"`. The remaining `\"b.c\"` falls into `_B`. Reaching the last segment needs recursion."
 ```
 
 ```mistakes
 - **Expecting the capture to stop at the last delimiter.** `${infer A}` followed by a delimiter matches the shortest prefix, stopping at the *first* delimiter. The rest, delimiters and all, goes to the next capture.
-- **Forgetting the false branch.** Every conditional needs both branches. For a splitter, the false branch returns the whole string — and in a recursive version it is the base case.
+- **Forgetting the false branch.** Every conditional needs both branches. For a splitter, the false branch returns the whole string, and in a recursive version it is the base case.
 - **Capturing from a wide `string`.** `Split<string>` cannot pull out literals, because `string` has no fixed text to match. Pattern matching pays off on literal string types.
 - **Assuming the match runs at runtime.** `infer` inside a template is pure compile-time work. To split a value, call `string.split`; the matched type only describes the result.
 ```

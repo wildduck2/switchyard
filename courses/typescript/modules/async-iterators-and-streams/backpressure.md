@@ -1,7 +1,7 @@
 ---
 id: backpressure
 title: "Backpressure and streaming"
-summary: "The reason to stream at all — rather than collect everything into an array and process it at once — is that a stream processes data in bounded memory and lets a slow consumer hold back a fast producer. That holding-back is backpressure. This lesson makes it visible with an async generator whose producer and consumer log interleaved, so you watch the producer wait for the consumer each step, then contrasts pull-based iteration with the push-based web-stream `pipeTo`, which enforces the same discipline through a queue and a high-water mark."
+summary: "The reason to stream at all, rather than collect everything into an array and process it at once, is that a stream processes data in bounded memory and lets a slow consumer hold back a fast producer. That holding-back is backpressure. This lesson makes it visible with an async generator whose producer and consumer log interleaved, so you watch the producer wait for the consumer each step, then contrasts pull-based iteration with the push-based web-stream `pipeTo`, which enforces the same discipline through a queue and a high-water mark."
 minutes: 26
 objectives:
   - "State what backpressure is and why streaming needs it"
@@ -10,7 +10,7 @@ objectives:
   - "Relate pull-based iteration to push-based `pipeTo` and its high-water mark"
   - "Choose streaming over collecting when data is large or unbounded"
 sources:
-  - title: "MDN: Streams API concepts — Backpressure"
+  - title: "MDN: Streams API concepts (Backpressure)"
     url: https://developer.mozilla.org/en-US/docs/Web/API/Streams_API/Concepts#backpressure
   - title: "Node.js: Backpressuring in Streams"
     url: https://nodejs.org/en/learn/modules/backpressuring-in-streams
@@ -20,7 +20,7 @@ resources:
   - title: "MDN: Queuing strategies"
     url: https://developer.mozilla.org/en-US/docs/Web/API/Streams_API/Concepts#internal_queues_and_queuing_strategies
     kind: reference
-    note: "How a web stream measures its buffer against a high-water mark to decide when to apply backpressure — the push-based counterpart of a generator's pull."
+    note: "How a web stream measures its buffer against a high-water mark to decide when to apply backpressure, the push-based counterpart of a generator's pull."
   - title: "Node.js: ReadableStream.pipeTo()"
     url: https://developer.mozilla.org/en-US/docs/Web/API/ReadableStream/pipeTo
     kind: docs
@@ -29,7 +29,7 @@ resources:
 
 ## Why stream instead of collect
 
-Every earlier lesson quietly made one choice: process values **as they arrive**, one at a time, instead of gathering them into an array first. That choice is what streaming *is*, and it buys two things. First, **bounded memory**: a stream holds a few chunks at once, so it processes a ten-gigabyte file, or an endless socket, in a fixed amount of RAM — a `const all = await collect(source)` would try to hold the whole thing and fall over. Second, **backpressure**: when the consumer is slower than the producer, the consumer can make the producer *wait* rather than let an unbounded buffer grow between them.
+Every earlier lesson quietly made one choice: process values **as they arrive**, one at a time, instead of gathering them into an array first. That choice is what streaming *is*, and it buys two things. First, **bounded memory**: a stream holds a few chunks at once, so it processes a ten-gigabyte file, or an endless socket, in a fixed amount of RAM; a `const all = await collect(source)` would try to hold the whole thing and fall over. Second, **backpressure**: when the consumer is slower than the producer, the consumer can make the producer *wait* rather than let an unbounded buffer grow between them.
 
 Backpressure is the feedback signal from a slow consumer back to a fast producer: *stop sending until I catch up.* Without it, a producer that outruns its consumer either exhausts memory buffering the backlog or drops data. With it, the whole pipeline runs at the speed of its slowest stage, in bounded space.
 
@@ -73,7 +73,7 @@ consumed 3
 done
 ```
 
-Read the strict alternation. The loop pulls, so `produce` runs to its first `yield` and logs `produced 1`. The consumer then `await delay(5)` and logs `consumed 1`. Only *then* does the loop pull again, resuming the generator to log `produced 2` — the producer never ran ahead while the consumer was sleeping. `produced 2` cannot appear before `consumed 1`, because the generator is suspended at its `yield` until the loop asks for the next value. That is backpressure in its purest form: a producer that physically cannot outpace its consumer, because it only advances when pulled.
+Read the strict alternation. The loop pulls, so `produce` runs to its first `yield` and logs `produced 1`. The consumer then `await delay(5)` and logs `consumed 1`. Only *then* does the loop pull again, resuming the generator to log `produced 2`: the producer never ran ahead while the consumer was sleeping. `produced 2` cannot appear before `consumed 1`, because the generator is suspended at its `yield` until the loop asks for the next value. That is backpressure in its purest form: a producer that physically cannot outpace its consumer, because it only advances when pulled.
 
 ```quiz
 id: bp-pull
@@ -84,14 +84,14 @@ options:
   - "`console.log` buffers output and flushes it in order at the end"
   - "`delay` makes the producer sleep, not the consumer"
   - "The generator produces all values up front and the loop replays them slowly"
-explain: "A pull-based async generator advances only when its consumer calls `next()` (which `for await` does each turn). It yields `1`, suspends, and does not resume to produce `2` until the consumer's `await delay` completes and the loop pulls again. The producer cannot run ahead — that is pull-based backpressure."
+explain: "A pull-based async generator advances only when its consumer calls `next()` (which `for await` does each turn). It yields `1`, suspends, and does not resume to produce `2` until the consumer's `await delay` completes and the loop pulls again. The producer cannot run ahead: that is pull-based backpressure."
 ```
 
 ## Pull versus push
 
-An async generator is **pull-based**: the consumer drives, and backpressure is free because nothing moves without a pull. Web and Node streams are **push-based**: a source can enqueue chunks eagerly, so they need an explicit buffer and a limit to apply the same discipline. That limit is the **high-water mark** — the amount a stream's internal queue will hold before it signals the source to pause. When you `pipeTo` a readable into a writable, the pipe reads from the source only as fast as the writable accepts, using that queue and high-water mark to hold the source back. The built-in `pipeThrough`/`pipeTo` from the web-streams lesson, and Node's `pipeline`, all honour backpressure for you — which is exactly why you prefer them to a hand-rolled loop that reads everything and pushes as fast as it can.
+An async generator is **pull-based**: the consumer drives, and backpressure is free because nothing moves without a pull. Web and Node streams are **push-based**: a source can enqueue chunks eagerly, so they need an explicit buffer and a limit to apply the same discipline. That limit is the **high-water mark**: the amount a stream's internal queue will hold before it signals the source to pause. When you `pipeTo` a readable into a writable, the pipe reads from the source only as fast as the writable accepts, using that queue and high-water mark to hold the source back. The built-in `pipeThrough`/`pipeTo` from the web-streams lesson, and Node's `pipeline`, all honour backpressure for you, which is exactly why you prefer them to a hand-rolled loop that reads everything and pushes as fast as it can.
 
-The practical rule: when data is large, unbounded, or arrives over time, stream it — iterate with `for await...of`, or pipe it — so memory stays bounded and a slow stage throttles the rest. Collect into an array only when the data is small and bounded and you genuinely need every element at once.
+The practical rule: when data is large, unbounded, or arrives over time, stream it (iterate with `for await...of`, or pipe it) so memory stays bounded and a slow stage throttles the rest. Collect into an array only when the data is small and bounded and you genuinely need every element at once.
 
 ```quiz
 id: bp-pull-push
@@ -106,8 +106,8 @@ explain: "Pull-based generators get backpressure for free: the producer runs onl
 ```
 
 ```mistakes
-- **Collecting an unbounded stream into an array.** `const all = []; for await (const x of source) all.push(x)` defeats the point of streaming — it buffers the whole sequence in memory and never ends for an endless source. Process each value in the loop instead.
-- **Thinking a `for await` loop can overflow memory.** It cannot, on its own — a pull-based loop holds one value at a time and the producer waits for each pull. Memory grows only if *you* accumulate into a structure inside the loop.
+- **Collecting an unbounded stream into an array.** `const all = []; for await (const x of source) all.push(x)` defeats the point of streaming: it buffers the whole sequence in memory and never ends for an endless source. Process each value in the loop instead.
+- **Thinking a `for await` loop can overflow memory.** It cannot, on its own: a pull-based loop holds one value at a time and the producer waits for each pull. Memory grows only if *you* accumulate into a structure inside the loop.
 - **Hand-rolling a read-everything-then-push loop over a stream.** It discards backpressure: a fast source floods a slow sink. Use `pipeThrough`/`pipeTo` or `pipeline`, which throttle the source to the sink's pace.
 - **Assuming push-based always means eager.** A properly wired push stream still respects its high-water mark and pauses its source. The danger is bypassing that machinery, not the push model itself.
 ```
@@ -173,7 +173,7 @@ solution: |
 id: bp-stream-not-collect
 title: Sum a stream without collecting it
 goal: |
-  Still in `~/lab/async-iterators-and-streams`, write `sum.ts` with an async generator `numbers()` that yields `1`, `2`, `3`, `4`. Consume it with `for await...of`, keeping a running total in a single accumulator variable — do **not** push the values into an array. Print the total once the loop ends:
+  Still in `~/lab/async-iterators-and-streams`, write `sum.ts` with an async generator `numbers()` that yields `1`, `2`, `3`, `4`. Consume it with `for await...of`, keeping a running total in a single accumulator variable: do **not** push the values into an array. Print the total once the loop ends:
 
   ```
   10

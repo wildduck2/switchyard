@@ -130,7 +130,7 @@ One rule cuts across them: "If there is only a single server in a group, `max_fa
 
 ## Weights
 
-[`weight=`](https://nginx.org/en/docs/http/ngx_http_upstream_module.html#server) "sets the weight of the server, by default, 1." The load balancing guide's example gives one server 3, and says: "every 5 new requests will be distributed across the application instances as the following: 3 requests will be directed to srv1, one request will go to srv2, and another one — to srv3." The same with labapp, in a file that replaces the first:
+[`weight=`](https://nginx.org/en/docs/http/ngx_http_upstream_module.html#server) "sets the weight of the server, by default, 1." The load balancing guide's example gives one server 3, and says: "every 5 new requests will be distributed across the application instances as the following: 3 requests will be directed to srv1, one request will go to srv2, and another one, to srv3." The same with labapp, in a file that replaces the first:
 
 ```sh runnable
 sudo tee /etc/nginx/conf.d/lb.conf > /dev/null <<'EOF'

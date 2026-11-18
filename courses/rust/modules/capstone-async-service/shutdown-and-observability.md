@@ -1,7 +1,7 @@
 ---
 id: shutdown-and-observability
 title: "Shutdown and observability"
-summary: "A server that dies where it stands on ctrl-c, and that says nothing about itself except three lines at start, is a server nobody can operate. This lesson gives `kvd` an orderly stop — a `CancellationToken` through the accept loop and every connection, a drain that waits for the clients still in flight until a grace period runs out, and signal handling for both interrupt and terminate — and replaces every `println!` with `tracing`: a span per connection carrying the client's address, events at the levels an operator would choose, and `RUST_LOG` deciding at run time how much of it to print."
+summary: "A server that dies where it stands on ctrl-c, and that says nothing about itself except three lines at start, is a server nobody can operate. This lesson gives `kvd` an orderly stop (a `CancellationToken` through the accept loop and every connection, a drain that waits for the clients still in flight until a grace period runs out, and signal handling for both interrupt and terminate) and replaces every `println!` with `tracing`: a span per connection carrying the client's address, events at the levels an operator would choose, and `RUST_LOG` deciding at run time how much of it to print."
 minutes: 60
 objectives:
   - "Stop accepting on a cancellation token with `tokio::select!`, and tell the connections still open"
@@ -28,18 +28,18 @@ sources:
 
 ## What an orderly stop is
 
-Press ctrl-c on `kvd` as the last lesson left it and the process dies between one instruction and the next. The log makes that survivable — every change was synced before its answer went out — but the clients are cut off mid-sentence, the connection tasks never finish, and whoever started the server gets exit code 130 as if something had gone wrong.
+Press ctrl-c on `kvd` as the last lesson left it and the process dies between one instruction and the next. The log makes that survivable (every change was synced before its answer went out), but the clients are cut off mid-sentence, the connection tasks never finish, and whoever started the server gets exit code 130 as if something had gone wrong.
 
 An orderly stop is two promises, and they are in that order:
 
 - Stop taking new work. The listener is given up, so a client that connects after the stop started is refused by the operating system rather than accepted into a server that is leaving.
-- Finish the work in hand. The connections still open are told, allowed to finish the request they are in the middle of, and waited for — but not for ever, because a client that has stopped reading would otherwise hold the server open all night. That wait has a deadline, and this lesson's is ten seconds.
+- Finish the work in hand. The connections still open are told, allowed to finish the request they are in the middle of, and waited for, but not for ever, because a client that has stopped reading would otherwise hold the server open all night. That wait has a deadline, and this lesson's is ten seconds.
 
 And then exit 0, because the stop was asked for. A process manager reads the exit code: 0 means it did what it was told, and anything else is a service that failed and may want restarting.
 
-What an orderly stop cannot be is universal. `SIGKILL` is not deliverable to the program — the kernel stops it, there is no handler, no drain and no last line in the log — and a power cut is `SIGKILL` for the whole machine. That is exactly why the last lesson's write-ahead log exists: the orderly stop is for the cases where the server gets a say, and the log is for the ones where it does not.
+What an orderly stop cannot be is universal. `SIGKILL` is not deliverable to the program (the kernel stops it, there is no handler, no drain and no last line in the log), and a power cut is `SIGKILL` for the whole machine. That is exactly why the last lesson's write-ahead log exists: the orderly stop is for the cases where the server gets a say, and the log is for the ones where it does not.
 
-The other half of this lesson is being able to see any of it. Four `println!` lines at start are enough to know the server is up and nothing else: not which client sent what, not why a connection ended, not that a client is being refused every second because the cap is too low. `tracing` replaces those prints with events that have levels and fields, inside spans that say which connection they came from, and `RUST_LOG` decides at run time how much of it is printed — none of which costs anything when the level is off.
+The other half of this lesson is being able to see any of it. Four `println!` lines at start are enough to know the server is up and nothing else: not which client sent what, not why a connection ended, not that a client is being refused every second because the cap is too low. `tracing` replaces those prints with events that have levels and fields, inside spans that say which connection they came from, and `RUST_LOG` decides at run time how much of it is printed, none of which costs anything when the level is off.
 
 ## Three dependencies
 
@@ -169,7 +169,7 @@ tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }
 
 - `tokio -F signal` is one more feature on a crate that is already there, and it brings `signal-hook-registry` with it: the signal handler is installed with `sigaction` and a self-pipe, and the registry is the crate that keeps that bookkeeping. Signals are the most awkward thing in Unix to make safe, and this is one line of manifest.
 - `tracing` is the facade: the macros, the span machinery, and nothing that decides where the output goes. `+ attributes` is on by default, which is the `#[instrument]` attribute used below, and it brings `syn` because an attribute macro is a compiler plugin that parses Rust.
-- `tracing-subscriber` is the implementation: the thing that formats events and decides which ones to keep. `env-filter` is the feature that reads `RUST_LOG`, and it is the expensive one — `matchers`, `regex-automata`, `regex-syntax` and `aho-corasick` are a regular expression engine, because a filter directive is a small language. `nu-ansi-term` is the colour, `tracing-log` catches anything in the graph still using the older `log` crate.
+- `tracing-subscriber` is the implementation: the thing that formats events and decides which ones to keep. `env-filter` is the feature that reads `RUST_LOG`, and it is the expensive one. `matchers`, `regex-automata`, `regex-syntax` and `aho-corasick` are a regular expression engine, because a filter directive is a small language. `nu-ansi-term` is the colour, `tracing-log` catches anything in the graph still using the older `log` crate.
 - 43 packages for the first add, then 5, then 14. That is the honest cost of observability in Rust: a server with tracing has three times the dependencies of one with `println!`. What it buys is a server you can ask questions of in production, and the usual trade is that you pay it once, in the binary, not per request.
 
 ## The token, the select and the drain
@@ -537,21 +537,21 @@ mod tests {
 ```
 
 - `CancellationToken` comes from `tokio-util`, which this project has depended on since lesson 1 for the codec, and it needs no feature flag. It is a shared flag with a future attached: `cancel` sets it, `cancelled()` is a future that finishes when it is set, any number of holders can clone it, and a clone cancelled anywhere is cancelled everywhere.
-- A `watch` channel of booleans would do the same job, and a bare `AtomicBool` would not — the point is not the flag, it is being able to *wait* on it inside a `select!` without polling.
+- A `watch` channel of booleans would do the same job, and a bare `AtomicBool` would not: the point is not the flag, it is being able to *wait* on it inside a `select!` without polling.
 - `Limits` gains `grace`, so the three numbers that decide how this server behaves under pressure are still one `Copy` struct with one `Default`.
-- The accept is now one arm of a `tokio::select!`: either a connection arrives or the token is cancelled, whichever happens first. `select!` polls its branches in a random order and drops the futures of the branches that did not win, which is why cancel safety matters here — and `TcpListener::accept` is documented as cancel safe: a dropped accept loses nothing, because the connection it would have returned is still in the kernel's queue for the next one.
+- The accept is now one arm of a `tokio::select!`: either a connection arrives or the token is cancelled, whichever happens first. `select!` polls its branches in a random order and drops the futures of the branches that did not win, which is why cancel safety matters here, and `TcpListener::accept` is documented as cancel safe: a dropped accept loses nothing, because the connection it would have returned is still in the kernel's queue for the next one.
 - `accepted?` inside the arm is the error path from lesson 2, unchanged: the arm's body is still the body of this function, so `?` returns from `serve`. The other arm's body is `break`, which leaves the loop and falls into the drain.
 - The token is cloned per connection, and the clone is what makes the stop reach the clients. Without it, the loop would stop accepting and then wait for connections that have no idea anything has happened.
 - `drain` is the second promise, and it is the semaphore from the last lesson used backwards. Every connection task holds a permit for exactly as long as it runs, so a drain that takes *every* permit can only succeed once every connection has finished. `acquire_many(all)` is that one line, and it needs no list of tasks, no join set and no counter.
-- `timeout(limits.grace, …)` is the deadline on that wait, and the two arms are the two outcomes an operator wants told apart: every connection finished, or the grace ran out and some were cut off. The second is a `warn!` because it is the case where somebody loses data, and the exit code stays 0 either way — the stop still happened.
-- `u32::try_from(limits.connections)` is the one awkward edge. `acquire_many` counts permits in a `u32` while the cap is a `usize`, and the conversion cannot fail here because the cap comes from a `u16` on the command line — `unwrap_or` is there so the types can say that without a panic. A `Limits` built in code can ask for more connections than a semaphore will hold, and that is the caller's problem: `Semaphore::new` is where it would be refused.
-- The connection's loop gains the same shape at the other end: a `select!` whose first arm is the read with its idle timeout and whose second is the token. A cancelled token gets the client one last line — `ERR the server is shutting down` — and then the connection ends.
+- `timeout(limits.grace, …)` is the deadline on that wait, and the two arms are the two outcomes an operator wants told apart: every connection finished, or the grace ran out and some were cut off. The second is a `warn!` because it is the case where somebody loses data, and the exit code stays 0 either way: the stop still happened.
+- `u32::try_from(limits.connections)` is the one awkward edge. `acquire_many` counts permits in a `u32` while the cap is a `usize`, and the conversion cannot fail here because the cap comes from a `u16` on the command line: `unwrap_or` is there so the types can say that without a panic. A `Limits` built in code can ask for more connections than a semaphore will hold, and that is the caller's problem: `Semaphore::new` is where it would be refused.
+- The connection's loop gains the same shape at the other end: a `select!` whose first arm is the read with its idle timeout and whose second is the token. A cancelled token gets the client one last line (`ERR the server is shutting down`) and then the connection ends.
 - What the select deliberately does not wrap is `service.apply`. A request that has already been read runs to completion, log sync and all, before the loop comes back round to the select, so the stop can interrupt a connection between requests but never in the middle of one. That is the difference between a drain and a kill, and it is one line of placement.
 - Every `println!` and `eprintln!` in this file is now an event. `warn!` for a refusal, with the peer and the limit as fields; `info!` for a connection let go on the idle limit; `error!` for a connection that ended badly; `debug!` for the things there are one of per request.
-- `%peer` is Display and `?limits.grace` is Debug: the sigils choose how a field is recorded, and a field with neither must implement `tracing`'s own `Value`. Numbers do, strings do, a `SocketAddr` and a `Duration` do not — hence the sigil.
-- `#[instrument(skip_all, fields(%peer))]` puts a span around the whole of `connection`, so every event inside it — including the ones from functions it calls — carries the client's address without the message having to mention it. `skip_all` is there because the other arguments are a socket, an `Arc` and a token, none of which belong in a log line; `fields(%peer)` adds back the one that does.
+- `%peer` is Display and `?limits.grace` is Debug: the sigils choose how a field is recorded, and a field with neither must implement `tracing`'s own `Value`. Numbers do, strings do, a `SocketAddr` and a `Duration` do not, hence the sigil.
+- `#[instrument(skip_all, fields(%peer))]` puts a span around the whole of `connection`, so every event inside it (including the ones from functions it calls) carries the client's address without the message having to mention it. `skip_all` is there because the other arguments are a socket, an `Arc` and a token, none of which belong in a log line; `fields(%peer)` adds back the one that does.
 - A span is also where the cost of tracing lives: entering one is cheap but not free, and `skip_all` keeps it to the one field that is wanted. This is a server with a few hundred connections, not a few hundred thousand, and at that size the honest answer is that it does not matter.
-- The three new tests are the stop from the inside: a client in flight is told and then closed, the server returns once its clients are finished, and the port is given up. The last one connects in a bounded loop until the connect fails, which is the same bet-free poll as the slot test — the listener is dropped when `serve` returns, and that is a moment after the token is cancelled.
+- The three new tests are the stop from the inside: a client in flight is told and then closed, the server returns once its clients are finished, and the port is given up. The last one connects in a bounded loop until the connect fails, which is the same bet-free poll as the slot test: the listener is dropped when `serve` returns, and that is a moment after the token is cancelled.
 - What none of them test is the formatting of a log line, and that is deliberate. A test that asserts on a message string is a test that fails when someone improves the wording; the levels and fields are the interface, and the next lesson's integration tests are where the binary's output gets checked at all.
 
 ## The binary
@@ -690,13 +690,13 @@ Options:
   -V, --version                   Print version
 ```
 
-- `tracing_subscriber::fmt()` is the whole of the output side: a formatter, a filter, and `init` which installs it as the one global subscriber for the process. Everything before that line is unlogged, which is why it is the second line of `main` — after the arguments, because a `--help` should not have to install a subscriber first.
+- `tracing_subscriber::fmt()` is the whole of the output side: a formatter, a filter, and `init` which installs it as the one global subscriber for the process. Everything before that line is unlogged, which is why it is the second line of `main`: after the arguments, because a `--help` should not have to install a subscriber first.
 - `EnvFilter::try_from_default_env()` reads `RUST_LOG`, and the `unwrap_or_else` is the default when it is not set or is nonsense: `info`. That is the level an operator gets with no configuration at all, and it is why the lifecycle events are `info!` and the per-request ones are `debug!`.
-- `RUST_LOG` is a list of directives, and a directive can name a target: `kvd=debug` is this crate, `kvd::server=debug` is one module of it, and a bare `debug` is everything in the process, dependencies included — which on a tokio server is a great deal of output.
+- `RUST_LOG` is a list of directives, and a directive can name a target: `kvd=debug` is this crate, `kvd::server=debug` is one module of it, and a bare `debug` is everything in the process, dependencies included, which on a tokio server is a great deal of output.
 - `with_ansi(std::io::stdout().is_terminal())` is three words of courtesy: colour for a person watching a terminal, no escape codes in a file or a pipe. `IsTerminal` is in `std::io` and has been since Rust 1.70, so this needs no crate.
 - The signal watcher is a spawned task holding a clone of the token, and `on_signal` is a `select!` over two futures: `signal::ctrl_c`, which is `SIGINT`, and `terminate`, which is `SIGTERM`. Whichever arrives first names itself, is logged, and cancels the token. Nothing else in the program knows that signals exist.
-- `SIGTERM` is the one that matters in production — it is what a process manager, a container runtime and a Kubernetes pod eviction all send — and `ctrl_c` is the one that matters while developing. Handling only the second is the usual mistake, and it means a deployment that cuts every connection.
-- `terminate` is a small function because installing that handler can fail, and the honest thing to do with a handler that could not be installed is to log it and never finish: `std::future::pending::<()>().await` is a future that is never ready, which leaves the other arm of the `select!` to do its job. The alternative — returning — would cancel the token instantly and shut the server down at start.
+- `SIGTERM` is the one that matters in production (it is what a process manager, a container runtime and a Kubernetes pod eviction all send), and `ctrl_c` is the one that matters while developing. Handling only the second is the usual mistake, and it means a deployment that cuts every connection.
+- `terminate` is a small function because installing that handler can fail, and the honest thing to do with a handler that could not be installed is to log it and never finish: `std::future::pending::<()>().await` is a future that is never ready, which leaves the other arm of the `select!` to do its job. The alternative, returning, would cancel the token instantly and shut the server down at start.
 - `signal::unix` is Unix-only, so this binary is now a Unix binary. The portable half is `ctrl_c`, which works on Windows too; a server that had to run on both would put the `terminate` arm behind a `#[cfg(unix)]`.
 - The exit codes are unchanged and now mean something next to the log: 2 for a log or an address that could not be opened, 1 for a listener that failed, 0 for a stop that was asked for.
 - `--shutdown-grace SECONDS` is the deadline, with the same clap range as the other two, so a grace of zero is refused at the command line rather than becoming a drain that gives up before it starts.
@@ -729,7 +729,7 @@ $ cat /var/tmp/kvd5.log
 - Two lines at `info` on start, and they say everything the three `println!` lines used to, with the numbers as fields rather than prose: the replay's counts and the log it came from, then the address, the version and the two limits.
 - The fields are typed in the output: `applied=0` is a number, `log=kvd.log` is a path printed with Display, `version="0.1.0"` is a string, and the quotes are the formatter's way of saying so.
 - A client connects, sets a key, and stays. Then `kill -INT` is ctrl-c sent from a script, and the server's own log tells the whole story in four lines: the signal it got, the start of the drain with its grace period, every connection finished, stopped.
-- The client's file is the other side of the same four lines: the `OK` it had, and then `ERR the server is shutting down` — which it was told, rather than finding out from a closed socket.
+- The client's file is the other side of the same four lines: the `OK` it had, and then `ERR the server is shutting down`, which it was told, rather than finding out from a closed socket.
 - `kvd exited 0`. Not 130, which is what the shell reports for a process killed by an interrupt it never handled.
 
 ## The same server at debug
@@ -801,7 +801,7 @@ test server::tests::two_clients_share_one_store ... ok
 test server::tests::a_connection_that_says_nothing_is_let_go ... ok
 ```
 
-- 41 unit tests and the doc test: ten of them are the server's, and three of those three are new. The suite still takes a quarter of a second, still binds port 0, and still has no process in it — the binary's own behaviour, signals included, is what the next lesson's integration tests are for.
+- 41 unit tests and the doc test: ten of them are the server's, and three of those three are new. The suite still takes a quarter of a second, still binds port 0, and still has no process in it: the binary's own behaviour, signals included, is what the next lesson's integration tests are for.
 - The ten server tests run in one process with a subscriber that was never installed, which is exactly what `tracing` does when nothing is listening: the macros expand to a level check against a global that says nothing is interested, and the events go nowhere. A library that logs does not need the tests to care.
 
 ## Clean
@@ -832,7 +832,7 @@ $ wc -l src/*.rs Cargo.toml
 id: the-dropped-accept
 question: "When the token wins the accept `select!`, the `listener.accept()` future is dropped mid-flight. Why does that lose no client?"
 options:
-  - text: "The connection it would have returned is still in the kernel's accept queue, so nothing was taken out of the listener and thrown away — which is what makes `accept` cancel safe"
+  - text: "The connection it would have returned is still in the kernel's accept queue, so nothing was taken out of the listener and thrown away, which is what makes `accept` cancel safe"
     correct: true
   - text: "`select!` always polls the accept branch first, so a connection that had arrived is returned before the token is looked at"
     why: "The poll order is random by default. A server that depended on the order would be depending on an implementation detail that the macro explicitly does not promise."
@@ -845,7 +845,7 @@ explain: "In this server the loop is leaving anyway, so the queued connection is
 id: the-drain
 question: "`drain` waits for `connections.acquire_many(all)`. What has to be true for that to return?"
 options:
-  - text: "Every permit is back in the semaphore, and a permit only comes back when its connection's task has finished — so every connection is done"
+  - text: "Every permit is back in the semaphore, and a permit only comes back when its connection's task has finished, so every connection is done"
     correct: true
   - text: "Every connection has been told the server is shutting down"
     why: "Being told is the first thing that happens, and it is not the same as being finished. A client in the middle of a request is told after its answer goes out."
@@ -877,19 +877,19 @@ options:
     why: "Both branches return the unit type either way. The problem is when, not what."
   - text: "The `pending` future retries the handler installation in the background"
     why: "It does nothing for ever. That is its entire job, and it is enough here."
-explain: "A branch that is never ready is how you disable one side of a `select!` at run time. The alternative shapes — an `Option` of a future, or a second `cfg` — are more code for the same effect."
+explain: "A branch that is never ready is how you disable one side of a `select!` at run time. The alternative shapes (an `Option` of a future, or a second `cfg`) are more code for the same effect."
 ```
 
 ```quiz
 id: the-span
 question: "`#[instrument(skip_all, fields(%peer))]` puts the client's address on every line from inside `connection`. What does that buy over writing the address into each message?"
 options:
-  - text: "The events from functions `connection` calls carry it too, without those functions knowing a client exists — and a tool reading the output can group by the field rather than parsing the text"
+  - text: "The events from functions `connection` calls carry it too, without those functions knowing a client exists, and a tool reading the output can group by the field rather than parsing the text"
     correct: true
   - text: "It is cheaper, because the address is formatted once per span rather than once per event"
     why: "True, and the smaller half. The field surviving into code that never heard of a peer is the part that changes how you write the rest of the server."
   - text: "It makes the events ordered, so a connection's lines are printed together"
-    why: "Interleaving is unchanged — two busy connections still take turns. The span is what lets you tell which line belongs to which."
+    why: "Interleaving is unchanged. Two busy connections still take turns. The span is what lets you tell which line belongs to which."
 explain: "`skip_all` is the other half: the default would record every argument, and a socket and an `Arc` are neither printable nor anybody's business."
 ```
 
@@ -897,7 +897,7 @@ explain: "`skip_all` is the other half: the default would record every argument,
 id: the-levels
 question: "The idle line is `info!` while the per-request lines are `debug!`. Why is that a decision rather than a detail?"
 options:
-  - text: "The default filter is `info`, so the levels decide what an operator sees with no configuration — and a limit being hit is news, while a request is not"
+  - text: "The default filter is `info`, so the levels decide what an operator sees with no configuration, and a limit being hit is news, while a request is not"
     correct: true
   - text: "`debug!` is removed from release builds, so anything that must appear in production has to be `info!` or above"
     why: "That is C. In Rust the macro is compiled in and checked against the filter at run time, which is why `RUST_LOG` can turn it on without a rebuild."
@@ -911,7 +911,7 @@ explain: "Choosing levels is choosing what the default run says. Get it wrong in
 id: the-shutdown
 title: Stop accepting, and wait for the clients in hand
 goal: |
-  `~/lab/kvd` has the token, the tracing, the connection's own stop, `drain` written out, and all forty-one tests — but `serve` accepts the way the last lesson left it: nothing stops the loop, and nothing waits for the clients. So the project builds, thirty-nine tests pass, and the two about stopping do not. Make them pass, without changing the tests.
+  `~/lab/kvd` has the token, the tracing, the connection's own stop, `drain` written out, and all forty-one tests, but `serve` accepts the way the last lesson left it: nothing stops the loop, and nothing waits for the clients. So the project builds, thirty-nine tests pass, and the two about stopping do not. Make them pass, without changing the tests.
 
   - The accept waits for a connection or for the token, whichever comes first, and a cancelled token leaves the loop.
   - A connection that did arrive is served exactly as before, limit and all.
@@ -919,7 +919,7 @@ goal: |
   - `cargo clippy --all-targets -- -D warnings` stays clean, which also means no function left uncalled.
 hints:
   - "`tokio::select!` takes two arms here: one awaiting `listener.accept()`, one awaiting `shutdown.cancelled()`."
-  - "The accept arm's value is a `Result`, and `accepted?` inside the arm still returns from `serve` — the arm's body is this function's body."
+  - "The accept arm's value is a `Result`, and `accepted?` inside the arm still returns from `serve`: the arm's body is this function's body."
   - "An arm does not have to produce a value. `break` is an expression, and that is the whole of the token's arm."
   - "`drain(&connections, limits).await;` goes after the loop, before the `Ok(())`. It is already written; clippy will tell you while it is still uncalled."
   - "Reaching for `is_cancelled` before the accept is the one shape that cannot work: the loop would be asleep in `accept` when the token changed."
@@ -1014,14 +1014,14 @@ solution: |
 id: the-signal
 title: The first signal that comes
 goal: |
-  `~/lab/kvd` has the orderly stop, the drain, the tracing and all forty-one tests, `main` already spawns `on_signal` with a clone of the token, and `terminate` is already written — but the body of `on_signal` is a `todo!`, so a signal still kills the server where it stands. Write it, and change nothing else.
+  `~/lab/kvd` has the orderly stop, the drain, the tracing and all forty-one tests, `main` already spawns `on_signal` with a clone of the token, and `terminate` is already written, but the body of `on_signal` is a `todo!`, so a signal still kills the server where it stands. Write it, and change nothing else.
 
   - The first of an interrupt or a terminate, whichever comes, is what starts the stop: not both, and not one after the other.
   - The line it logs names which of the two it was, in those words.
   - Cancelling the token is all it does: nothing else in the program learns that signals exist.
   - `cargo clippy --all-targets -- -D warnings` stays clean, which also means no argument left unused.
 hints:
-  - "`tokio::select!` is how two futures race, and the arm that wins is the value of the whole macro — so the name can come straight out of it."
+  - "`tokio::select!` is how two futures race, and the arm that wins is the value of the whole macro, so the name can come straight out of it."
   - "The two futures are `signal::ctrl_c()` and `terminate()`. Both are written already; neither needs a handler installed by hand."
   - "Awaiting them one after the other is not racing them: the second `await` is never reached until the first signal has arrived."
   - "`info!(signal = name, \"shutting down\");` is the line the lesson logged, and then `shutdown.cancel();`."

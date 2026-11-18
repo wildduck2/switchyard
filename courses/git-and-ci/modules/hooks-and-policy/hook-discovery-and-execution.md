@@ -163,7 +163,7 @@ cd7a321 A third line
 836b890 Start the yard book
 ```
 
-Nothing ran. Git found the file, decided it was not a program, and told us so — twice, because the advice is printed by `git hook run` and again by the commit. Then it made the commit anyway.
+Nothing ran. Git found the file, decided it was not a program, and told us so: twice, because the advice is printed by `git hook run` and again by the commit. Then it made the commit anyway.
 
 This is the most common hook bug there is, and it is worth seeing the shape of it: the hook is in the right directory, with the right name, with correct contents, and it does nothing at all. A checkout on a filesystem that does not keep the executable bit produces exactly this, which is the practical reason [[attributes-and-portability]] cares about mode `100755`.
 
@@ -205,7 +205,7 @@ pre-commit: GIT_AUTHOR_NAME is not set
 $ cd ..
 ```
 
-The same answer from a subdirectory. Git changes directory before running a hook — to the root of the working tree in an ordinary repository, and to the repository directory itself in a bare one, where there is no working tree to stand in. A hook can therefore use paths relative to the top of the project without working out where it was called from.
+The same answer from a subdirectory. Git changes directory before running a hook: to the root of the working tree in an ordinary repository, and to the repository directory itself in a bare one, where there is no working tree to stand in. A hook can therefore use paths relative to the top of the project without working out where it was called from.
 
 Three of the four environment lines say the same thing: not set. `git hook run` hands a hook almost nothing, because nothing is in progress.
 
@@ -223,7 +223,7 @@ pre-commit: GIT_AUTHOR_NAME is Day Baker
  1 file changed, 1 insertion(+)
 ```
 
-A commit is different. `GIT_INDEX_FILE` points at `index.lock` rather than `index`, because the commit is being built in the lock file and the hook is looking at the thing about to be written. `GIT_AUTHOR_NAME` is set, so a hook can see who is committing. And `GIT_DIR` is still unset here, because this Git found the repository the ordinary way — a hook that needs it should run `git rev-parse --git-dir` rather than trust the variable.
+A commit is different. `GIT_INDEX_FILE` points at `index.lock` rather than `index`, because the commit is being built in the lock file and the hook is looking at the thing about to be written. `GIT_AUTHOR_NAME` is set, so a hook can see who is committing. And `GIT_DIR` is still unset here, because this Git found the repository the ordinary way: a hook that needs it should run `git rev-parse --git-dir` rather than trust the variable.
 
 Notice where the hook's output went. The commit printed its own summary line to standard output, and everything the hook printed came out on standard error, including the lines it wrote to standard output. Git redirects a hook's output so that it cannot be mistaken for the command's own, which is why hook messages survive a pipe and why a hook should not try to produce machine-readable output.
 
@@ -244,7 +244,7 @@ post-checkout: 2 arguments: origin ssh://yard.example/book
 post-checkout: on stdin: refs/heads/main 836b890 refs/heads/main 0000000
 ```
 
-Most hooks are given arguments, and a few are given a list on standard input instead. `git hook run` can supply both: everything after `--` becomes the argument list, and `--to-stdin` names a file to feed in. That is what makes a hook testable — the alternative is to perform a real push against a real server every time you change a line.
+Most hooks are given arguments, and a few are given a list on standard input instead. `git hook run` can supply both: everything after `--` becomes the argument list, and `--to-stdin` names a file to feed in. That is what makes a hook testable: the alternative is to perform a real push against a real server every time you change a line.
 
 The arguments shown here are the shape `post-checkout` really receives: the commit moved from, the commit moved to, and a flag that says whether it was a branch switch. Each hook has its own list, documented in `githooks(5)` under its own name.
 
@@ -288,7 +288,7 @@ cd7a321 A third line
 
 A non-zero exit from `pre-commit` stops the commit: the message appears, the status is 1, and the log is unchanged. That is the contract for every hook whose name begins with `pre`, and for `commit-msg` and `update` as well.
 
-Then the same commit succeeds. `--no-verify` skips the client-side hooks entirely, and it is not a loophole to be closed — a hook lives in `.git`, which is not cloned, so anybody can delete it, edit it, or never install it. Client hooks are a convenience for the person running them. Policy that has to hold belongs on the receiving end, which is why this module ends with a server, and why [[ci-fundamentals]] exists at all.
+Then the same commit succeeds. `--no-verify` skips the client-side hooks entirely, and it is not a loophole to be closed: a hook lives in `.git`, which is not cloned, so anybody can delete it, edit it, or never install it. Client hooks are a convenience for the person running them. Policy that has to hold belongs on the receiving end, which is why this module ends with a server, and why [[ci-fundamentals]] exists at all.
 
 ## Moving the whole directory
 
@@ -312,7 +312,7 @@ $ git log --oneline -1
 88ad2dd A sixth line
 ```
 
-`core.hooksPath` replaces the hooks directory wholesale. The repository's own `.git/hooks` is not consulted at all afterwards — not as a fallback, not for names the new directory lacks — and `git rev-parse --git-path hooks` reports the new location, exactly as configured rather than resolved.
+`core.hooksPath` replaces the hooks directory wholesale. The repository's own `.git/hooks` is not consulted at all afterwards (not as a fallback, not for names the new directory lacks) and `git rev-parse --git-path hooks` reports the new location, exactly as configured rather than resolved.
 
 A relative path is resolved from the top of the working tree, which is also where the hook will run, so `../policy` means the same thing from every subdirectory. That is what makes this the usual way to share hooks: keep them in the repository, point the setting at the directory, and a clone is one `git config` away from the team's checks. It also means a `.gitattributes` that preserves mode `100755` is part of making it work.
 
@@ -329,7 +329,7 @@ $ git log --oneline -1
 fd67abb A seventh line
 ```
 
-Setting `core.hooksPath` to a directory with nothing in it — `/dev/null` is the conventional choice — disables every hook without deleting anything, silently and completely. It is the right tool for a scripted rebase of a thousand commits whose `post-commit` hook would otherwise run a thousand times, and it is worth knowing because a repository that inherits it from a global config will quietly run no hooks at all.
+Setting `core.hooksPath` to a directory with nothing in it (`/dev/null` is the conventional choice) disables every hook without deleting anything, silently and completely. It is the right tool for a scripted rebase of a thousand commits whose `post-commit` hook would otherwise run a thousand times, and it is worth knowing because a repository that inherits it from a global config will quietly run no hooks at all.
 
 ```quiz
 id: hooks-path-fallback
@@ -363,7 +363,7 @@ cd7a321 A third line
 836b890 Start the yard book
 ```
 
-The setting is gone, the two installed hooks are deleted, and the seven commits made along the way are still there — four of them made by a hook that allowed them, one over a hook's objection, and one with no hook at all.
+The setting is gone, the two installed hooks are deleted, and the seven commits made along the way are still there: four of them made by a hook that allowed them, one over a hook's objection, and one with no hook at all.
 
 What to take away. A hook is a file in the hooks directory, named for the event, executable or ignored. `git rev-parse --git-path hooks` finds the directory and `git help hooks` lists the names. Hooks run from the top of the working tree, with their output on standard error, and a non-zero exit from a `pre` hook stops the operation. `git hook run` exercises one by hand with any arguments and input you like, and `core.hooksPath` moves or disables the lot.
 

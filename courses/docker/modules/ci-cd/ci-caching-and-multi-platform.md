@@ -45,7 +45,7 @@ The multi-platform module covered the cache backends. In a workflow, two of them
 
 `type=local` with `actions/cache` works, but the directory grows until you swap it for a new one each run; the gha backend replaced it.
 
-`type=inline` stores the cache inside the image itself, which sounds like it should be enough and is not quite. The difference is sharper than "it only keeps the final stage". Take a two-stage build — a builder stage with two fat `RUN` steps, then a final image that copies one small file out of it — exported both ways, and build it on a **fresh** builder reading each:
+`type=inline` stores the cache inside the image itself, which sounds like it should be enough and is not quite. The difference is sharper than "it only keeps the final stage". Take a two-stage build (a builder stage with two fat `RUN` steps, then a final image that copies one small file out of it) exported both ways, and build it on a **fresh** builder reading each:
 
 ```console runnable
 $ # the default target, the image itself
@@ -56,7 +56,7 @@ inline   --target builder: CACHED 0 of 4
 cmax     --target builder: CACHED 3 of 4
 ```
 
-The image comes back fully cached from an inline cache: every step feeding its layers is in the chain, builder steps included. Ask for the builder stage as an output and the inline cache gives nothing at all, while `mode=max` gives three of four steps. So inline keeps what is needed to *reproduce the final image*, and not what is needed to *stop at an earlier stage* — which is exactly the difference that matters when a second job builds a test or lint target from the same Dockerfile.
+The image comes back fully cached from an inline cache: every step feeding its layers is in the chain, builder steps included. Ask for the builder stage as an output and the inline cache gives nothing at all, while `mode=max` gives three of four steps. So inline keeps what is needed to *reproduce the final image*, and not what is needed to *stop at an earlier stage*, which is exactly the difference that matters when a second job builds a test or lint target from the same Dockerfile.
 
 What is on the registry side of each says why:
 
@@ -67,7 +67,7 @@ $ docker buildx imagetools inspect --raw localhost:5000/lab/cc2:cmax | jq -c '{m
 {"mediaType":"application/vnd.oci.image.manifest.v1+json","config":"application/vnd.buildkit.cacheconfig.v0","layers":5}
 ```
 
-The inline tag is just the image — its cache metadata rides in the image config, with no cache blobs of its own. The `mode=max` tag is a separate document holding five.
+The inline tag is just the image: its cache metadata rides in the image config, with no cache blobs of its own. The `mode=max` tag is a separate document holding five.
 
 ## The GitHub Actions cache
 
@@ -130,7 +130,7 @@ The layer counts are `mode=max` in one number: **2 against 4**. The two extra ar
 stage's, which never appear in the final image, so `mode=min` has no reason to keep them and
 `mode=max` does.
 
-`image-manifest=true,oci-mediatypes=true` exists because some registries reject the index BuildKit once used for cache by default. On the sandbox's BuildKit 0.33 there is nothing left to fix — the same build exported both ways gives the same document:
+`image-manifest=true,oci-mediatypes=true` exists because some registries reject the index BuildKit once used for cache by default. On the sandbox's BuildKit 0.33 there is nothing left to fix. The same build exported both ways gives the same document:
 
 ```console runnable
 $ docker buildx imagetools inspect --raw localhost:5000/lab/cc2:c-default  | jq -r .mediaType
@@ -222,7 +222,7 @@ amd64, toolchain under QEMU                   26.2s
 amd64, cross-compiled from arm64               5.5s
 ```
 
-Cross-compiling to amd64 costs nothing against building natively for arm64 — the compiler runs on the hardware it was built for, and only its *output* is foreign. Emulating costs four and a half times, on a program whose source is one `fmt.Println`. That ratio is mostly fixed overhead here, and it grows with the amount of compiling: this is where the "ten times" in the table comes from, with a real dependency tree to compile rather than a hello world. The shape is what to take from these numbers, not the multiplier.
+Cross-compiling to amd64 costs nothing against building natively for arm64: the compiler runs on the hardware it was built for, and only its *output* is foreign. Emulating costs four and a half times, on a program whose source is one `fmt.Println`. That ratio is mostly fixed overhead here, and it grows with the amount of compiling: this is where the "ten times" in the table comes from, with a real dependency tree to compile rather than a hello world. The shape is what to take from these numbers, not the multiplier.
 
 With cross-compilation, the workflow is the one you have, with a `platforms` input:
 
@@ -269,7 +269,7 @@ Name:      localhost:5000/lab/multi:1
   Platform:    unknown/unknown
 ```
 
-One platform, then the other platform. Not both: a tag is one pointer, and the second push moved it. Nothing failed and nothing warned — the arm64 image is still in the registry, just unreferenced, which in a repository with garbage collection means it is on its way out.
+One platform, then the other platform. Not both: a tag is one pointer, and the second push moved it. Nothing failed and nothing warned: the arm64 image is still in the registry, just unreferenced, which in a repository with garbage collection means it is on its way out.
 
 Pushed by digest, neither job writes a tag at all:
 

@@ -2,11 +2,11 @@ id: the-compiler-api-exam
 title: "Exam: [[the-compiler-api]]"
 intro: |
   Six lessons on driving the compiler as a library. On TypeScript 7 the
-  `typescript` package is a shim over the native Go binary — `import ts from
+  `typescript` package is a shim over the native Go binary: `import ts from
   "typescript"` gives you a `version` and nothing else, `ts.createProgram` is
   `undefined`. The native JavaScript API is split into `typescript/unstable/*`
   entry points (`sync`, `ast`, `ast/factory`, `fs`), still settling for 7.1,
-  while the complete classic API ships as the `typescript6` package — which is
+  while the complete classic API ships as the `typescript6` package, which is
   what this module imports. From there the toolkit is small and composable:
   `createProgram` builds a whole compilation and reports syntactic and semantic
   diagnostics; `createSourceFile` parses one string into an AST with no program
@@ -39,12 +39,12 @@ questions:
   - id: e-ca-native-api
     question: "Where does TypeScript 7 expose its native JavaScript API?"
     options:
-      - text: "Under split entry points `typescript/unstable/*` — `sync`, `ast`, `ast/factory`, `fs` — the shape settling for 7.1"
+      - text: "Under split entry points `typescript/unstable/*` (`sync`, `ast`, `ast/factory`, `fs`), the shape settling for 7.1"
         correct: true
       - "On the `typescript` package root, same as before"
       - "Only through the `tsc` command; there is no JS API at all"
       - "In a separate `@typescript/api` package you must install"
-    explain: "The native API is split into `typescript/unstable/*` entry points. The `unstable` segment is literal — names may still move before 7.1 freezes them, so pin your version."
+    explain: "The native API is split into `typescript/unstable/*` entry points. The `unstable` segment is literal: names may still move before 7.1 freezes them, so pin your version."
   - id: e-ca-typescript6
     question: "This module imports the compiler API from `typescript6`, not `typescript`. Why?"
     options:
@@ -66,7 +66,7 @@ questions:
   - id: e-ca-sourcefile-no-program
     question: "You want to read the shape of a single file with no type information. Which call do you reach for?"
     options:
-      - text: "`ts.createSourceFile(name, text, target, true)` — it parses one string into an AST with no `Program` needed"
+      - text: "`ts.createSourceFile(name, text, target, true)`: it parses one string into an AST with no `Program` needed"
         correct: true
       - "`ts.createProgram`, which is the only way to get a tree"
       - "`ts.getTypeChecker`, then read the tree from it"
@@ -93,7 +93,7 @@ questions:
   - id: e-ca-setparent
     question: "You parsed with `createSourceFile(..., false)` and now `node.parent` is `undefined`. What controls that?"
     options:
-      - text: "The `setParentNodes` argument — pass `true` to get `parent` pointers, needed to walk up the tree or find an enclosing function"
+      - text: "The `setParentNodes` argument: pass `true` to get `parent` pointers, needed to walk up the tree or find an enclosing function"
         correct: true
       - "`strict` mode in the compiler options"
       - "Whether the file is a module or a script"
@@ -102,10 +102,10 @@ questions:
   - id: e-ca-syntaxkind
     question: "A probe shows `ts.SyntaxKind.CallExpression` is `214`. Should you compare `node.kind === 214` in your code?"
     options:
-      - text: "No — the numbers are an implementation detail that shifts between versions; compare against `ts.SyntaxKind.CallExpression` by name, or use the guard"
+      - text: "No: the numbers are an implementation detail that shifts between versions; compare against `ts.SyntaxKind.CallExpression` by name, or use the guard"
         correct: true
-      - "Yes — the numbers are fixed across all versions"
-      - "Yes — comparing the number is faster and recommended"
+      - "Yes: the numbers are fixed across all versions"
+      - "Yes: comparing the number is faster and recommended"
       - "It does not matter; `node.kind` is a string, not a number"
     explain: "`SyntaxKind` values are version-specific. Hard-coding `214` breaks on an upgrade. Compare by the named enum member or use the corresponding `isX` guard."
   - id: e-ca-checker-needs-program
@@ -125,7 +125,7 @@ questions:
       - "`typeToString` prints the value, not the type"
       - "`strict: true` turns every number into a literal type"
       - "The checker could not resolve `number`"
-    explain: "`const` with a literal initialiser infers the literal type — the same narrowing an editor shows on hover. `let` widens to the base type."
+    explain: "`const` with a literal initialiser infers the literal type, the same narrowing an editor shows on hover. `let` widens to the base type."
   - id: e-ca-symbol-vs-type
     question: "In the checker's model, what is the difference between a symbol and a type?"
     options:
@@ -134,7 +134,7 @@ questions:
       - "They are the same object under two method names"
       - "A symbol describes shape; a type names the declaration"
       - "A symbol only exists for variables, a type only for functions"
-    explain: "Symbols give names identity — the basis of go-to-definition and rename — while types describe shapes. `getSymbolAtLocation` and `getTypeAtLocation` return the two views."
+    explain: "Symbols give names identity (the basis of go-to-definition and rename) while types describe shapes. `getSymbolAtLocation` and `getTypeAtLocation` return the two views."
   - id: e-ca-signature
     question: "How do you get a function declaration's call signature as a readable string like `(name: string): string`?"
     options:
@@ -188,7 +188,7 @@ questions:
       - "Access to types, which the raw checker cannot provide"
       - "The ability to emit JavaScript, which the Program cannot"
       - "Nothing; it is the same object renamed"
-    explain: "The service wraps the checker for editor use — answering by position and caching by file version — which is what makes per-keystroke queries affordable."
+    explain: "The service wraps the checker for editor use (answering by position and caching by file version), which is what makes per-keystroke queries affordable."
   - id: e-ca-scriptversion
     question: "Why must `getScriptVersion` return a different string when a file's text changes?"
     options:
@@ -199,9 +199,9 @@ questions:
       - "It selects which TypeScript version to load"
     explain: "Version strings drive the service's cache. A bumped version marks a file as changed and forces a reparse; a constant version makes the service answer from the stale text."
   - id: e-ca-defaultlib
-    question: "Your language service reports phantom errors — `toUpperCase` and `Array` are 'unknown'. Which host method did you likely get wrong?"
+    question: "Your language service reports phantom errors. `toUpperCase` and `Array` are 'unknown'. Which host method did you likely get wrong?"
     options:
-      - text: "`getDefaultLibFileName` — without it the service cannot load `lib.d.ts`, so the built-in types are missing"
+      - text: "`getDefaultLibFileName`: without it the service cannot load `lib.d.ts`, so the built-in types are missing"
         correct: true
       - "`getScriptFileNames`, which lists the wrong files"
       - "`getCurrentDirectory`, which points at the wrong folder"
@@ -210,7 +210,7 @@ questions:
   - id: e-ca-codemod-vs-regex
     question: "Why is a codemod more correct than a regex for renaming the identifier `add` to `sum`?"
     options:
-      - text: "It works on the parsed tree, so it renames only the identifier `add` — not the substring in `address`, in a string, or in a comment"
+      - text: "It works on the parsed tree, so it renames only the identifier `add`, not the substring in `address`, in a string, or in a comment"
         correct: true
       - "Regexes cannot match the word `add`"
       - "A codemod is faster to write than a regex"
@@ -320,9 +320,9 @@ practical:
       goal: |
         Work in `~/lab/exam-compiler-api-codemod`. The setup writes `src/temp.ts`.
         Write `mod.ts` that renames every identifier `toCelsius` to `toC` in that
-        file — parse with `createSourceFile`, transform with a `ts.factory`
+        file: parse with `createSourceFile`, transform with a `ts.factory`
         visitor, print with `createPrinter`, and write the file back only if it
-        changed — then print `rewrote src/temp.ts` followed by `changed: 1`.
+        changed, then print `rewrote src/temp.ts` followed by `changed: 1`.
 
         Running it must print exactly:
 

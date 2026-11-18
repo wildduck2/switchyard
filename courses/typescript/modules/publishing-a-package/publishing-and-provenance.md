@@ -1,7 +1,7 @@
 ---
 id: publishing-and-provenance
 title: "Publishing and provenance"
-summary: "Publishing is the one step you cannot casually undo — a version, once on the registry, is there for good — so this lesson treats it with care: dry-run first, authenticate with a token and 2FA, make a scoped package public on purpose, send previews to a `next` dist-tag instead of `latest`, and attach build provenance so consumers can verify the package was built from the source commit it claims. Every command here runs against a dry-run or an assertion; nothing is actually published."
+summary: "Publishing is the one step you cannot casually undo (a version, once on the registry, is there for good), so this lesson treats it with care: dry-run first, authenticate with a token and 2FA, make a scoped package public on purpose, send previews to a `next` dist-tag instead of `latest`, and attach build provenance so consumers can verify the package was built from the source commit it claims. Every command here runs against a dry-run or an assertion; nothing is actually published."
 minutes: 26
 objectives:
   - "Dry-run a publish and read the plan before anything is uploaded"
@@ -29,7 +29,7 @@ resources:
 
 ## Dry-run before you publish
 
-A real publish is `npm publish`. It assembles the tarball, runs the lifecycle scripts, and uploads the result to the registry. The reason to approach it carefully: **you cannot overwrite a published version.** Once `@acme/kit@1.3.0` is on the registry, `1.3.0` is that tarball forever — a mistake means publishing `1.3.1`, never fixing `1.3.0` in place. So the habit is to dry-run first and read the plan. `npm publish --dry-run` does everything except the upload:
+A real publish is `npm publish`. It assembles the tarball, runs the lifecycle scripts, and uploads the result to the registry. The reason to approach it carefully: **you cannot overwrite a published version.** Once `@acme/kit@1.3.0` is on the registry, `1.3.0` is that tarball forever: a mistake means publishing `1.3.1`, never fixing `1.3.0` in place. So the habit is to dry-run first and read the plan. `npm publish --dry-run` does everything except the upload:
 
 ```console
 $ npm publish --dry-run
@@ -50,7 +50,7 @@ npm notice Publishing to https://registry.npmjs.org/ with tag latest and default
 + @acme/kit@1.3.0
 ```
 
-Read the last two lines. `Publishing to https://registry.npmjs.org/ with tag latest and default access` tells you three things before you commit: which **registry**, which **dist-tag** (`latest`), and the **access** (default — which, for a scoped package, means private). The `prepublishOnly` guard ran first, so a type error would have stopped the publish here. The `+ @acme/kit@1.3.0` line is what a real publish prints on success; under `--dry-run` nothing left your machine.
+Read the last two lines. `Publishing to https://registry.npmjs.org/ with tag latest and default access` tells you three things before you commit: which **registry**, which **dist-tag** (`latest`), and the **access** (default, which, for a scoped package, means private). The `prepublishOnly` guard ran first, so a type error would have stopped the publish here. The `+ @acme/kit@1.3.0` line is what a real publish prints on success; under `--dry-run` nothing left your machine.
 
 ## You must be authenticated
 
@@ -62,13 +62,13 @@ npm error code E401
 npm error 401 Unauthorized - GET https://registry.npmjs.org/-/whoami
 ```
 
-You authenticate with `npm login` (interactive, browser-based) on a workstation, or with an **automation/granular access token** in `.npmrc` for CI. Because publishing is high-value, protect the account with **2FA**: with two-factor set to cover writes, a publish needs a one-time code, passed as `npm publish --otp=123456`. In CI you do not type codes — you use a token scoped to publish, or, better, the registry's trusted publishing (OIDC) so no long-lived token is stored at all.
+You authenticate with `npm login` (interactive, browser-based) on a workstation, or with an **automation/granular access token** in `.npmrc` for CI. Because publishing is high-value, protect the account with **2FA**: with two-factor set to cover writes, a publish needs a one-time code, passed as `npm publish --otp=123456`. In CI you do not type codes: you use a token scoped to publish, or, better, the registry's trusted publishing (OIDC) so no long-lived token is stored at all.
 
 ```quiz
 id: pap-cannot-overwrite
 question: "You published `1.3.0`, then noticed a bug in the tarball. What is the correct recovery?"
 options:
-  - text: "Fix the code and publish `1.3.1` — a published version is immutable, so you release a new one rather than overwrite it"
+  - text: "Fix the code and publish `1.3.1`: a published version is immutable, so you release a new one rather than overwrite it"
     correct: true
   - "Re-run `npm publish` to overwrite `1.3.0` with the corrected tarball"
   - "Unpublish `1.3.0` and republish it with the same number"
@@ -78,7 +78,7 @@ explain: "A published version is immutable: the registry will reject a second pu
 
 ## Scoped packages are private by default: --access public
 
-A scoped name like `@acme/kit` publishes as **restricted** (private) unless you say otherwise — the first publish fails on a free account, or silently creates a private package on a paid one. Make it public deliberately, either with the flag or (better, from the last lesson) `publishConfig.access: "public"` in the manifest. The dry-run shows the access and dist-tag it would use:
+A scoped name like `@acme/kit` publishes as **restricted** (private) unless you say otherwise: the first publish fails on a free account, or silently creates a private package on a paid one. Make it public deliberately, either with the flag or (better, from the last lesson) `publishConfig.access: "public"` in the manifest. The dry-run shows the access and dist-tag it would use:
 
 ```console
 $ npm publish --dry-run --tag next --access public
@@ -87,7 +87,7 @@ npm notice Publishing to https://registry.npmjs.org/ with tag next and public ac
 + @acme/kit@1.3.0
 ```
 
-Now the plan line reads `with tag next and public access` — the two things we overrode. `--access public` is the publisher's explicit choice to put a scoped package on the open registry.
+Now the plan line reads `with tag next and public access`, the two things we overrode. `--access public` is the publisher's explicit choice to put a scoped package on the open registry.
 
 ## dist-tags: latest is not the only pointer
 
@@ -106,10 +106,10 @@ Supply-chain attacks publish a tampered tarball under a trusted name. **Provenan
 $ npm publish --provenance
 ```
 
-The important constraint: provenance can only be **generated in a supported CI/CD environment** — GitHub Actions or GitLab CI/CD — where the runner has an OIDC identity token that npm uses to sign the attestation. You cannot generate real provenance from a laptop; outside CI the real publish errors because there is no OIDC token to sign with. In the pipeline you grant the job `id-token: write` permission and add `--provenance` (or set `provenance: true` in `publishConfig`), and npm records the attestation. Consumers then see a **verified provenance** badge on the package's npm page and can confirm the link from tarball to commit. It is the strongest signal a public package can carry that it is what it claims to be.
+The important constraint: provenance can only be **generated in a supported CI/CD environment** (GitHub Actions or GitLab CI/CD) where the runner has an OIDC identity token that npm uses to sign the attestation. You cannot generate real provenance from a laptop; outside CI the real publish errors because there is no OIDC token to sign with. In the pipeline you grant the job `id-token: write` permission and add `--provenance` (or set `provenance: true` in `publishConfig`), and npm records the attestation. Consumers then see a **verified provenance** badge on the package's npm page and can confirm the link from tarball to commit. It is the strongest signal a public package can carry that it is what it claims to be.
 
 ```mistakes
-- **Publishing without a dry-run.** The version is immutable; a bad tarball is permanent. Read the `npm publish --dry-run` plan first — registry, tag, access, contents.
+- **Publishing without a dry-run.** The version is immutable; a bad tarball is permanent. Read the `npm publish --dry-run` plan first: registry, tag, access, contents.
 - **Forgetting a scoped package is private by default.** The first publish of `@scope/name` needs `--access public` or `publishConfig.access: "public"`.
 - **Sending a preview to `latest`.** A normal publish moves `latest`, so every `npm install` gets your beta. Use `--tag next`/`--tag beta` with a prerelease version.
 - **Expecting provenance from a laptop.** `--provenance` needs a CI runner's OIDC token. Generate it in GitHub Actions or GitLab CI with `id-token: write`, not locally.
@@ -122,7 +122,7 @@ The important constraint: provenance can only be **generated in a supported CI/C
 id: pap-public-scoped
 title: Configure a scoped package for a correct first publish
 goal: |
-  Work in `~/lab/publishing-a-package/release`. A scoped package `@acme/widget` is built (it already has a `dist`). Configure its `package.json` so a first publish would be **public** and ship only `dist`: set `publishConfig.access` to `public`, keep a `files` allow-list of `dist`, and leave the version at `1.0.0`. Do not publish anything — verify the configuration and the tarball contents with `npm pack --dry-run`.
+  Work in `~/lab/publishing-a-package/release`. A scoped package `@acme/widget` is built (it already has a `dist`). Configure its `package.json` so a first publish would be **public** and ship only `dist`: set `publishConfig.access` to `public`, keep a `files` allow-list of `dist`, and leave the version at `1.0.0`. Do not publish anything: verify the configuration and the tarball contents with `npm pack --dry-run`.
 setup: |
   mkdir -p /home/learner/lab/publishing-a-package/release/dist
   cd /home/learner/lab/publishing-a-package/release
@@ -132,7 +132,7 @@ setup: |
 hints:
   - 'Add a `publishConfig` object with `"access": "public"` to `package.json`.'
   - 'A scoped package is restricted by default; `publishConfig.access` makes the intent explicit and permanent.'
-  - 'Confirm the files with `npm pack --dry-run --json` — `dist` ships, nothing else does.'
+  - 'Confirm the files with `npm pack --dry-run --json`: `dist` ships, nothing else does.'
 checks:
   - name: The manifest opts the scoped package into a public release
     run: cd /home/learner/lab/publishing-a-package/release && node -e "const p=require('./package.json');console.log(p.publishConfig&&p.publishConfig.access==='public'&&p.files.join(',')==='dist'&&p.version==='1.0.0')"

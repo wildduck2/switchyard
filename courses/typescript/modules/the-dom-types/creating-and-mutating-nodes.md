@@ -1,7 +1,7 @@
 ---
 id: creating-and-mutating-nodes
 title: Creating and mutating nodes
-summary: "`document.createElement` is typed like `querySelector`: pass a known tag name and you get that tag's specific element — `createElement(\"a\")` is an `HTMLAnchorElement`, not a generic node — so its own properties like `href` are available immediately and a wrong one is caught. This lesson builds nodes with the typed APIs: setting `href`, `textContent`, `classList`, `dataset` and `setAttribute`, then assembling a tree with `append`. It also shows the payoff — the compiler rejects `href` on a `<div>` — and the one place the types stay loose, `dataset`."
+summary: "`document.createElement` is typed like `querySelector`: pass a known tag name and you get that tag's specific element (`createElement(\"a\")` is an `HTMLAnchorElement`, not a generic node), so its own properties like `href` are available immediately and a wrong one is caught. This lesson builds nodes with the typed APIs: setting `href`, `textContent`, `classList`, `dataset` and `setAttribute`, then assembling a tree with `append`. It also shows the payoff (the compiler rejects `href` on a `<div>`) and the one place the types stay loose, `dataset`."
 minutes: 24
 objectives:
   - "Create a specifically-typed element with `document.createElement`"
@@ -24,12 +24,12 @@ resources:
   - title: "MDN: Element.setAttribute"
     url: https://developer.mozilla.org/en-US/docs/Web/API/Element/setAttribute
     kind: reference
-    note: "The general attribute setter. Takes two strings, so unlike a typed property it will not catch a misspelled attribute name — the trade-off this lesson notes."
+    note: "The general attribute setter. Takes two strings, so unlike a typed property it will not catch a misspelled attribute name, the trade-off this lesson notes."
 ---
 
 ## createElement returns a specific element
 
-Like `querySelector`, `createElement` is overloaded on the tag name, so a known tag gives you its specific element type — not a generic `Node` or `Element`. Probe three:
+Like `querySelector`, `createElement` is overloaded on the tag name, so a known tag gives you its specific element type, not a generic `Node` or `Element`. Probe three:
 
 ```console runnable
 $ mkdir -p ~/lab/the-dom-types/nodes
@@ -48,11 +48,11 @@ reveal.ts(2,7): error TS2322: Type 'HTMLInputElement' is not assignable to type 
 reveal.ts(3,7): error TS2322: Type 'HTMLDivElement' is not assignable to type 'number'.
 ```
 
-`createElement("a")` is an `HTMLAnchorElement`, `createElement("input")` an `HTMLInputElement`, `createElement("div")` an `HTMLDivElement`. And unlike a query, there is no `| null` — `createElement` always returns an element. So the specific type is yours straight away, with every property that tag owns.
+`createElement("a")` is an `HTMLAnchorElement`, `createElement("input")` an `HTMLInputElement`, `createElement("div")` an `HTMLDivElement`. And unlike a query, there is no `| null`: `createElement` always returns an element. So the specific type is yours straight away, with every property that tag owns.
 
 ## Build and mutate with the typed APIs
 
-Because the element is specifically typed, its own properties are available immediately — `href` on an anchor, no cast — and the shared mutation APIs are typed too:
+Because the element is specifically typed, its own properties are available immediately (`href` on an anchor, no cast), and the shared mutation APIs are typed too:
 
 ```console runnable
 $ cat > build.ts <<'EOF'
@@ -78,28 +78,28 @@ exit 0
 
 Each line is typed:
 
-- `link.href` — a `string` property of `HTMLAnchorElement`, available with no assertion.
-- `link.textContent` — a `string | null` on every node; assigning a string is fine.
-- `link.classList.add("external")` — `classList` is a typed `DOMTokenList`, so `add`, `remove` and `toggle` are checked.
-- `link.dataset.role = "nav"` — `dataset` maps to the element's `data-*` attributes.
-- `link.setAttribute("target", "_blank")` — the general setter, two strings.
-- `list.append(item)` — `append` accepts nodes (and strings), so building a tree type-checks.
+- `link.href`: a `string` property of `HTMLAnchorElement`, available with no assertion.
+- `link.textContent`: a `string | null` on every node; assigning a string is fine.
+- `link.classList.add("external")`: `classList` is a typed `DOMTokenList`, so `add`, `remove` and `toggle` are checked.
+- `link.dataset.role = "nav"`: `dataset` maps to the element's `data-*` attributes.
+- `link.setAttribute("target", "_blank")`: the general setter, two strings.
+- `list.append(item)`: `append` accepts nodes (and strings), so building a tree type-checks.
 
 ```quiz
 id: cmn-createelement-type
 question: "What is the type of `document.createElement(\"a\")`?"
 options:
-  - text: "`HTMLAnchorElement` — the tag name selects the specific element type, with no `| null`"
+  - text: "`HTMLAnchorElement`: the tag name selects the specific element type, with no `| null`"
     correct: true
   - "`Element | null`"
   - "`HTMLElement`"
   - "`Node`"
-explain: "`createElement` is overloaded on the literal tag name, so `\"a\"` resolves to `HTMLAnchorElement`. And because it always returns an element, there is no `| null` — unlike a query, which can miss."
+explain: "`createElement` is overloaded on the literal tag name, so `\"a\"` resolves to `HTMLAnchorElement`. And because it always returns an element, there is no `| null`, unlike a query, which can miss."
 ```
 
 ## The payoff: wrong properties are caught
 
-The specific type is not just convenience — it is a guard. Reach for a property that belongs to a different tag and the compiler stops you, because it knows exactly what kind of element you made:
+The specific type is not just convenience: it is a guard. Reach for a property that belongs to a different tag and the compiler stops you, because it knows exactly what kind of element you made:
 
 ```console runnable
 $ cat > wrong.ts <<'EOF'
@@ -115,7 +115,7 @@ A `<div>` has no `href`, so `box.href` is `TS2339`. Had `createElement` returned
 
 ## Where the types stay loose: dataset
 
-One API is deliberately untyped: `dataset`. It is typed as a `DOMStringMap`, an index signature of `string` to `string | undefined`, so *any* `data-*` name type-checks — the compiler cannot know which `data-` attributes your markup defines:
+One API is deliberately untyped: `dataset`. It is typed as a `DOMStringMap`, an index signature of `string` to `string | undefined`, so *any* `data-*` name type-checks. The compiler cannot know which `data-` attributes your markup defines:
 
 ```console runnable
 $ cat > data.ts <<'EOF'
@@ -131,7 +131,7 @@ $ echo "exit $?"
 exit 0
 ```
 
-Both `dataset` names type-check even though neither is declared anywhere, and a read is `string | undefined` because the attribute may be absent. That looseness is the right call for an open-ended bag of attributes, but it means a typo in a `dataset` key is not caught — unlike a real typed property. When the set of data attributes matters, model it with your own type and assign through that.
+Both `dataset` names type-check even though neither is declared anywhere, and a read is `string | undefined` because the attribute may be absent. That looseness is the right call for an open-ended bag of attributes, but it means a typo in a `dataset` key is not caught, unlike a real typed property. When the set of data attributes matters, model it with your own type and assign through that.
 
 ```quiz
 id: cmn-dataset-loose
@@ -146,7 +146,7 @@ explain: "`dataset` is typed as an index signature from string to `string | unde
 ```
 
 ```mistakes
-- **Casting the result of `createElement`.** It is already the specific type — `createElement(\"a\")` is an `HTMLAnchorElement`. An `as` here is noise.
+- **Casting the result of `createElement`.** It is already the specific type: `createElement(\"a\")` is an `HTMLAnchorElement`. An `as` here is noise.
 - **Expecting `textContent` to be non-null.** It is `string | null` on every node. Assigning a string is fine; reading it back may be `null`.
 - **Trusting `dataset` to catch typos.** Its index signature accepts any key, so a misspelled `data-` name compiles. Model the attributes with a real type when they matter.
 - **Using `setAttribute` where a typed property exists.** `el.setAttribute(\"href\", url)` works but is unchecked strings; `el.href = url` on an anchor is typed and catches a wrong element.
@@ -158,13 +158,13 @@ explain: "`dataset` is typed as an index signature from string to `string | unde
 id: cmn-build-link
 title: Build a typed anchor
 goal: |
-  Work in `~/lab/the-dom-types/nodes`. Write `make.ts` that creates an anchor with `document.createElement("a")`, sets its `href` to `"https://example.com"`, its `textContent` to `"Home"`, and adds the class `"nav"` with `classList.add`. Confirm it type-checks under `tsc --noEmit` — `href` is available with no cast because the element is an `HTMLAnchorElement`.
+  Work in `~/lab/the-dom-types/nodes`. Write `make.ts` that creates an anchor with `document.createElement("a")`, sets its `href` to `"https://example.com"`, its `textContent` to `"Home"`, and adds the class `"nav"` with `classList.add`. Confirm it type-checks under `tsc --noEmit`: `href` is available with no cast because the element is an `HTMLAnchorElement`.
 setup: |
   mkdir -p /home/learner/lab/the-dom-types/nodes
 hints:
   - 'Start from `const link = document.createElement("a")`.'
   - 'Set `link.href`, `link.textContent`, and call `link.classList.add("nav")`.'
-  - 'No cast is needed — the element type already has `href`.'
+  - 'No cast is needed. The element type already has `href`.'
 checks:
   - name: The created anchor type-checks
     run: cd /home/learner/lab/the-dom-types/nodes && tsc --noEmit make.ts && echo clean
@@ -187,7 +187,7 @@ solution: |
 id: cmn-wrong-prop
 title: Let the type catch a wrong property
 goal: |
-  Still in `~/lab/the-dom-types/nodes`, write `oops.ts` that creates a `<div>` with `document.createElement("div")` and tries to set `.href` on it. Compile it and confirm the compiler rejects it with `TS2339` — proof the element's specific type guards against a property from a different tag.
+  Still in `~/lab/the-dom-types/nodes`, write `oops.ts` that creates a `<div>` with `document.createElement("div")` and tries to set `.href` on it. Compile it and confirm the compiler rejects it with `TS2339`, proof the element's specific type guards against a property from a different tag.
 setup: |
   mkdir -p /home/learner/lab/the-dom-types/nodes
 hints:

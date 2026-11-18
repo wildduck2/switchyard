@@ -1,4 +1,4 @@
-# netsim feasibility spike — findings
+# netsim feasibility spike: findings
 
 **Date:** 2026-11-12
 **Gate for:** the System Design course plan (Task 1).
@@ -28,5 +28,5 @@ containers**, which get NET_ADMIN via `--cap-add NET_ADMIN` at `docker run`. The
 
 ## Note
 
-The first full spike hung ~20 min — cumulative image pulls + repeated `apk add` across several
+The first full spike hung ~20 min: cumulative image pulls + repeated `apk add` across several
 containers, not netem. Keep node-side tests lean; pin and pre-pull images (Task 5).

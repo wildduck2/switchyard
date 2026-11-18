@@ -86,7 +86,7 @@ $ sh check.sh
 check: that is not a price
 ```
 
-`main` has the yard book and the checker. `counter` adds three commits: a price list, the pasties and the cakes. Two things are wrong. The pasty price is missing its p, so the checker fails — and it has been failing since the second commit, not just at the tip. And the first subject says Ad rather than Add, which no checker will ever catch.
+`main` has the yard book and the checker. `counter` adds three commits: a price list, the pasties and the cakes. Two things are wrong. The pasty price is missing its p, so the checker fails, and it has been failing since the second commit, not just at the tip. And the first subject says Ad rather than Add, which no checker will ever catch.
 
 ## Running the check after every commit
 
@@ -130,7 +130,7 @@ $ git log --oneline -1
 
 The first commit passed with one price. The second failed, and the rebase stopped.
 
-Read what the stop leaves behind. The commit that was just replayed has been committed — the working tree is clean, and the status names the commands done and the ones still to come. That is the point of stopping here: the repository is sitting at the broken commit, so the fix can be made at the broken commit, with `git commit --amend`, and `git rebase --continue` carries on. The rest of the series is replayed on top of the mended version.
+Read what the stop leaves behind. The commit that was just replayed has been committed: the working tree is clean, and the status names the commands done and the ones still to come. That is the point of stopping here: the repository is sitting at the broken commit, so the fix can be made at the broken commit, with `git commit --amend`, and `git rebase --continue` carries on. The rest of the series is replayed on top of the mended version.
 
 That is one way to do it, and it works. It is also awkward: the fixing happens inside a rebase, under time pressure, with the rest of the list waiting. The alternative is to prepare every correction first, as ordinary commits, and then fold them all in with one rebase. `git rebase --abort` puts the branch back so we can do it that way.
 
@@ -179,7 +179,7 @@ $ git show --stat --oneline HEAD
 
 The message has two parts. The first line is the label, `amend!` followed by the target's subject, which is how the fold finds its target. Everything after the blank line is the message the target will end up with.
 
-Git opens an editor on that buffer so the new message can be typed. Here the editor is a sed command that replaces line three — line one being the label and line two the blank — so the capture has no editor in it. In ordinary use you would just type.
+Git opens an editor on that buffer so the new message can be typed. Here the editor is a sed command that replaces line three, line one being the label and line two the blank, so the capture has no editor in it. In ordinary use you would just type.
 
 The diffstat is empty, and that is not a mistake: the commit really does change nothing.
 
@@ -241,13 +241,13 @@ Successfully rebased and updated refs/heads/counter.
 
 The todo list is worth reading line by line, because every decision is in it.
 
-Each correction has been moved up to sit directly under its target and its command changed from `pick` to `fixup`, which means apply the change but throw the message away. `fixup -C` means the opposite for the message: keep this commit's message instead of the target's — which is exactly what an `amend!` commit is for. The `# empty` at the end of the reword line is the sequencer noting that this one carries no change at all.
+Each correction has been moved up to sit directly under its target and its command changed from `pick` to `fixup`, which means apply the change but throw the message away. `fixup -C` means the opposite for the message: keep this commit's message instead of the target's, which is exactly what an `amend!` commit is for. The `# empty` at the end of the reword line is the sequencer noting that this one carries no change at all.
 
 And the `exec` lines are after the folds, not between the correction and its target, so each check runs on a finished commit.
 
 All three passed: one price, then two, then four. Nothing stopped, so the whole list ran and the branch moved.
 
-If a check had failed, the rebase would have stopped at that commit exactly as it did earlier — mend it, `git add`, `git commit --amend`, `git rebase --continue`.
+If a check had failed, the rebase would have stopped at that commit exactly as it did earlier: mend it, `git add`, `git commit --amend`, `git rebase --continue`.
 
 ## The series that is left
 
@@ -275,7 +275,7 @@ check: 4 prices look right
 $ git status --short
 ```
 
-Three commits where there were six, every subject right, every price right, and the checker clean at the tip — and, because the execs ran, clean at each of the other two as well.
+Three commits where there were six, every subject right, every price right, and the checker clean at the tip, and, because the execs ran, clean at each of the other two as well.
 
 The hashes are all new. Folding commits together rewrites them, so everything from the first changed commit onwards is a new object. That is the usual rule and the usual cost.
 

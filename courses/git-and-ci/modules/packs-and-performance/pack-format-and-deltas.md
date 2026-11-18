@@ -19,7 +19,7 @@ sources:
     url: https://git-scm.com/docs/git-verify-pack
   - title: "git-cat-file(1)"
     url: https://git-scm.com/docs/git-cat-file
-  - title: "Git Internals — Packfiles"
+  - title: "Git Internals: Packfiles"
     url: https://git-scm.com/book/en/v2/Git-Internals-Packfiles
 resources:
   - title: "pack format"
@@ -34,7 +34,7 @@ resources:
 
 ## One file instead of thirty-nine
 
-Every object Git writes starts life loose: its own file under `.git/objects`, named after its hash, holding the zlib-compressed object. That is a fine way to store a hundred objects and a bad way to store a million, for the same reason one file per ref is a bad way to store a million refs — and for one more reason, which is that loose objects cannot be compressed against each other.
+Every object Git writes starts life loose: its own file under `.git/objects`, named after its hash, holding the zlib-compressed object. That is a fine way to store a hundred objects and a bad way to store a million, for the same reason one file per ref is a bad way to store a million refs, and for one more reason, which is that loose objects cannot be compressed against each other.
 
 A packfile fixes both. It holds many objects in one file, and it may store an object as a *delta*: a short set of instructions for reconstructing it from another object. The repository below has thirteen commits, all of them rewriting one ledger file, and has been packed.
 
@@ -97,13 +97,13 @@ chain length = 1: 10 objects
 .git/objects/pack/pack-fba7402b09b2f90d0babebde173af955d1782569.pack: ok
 ```
 
-`git verify-pack` takes the `.idx` file, not the pack, and `-v` makes it print one line per object. The columns are the object name, its type, its size, its size in the packfile, its offset in the packfile, and then — only for a delta — the depth of its delta chain and the name of the object it is a delta against.
+`git verify-pack` takes the `.idx` file, not the pack, and `-v` makes it print one line per object. The columns are the object name, its type, its size, its size in the packfile, its offset in the packfile, and then, only for a delta, the depth of its delta chain and the name of the object it is a delta against.
 
 The commits are all stored in full, two hundred and nineteen bytes each, compressed to about a hundred and fifty. The blobs are where the interesting thing happens. One blob is stored in full at six hundred and fifty-nine bytes, compressed to a hundred and seventeen; eleven more carry a depth of 1 and a base, and all eleven name that same blob as their base; and one small blob is stored in full.
 
-Now the field that catches everybody. The third column for those delta blobs reads 7, 6 and 5 — not the size of the file. For a delta object, that column is the size of the delta data, the instructions, not the size of the object they reconstruct. The next column is that same delta data compressed in the pack: eighteen bytes. An object whose content is six hundred bytes is occupying eighteen bytes of pack. To get the object's own size, ask `git cat-file -s`, which is what the next section does.
+Now the field that catches everybody. The third column for those delta blobs reads 7, 6 and 5, not the size of the file. For a delta object, that column is the size of the delta data, the instructions, not the size of the object they reconstruct. The next column is that same delta data compressed in the pack: eighteen bytes. An object whose content is six hundred bytes is occupying eighteen bytes of pack. To get the object's own size, ask `git cat-file -s`, which is what the next section does.
 
-The last three lines are the tally and the verdict: twenty-nine objects stored in full, ten at chain length one, and the pack verified. That tally is worth reading as a shape — a healthy pack of real history has most of its blobs and trees deltified and its commits mostly not, because commits do not resemble each other the way successive versions of a file do.
+The last three lines are the tally and the verdict: twenty-nine objects stored in full, ten at chain length one, and the pack verified. That tally is worth reading as a shape: a healthy pack of real history has most of its blobs and trees deltified and its commits mostly not, because commits do not resemble each other the way successive versions of a file do.
 
 ## The tally on its own
 
@@ -140,7 +140,7 @@ $ print -l $B $D | git cat-file --batch-check="%(objectname) %(objecttype) %(obj
 
 So the newest version of the ledger is six hundred and fifty-nine bytes and is stored in full in a hundred and seventeen; the version five commits back is four hundred and thirty-one bytes and is stored in eighteen, as a delta against the newest one.
 
-That direction is deliberate. Git prefers to make the *newer* object the base and express older ones as deltas against it, so reading the current version of a file is a single inflate while reading a year-old version walks a chain. The commands that are run constantly — `git status`, `git checkout`, a build reading the working tree — want the recent versions, so the recent versions are the cheap ones. It is also why the base here is the largest blob: a delta that mostly says copy the first four hundred bytes of the base is much shorter than one that says copy the base and then add two hundred bytes.
+That direction is deliberate. Git prefers to make the *newer* object the base and express older ones as deltas against it, so reading the current version of a file is a single inflate while reading a year-old version walks a chain. The commands that are run constantly (`git status`, `git checkout`, a build reading the working tree) want the recent versions, so the recent versions are the cheap ones. It is also why the base here is the largest blob: a delta that mostly says copy the first four hundred bytes of the base is much shorter than one that says copy the base and then add two hundred bytes.
 
 ## What is in there
 
@@ -180,7 +180,7 @@ $ print $D
 
 Everything here is the delta-stored blob from before. `git cat-file -t` and `-s` report the type and the real size; `-e` checks existence and answers with its status; `-p` prints the content, reconstructing it from the base and the delta instructions on the way out. Pipe that content back into `git hash-object --stdin` and the name that comes out is the name it went in as.
 
-This is the invariant the whole storage layer rests on. An object's name is the hash of its type, its length and its content, the construction [[git-internals]] starts from — never of its representation. Loose or packed, full or delta, at the end of a chain fifty deep, the name is the same, which is why Git can repack a repository whenever it likes without invalidating a single commit, tag or signature.
+This is the invariant the whole storage layer rests on. An object's name is the hash of its type, its length and its content (the construction [[git-internals]] starts from), never of its representation. Loose or packed, full or delta, at the end of a chain fifty deep, the name is the same, which is why Git can repack a repository whenever it likes without invalidating a single commit, tag or signature.
 
 ## Deltas are reused
 
@@ -221,7 +221,7 @@ $ git cat-file -p $D | git hash-object --stdin
 91f791a7c2f12170467559a4643f16ee66047783
 ```
 
-`-f` passes `--no-reuse-delta`, and `--window=0` tells the delta search to consider no candidates at all, so every object is stored in full: thirty-nine non-delta objects and no chain lines. The pack grew from 2988 bytes to 3796 — about twenty-seven per cent, on thirty-nine objects of which only ten were deltas. On a real repository, where nearly every blob and tree is deltified against a close relative, the factor is far larger.
+`-f` passes `--no-reuse-delta`, and `--window=0` tells the delta search to consider no candidates at all, so every object is stored in full: thirty-nine non-delta objects and no chain lines. The pack grew from 2988 bytes to 3796: about twenty-seven per cent, on thirty-nine objects of which only ten were deltas. On a real repository, where nearly every blob and tree is deltified against a close relative, the factor is far larger.
 
 The object count did not change and neither did the name of the blob we have been following. Nothing above the object store can tell the difference.
 
@@ -239,7 +239,7 @@ $ wc -c < .git/objects/pack/*.pack
 2988
 ```
 
-Forcing it again without `--window=0` restores the delta search, and the result is byte-for-byte the pack we started with — the same name, the same tally, the same size. Packing is deterministic given the same objects, the same options and the same version of Git.
+Forcing it again without `--window=0` restores the delta search, and the result is byte-for-byte the pack we started with: the same name, the same tally, the same size. Packing is deterministic given the same objects, the same options and the same version of Git.
 
 ## For comparison, a loose object
 
@@ -470,13 +470,13 @@ solution: |
 id: pack-delta-size-column
 question: "A line of `git verify-pack -v` reads `blob 7 18 2284 1 <base>`. How big is that blob?"
 options:
-  - text: "Unknown from this line — 7 is the size of the delta data; ask `git cat-file -s` for the object's size"
+  - text: "Unknown from this line: 7 is the size of the delta data; ask `git cat-file -s` for the object's size"
     correct: true
   - text: "Seven bytes, with 18 bytes of overhead in the pack"
   - text: "Eighteen bytes, since that is its size in the packfile"
   - text: "Two thousand two hundred and eighty-four bytes, the offset being the size"
 explain: |
-  For a delta object the third column is the size of the delta instructions and the fourth is those instructions compressed in the pack. The object's real size — the number that went into its hash — is not on the line at all. `git cat-file -s` reports it, and `git cat-file --batch-check` can print `%(objectsize)` and `%(objectsize:disk)` side by side, which is the clearer way to ask.
+  For a delta object the third column is the size of the delta instructions and the fourth is those instructions compressed in the pack. The object's real size (the number that went into its hash) is not on the line at all. `git cat-file -s` reports it, and `git cat-file --batch-check` can print `%(objectsize)` and `%(objectsize:disk)` side by side, which is the clearer way to ask.
 ```
 
 ```quiz
@@ -489,7 +489,7 @@ options:
   - text: "The smallest, since it makes the shortest base"
   - text: "Whichever was committed first in the pack's object order"
 explain: |
-  Git prefers newer objects as bases, so the versions commands reach for constantly — the current content of the working tree — are a single inflate, while the historical ones walk a chain. It also tends to make the larger object the base, because a delta that trims a base is shorter than one that appends to it. Both effects point the same way for a file that grows over time.
+  Git prefers newer objects as bases, so the versions commands reach for constantly (the current content of the working tree) are a single inflate, while the historical ones walk a chain. It also tends to make the larger object the base, because a delta that trims a base is shorter than one that appends to it. Both effects point the same way for a file that grows over time.
 ```
 
 ```quiz
@@ -502,7 +502,7 @@ options:
   - text: "`-d` prevents any change to delta representation"
   - text: "Because the pack was already optimal, so Git skipped the work"
 explain: |
-  `git pack-objects` reuses a delta it finds in an existing pack instead of searching for a new one, which is why routine repacking is cheap. The delta search options only apply to objects it has to deltify from scratch. `-f`, which passes `--no-reuse-delta`, is what makes a repack reconsider every object — and it is correspondingly expensive on a large repository.
+  `git pack-objects` reuses a delta it finds in an existing pack instead of searching for a new one, which is why routine repacking is cheap. The delta search options only apply to objects it has to deltify from scratch. `-f`, which passes `--no-reuse-delta`, is what makes a repack reconsider every object, and it is correspondingly expensive on a large repository.
 ```
 
 ```quiz
@@ -515,5 +515,5 @@ options:
   - text: "Because Git computes delta bases only when running `git gc`"
   - text: "Because the delta base is stored in the index file, which loose objects share"
 explain: |
-  Delta representation is a property of the pack format: the pack entry's header says this object is a delta and names or offsets its base, and the index makes both findable. A loose object's file holds a type, a length and the content, compressed — there is no field for a base and no index to resolve one. That is the second reason packs exist, after the file-count problem.
+  Delta representation is a property of the pack format: the pack entry's header says this object is a delta and names or offsets its base, and the index makes both findable. A loose object's file holds a type, a length and the content, compressed: there is no field for a base and no index to resolve one. That is the second reason packs exist, after the file-count problem.
 ```

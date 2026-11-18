@@ -1,7 +1,7 @@
 ---
 id: fields-and-constructors
 title: "Fields and constructors"
-summary: "A class field is a typed property every instance carries, and TypeScript insists it actually gets a value: under strict settings a field with no initializer and no constructor assignment is the error `TS2564`, because an uninitialized field is a `undefined` waiting to crash. This lesson declares typed fields, initializes them three ways — an inline default, a constructor assignment, and a definite-assignment `!` for the case you know better than the compiler — and then meets parameter properties, the shorthand that declares a field and assigns it from a constructor parameter in one stroke, along with the reason `node` alone refuses to run them."
+summary: "A class field is a typed property every instance carries, and TypeScript insists it actually gets a value: under strict settings a field with no initializer and no constructor assignment is the error `TS2564`, because an uninitialized field is a `undefined` waiting to crash. This lesson declares typed fields, initializes them three ways (an inline default, a constructor assignment, and a definite-assignment `!` for the case you know better than the compiler) and then meets parameter properties, the shorthand that declares a field and assigns it from a constructor parameter in one stroke, along with the reason `node` alone refuses to run them."
 minutes: 25
 objectives:
   - "Declare a typed field and give it an inline initializer"
@@ -10,17 +10,17 @@ objectives:
   - "Use a parameter property to declare and assign a field in one step"
   - "Explain why `node` cannot run a parameter property but `tsx` can"
 sources:
-  - title: "TypeScript Handbook: Classes — Fields"
+  - title: "TypeScript Handbook: Classes (Fields)"
     url: https://www.typescriptlang.org/docs/handbook/2/classes.html#fields
   - title: "TypeScript Handbook: Parameter Properties"
     url: https://www.typescriptlang.org/docs/handbook/2/classes.html#parameter-properties
-  - title: "MDN: Classes — Public class fields"
+  - title: "MDN: Classes (Public class fields)"
     url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Classes/Public_class_fields
 resources:
   - title: "TypeScript Handbook: Classes"
     url: https://www.typescriptlang.org/docs/handbook/2/classes.html
     kind: docs
-    note: "The whole chapter this module walks through. This lesson is its opening — fields, constructors and the `strictPropertyInitialization` rule that makes a field prove it holds a value."
+    note: "The whole chapter this module walks through. This lesson is its opening: fields, constructors and the `strictPropertyInitialization` rule that makes a field prove it holds a value."
   - title: "MDN: constructor"
     url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Classes/constructor
     kind: reference
@@ -54,7 +54,7 @@ $ node counter.ts
 2
 ```
 
-`count: number = 0` declares a field typed `number` with the default `0`. Every `Counter` starts at `0`, and `this.count` inside a method reaches the field on the current instance. The `: number` is redundant here — the compiler would infer `number` from the `= 0` — but writing it makes the field's type explicit, which is worth it on a public shape. This file runs under plain `node`, because a typed field with an initializer is erasable: strip the `: number` and valid JavaScript remains.
+`count: number = 0` declares a field typed `number` with the default `0`. Every `Counter` starts at `0`, and `this.count` inside a method reaches the field on the current instance. The `: number` is redundant here (the compiler would infer `number` from the `= 0`), but writing it makes the field's type explicit, which is worth it on a public shape. This file runs under plain `node`, because a typed field with an initializer is erasable: strip the `: number` and valid JavaScript remains.
 
 ## The strict initialization rule
 
@@ -104,12 +104,12 @@ options:
   - "A class field must always have a type annotation"
   - "`string` fields must be `readonly`"
   - "The class needs an explicit `constructor`, even an empty one"
-explain: "`strictPropertyInitialization` requires that a non-optional field actually receive a value — through an initializer or a definite constructor assignment — so its declared type is not a lie. An empty constructor would not help; the field still gets no value."
+explain: "`strictPropertyInitialization` requires that a non-optional field actually receive a value (through an initializer or a definite constructor assignment) so its declared type is not a lie. An empty constructor would not help; the field still gets no value."
 ```
 
 ## When you know better: the definite assignment assertion
 
-Sometimes a field really is set before use, but not in a way the compiler can see — a framework assigns it, or a helper the constructor calls does. For that, the **definite assignment assertion** `!` tells the compiler to trust you:
+Sometimes a field really is set before use, but not in a way the compiler can see: a framework assigns it, or a helper the constructor calls does. For that, the **definite assignment assertion** `!` tells the compiler to trust you:
 
 ```console runnable
 $ cat > late.ts <<'EOF'
@@ -130,11 +130,11 @@ $ node late.ts
 ready
 ```
 
-`value!: string` drops the `TS2564` check for that field — the `!` is a promise that the value is assigned before anyone reads it. It is the same kind of promise as the non-null assertion from [[type-guards-and-assertions]]: the compiler emits no check and takes your word. If you are wrong and read `value` before `init` runs, you get `undefined` and, soon after, a runtime crash. Reach for `!` only when you genuinely cannot express the initialization in a way the compiler follows; an inline default or a constructor assignment is always safer.
+`value!: string` drops the `TS2564` check for that field. The `!` is a promise that the value is assigned before anyone reads it. It is the same kind of promise as the non-null assertion from [[type-guards-and-assertions]]: the compiler emits no check and takes your word. If you are wrong and read `value` before `init` runs, you get `undefined` and, soon after, a runtime crash. Reach for `!` only when you genuinely cannot express the initialization in a way the compiler follows; an inline default or a constructor assignment is always safer.
 
 ## Parameter properties: declare and assign at once
 
-A constructor that only copies its parameters into fields — `this.x = x; this.y = y` — is such a common chore that TypeScript gives it a shorthand. Put an access modifier (`public`, `private`, `protected`, or `readonly`) on a constructor parameter, and TypeScript declares a field of that name and assigns it for you:
+A constructor that only copies its parameters into fields (`this.x = x; this.y = y`) is such a common chore that TypeScript gives it a shorthand. Put an access modifier (`public`, `private`, `protected`, or `readonly`) on a constructor parameter, and TypeScript declares a field of that name and assigns it for you:
 
 ```console runnable
 $ cat > point.ts <<'EOF'
@@ -149,13 +149,13 @@ $ tsx point.ts
 3 4
 ```
 
-The constructor body is empty, yet `p.x` is `3` and `p.y` is `4`. `public x: number` in the parameter list did three jobs at once: it declared a `public` field `x` of type `number`, accepted a constructor argument `x`, and assigned the argument to the field. The class is the exact equivalent of writing the two fields and two `this.x = x` lines by hand — the compiler expands it to precisely that. Access modifiers get their own lesson next; here the point is the shorthand itself.
+The constructor body is empty, yet `p.x` is `3` and `p.y` is `4`. `public x: number` in the parameter list did three jobs at once: it declared a `public` field `x` of type `number`, accepted a constructor argument `x`, and assigned the argument to the field. The class is the exact equivalent of writing the two fields and two `this.x = x` lines by hand: the compiler expands it to precisely that. Access modifiers get their own lesson next; here the point is the shorthand itself.
 
 Notice the command: `tsx point.ts`, not `node point.ts`. That is not a style choice.
 
 ## Why node refuses a parameter property
 
-A parameter property is **not erasable**. Stripping the types out of `constructor(public x: number)` would leave `constructor(public x)`, which is not valid JavaScript — the field declaration and the assignment have to be *generated*, not merely erased. Node's built-in type stripping only erases; it does not transform. So it refuses:
+A parameter property is **not erasable**. Stripping the types out of `constructor(public x: number)` would leave `constructor(public x)`, which is not valid JavaScript: the field declaration and the assignment have to be *generated*, not merely erased. Node's built-in type stripping only erases; it does not transform. So it refuses:
 
 ```console runnable
 $ node point.ts
@@ -183,7 +183,7 @@ const p = new Point(3, 4);
 console.log(p.x, p.y);
 ```
 
-The two fields and two assignments the shorthand stood for are right there in the output. That is why plain stripping cannot handle it and why `tsx` or a real compile can. The rule of thumb: a parameter property is convenient and widely used, but a file that has one does not run under bare `node` — reach for `tsx`, or compile first.
+The two fields and two assignments the shorthand stood for are right there in the output. That is why plain stripping cannot handle it and why `tsx` or a real compile can. The rule of thumb: a parameter property is convenient and widely used, but a file that has one does not run under bare `node`. Reach for `tsx`, or compile first.
 
 ```quiz
 id: fc-param-prop
@@ -198,7 +198,7 @@ explain: "A parameter property is non-erasable: removing the types does not prod
 ```
 
 ```mistakes
-- **Expecting an uninitialized field to be fine under strict.** `name: string` with nothing setting it is `TS2564`. Give it an initializer, assign it in the constructor, or — only when you truly must — use `name!: string`.
+- **Expecting an uninitialized field to be fine under strict.** `name: string` with nothing setting it is `TS2564`. Give it an initializer, assign it in the constructor, or, only when you truly must, use `name!: string`.
 - **Reaching for `!` to silence `TS2564` by habit.** The definite assignment assertion disables the check and the runtime protection with it. Prefer a real initializer or constructor assignment; use `!` only when the assignment is genuinely invisible to the compiler.
 - **Running a parameter property with `node`.** It is non-erasable syntax; `node file.ts` throws `ERR_UNSUPPORTED_TYPESCRIPT_SYNTAX`. Use `tsx`, or compile with `tsc` and run the `.js`.
 - **Forgetting `this.`** Inside a method or constructor, a field is `this.count`, not `count`. A bare `count` refers to a variable, not the field.
@@ -255,7 +255,7 @@ solution: |
 id: fc-param-property
 title: The same class with a parameter property
 goal: |
-  Still in `~/lab/classes/fields-and-constructors`, write `point.ts` with a class `Point` that uses **parameter properties** — `constructor(public x: number, public y: number) {}` — and a method `sum()` returning `x + y`.
+  Still in `~/lab/classes/fields-and-constructors`, write `point.ts` with a class `Point` that uses **parameter properties** (`constructor(public x: number, public y: number) {}`) and a method `sum()` returning `x + y`.
 
   Create a `new Point(3, 4)` and print its sum. Because a parameter property is non-erasable, run it with `tsx`. The output must be exactly:
 
@@ -267,7 +267,7 @@ setup: |
 hints:
   - 'Put `public` on each constructor parameter to declare and assign the field in one step.'
   - 'The constructor body can be empty `{}`.'
-  - 'Run with `tsx point.ts`, not `node` — a parameter property cannot be stripped.'
+  - 'Run with `tsx point.ts`, not `node`: a parameter property cannot be stripped.'
 checks:
   - name: It uses a parameter property
     run: cd /home/learner/lab/classes/fields-and-constructors && grep -qE 'constructor\(public' point.ts && echo ok

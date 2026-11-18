@@ -1,7 +1,7 @@
 ---
 id: the-prototype-chain
 title: "The prototype chain"
-summary: "Every JavaScript object has a hidden link to another object called its prototype, and property lookup follows that link: if a property is not on the object itself, the engine looks on its prototype, then that object's prototype, and so on until the chain ends at `null`. This lesson builds a chain by hand with `Object.create`, watches a method found three links up run with `this` still bound to the original object, tells an own property from an inherited one with `hasOwnProperty`, and reaches the top of every chain — `Object.prototype`, then `null`."
+summary: "Every JavaScript object has a hidden link to another object called its prototype, and property lookup follows that link: if a property is not on the object itself, the engine looks on its prototype, then that object's prototype, and so on until the chain ends at `null`. This lesson builds a chain by hand with `Object.create`, watches a method found three links up run with `this` still bound to the original object, tells an own property from an inherited one with `hasOwnProperty`, and reaches the top of every chain: `Object.prototype`, then `null`."
 minutes: 25
 objectives:
   - "Explain prototype-based property lookup as a walk up a chain of objects"
@@ -20,7 +20,7 @@ resources:
   - title: "MDN: Object.prototype.hasOwnProperty"
     url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Object/hasOwnProperty
     kind: reference
-    note: "The method that answers 'is this property the object's own, or inherited?' — the clean way to see where in the chain a property actually lives."
+    note: "The method that answers 'is this property the object's own, or inherited?' The clean way to see where in the chain a property actually lives."
   - title: "MDN: Object.hasOwn"
     url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Object/hasOwn
     kind: reference
@@ -29,7 +29,7 @@ resources:
 
 ## Lookup walks a chain
 
-A JavaScript object is not a closed box of its own properties. Each one carries a hidden internal link — its **prototype** — to another object. When you read `obj.x`, the engine first checks `obj` itself; if `x` is not there, it follows the prototype link and checks that object, and keeps going up the chain until it finds `x` or runs out of links. `Object.create(proto)` makes a new object whose prototype is `proto`, which lets us build a chain by hand and watch the lookup fall through:
+A JavaScript object is not a closed box of its own properties. Each one carries a hidden internal link (its **prototype**) to another object. When you read `obj.x`, the engine first checks `obj` itself; if `x` is not there, it follows the prototype link and checks that object, and keeps going up the chain until it finds `x` or runs out of links. `Object.create(proto)` makes a new object whose prototype is `proto`, which lets us build a chain by hand and watch the lookup fall through:
 
 ```console runnable
 $ cd ~/lab/this-prototypes-and-mixins
@@ -64,15 +64,15 @@ false
 true
 ```
 
-Read it line by line. `dog.name` is `Rex` — found directly on `dog`. `dog.legs` is `4` — not on `dog`, so lookup walks up to `animal` and finds it there. `dog.describe()` is the important one: `describe` lives on `animal`, but it is called *as a method of `dog`*, so the method rule from two lessons back binds `this` to `dog` — and because `dog` has no `legs` of its own, `this.legs` itself walks up to `animal` and reads `4`. The method is inherited; the `this` is still the original object. Then `hasOwnProperty` tells the two apart: `name` is `dog`'s own (`true`), `legs` is not (`false`, it is inherited), and `getPrototypeOf(dog)` confirms the link points straight at `animal`.
+Read it line by line. `dog.name` is `Rex`, found directly on `dog`. `dog.legs` is `4`, not on `dog`, so lookup walks up to `animal` and finds it there. `dog.describe()` is the important one: `describe` lives on `animal`, but it is called *as a method of `dog`*, so the method rule from two lessons back binds `this` to `dog`, and because `dog` has no `legs` of its own, `this.legs` itself walks up to `animal` and reads `4`. The method is inherited; the `this` is still the original object. Then `hasOwnProperty` tells the two apart: `name` is `dog`'s own (`true`), `legs` is not (`false`, it is inherited), and `getPrototypeOf(dog)` confirms the link points straight at `animal`.
 
 ```quiz
 id: tpc-lookup
 question: "`dog` has prototype `animal`. `animal` has a method `describe` that reads `this.legs`. `dog` has no `legs`, but `animal` does. What does `dog.describe()` read for `this.legs`?"
 options:
-  - text: "`animal.legs` — `this` is `dog`, and `this.legs` walks the chain up to `animal`"
+  - text: "`animal.legs`: `this` is `dog`, and `this.legs` walks the chain up to `animal`"
     correct: true
-  - "`undefined` — `this` is `dog`, which has no `legs`"
+  - "`undefined`: `this` is `dog`, which has no `legs`"
   - "It throws, because `describe` is not `dog`'s own method"
   - "`animal` itself, not a number"
 explain: "Calling `dog.describe()` binds `this` to `dog` (the method rule). Reading `this.legs` then does its own chain walk: not on `dog`, so up to `animal`, where it finds `4`. Inherited methods run with `this` as the calling object, and every property read inside them walks the chain too."
@@ -80,7 +80,7 @@ explain: "Calling `dog.describe()` binds `this` to `dog` (the method rule). Read
 
 ## The top of the chain
 
-A chain cannot go up forever. A plain object literal's prototype is `Object.prototype` — the object that supplies `toString`, `hasOwnProperty`, and the other methods every object seems to have — and `Object.prototype`'s own prototype is `null`, the end of every chain. You can also make an object with *no* prototype at all, which has none of those inherited methods:
+A chain cannot go up forever. A plain object literal's prototype is `Object.prototype` (the object that supplies `toString`, `hasOwnProperty`, and the other methods every object seems to have), and `Object.prototype`'s own prototype is `null`, the end of every chain. You can also make an object with *no* prototype at all, which has none of those inherited methods:
 
 ```console runnable
 $ cat > top.ts <<'EOF'
@@ -102,7 +102,7 @@ null
 undefined
 ```
 
-`obj`'s prototype is `Object.prototype` (`true`), and *its* prototype is `null` — two links up, the chain ends. That is why `({}).toString()` works: `toString` is found on `Object.prototype`. The `bare` object made with `Object.create(null)` has prototype `null` from the start, so `bare.toString` is `undefined` — there is no chain to walk, nothing to inherit. Prototype-less objects are occasionally useful as clean dictionaries with no inherited keys to collide with, but note that `bare.hasOwnProperty(...)` would also be `undefined`; use `Object.hasOwn(bare, key)` instead.
+`obj`'s prototype is `Object.prototype` (`true`), and *its* prototype is `null`. Two links up, the chain ends. That is why `({}).toString()` works: `toString` is found on `Object.prototype`. The `bare` object made with `Object.create(null)` has prototype `null` from the start, so `bare.toString` is `undefined`: there is no chain to walk, nothing to inherit. Prototype-less objects are occasionally useful as clean dictionaries with no inherited keys to collide with, but note that `bare.hasOwnProperty(...)` would also be `undefined`; use `Object.hasOwn(bare, key)` instead.
 
 ```quiz
 id: tpc-top
@@ -113,7 +113,7 @@ options:
   - "`globalThis`"
   - "The object loops back to itself"
   - "`undefined`"
-explain: "A plain object's prototype is `Object.prototype` (source of `toString`, `hasOwnProperty`, etc.), and `Object.prototype`'s prototype is `null`. `null` ends every chain — that is where lookup stops and returns `undefined`."
+explain: "A plain object's prototype is `Object.prototype` (source of `toString`, `hasOwnProperty`, etc.), and `Object.prototype`'s prototype is `null`. `null` ends every chain. That is where lookup stops and returns `undefined`."
 ```
 
 ```mistakes

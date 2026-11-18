@@ -47,7 +47,7 @@ ls-remote< version 2
 
 `protocol.version` is not set in this repository, and `git config get` says so by printing nothing and exiting 1. The default since Git 2.26 is version 2, which means every command in the previous lesson that asked for version 0 was asking for the old behaviour on purpose.
 
-Run the same `ls-remote` three times and look only at the server's first packet. Under version 0 it is a ref line with the capability list hidden behind a NUL. Under version 1 it is the words `version 1`, followed by exactly the same advertisement — v1 is v0 with a version announcement bolted on, and nothing else. Under version 2 it is `version 2`, and what follows is a different shape entirely.
+Run the same `ls-remote` three times and look only at the server's first packet. Under version 0 it is a ref line with the capability list hidden behind a NUL. Under version 1 it is the words `version 1`, followed by exactly the same advertisement: v1 is v0 with a version announcement bolted on, and nothing else. Under version 2 it is `version 2`, and what follows is a different shape entirely.
 
 ## The v2 conversation
 
@@ -81,11 +81,11 @@ Read it as four moves.
 
 The client's request carries the version it wants: the same `git-upload-pack` line as before, then an extra NUL, then `version=2`. A v0 server ignores the trailing bytes and answers as always, which is how a v2 client talks to an old server without a round trip to find out.
 
-The server answers with its own capability advertisement — but these are not features bolted onto a ref line. `ls-refs=unborn` and `fetch=shallow wait-for-done` name two *commands* the client may call and the options each accepts; `server-option`, `object-format=sha1` and `agent=` apply to the session. Then a flush, and the server waits. No refs have been sent at all.
+The server answers with its own capability advertisement, but these are not features bolted onto a ref line. `ls-refs=unborn` and `fetch=shallow wait-for-done` name two *commands* the client may call and the options each accepts; `server-option`, `object-format=sha1` and `agent=` apply to the session. Then a flush, and the server waits. No refs have been sent at all.
 
 The client then calls one command. `command=ls-refs`, the capabilities it is using, a `0001`, and then the arguments: `peel`, `symrefs`, `unborn`. Another flush ends the request.
 
-The server replies with the refs and a flush, and the client sends a final flush to end the session. Four refs here, each on its own packet, and `HEAD` arrives with `symref-target:refs/heads/main` on the end of the line rather than as a capability — v2 moved per-ref information onto the ref.
+The server replies with the refs and a flush, and the client sends a final flush to end the session. Four refs here, each on its own packet, and `HEAD` arrives with `symref-target:refs/heads/main` on the end of the line rather than as a capability: v2 moved per-ref information onto the ref.
 
 ## The same handshake in bytes
 
@@ -121,7 +121,7 @@ object-format=sha1
 
 The handshake is one packet, as it was in the previous lesson, with eleven more bytes on the end: a NUL, `version=2`, a NUL. Fifty-two bytes of payload, fifty-six with the length, which is `0038`.
 
-The reply is 137 bytes in seven packets, and because every payload ends with a line feed the same `cut` trick reads them. `000e` is 14 — four bytes of length, `version 2` and a line feed. Then the agent, the two commands, `server-option`, `object-format=sha1`, and `0000`. That whole advertisement is smaller than the single first packet of the v0 conversation, and it stays that size no matter how many refs the repository has.
+The reply is 137 bytes in seven packets, and because every payload ends with a line feed the same `cut` trick reads them. `000e` is 14: four bytes of length, `version 2` and a line feed. Then the agent, the two commands, `server-option`, `object-format=sha1`, and `0000`. That whole advertisement is smaller than the single first packet of the v0 conversation, and it stays that size no matter how many refs the repository has.
 
 That is the change in one sentence: v0 sends every ref before the client has said what it wants, and v2 sends a menu.
 
@@ -145,7 +145,7 @@ ls-remote< 2157be88276f121bfae9a377629b8a26479f43a3 refs/tags/v1 peeled:8bf9f0d7
 
 The request for `ls-refs` has two parts, separated by the `0001` delimiter packet. Before it: the capabilities this command is using. After it: the arguments. `peel` asks for annotated tags to be resolved, `symrefs` asks for symbolic refs to be reported, `unborn` asks for `HEAD` even when it points at a branch that does not exist yet.
 
-The answers come back annotated. `HEAD` carries `symref-target:refs/heads/main`, and the tag `v1` carries `peeled:` with the commit it resolves to — the pair of facts that v0 delivered as a `symref=` capability and a separate `refs/tags/v1^{}` line.
+The answers come back annotated. `HEAD` carries `symref-target:refs/heads/main`, and the tag `v1` carries `peeled:` with the commit it resolves to: the pair of facts that v0 delivered as a `symref=` capability and a separate `refs/tags/v1^{}` line.
 
 Three packets are special in this protocol and only these three: `0000` ends a message, `0001` separates a message into parts, and `0002` ends a response. Everything else is data with a length on the front.
 
@@ -205,9 +205,9 @@ $ git -C work log --oneline FETCH_HEAD | head -1
 5c26092 yard: entry 2
 ```
 
-The clone in `work` is one commit behind. A fetch calls the second command, and the request has the shape you now expect: `command=fetch`, capabilities, `0001`, then arguments — `thin-pack`, `no-progress`, `ofs-delta`, one `want` for the commit it does not have, and a `have` for each tip it already has.
+The clone in `work` is one commit behind. A fetch calls the second command, and the request has the shape you now expect: `command=fetch`, capabilities, `0001`, then arguments (`thin-pack`, `no-progress`, `ofs-delta`, one `want` for the commit it does not have, and a `have` for each tip it already has).
 
-The response is divided into named sections. `acknowledgments` comes first, carrying an `ACK` for a commit the server also has and the word `ready`, which means the server has enough common history to build the pack. Then `0001`, then the `packfile` section, whose contents arrive multiplexed on the side band — the trace prints `PACK ...` because the pack itself is not text. [[sparse-and-partial]] adds a `filter` argument to this same request, and the sections stay exactly where they are.
+The response is divided into named sections. `acknowledgments` comes first, carrying an `ACK` for a commit the server also has and the word `ready`, which means the server has enough common history to build the pack. Then `0001`, then the `packfile` section, whose contents arrive multiplexed on the side band: the trace prints `PACK ...` because the pack itself is not text. [[sparse-and-partial]] adds a `filter` argument to this same request, and the sections stay exactly where they are.
 
 Sections are why v2 can grow. A new section can be added to a response and an old client will stop at the one it does not recognise, rather than losing its place in a stream of unlabelled packets.
 
@@ -241,7 +241,7 @@ $ grep -c "0000$" clone.txt
 5
 ```
 
-The same command looks different when the client is empty. A clone sends four `want` lines and no `have` at all, finishes the arguments with `done`, and the server skips the `acknowledgments` section entirely — there is nothing to negotiate — and answers with `packfile`.
+The same command looks different when the client is empty. A clone sends four `want` lines and no `have` at all, finishes the arguments with `done`, and the server skips the `acknowledgments` section entirely (there is nothing to negotiate) and answers with `packfile`.
 
 Counting the special packets in the whole clone trace: two `0001` delimiters, one in each command request, and five flushes marking the ends of the advertisement, the two requests, the response and the session.
 
@@ -453,7 +453,7 @@ options:
   - text: "v2 sends the refs in a packfile instead of as pkt-lines"
   - text: "v0 advertises branches only, while v2 advertises branches and tags in separate messages"
 explain: |
-  The v2 advertisement is a capability list naming commands — `ls-refs` and `fetch` — with the options each one takes. Nothing about the repository's refs is sent until the client asks, which is what lets a client that only wants one branch avoid paying for the whole namespace.
+  The v2 advertisement is a capability list naming commands (`ls-refs` and `fetch`) with the options each one takes. Nothing about the repository's refs is sent until the client asks, which is what lets a client that only wants one branch avoid paying for the whole namespace.
 ```
 
 ```quiz
@@ -464,7 +464,7 @@ options:
     correct: true
   - text: "A `0000` flush packet, the same one that ends the request"
   - text: "A blank pkt-line, `0004`"
-  - text: "Nothing — arguments are recognised by their keywords, such as `want` and `ref-prefix`"
+  - text: "Nothing: arguments are recognised by their keywords, such as `want` and `ref-prefix`"
 explain: |
   v2 adds the delimiter packet `0001` for exactly this: one message with two parts. The flush `0000` still ends the whole message, and `0002` marks the end of a response. Those three are the only packets whose length field is not a real length.
 ```
@@ -473,7 +473,7 @@ explain: |
 id: v2-ref-prefix
 question: "`git ls-remote --heads` prints the same two branches under both protocol versions. What did `ref-prefix` change?"
 options:
-  - text: "Where the filtering happened — under v2 the server sent two ref lines instead of five, so the saving is in the transfer, not the output"
+  - text: "Where the filtering happened: under v2 the server sent two ref lines instead of five, so the saving is in the transfer, not the output"
     correct: true
   - text: "Nothing; `ref-prefix` is advisory and servers are free to ignore it"
   - text: "The order of the refs, which v2 sorts by prefix before sending"

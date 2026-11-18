@@ -1,7 +1,7 @@
 ---
 id: migrating-off-namespaces
 title: "Migrating off namespaces"
-summary: "Converting a namespace to ES modules is mechanical: delete the `namespace` wrapper, move each `export`ed member to the top level of its own file, drop the namespace prefix from internal references, and replace dotted access with `import`. The payoff is immediate — the result runs under plain `node`, with no `tsx` and no emitted object — because a module has no runtime code to build. This lesson converts the `Geometry` namespace from earlier in the module into two ES-module files, runs them with `node`, and covers the one wrinkle: running a `.ts` file directly means the import keeps its `.ts` extension, which the type-checker accepts only with a flag."
+summary: "Converting a namespace to ES modules is mechanical: delete the `namespace` wrapper, move each `export`ed member to the top level of its own file, drop the namespace prefix from internal references, and replace dotted access with `import`. The payoff is immediate: the result runs under plain `node`, with no `tsx` and no emitted object, because a module has no runtime code to build. This lesson converts the `Geometry` namespace from earlier in the module into two ES-module files, runs them with `node`, and covers the one wrinkle: running a `.ts` file directly means the import keeps its `.ts` extension, which the type-checker accepts only with a flag."
 minutes: 26
 objectives:
   - "Convert a namespace into a top-level ES module, member by member"
@@ -10,11 +10,11 @@ objectives:
   - "Explain why a module needs no emitted object, unlike a namespace"
   - "Type-check a `.ts`-extension import with `allowImportingTsExtensions`"
 sources:
-  - title: "TypeScript Handbook: Namespaces and Modules — Using Modules"
+  - title: "TypeScript Handbook: Namespaces and Modules (Using Modules)"
     url: https://www.typescriptlang.org/docs/handbook/namespaces-and-modules.html#using-modules
   - title: "TypeScript Handbook: Modules"
     url: https://www.typescriptlang.org/docs/handbook/2/modules.html
-  - title: "Node.js: TypeScript — Running TypeScript natively"
+  - title: "Node.js: TypeScript (Running TypeScript natively)"
     url: https://nodejs.org/api/typescript.html#running-typescript-natively
 resources:
   - title: "TypeScript Handbook: Namespaces and Modules"
@@ -29,7 +29,7 @@ resources:
 
 ## The shape to convert
 
-Recall the `Geometry` namespace from the start of this module — a single file grouping `pi`, `circleArea`, and `squareArea` under one name, run with `tsx` because a namespace emits a runtime object. Here it is again:
+Recall the `Geometry` namespace from the start of this module, a single file grouping `pi`, `circleArea`, and `squareArea` under one name, run with `tsx` because a namespace emits a runtime object. Here it is again:
 
 ```console
 namespace Geometry {
@@ -68,7 +68,7 @@ export function squareArea(side: number): number {
 EOF
 ```
 
-That is the whole first file. Where the namespace had `export const pi` *inside* a block, the module has `export const pi` at the top level. `circleArea` calls the bare `pi` — inside a module, top-level names are already in scope for each other, so no prefix is needed. The file is now an ES module purely because it contains top-level `export`s.
+That is the whole first file. Where the namespace had `export const pi` *inside* a block, the module has `export const pi` at the top level. `circleArea` calls the bare `pi`: inside a module, top-level names are already in scope for each other, so no prefix is needed. The file is now an ES module purely because it contains top-level `export`s.
 
 ## Step two: import instead of dotted access
 
@@ -87,11 +87,11 @@ $ node main.ts
 9
 ```
 
-There is the payoff. `node main.ts` — no `tsx`, no compile step. The dotted `Geometry.circleArea` became a named `import` of `circleArea`, and the call lost its prefix. A module has **no runtime object to build**: `export` and `import` are wiring the compiler and the runtime already understand, not a construct that has to be assembled like a namespace's IIFE. So Node's type-stripping, which refused the namespace, runs the module file directly — the exact thing you could not do before the conversion.
+There is the payoff. `node main.ts`, no `tsx`, no compile step. The dotted `Geometry.circleArea` became a named `import` of `circleArea`, and the call lost its prefix. A module has **no runtime object to build**: `export` and `import` are wiring the compiler and the runtime already understand, not a construct that has to be assembled like a namespace's IIFE. So Node's type-stripping, which refused the namespace, runs the module file directly, the exact thing you could not do before the conversion.
 
 ```quiz
 id: mon-why-node-runs
-question: "After converting the `Geometry` namespace to a module, `node main.ts` runs it directly — no `tsx`. Why does that work now when it did not for the namespace?"
+question: "After converting the `Geometry` namespace to a module, `node main.ts` runs it directly, no `tsx`. Why does that work now when it did not for the namespace?"
 options:
   - text: "A module has no runtime object to build, so type-stripping alone can run it; a namespace emits an object, which stripping cannot produce"
     correct: true
@@ -103,7 +103,7 @@ explain: "`import`/`export` are module wiring, not emitted runtime code the way 
 
 ## Step three: the `.ts` extension wrinkle
 
-One detail is worth meeting head-on. Running a `.ts` file directly on Node means the import specifier keeps its extension — `from "./geometry.ts"`, not `"./geometry"` — because Node resolves the real file on disk and does no extension guessing. The type-checker, by default, objects to a `.ts` in an import path:
+One detail is worth meeting head-on. Running a `.ts` file directly on Node means the import specifier keeps its extension (`from "./geometry.ts"`, not `"./geometry"`) because Node resolves the real file on disk and does no extension guessing. The type-checker, by default, objects to a `.ts` in an import path:
 
 ```console runnable
 $ tsc --noEmit main.ts
@@ -119,7 +119,7 @@ $ echo "exit $?"
 exit 0
 ```
 
-In a real project this flag lives in `tsconfig.json`, set once, and sits alongside the module settings covered by [[tsconfig-in-depth]] and [[module-resolution]]. The short version: Node wants the extension to find the file, and `allowImportingTsExtensions` tells the compiler to accept it. With both in place, the same file type-checks and runs — the end state the migration was for.
+In a real project this flag lives in `tsconfig.json`, set once, and sits alongside the module settings covered by [[tsconfig-in-depth]] and [[module-resolution]]. The short version: Node wants the extension to find the file, and `allowImportingTsExtensions` tells the compiler to accept it. With both in place, the same file type-checks and runs, the end state the migration was for.
 
 ```quiz
 id: mon-ts5097
@@ -127,7 +127,7 @@ question: "Running `.ts` files on Node needs the import to read `from \"./geomet
 options:
   - text: "Enable `allowImportingTsExtensions`, which tells the compiler to accept a `.ts` extension in an import path"
     correct: true
-  - "Remove the `.ts` extension — Node does not need it"
+  - "Remove the `.ts` extension: Node does not need it"
   - "Rename the files to `.js`"
   - "Switch the import back to a namespace"
 explain: "Node requires the real `.ts` extension to resolve the file; the compiler rejects it by default. `allowImportingTsExtensions` opts in, so the import type-checks while staying runnable on Node."
@@ -137,7 +137,7 @@ explain: "Node requires the real `.ts` extension to resolve the file; the compil
 - **Leaving the `namespace` wrapper and adding `export` too.** Pick one: a module file has top-level `export`s and no `namespace` block. Keeping both re-creates the construct you were removing.
 - **Keeping the dotted prefix inside the module.** After conversion, `circleArea` calls the bare `pi`, not `Geometry.pi`. Top-level module names are in scope for each other.
 - **Dropping the `.ts` extension for a Node run.** Node needs `from \"./geometry.ts\"` to find the file. The extension is required there; the compiler accepts it once `allowImportingTsExtensions` is on.
-- **Converting every namespace reflexively.** Code you own, yes. But a namespace in a declaration file you only read is not yours to convert — leave third-party typings alone.
+- **Converting every namespace reflexively.** Code you own, yes. But a namespace in a declaration file you only read is not yours to convert. Leave third-party typings alone.
 ```
 
 ## Practice
@@ -156,12 +156,12 @@ goal: |
   loud
   ```
 
-  Run it with `node main.ts` — no `tsx`, because modules need no emitted object.
+  Run it with `node main.ts`, no `tsx`, because modules need no emitted object.
 setup: |
   mkdir -p /home/learner/lab/namespaces/convert
 hints:
   - 'In `strings.ts`, both functions are top-level `export function`, with no `namespace` wrapper.'
-  - 'In `main.ts`, write `import { shout, whisper } from "./strings.ts"` — keep the `.ts` extension for Node.'
+  - 'In `main.ts`, write `import { shout, whisper } from "./strings.ts"`: keep the `.ts` extension for Node.'
   - 'Run `node main.ts`.'
 checks:
   - name: The converted modules run under node

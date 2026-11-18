@@ -29,9 +29,9 @@ resources:
 
 ## The environment is all strings
 
-Your program's first boundary is its configuration. Before it serves a request or reads a file, it reads `process.env` — the port to listen on, the database URL, which mode it is in — and every one of those values is a `string`, or `undefined` if the variable was never set. There are no numbers, no booleans, no enums in the environment; there is text, and the absence of text. A `PORT` of `8080` is really the five characters `"8080"`, and the "boolean" `DEBUG` is the string `"true"`, `"false"`, `"1"`, or nothing at all.
+Your program's first boundary is its configuration. Before it serves a request or reads a file, it reads `process.env` (the port to listen on, the database URL, which mode it is in) and every one of those values is a `string`, or `undefined` if the variable was never set. There are no numbers, no booleans, no enums in the environment; there is text, and the absence of text. A `PORT` of `8080` is really the five characters `"8080"`, and the "boolean" `DEBUG` is the string `"true"`, `"false"`, `"1"`, or nothing at all.
 
-That makes config a textbook boundary: untyped data entering on line one, which the whole program then trusts. If it is wrong — a non-numeric port, a misspelled mode, a missing secret — you want to find out at startup, with a clear message, not three hours later when the first request hits the bad value. The tool is the one from the rest of this module: a schema that validates, plus **coercion** to turn the strings into the types you actually want.
+That makes config a textbook boundary: untyped data entering on line one, which the whole program then trusts. If it is wrong (a non-numeric port, a misspelled mode, a missing secret), you want to find out at startup, with a clear message, not three hours later when the first request hits the bad value. The tool is the one from the rest of this module: a schema that validates, plus **coercion** to turn the strings into the types you actually want.
 
 ```console runnable
 $ mkdir -p ~/lab/runtime-validation/config
@@ -54,7 +54,7 @@ console.log(`listening on ${env.PORT} (${env.NODE_ENV}), debug=${env.DEBUG}`)
 EOF
 ```
 
-`z.coerce.number()` wraps the schema in a `Number(...)` call before validating, so the string `"8080"` becomes the number `8080` and then has to pass `.int().positive()`. `z.enum([...])` restricts `NODE_ENV` to exactly the three allowed strings — anything else is a validation error, not a silent typo. Run it with the environment set on the command line:
+`z.coerce.number()` wraps the schema in a `Number(...)` call before validating, so the string `"8080"` becomes the number `8080` and then has to pass `.int().positive()`. `z.enum([...])` restricts `NODE_ENV` to exactly the three allowed strings. Anything else is a validation error, not a silent typo. Run it with the environment set on the command line:
 
 ```console
 $ PORT=8080 NODE_ENV=production tsx env.ts
@@ -65,7 +65,7 @@ listening on 8080 (production), debug=false
 
 ## Fail fast, and say why
 
-`.parse` throws on bad input, which is almost right for startup — you do want to stop — but a raw `ZodError` stack trace is a poor last word. Use `.safeParse`, print a readable report, and exit with a non-zero code so a supervisor or CI knows the process failed:
+`.parse` throws on bad input, which is almost right for startup (you do want to stop) but a raw `ZodError` stack trace is a poor last word. Use `.safeParse`, print a readable report, and exit with a non-zero code so a supervisor or CI knows the process failed:
 
 ```console runnable
 $ cat > config.ts <<'EOF'
@@ -104,11 +104,11 @@ Invalid configuration:
   → at PORT
 ```
 
-`Number("abc")` is `NaN`, which fails `z.coerce.number()`, and `z.prettifyError` turns the issue into a line a human can read — the message and the field it is `at`. The process never reaches the line that would have used the bad port. That is "fail fast": validate everything at the top, and either run with good config or do not run at all.
+`Number("abc")` is `NaN`, which fails `z.coerce.number()`, and `z.prettifyError` turns the issue into a line a human can read: the message and the field it is `at`. The process never reaches the line that would have used the bad port. That is "fail fast": validate everything at the top, and either run with good config or do not run at all.
 
 ## The `coerce.boolean` trap
 
-Coercion has one sharp edge, and config is exactly where it cuts. `z.coerce.boolean()` coerces with JavaScript's `Boolean(...)`, and `Boolean(s)` is `true` for **any** non-empty string — including the string `"false"`. So the most natural-looking config in the world does the opposite of what it says:
+Coercion has one sharp edge, and config is exactly where it cuts. `z.coerce.boolean()` coerces with JavaScript's `Boolean(...)`, and `Boolean(s)` is `true` for **any** non-empty string, including the string `"false"`. So the most natural-looking config in the world does the opposite of what it says:
 
 ```console
 $ PORT=8080 NODE_ENV=production DEBUG=false tsx env.ts
@@ -151,7 +151,7 @@ $ tsc --noEmit env.ts
 env.ts(11,28): error TS2591: Cannot find name 'process'. Do you need to install type definitions for node? Try `npm i --save-dev @types/node` and then add 'node' to the types field in your tsconfig.
 ```
 
-`tsx` runs the file because the Node runtime provides `process` at execution time, but the compiler has no built-in knowledge of Node's globals — those live in a separate types package, as the [[typing-node]] module covered. Install it and tell the compiler to use it:
+`tsx` runs the file because the Node runtime provides `process` at execution time, but the compiler has no built-in knowledge of Node's globals: those live in a separate types package, as the [[typing-node]] module covered. Install it and tell the compiler to use it:
 
 ```console
 $ npm install -D @types/node
@@ -179,11 +179,11 @@ Clean. `@types/node` declares the `process` global (typed so that `process.env` 
 id: vce-env-types
 question: "What is the static type of a value read from `process.env`, and why does it need coercion?"
 options:
-  - text: "`string | undefined` — the environment holds only text or nothing, so a numeric or boolean config value must be coerced and validated"
+  - text: "`string | undefined`: the environment holds only text or nothing, so a numeric or boolean config value must be coerced and validated"
     correct: true
-  - "`any` — environment values can be any type"
+  - "`any`: environment values can be any type"
   - "`number` for numeric-looking values, `string` otherwise"
-  - "`unknown` — you must narrow it with a type guard before use"
+  - "`unknown`: you must narrow it with a type guard before use"
 explain: "Every environment variable is a string if set and `undefined` if not. `PORT` is the text `\"8080\"`, not the number `8080`, so you coerce it with `z.coerce.number()` and then validate the result."
 ```
 
@@ -249,7 +249,7 @@ solution: |
 id: vce-stringbool-flag
 title: Read a boolean flag correctly
 goal: |
-  Work in `~/lab/runtime-validation/flag`. Create `flag.ts` that exports `debugEnabled(): boolean`, reading `DEBUG` from `process.env` so that `DEBUG=false` gives `false`, `DEBUG=true` gives `true`, and an unset `DEBUG` gives `false`. Use `z.stringbool()` (or an equivalent that treats `"false"` as `false`) — **not** `z.coerce.boolean()`.
+  Work in `~/lab/runtime-validation/flag`. Create `flag.ts` that exports `debugEnabled(): boolean`, reading `DEBUG` from `process.env` so that `DEBUG=false` gives `false`, `DEBUG=true` gives `true`, and an unset `DEBUG` gives `false`. Use `z.stringbool()` (or an equivalent that treats `"false"` as `false`), **not** `z.coerce.boolean()`.
 
   Two probes will run the function with `DEBUG=false` and `DEBUG=true` and print each result.
 setup: |
@@ -257,7 +257,7 @@ setup: |
 hints:
   - "`z.stringbool().default(false)` reads `\"true\"`/`\"false\"` and friends as real booleans."
   - "Parse a one-field object: `z.object({ DEBUG: z.stringbool().default(false) }).parse(process.env).DEBUG`."
-  - "`z.coerce.boolean()` would make `DEBUG=false` return `true` — the check will catch that."
+  - "`z.coerce.boolean()` would make `DEBUG=false` return `true`. The check will catch that."
 checks:
   - name: DEBUG=false reads as false
     run: 'cd /home/learner/lab/runtime-validation/flag && printf ''import { debugEnabled } from "./flag.ts"\nconsole.log(debugEnabled())\n'' > _probe.ts && DEBUG=false tsx _probe.ts'

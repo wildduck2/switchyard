@@ -21,12 +21,12 @@ Two claims, each checkable against a table below.
    either a lesson or an explicit exclusion with its reason (§9): 151 commands and 19 manual
    topics from Git itself, and the two the `git` add-on adds under *External commands*,
    `filter-repo` and `lfs`. 155 entries are mapped; 17 are excluded. The list was read out of the
-   node on 2026-10-19 — Git 2.53.0 on Ubuntu 26.04.1 — and every row names the group Git itself
+   node on 2026-10-19 (Git 2.53.0 on Ubuntu 26.04.1) and every row names the group Git itself
    prints it under.
 
 Completeness is a claim about sources, not about options: every section and every command has a
 disposition, and no lesson is a tour of one command's flags. The reverse claim is the lessons' own
-to make — each lesson cites in its `sources` the pages it was built on, as the Rust and Docker
+to make: each lesson cites in its `sources` the pages it was built on, as the Rust and Docker
 courses do, so provenance is checkable lesson by lesson once they are written.
 
 ## 3. Sources
@@ -46,21 +46,21 @@ that version in the sandbox before any output is captured.
 
 The 18 excluded commands are listed one by one in §9. They fall into six groups:
 
-- **The Tcl/Tk programs** — `gitk`, `gui`, `citool`. There is no X server, and the learner's
+- **The Tcl/Tk programs**: `gitk`, `gui`, `citool`. There is no X server, and the learner's
   browser reaches the node's editor, not arbitrary ports. The concepts are taught in
   `environments-and-editors` with VS Code, which the sandbox does have.
-- **Legacy bridges** — `svn`, `p4`, `cvsimport`, `cvsexportcommit`, `cvsserver`, `archimport`. Each
+- **Legacy bridges**: `svn`, `p4`, `cvsimport`, `cvsexportcommit`, `cvsserver`, `archimport`. Each
   needs its own foreign server. `migration-and-history-repair` teaches migration with `fast-import`
   and `fast-export` against prepared histories instead.
-- **`gitweb` and `instaweb`** — serving the legacy browser UI needs a web stack the course has no
+- **`gitweb` and `instaweb`**: serving the legacy browser UI needs a web stack the course has no
   other use for, and a page in the node is not reachable from the learner's browser. Smart HTTP is
   taught for real, with `git http-backend` behind a small local adapter and `curl` as the client.
-- **Discouraged or deprecated interfaces** — `filter-branch`, whose own manual page tells you not
+- **Discouraged or deprecated interfaces**: `filter-branch`, whose own manual page tells you not
   to use it (the lesson reads that warning and does the rewrite with `git filter-repo`),
   `whatchanged`, and `pack-redundant`.
-- **Git's private helpers** — `sh-i18n`, `sh-setup`: implementation support for Git's own scripts,
+- **Git's private helpers** (`sh-i18n`, `sh-setup`): implementation support for Git's own scripts,
   not an interface to teach.
-- **What needs an account** — `imap-send`, the one way of sending patches that wants a mail
+- **What needs an account**: `imap-send`, the one way of sending patches that wants a mail
   account of its own; `send-email` is taught against a local sink instead. The credential-helper
   protocol itself is taught in full, and this build ships only the helpers that need nothing:
   `credential`, `credential-cache` and `credential-store`.
@@ -91,14 +91,14 @@ answered 200. What that gives and costs:
   lesson. Clones, forks, upstreams and divergent histories are separate repositories on the one
   node. The node can reach the internet, but a learner behind a proxy, on a plane, or on a node
   whose network is down finishes every lesson and passes every check, so no check may touch it.
-  Where reaching a real server is the only honest way to show something — a shallow or partial
-  clone of a large project, `git ls-remote` against a public repository — the lesson says that it
+  Where reaching a real server is the only honest way to show something (a shallow or partial
+  clone of a large project, `git ls-remote` against a public repository), the lesson says that it
   is reaching out, marks the block as optional, and needs no account for it.
 - **Every workflow run is `act`**, from event JSON, with local actions and the cached pinned ones.
   Scheduled runs, hosted tokens, Windows and macOS runners and concurrency across runs are taught
   from prepared evidence, never inferred from an `act` run that cannot show them.
-- **A host's own features** — pull requests, reviews, organizations, protected branches, status
-  checks — are taught as what they add on top of Git, with the parts that are really Git made real:
+- **A host's own features** (pull requests, reviews, organizations, protected branches, status
+  checks) are taught as what they add on top of Git, with the parts that are really Git made real:
   a fork is a second bare repository, a protection rule is a `pre-receive` hook, an approval is a
   record a hook checks against an exact SHA. Every stand-in says in the lesson that it is one. No
   lesson may suggest it spoke to GitHub.
@@ -139,120 +139,120 @@ published table of contents on 2026-10-19.
 
 | Pro Git chapter / section | Module ID | Lesson ID |
 | --- | --- | --- |
-| 1 — Getting Started | `getting-started` | `what-version-control-is` |
-| 1.1 — About Version Control | `getting-started` | `what-version-control-is` |
-| 1.2 — A Short History of Git | `getting-started` | `git-history-and-design` |
-| 1.3 — What is Git? | `getting-started` | `git-history-and-design` |
-| 1.4 — The Command Line | `getting-started` | `command-line-and-paths` |
-| 1.5 — Installing Git | `getting-started` | `installing-and-getting-help` |
-| 1.6 — First-Time Git Setup | `getting-started` | `setting-up-git` |
-| 1.7 — Getting Help | `getting-started` | `installing-and-getting-help` |
-| 1.8 — Summary | `getting-started` | `a-first-repository` |
-| 2 — Git Basics | `everyday-git` | `staging-and-committing` |
-| 2.1 — Getting a Git Repository | `getting-started` | `a-first-repository` |
-| 2.2 — Recording Changes to the Repository | `everyday-git` | `staging-and-committing` |
-| 2.3 — Viewing the Commit History | `everyday-git` | `reading-history` |
-| 2.4 — Undoing Things | `everyday-git` | `undoing-changes` |
-| 2.5 — Working with Remotes | `remotes-and-collaboration` | `remotes` |
-| 2.6 — Tagging | `branches-and-merging` | `cherry-pick-and-tags` |
-| 2.7 — Git Aliases | `configuration-and-credentials` | `aliases-and-shell-extensions` |
-| 2.8 — Summary | `getting-started` | `the-three-areas` |
-| 3 — Git Branching | `branches-and-merging` | `branches` |
-| 3.1 — Branches in a Nutshell | `branches-and-merging` | `branches` |
-| 3.2 — Basic Branching and Merging | `branches-and-merging` | `merging` |
-| 3.3 — Branch Management | `branches-and-merging` | `branch-management` |
-| 3.4 — Branching Workflows | `remotes-and-collaboration` | `team-workflows` |
-| 3.5 — Remote Branches | `remotes-and-collaboration` | `upstreams-and-remote-lifecycle` |
-| 3.6 — Rebasing | `branches-and-merging` | `rebasing` |
-| 3.7 — Summary | `branches-and-merging` | `merge-conflicts` |
-| 4 — Git on the Server | `hosting-and-transports` | `bare-repositories-and-permissions` |
-| 4.1 — The Protocols | `protocols-and-negotiation` | `packet-lines-and-capabilities` |
-| 4.2 — Getting Git on a Server | `hosting-and-transports` | `bare-repositories-and-permissions` |
-| 4.3 — Generating Your SSH Public Key | `hosting-and-transports` | `ssh-keys-and-host-identity` |
-| 4.4 — Setting Up the Server | `hosting-and-transports` | `restricted-ssh-service` |
-| 4.5 — Git Daemon | `hosting-and-transports` | `git-daemon-on-loopback` |
-| 4.6 — Smart HTTP | `hosting-and-transports` | `smart-http-on-loopback` |
-| 4.7 — GitWeb | `hosting-and-transports` | `web-frontends-and-hosted-options` |
-| 4.8 — GitLab | `hosting-and-transports` | `web-frontends-and-hosted-options` |
-| 4.9 — Third Party Hosted Options | `hosting-and-transports` | `web-frontends-and-hosted-options` |
-| 4.10 — Summary | `hosting-and-transports` | `server-backup-and-rejection` |
-| 5 — Distributed Git | `remotes-and-collaboration` | `team-workflows` |
-| 5.1 — Distributed Workflows | `remotes-and-collaboration` | `team-workflows` |
-| 5.2 — Contributing to a Project | `hosted-project-workflows` | `fork-and-contribution-cycle` |
-| 5.3 — Maintaining a Project | `hosted-project-workflows` | `maintainer-review-and-merge` |
-| 5.4 — Summary | `email-and-patches` | `requesting-and-integrating-pulls` |
-| 6 — GitHub | `remotes-and-collaboration` | `pull-requests` |
-| 6.1 — Account Setup and Configuration | `hosted-project-workflows` | `hosted-identity-and-account-security` |
-| 6.2 — Contributing to a Project | `hosted-project-workflows` | `fork-and-contribution-cycle` |
-| 6.3 — Maintaining a Project | `hosted-project-workflows` | `maintainer-review-and-merge` |
-| 6.4 — Managing an organization | `hosted-project-workflows` | `organization-teams-and-permissions` |
-| 6.5 — Scripting GitHub | `hosted-project-workflows` | `hosting-api-and-webhook-fixtures` |
-| 6.6 — Summary | `hosted-project-workflows` | `protected-branches-and-review-status` |
-| 7 — Git Tools | `advanced-git` | `interactive-rebase` |
-| 7.1 — Revision Selection | `inspecting-history` | `revision-selection` |
-| 7.2 — Interactive Staging | `everyday-git` | `staging-and-committing` |
-| 7.3 — Stashing and Cleaning | `everyday-git` | `cleaning-with-preview` |
-| 7.4 — Signing Your Work | `signing-and-releases` | `gpg-signing` |
-| 7.5 — Searching | `inspecting-history` | `following-code-through-time` |
-| 7.6 — Rewriting History | `advanced-git` | `interactive-rebase` |
-| 7.7 — Reset Demystified | `undo-and-recovery` | `reset-demystified` |
-| 7.8 — Advanced Merging | `merge-engine` | `ort-and-strategy-options` |
-| 7.9 — Rerere | `merge-engine` | `rerere-resolutions` |
-| 7.10 — Debugging with Git | `debugging-and-automation` | `bisect-run-and-exit-codes` |
-| 7.11 — Submodules | `submodules-and-vendoring` | `submodule-update-policies` |
-| 7.12 — Bundling | `bundles-and-backups` | `full-and-incremental-bundles` |
-| 7.13 — Replace | `migration-and-history-repair` | `replace-objects-and-grafts` |
-| 7.14 — Credential Storage | `configuration-and-credentials` | `credential-cache-and-store` |
-| 7.15 — Summary | `advanced-git` | `reviewing-a-revised-series` |
-| 8 — Customizing Git | `configuration-and-credentials` | `configuration-precedence` |
-| 8.1 — Git Configuration | `configuration-and-credentials` | `configuration-precedence` |
-| 8.2 — Git Attributes | `attributes-and-portability` | `attribute-resolution` |
-| 8.3 — Git Hooks | `hooks-and-policy` | `hook-discovery-and-execution` |
-| 8.4 — An Example Git-Enforced Policy | `hooks-and-policy` | `enforced-policy-lab` |
-| 8.5 — Summary | `hooks-and-policy` | `enforced-policy-lab` |
-| 9 — Git and Other Systems | `migration-and-history-repair` | `foreign-systems-and-migration-plans` |
-| 9.1 — Git as a Client | `migration-and-history-repair` | `foreign-systems-and-migration-plans` |
-| 9.2 — Migrating to Git | `migration-and-history-repair` | `importing-authors-branches-and-tags` |
-| 9.3 — Summary | `migration-and-history-repair` | `fast-import-and-export` |
-| 10 — Git Internals | `git-internals` | `objects` |
-| 10.1 — Plumbing and Porcelain | `debugging-and-automation` | `command-reference-audit` |
-| 10.2 — Git Objects | `git-internals` | `objects` |
-| 10.3 — Git References | `git-internals` | `refs-and-the-reflog` |
-| 10.4 — Packfiles | `packs-and-performance` | `pack-format-and-deltas` |
-| 10.5 — The Refspec | `remotes-and-collaboration` | `fetch-refspecs-and-pruning` |
-| 10.6 — Transfer Protocols | `protocols-and-negotiation` | `fetch-pack-and-send-pack` |
-| 10.7 — Maintenance and Data Recovery | `maintenance-and-integrity` | `integrity-and-retention-drill` |
-| 10.8 — Environment Variables | `configuration-and-credentials` | `environment-and-discovery` |
-| 10.9 — Summary | `git-internals` | `reachability-and-object-walks` |
-| A1 — Appendix A: Git in Other Environments | `environments-and-editors` | `editor-integration-boundaries` |
-| A1.1 — Graphical Interfaces | `environments-and-editors` | `graphical-interfaces-and-portability` |
-| A1.2 — Git in Visual Studio | `environments-and-editors` | `visual-studio-and-vscode` |
-| A1.3 — Git in VS Code | `environments-and-editors` | `visual-studio-and-vscode` |
-| A1.4 — Git in IntelliJ / PyCharm / WebStorm / PhpStorm / RubyMine | `environments-and-editors` | `jetbrains-and-sublime` |
-| A1.5 — Git in Sublime Text | `environments-and-editors` | `jetbrains-and-sublime` |
-| A1.6 — Git in Bash | `environments-and-editors` | `bash-completion-and-prompts` |
-| A1.7 — Git in Zsh | `environments-and-editors` | `zsh-completion-and-prompts` |
-| A1.8 — Git in PowerShell | `environments-and-editors` | `powershell-and-posh-git` |
-| A1.9 — Summary | `environments-and-editors` | `editor-integration-boundaries` |
-| A2 — Appendix B: Embedding Git in your Applications | `embedding-git` | `embedding-contract-lab` |
-| A2.1 — Command-line Git | `embedding-git` | `command-line-git-from-code` |
-| A2.2 — Libgit2 | `embedding-git` | `git-libraries-compared` |
-| A2.3 — JGit | `embedding-git` | `git-libraries-compared` |
-| A2.4 — go-git | `embedding-git` | `git-libraries-compared` |
-| A2.5 — Dulwich | `embedding-git` | `dulwich-integration` |
-| A3 — Appendix C: Git Commands | `debugging-and-automation` | `command-reference-audit` |
-| A3.1 — Setup and Config | `configuration-and-credentials` | `configuration-precedence` |
-| A3.2 — Getting and Creating Projects | `hosting-and-transports` | `bare-repositories-and-permissions` |
-| A3.3 — Basic Snapshotting | `everyday-git` | `staging-and-committing` |
-| A3.4 — Branching and Merging | `branches-and-merging` | `merging` |
-| A3.5 — Sharing and Updating Projects | `remotes-and-collaboration` | `push-refspecs-and-atomicity` |
-| A3.6 — Inspection and Comparison | `inspecting-history` | `diffs-for-review` |
-| A3.7 — Debugging | `debugging-and-automation` | `bisect-run-and-exit-codes` |
-| A3.8 — Patching | `email-and-patches` | `applying-plain-patches` |
-| A3.9 — Email | `email-and-patches` | `sending-to-a-local-mail-sink` |
-| A3.10 — External Systems | `migration-and-history-repair` | `foreign-systems-and-migration-plans` |
-| A3.11 — Administration | `maintenance-and-integrity` | `integrity-and-retention-drill` |
-| A3.12 — Plumbing Commands | `index-and-tree-plumbing` | `plumbing-diff-pipeline` |
+| 1: Getting Started | `getting-started` | `what-version-control-is` |
+| 1.1: About Version Control | `getting-started` | `what-version-control-is` |
+| 1.2: A Short History of Git | `getting-started` | `git-history-and-design` |
+| 1.3: What is Git? | `getting-started` | `git-history-and-design` |
+| 1.4: The Command Line | `getting-started` | `command-line-and-paths` |
+| 1.5: Installing Git | `getting-started` | `installing-and-getting-help` |
+| 1.6: First-Time Git Setup | `getting-started` | `setting-up-git` |
+| 1.7: Getting Help | `getting-started` | `installing-and-getting-help` |
+| 1.8: Summary | `getting-started` | `a-first-repository` |
+| 2: Git Basics | `everyday-git` | `staging-and-committing` |
+| 2.1: Getting a Git Repository | `getting-started` | `a-first-repository` |
+| 2.2: Recording Changes to the Repository | `everyday-git` | `staging-and-committing` |
+| 2.3: Viewing the Commit History | `everyday-git` | `reading-history` |
+| 2.4: Undoing Things | `everyday-git` | `undoing-changes` |
+| 2.5: Working with Remotes | `remotes-and-collaboration` | `remotes` |
+| 2.6: Tagging | `branches-and-merging` | `cherry-pick-and-tags` |
+| 2.7: Git Aliases | `configuration-and-credentials` | `aliases-and-shell-extensions` |
+| 2.8: Summary | `getting-started` | `the-three-areas` |
+| 3: Git Branching | `branches-and-merging` | `branches` |
+| 3.1: Branches in a Nutshell | `branches-and-merging` | `branches` |
+| 3.2: Basic Branching and Merging | `branches-and-merging` | `merging` |
+| 3.3: Branch Management | `branches-and-merging` | `branch-management` |
+| 3.4: Branching Workflows | `remotes-and-collaboration` | `team-workflows` |
+| 3.5: Remote Branches | `remotes-and-collaboration` | `upstreams-and-remote-lifecycle` |
+| 3.6: Rebasing | `branches-and-merging` | `rebasing` |
+| 3.7: Summary | `branches-and-merging` | `merge-conflicts` |
+| 4: Git on the Server | `hosting-and-transports` | `bare-repositories-and-permissions` |
+| 4.1: The Protocols | `protocols-and-negotiation` | `packet-lines-and-capabilities` |
+| 4.2: Getting Git on a Server | `hosting-and-transports` | `bare-repositories-and-permissions` |
+| 4.3: Generating Your SSH Public Key | `hosting-and-transports` | `ssh-keys-and-host-identity` |
+| 4.4: Setting Up the Server | `hosting-and-transports` | `restricted-ssh-service` |
+| 4.5: Git Daemon | `hosting-and-transports` | `git-daemon-on-loopback` |
+| 4.6: Smart HTTP | `hosting-and-transports` | `smart-http-on-loopback` |
+| 4.7: GitWeb | `hosting-and-transports` | `web-frontends-and-hosted-options` |
+| 4.8: GitLab | `hosting-and-transports` | `web-frontends-and-hosted-options` |
+| 4.9: Third Party Hosted Options | `hosting-and-transports` | `web-frontends-and-hosted-options` |
+| 4.10: Summary | `hosting-and-transports` | `server-backup-and-rejection` |
+| 5: Distributed Git | `remotes-and-collaboration` | `team-workflows` |
+| 5.1: Distributed Workflows | `remotes-and-collaboration` | `team-workflows` |
+| 5.2: Contributing to a Project | `hosted-project-workflows` | `fork-and-contribution-cycle` |
+| 5.3: Maintaining a Project | `hosted-project-workflows` | `maintainer-review-and-merge` |
+| 5.4: Summary | `email-and-patches` | `requesting-and-integrating-pulls` |
+| 6: GitHub | `remotes-and-collaboration` | `pull-requests` |
+| 6.1: Account Setup and Configuration | `hosted-project-workflows` | `hosted-identity-and-account-security` |
+| 6.2: Contributing to a Project | `hosted-project-workflows` | `fork-and-contribution-cycle` |
+| 6.3: Maintaining a Project | `hosted-project-workflows` | `maintainer-review-and-merge` |
+| 6.4: Managing an organization | `hosted-project-workflows` | `organization-teams-and-permissions` |
+| 6.5: Scripting GitHub | `hosted-project-workflows` | `hosting-api-and-webhook-fixtures` |
+| 6.6: Summary | `hosted-project-workflows` | `protected-branches-and-review-status` |
+| 7: Git Tools | `advanced-git` | `interactive-rebase` |
+| 7.1: Revision Selection | `inspecting-history` | `revision-selection` |
+| 7.2: Interactive Staging | `everyday-git` | `staging-and-committing` |
+| 7.3: Stashing and Cleaning | `everyday-git` | `cleaning-with-preview` |
+| 7.4: Signing Your Work | `signing-and-releases` | `gpg-signing` |
+| 7.5: Searching | `inspecting-history` | `following-code-through-time` |
+| 7.6: Rewriting History | `advanced-git` | `interactive-rebase` |
+| 7.7: Reset Demystified | `undo-and-recovery` | `reset-demystified` |
+| 7.8: Advanced Merging | `merge-engine` | `ort-and-strategy-options` |
+| 7.9: Rerere | `merge-engine` | `rerere-resolutions` |
+| 7.10: Debugging with Git | `debugging-and-automation` | `bisect-run-and-exit-codes` |
+| 7.11: Submodules | `submodules-and-vendoring` | `submodule-update-policies` |
+| 7.12: Bundling | `bundles-and-backups` | `full-and-incremental-bundles` |
+| 7.13: Replace | `migration-and-history-repair` | `replace-objects-and-grafts` |
+| 7.14: Credential Storage | `configuration-and-credentials` | `credential-cache-and-store` |
+| 7.15: Summary | `advanced-git` | `reviewing-a-revised-series` |
+| 8: Customizing Git | `configuration-and-credentials` | `configuration-precedence` |
+| 8.1: Git Configuration | `configuration-and-credentials` | `configuration-precedence` |
+| 8.2: Git Attributes | `attributes-and-portability` | `attribute-resolution` |
+| 8.3: Git Hooks | `hooks-and-policy` | `hook-discovery-and-execution` |
+| 8.4: An Example Git-Enforced Policy | `hooks-and-policy` | `enforced-policy-lab` |
+| 8.5: Summary | `hooks-and-policy` | `enforced-policy-lab` |
+| 9: Git and Other Systems | `migration-and-history-repair` | `foreign-systems-and-migration-plans` |
+| 9.1: Git as a Client | `migration-and-history-repair` | `foreign-systems-and-migration-plans` |
+| 9.2: Migrating to Git | `migration-and-history-repair` | `importing-authors-branches-and-tags` |
+| 9.3: Summary | `migration-and-history-repair` | `fast-import-and-export` |
+| 10: Git Internals | `git-internals` | `objects` |
+| 10.1: Plumbing and Porcelain | `debugging-and-automation` | `command-reference-audit` |
+| 10.2: Git Objects | `git-internals` | `objects` |
+| 10.3: Git References | `git-internals` | `refs-and-the-reflog` |
+| 10.4: Packfiles | `packs-and-performance` | `pack-format-and-deltas` |
+| 10.5: The Refspec | `remotes-and-collaboration` | `fetch-refspecs-and-pruning` |
+| 10.6: Transfer Protocols | `protocols-and-negotiation` | `fetch-pack-and-send-pack` |
+| 10.7: Maintenance and Data Recovery | `maintenance-and-integrity` | `integrity-and-retention-drill` |
+| 10.8: Environment Variables | `configuration-and-credentials` | `environment-and-discovery` |
+| 10.9: Summary | `git-internals` | `reachability-and-object-walks` |
+| A1, Appendix A: Git in Other Environments | `environments-and-editors` | `editor-integration-boundaries` |
+| A1.1: Graphical Interfaces | `environments-and-editors` | `graphical-interfaces-and-portability` |
+| A1.2: Git in Visual Studio | `environments-and-editors` | `visual-studio-and-vscode` |
+| A1.3: Git in VS Code | `environments-and-editors` | `visual-studio-and-vscode` |
+| A1.4: Git in IntelliJ / PyCharm / WebStorm / PhpStorm / RubyMine | `environments-and-editors` | `jetbrains-and-sublime` |
+| A1.5: Git in Sublime Text | `environments-and-editors` | `jetbrains-and-sublime` |
+| A1.6: Git in Bash | `environments-and-editors` | `bash-completion-and-prompts` |
+| A1.7: Git in Zsh | `environments-and-editors` | `zsh-completion-and-prompts` |
+| A1.8: Git in PowerShell | `environments-and-editors` | `powershell-and-posh-git` |
+| A1.9: Summary | `environments-and-editors` | `editor-integration-boundaries` |
+| A2, Appendix B: Embedding Git in your Applications | `embedding-git` | `embedding-contract-lab` |
+| A2.1: Command-line Git | `embedding-git` | `command-line-git-from-code` |
+| A2.2: Libgit2 | `embedding-git` | `git-libraries-compared` |
+| A2.3: JGit | `embedding-git` | `git-libraries-compared` |
+| A2.4: go-git | `embedding-git` | `git-libraries-compared` |
+| A2.5: Dulwich | `embedding-git` | `dulwich-integration` |
+| A3, Appendix C: Git Commands | `debugging-and-automation` | `command-reference-audit` |
+| A3.1: Setup and Config | `configuration-and-credentials` | `configuration-precedence` |
+| A3.2: Getting and Creating Projects | `hosting-and-transports` | `bare-repositories-and-permissions` |
+| A3.3: Basic Snapshotting | `everyday-git` | `staging-and-committing` |
+| A3.4: Branching and Merging | `branches-and-merging` | `merging` |
+| A3.5: Sharing and Updating Projects | `remotes-and-collaboration` | `push-refspecs-and-atomicity` |
+| A3.6: Inspection and Comparison | `inspecting-history` | `diffs-for-review` |
+| A3.7: Debugging | `debugging-and-automation` | `bisect-run-and-exit-codes` |
+| A3.8: Patching | `email-and-patches` | `applying-plain-patches` |
+| A3.9: Email | `email-and-patches` | `sending-to-a-local-mail-sink` |
+| A3.10: External Systems | `migration-and-history-repair` | `foreign-systems-and-migration-plans` |
+| A3.11: Administration | `maintenance-and-integrity` | `integrity-and-retention-drill` |
+| A3.12: Plumbing Commands | `index-and-tree-plumbing` | `plumbing-diff-pipeline` |
 
 ## 9. Command coverage
 
@@ -439,7 +439,7 @@ lessons use it.
 
 ## 10. Open items
 
-- **The node's Git version — settled on 2026-10-19.** `git --version` in the node says
+- **The node's Git version: settled on 2026-10-19.** `git --version` in the node says
   `git version 2.53.0`, on Ubuntu 26.04.1; `git help -a` prints 170 entries. The three subjects
   that sat near the line are all in: `git refs` (so reftable and `git refs migrate`), `scalar`,
   and the experimental interfaces `replay`, `last-modified`, `repo`, `diff-pairs` and `backfill`.

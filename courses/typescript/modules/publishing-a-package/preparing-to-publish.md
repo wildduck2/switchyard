@@ -1,7 +1,7 @@
 ---
 id: preparing-to-publish
 title: "Preparing to publish"
-summary: "Before a package reaches the registry, one question decides whether it works on install: what exactly ends up in the tarball. This lesson turns the fields you already know — `exports`, `types`, `files` — into a release checklist, uses `npm pack --dry-run` to read the exact file list a publish would upload, and adds a `prepublishOnly` guard that type-checks the project on every publish so a broken build never ships."
+summary: "Before a package reaches the registry, one question decides whether it works on install: what exactly ends up in the tarball. This lesson turns the fields you already know (`exports`, `types`, `files`) into a release checklist, uses `npm pack --dry-run` to read the exact file list a publish would upload, and adds a `prepublishOnly` guard that type-checks the project on every publish so a broken build never ships."
 minutes: 25
 objectives:
   - "Read the exact contents of the publish tarball with `npm pack --dry-run`"
@@ -20,7 +20,7 @@ resources:
   - title: "npm docs: npm-publish"
     url: https://docs.npmjs.com/cli/v10/commands/npm-publish
     kind: docs
-    note: "The command a release runs. Its `--dry-run` performs every step except the upload, so you can see the full plan — including lifecycle scripts — before anything leaves your machine."
+    note: "The command a release runs. Its `--dry-run` performs every step except the upload, so you can see the full plan, including lifecycle scripts, before anything leaves your machine."
   - title: "npm docs: developers guide"
     url: https://docs.npmjs.com/packages-and-modules/contributing-packages-to-the-registry
     kind: reference
@@ -29,9 +29,9 @@ resources:
 
 ## From layout to release
 
-You have a correct package already. [[the-project-layout]] set the manifest fields — `type`, the `exports` map and its conditions, the `types` pointer, the `src`/`dist` split and the `files` allow-list — and [[building-and-bundling]] produced the `dist` those fields point at. Publishing adds nothing new to the package; it is a verification step and a ceremony.
+You have a correct package already. [[the-project-layout]] set the manifest fields (`type`, the `exports` map and its conditions, the `types` pointer, the `src`/`dist` split and the `files` allow-list) and [[building-and-bundling]] produced the `dist` those fields point at. Publishing adds nothing new to the package; it is a verification step and a ceremony.
 
-The verification is the part that actually prevents broken releases, and it reduces to one question: **what exactly reaches the registry?** A publish uploads a tarball, consumers install that tarball, and anything missing from it — a `dist` you forgot to build, a `README` you forgot to write, a file left out of `files` — becomes a broken install for every consumer. So before you publish, you read the tarball.
+The verification is the part that actually prevents broken releases, and it reduces to one question: **what exactly reaches the registry?** A publish uploads a tarball, consumers install that tarball, and anything missing from it (a `dist` you forgot to build, a `README` you forgot to write, a file left out of `files`) becomes a broken install for every consumer. So before you publish, you read the tarball.
 
 ## Read the tarball before you ship it
 
@@ -116,7 +116,7 @@ npm notice
 acme-kit-1.3.0.tgz
 ```
 
-Four files: the built `dist/index.js` and `dist/index.d.ts`, the `README.md`, and `package.json`. The `notes.ts` scratch file is **not** there, and neither is `src`, `tsconfig.json`, or `node_modules`. That is the `files: ["dist"]` allow-list doing its job — plus npm's own rules about what is always kept and always dropped.
+Four files: the built `dist/index.js` and `dist/index.d.ts`, the `README.md`, and `package.json`. The `notes.ts` scratch file is **not** there, and neither is `src`, `tsconfig.json`, or `node_modules`. That is the `files: ["dist"]` allow-list doing its job, plus npm's own rules about what is always kept and always dropped.
 
 ## What npm always includes and always excludes
 
@@ -124,7 +124,7 @@ The tarball is not just whatever `files` lists. npm layers three rules:
 
 - **Always included**, whatever `files` says: `package.json`, the `README` (any case/extension), the `LICENSE`/`LICENCE`, and the file named by `main`. You cannot accidentally exclude these.
 - **Always excluded**, whatever `files` says: `node_modules`, `.git`, `.npmrc`, `package-lock.json`, and a handful of dotfiles and junk files. You cannot accidentally ship these.
-- **Everything else** is decided by `files` if you have it (an allow-list — only what you name ships), or by `.npmignore`/`.gitignore` if you don't (a deny-list — everything ships except what you name).
+- **Everything else** is decided by `files` if you have it (an allow-list: only what you name ships), or by `.npmignore`/`.gitignore` if you don't (a deny-list, everything ships except what you name).
 
 That is why the `README.md` appeared even though `files` only named `dist`, and why `notes.ts` did not. Prefer `files` over `.npmignore`: with an allow-list, a file you forget is left out of the tarball; with a deny-list, a file you forget is leaked to the registry. A missing file is a bug report; a leaked secret is an incident.
 
@@ -137,12 +137,12 @@ options:
   - "A faster publish, because the tarball is cached"
   - "The list of the package's dependencies"
   - "A check that the version number is unused on the registry"
-explain: "`npm pack --dry-run` assembles the real tarball in memory and prints its contents, so you see the net result of `files` plus npm's built-in rules — the actual bytes consumers would receive — without creating or uploading anything."
+explain: "`npm pack --dry-run` assembles the real tarball in memory and prints its contents, so you see the net result of `files` plus npm's built-in rules (the actual bytes consumers would receive) without creating or uploading anything."
 ```
 
 ## A guard that runs before every publish
 
-A dry-run shows what ships, but it does not stop you publishing a broken build. That is the job of a lifecycle script. npm runs certain scripts automatically around a publish, and the most important for a typed package is `prepublishOnly` — it runs on `npm publish` (and only then, not on install). Point it at a type-check and a broken package can never reach the registry.
+A dry-run shows what ships, but it does not stop you publishing a broken build. That is the job of a lifecycle script. npm runs certain scripts automatically around a publish, and the most important for a typed package is `prepublishOnly`: it runs on `npm publish` (and only then, not on install). Point it at a type-check and a broken package can never reach the registry.
 
 The `@acme/kit` manifest above has `"prepublishOnly": "tsc -p . --noEmit"`. Watch it fire during a publish dry-run (which runs the lifecycle scripts too):
 
@@ -167,15 +167,15 @@ npm notice Publishing to https://registry.npmjs.org/ with tag latest and default
 
 The first thing printed is `prepublishOnly` running `tsc -p . --noEmit`. If the type-check fails, npm stops with a non-zero exit and nothing is published. The related hooks, in the order they run on a publish, are:
 
-- `prepublishOnly` — your pre-flight gate (type-check, tests, lint). Runs only on publish.
-- `prepack` — runs just before the tarball is assembled, on `npm pack` and `npm publish`.
-- `prepare` — runs on `npm pack`, `npm publish`, **and** a plain `npm install` with no arguments, and when someone installs your package straight from a git URL. Put the build here if consumers might install from git; put release-only checks in `prepublishOnly`.
+- `prepublishOnly`: your pre-flight gate (type-check, tests, lint). Runs only on publish.
+- `prepack`: runs just before the tarball is assembled, on `npm pack` and `npm publish`.
+- `prepare`: runs on `npm pack`, `npm publish`, **and** a plain `npm install` with no arguments, and when someone installs your package straight from a git URL. Put the build here if consumers might install from git; put release-only checks in `prepublishOnly`.
 
 A common, safe setup is `"prepare": "npm run build"` (so a git install builds `dist`) plus `"prepublishOnly": "npm run typecheck && npm test"` (so a registry release is gated on a green check).
 
 ## publishConfig for scoped packages
 
-A scoped package like `@acme/kit` is **private by default** on the public registry — the first publish fails unless you say otherwise. Rather than remember a `--access public` flag every time, bake it into the manifest with `publishConfig`:
+A scoped package like `@acme/kit` is **private by default** on the public registry: the first publish fails unless you say otherwise. Rather than remember a `--access public` flag every time, bake it into the manifest with `publishConfig`:
 
 ```console
 $ cat package.json
@@ -188,7 +188,7 @@ $ cat package.json
 }
 ```
 
-`publishConfig` holds settings that apply only at publish time: `access` (`public` or `restricted`), and `registry` if the package goes to a private or company registry instead of the public one. Pinning the registry here is a safety measure — it stops an accidental `npm publish` from pushing a private package to the public registry because your shell happened to have the wrong default.
+`publishConfig` holds settings that apply only at publish time: `access` (`public` or `restricted`), and `registry` if the package goes to a private or company registry instead of the public one. Pinning the registry here is a safety measure: it stops an accidental `npm publish` from pushing a private package to the public registry because your shell happened to have the wrong default.
 
 ```mistakes
 - **Publishing without a dry-run.** You cannot un-publish freely, so a tarball missing its `dist` ships broken to everyone. Always run `npm pack --dry-run` (or `npm publish --dry-run`) and read the file list first.
@@ -282,7 +282,7 @@ goal: |
 setup: |
   mkdir -p /home/learner/lab/publishing-a-package/shipit
 hints:
-  - 'An allow-list means anything not under `dist` (and not an always-included file) is left out — you do not need to edit anything to exclude `secret.ts`.'
+  - 'An allow-list means anything not under `dist` (and not an always-included file) is left out, so you do not need to edit anything to exclude `secret.ts`.'
   - 'Use `npm pack --dry-run --json` and check the `files` array.'
 checks:
   - name: The scratch file exists on disk but not in the tarball

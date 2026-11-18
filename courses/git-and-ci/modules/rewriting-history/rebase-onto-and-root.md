@@ -1,7 +1,7 @@
 ---
 id: rebase-onto-and-root
 title: Moving commit ranges
-summary: "git rebase takes one argument for two different questions — which commits to replay, and where to put them — and most rebase accidents come from that. --onto separates them, so you can name the new base and the cut point independently: move a topic off a branch that was never merged, drop a commit out of the middle of a series, restack one topic on another. --root goes the other way and brings the very first commit of a repository into reach, so the message, the author or the contents of the initial commit can be fixed like any other."
+summary: "git rebase takes one argument for two different questions (which commits to replay, and where to put them), and most rebase accidents come from that. --onto separates them, so you can name the new base and the cut point independently: move a topic off a branch that was never merged, drop a commit out of the middle of a series, restack one topic on another. --root goes the other way and brings the very first commit of a repository into reach, so the message, the author or the contents of the initial commit can be fixed like any other."
 minutes: 55
 objectives:
   - "Read git rebase <upstream> <branch> as a range plus a destination, and name the range Git will replay"
@@ -131,7 +131,7 @@ $ git log --oneline --graph --all
 * f49d96f Start the yard book
 ```
 
-Four branches. `main` has the oven fix — applied to `main` as its own commit, with its own hash — and the opening hours after it. `hotfix` still has the original fix and a note about it. `feature` hangs off `hotfix` and adds the rota and the signs. `drafts` hangs off `main` and has a scribble in the middle of it that should never be committed anywhere.
+Four branches. `main` has the oven fix (applied to `main` as its own commit, with its own hash) and the opening hours after it. `hotfix` still has the original fix and a note about it. `feature` hangs off `hotfix` and adds the rota and the signs. `drafts` hangs off `main` and has a scribble in the middle of it that should never be committed anywhere.
 
 ## What is actually on the branch
 
@@ -149,7 +149,7 @@ $ git log --oneline -1 $(git merge-base main feature)
 9a50de4 Add the oven list
 ```
 
-`main..feature` means "commits reachable from `feature` that are not reachable from `main`", and there are four of them: the two you wrote, plus the two on `hotfix` underneath. Git cuts at the merge base — the newest commit both branches share, `9a50de4` — because that is where the two histories part.
+`main..feature` means "commits reachable from `feature` that are not reachable from `main`", and there are four of them: the two you wrote, plus the two on `hotfix` underneath. Git cuts at the merge base (the newest commit both branches share, `9a50de4`) because that is where the two histories part.
 
 That range is what a plain `git rebase main feature` will try to replay, and it is the problem.
 
@@ -180,9 +180,9 @@ ecfab9c Add the signs
 8e2cd68 Fix the deck oven timing
 ```
 
-Three commits came out. One was dropped: `8e2cd68`, the oven fix, because `main` already has a commit with the same patch — Git compares patch identities when it replays and skips what has already landed, saying so. The hint tells you how to get it back if the skip was wrong.
+Three commits came out. One was dropped: `8e2cd68`, the oven fix, because `main` already has a commit with the same patch. Git compares patch identities when it replays and skips what has already landed, saying so. The hint tells you how to get it back if the skip was wrong.
 
-But `Note the fix in the yard book` came through, and it should not have. Nobody asked for it on `main`; it belonged to the hotfix branch. The rebase was not wrong — it replayed the range it was given. The range was wrong.
+But `Note the fix in the yard book` came through, and it should not have. Nobody asked for it on `main`; it belonged to the hotfix branch. The rebase was not wrong: it replayed the range it was given. The range was wrong.
 
 `git reset --hard ORIG_HEAD` puts the branch back. Every rebase sets `ORIG_HEAD` to where the branch was before it started, which makes undoing one a single command as long as you do it before the next rebase overwrites it.
 
@@ -214,9 +214,9 @@ $ git log --oneline --graph --all
 
 `git rebase --onto <newbase> <upstream> <branch>` reads as three separate answers:
 
-- `<branch>` — which branch is being moved. `feature`.
-- `<upstream>` — where to cut. Everything in `<upstream>..<branch>` is replayed; everything up to and including `<upstream>` is left behind. `hotfix`, so the two hotfix commits stay where they are.
-- `<newbase>` — where the replayed commits land. `main`.
+- `<branch>`: which branch is being moved. `feature`.
+- `<upstream>`: where to cut. Everything in `<upstream>..<branch>` is replayed; everything up to and including `<upstream>` is left behind. `hotfix`, so the two hotfix commits stay where they are.
+- `<newbase>`: where the replayed commits land. `main`.
 
 Without `--onto`, `<upstream>` has to answer the last two questions at once, and the cut point and the destination are forced to be the same commit. That is the whole difference.
 
@@ -244,7 +244,7 @@ f49d96f Start the yard book
 
 `ORIG_HEAD` is still the old tip, so `git range-diff hotfix..ORIG_HEAD main..feature` compares the series as it was against the series as it is: two pairs, both `=`. The move changed the base and nothing else.
 
-The reflog holds the same story in order, and `hotfix` is untouched — its two commits are exactly where they were. Nothing was deleted; `feature` simply points somewhere else now.
+The reflog holds the same story in order, and `hotfix` is untouched: its two commits are exactly where they were. Nothing was deleted; `feature` simply points somewhere else now.
 
 ## Dropping a commit out of the middle
 
@@ -365,7 +365,7 @@ Successfully rebased and updated refs/heads/main.
 
 `--root` means "all the way back", and the todo list proves it: three commits for a three-commit repository, including the first. Each line is a command, a hash, and the subject after a `#`.
 
-This run changed nothing — `cat` printed the list and left it alone — and the hashes afterwards are the ones from before, because a rebase that produces identical commits fast-forwards instead of rebuilding them.
+This run changed nothing: `cat` printed the list and left it alone, and the hashes afterwards are the ones from before, because a rebase that produces identical commits fast-forwards instead of rebuilding them.
 
 ## Editing the root commit
 
@@ -436,11 +436,11 @@ oven.md
 yard.md
 ```
 
-`edit` on the first line stops the rebase right after that commit is replayed, with the working tree and index exactly as that commit left them — which is why the untracked `.gitignore` is still sitting there, as `git status` shows along with the rebase's own state and the two commands still to come.
+`edit` on the first line stops the rebase right after that commit is replayed, with the working tree and index exactly as that commit left them, which is why the untracked `.gitignore` is still sitting there, as `git status` shows along with the rebase's own state and the two commands still to come.
 
 From there it is ordinary work: stage the file, amend the commit, continue. The amended root got a new hash, so the two commits above it were rebuilt on top of it and got new hashes too. That is the cost of touching a root commit, and it is the same cost as touching any commit: everything after it is a different commit afterwards.
 
-The last command is the point of the exercise. `.gitignore` is in the first commit, so it is in every commit — there is no longer a stretch of history where the file does not exist.
+The last command is the point of the exercise. `.gitignore` is in the first commit, so it is in every commit. There is no longer a stretch of history where the file does not exist.
 
 ## Where that leaves things
 
@@ -474,13 +474,13 @@ Four branches, two of them moved, one commit gone, and no merges anywhere.
 
 ## What to remember
 
-`git rebase <upstream> <branch>` replays `<upstream>..<branch>` onto `<upstream>`: one argument, two jobs. When the commits you want and the base you want are not the same cut, use `git rebase --onto <newbase> <upstream> <branch>` and answer the questions separately — and leave `<branch>` off to move the branch you are on.
+`git rebase <upstream> <branch>` replays `<upstream>..<branch>` onto `<upstream>`: one argument, two jobs. When the commits you want and the base you want are not the same cut, use `git rebase --onto <newbase> <upstream> <branch>` and answer the questions separately, and leave `<branch>` off to move the branch you are on.
 
 A plain rebase of a branch that sits on another branch replays everything back to the merge base. Commits already applied upstream are skipped by patch identity, with a warning; commits that are merely unwanted are not, and will arrive on your new base.
 
 Excluding a commit from the range deletes it from the branch: `git rebase --onto <below> <commit>` keeps everything above `<commit>` and drops `<commit>` itself.
 
-`ORIG_HEAD` is the branch's position before the rebase, so `git reset --hard ORIG_HEAD` undoes the last one; `git range-diff <old-range> <new-range>` proves the patches survived the move. Both are safety nets you should use while the rewrite is still private — recovering from one you pushed is [[undo-and-recovery]] and [[remotes-and-collaboration]].
+`ORIG_HEAD` is the branch's position before the rebase, so `git reset --hard ORIG_HEAD` undoes the last one; `git range-diff <old-range> <new-range>` proves the patches survived the move. Both are safety nets you should use while the rewrite is still private: recovering from one you pushed is [[undo-and-recovery]] and [[remotes-and-collaboration]].
 
 `git rebase -i --root` brings the initial commit into the todo list, so it can be reworded, amended or split like any other. Rewriting a root rebuilds every commit in the repository; doing that to a published history is a migration, not a rebase, and belongs in [[migration-and-history-repair]].
 
@@ -488,7 +488,7 @@ Excluding a commit from the range deletes it from the branch: `git rebase --onto
 id: onto-range-reading
 question: "What does git rebase --onto A B C replay, and where?"
 options:
-  - text: "The commits in B..C — reachable from C, not from B — replayed on top of A"
+  - text: "The commits in B..C (reachable from C, not from B) replayed on top of A"
     correct: true
   - "Every commit on C, replayed on top of B"
   - "The commits in A..B, replayed on top of C"
@@ -500,7 +500,7 @@ explain: "B answers where to cut and A answers where to land. Without --onto the
 id: onto-why-the-leftover
 question: "A plain git rebase main feature kept a commit from the hotfix branch underneath. Why?"
 options:
-  - text: "The range was cut at the merge base of main and feature, so every commit above it — including the hotfix ones — was in range"
+  - text: "The range was cut at the merge base of main and feature, so every commit above it, including the hotfix ones, was in range"
     correct: true
   - "Git always replays the whole branch"
   - "The commit had no patch identity, so it could not be skipped"
@@ -510,7 +510,7 @@ explain: "The rebase replayed exactly the range it was given. One hotfix commit 
 
 ```quiz
 id: onto-drop-by-range
-question: "On a branch whose top three commits are X, Y, Z — oldest first — which command removes Y and keeps Z?"
+question: "On a branch whose top three commits are X, Y, Z (oldest first), which command removes Y and keeps Z?"
 options:
   - text: "git rebase --onto HEAD~2 HEAD~1"
     correct: true
@@ -536,7 +536,7 @@ explain: "A commit's hash covers its parent, so a new root means a new child, an
 id: onto-move-the-topic
 title: Move the topic onto main
 goal: |
-  `~/lab/rewriting-history/topic/` holds the yard repository. `feature` has two commits of its own — the rota and the signs — but it was branched off `hotfix`, so it carries the two hotfix commits underneath as well. `main` already has the oven fix as a commit of its own.
+  `~/lab/rewriting-history/topic/` holds the yard repository. `feature` has two commits of its own (the rota and the signs) but it was branched off `hotfix`, so it carries the two hotfix commits underneath as well. `main` already has the oven fix as a commit of its own.
 
   Move `feature` so that it sits directly on `main` and contains only its own two commits. Leave `hotfix` exactly where it is.
 hints:
@@ -574,7 +574,7 @@ solution: |
 id: onto-drop-the-scribble
 title: Drop the scribble
 goal: |
-  `~/lab/rewriting-history/scribble/` holds the same repository. The `drafts` branch has three commits on top of `main`, and the middle one — `Scribble a note to self` — should never have been committed.
+  `~/lab/rewriting-history/scribble/` holds the same repository. The `drafts` branch has three commits on top of `main`, and the middle one, `Scribble a note to self`, should never have been committed.
 
   Remove that commit from `drafts`, keeping the two recipe drafts, without starting an interactive rebase. When you are done `notes.md` must be gone from the working tree and the branch must be clean.
 hints:

@@ -1,18 +1,18 @@
 ---
 id: debugging-resolution
 title: "Debugging resolution"
-summary: "When an import will not resolve, the worst thing you can do is guess — and `--traceResolution` means you never have to, because it prints every file the compiler checked and every rule it applied on the way to a hit or a miss. This lesson reads a successful trace line by line to see extension substitution happen, then reads a failing one to diagnose a `TS2307` from the evidence, and turns the trace into a short checklist for the usual causes: a missing extension, an uninstalled package, missing types, or the wrong `exports` condition."
+summary: "When an import will not resolve, the worst thing you can do is guess, and `--traceResolution` means you never have to, because it prints every file the compiler checked and every rule it applied on the way to a hit or a miss. This lesson reads a successful trace line by line to see extension substitution happen, then reads a failing one to diagnose a `TS2307` from the evidence, and turns the trace into a short checklist for the usual causes: a missing extension, an uninstalled package, missing types, or the wrong `exports` condition."
 minutes: 26
 objectives:
   - "Run `tsc --traceResolution` and find the block for one module"
   - "Read a successful trace and identify the mode, conditions and the file chosen"
   - "Read a failing trace and locate why the module was not resolved"
-  - "Map common failures — missing extension, uninstalled package, missing `@types`, wrong condition — to what the trace shows"
+  - "Map common failures (missing extension, uninstalled package, missing `@types`, wrong condition) to what the trace shows"
   - "Reach for the trace before guessing at a resolution error"
 sources:
   - title: "TypeScript: traceResolution"
     url: https://www.typescriptlang.org/tsconfig/#traceResolution
-  - title: "TypeScript Handbook: Modules reference — tracing resolution"
+  - title: "TypeScript Handbook: Modules reference (tracing resolution)"
     url: https://www.typescriptlang.org/docs/handbook/modules/reference.html#traceresolution
   - title: "TypeScript: error TS2307"
     url: https://www.typescriptlang.org/docs/handbook/modules/reference.html#cannot-find-module
@@ -21,21 +21,21 @@ resources:
     url: https://www.typescriptlang.org/tsconfig/#explainFiles
     kind: reference
     note: "A companion flag that lists every file the program included and why. Pairs with `--traceResolution` when the question is not how a module resolved but why a file was pulled in at all."
-  - title: "TypeScript Handbook: Modules reference — the resolution algorithm"
+  - title: "TypeScript Handbook: Modules reference (the resolution algorithm)"
     url: https://www.typescriptlang.org/docs/handbook/modules/reference.html#module-resolution
     kind: docs
     note: "The algorithm the trace is narrating, step by step. Read it alongside a trace to connect each printed line to the rule it came from."
 ---
 
-## Stop guessing — ask the compiler
+## Stop guessing: ask the compiler
 
-Every resolution failure has an exact cause: the compiler looked in specific places, applied specific rules, and did not find a file. You do not have to reconstruct that from a one-line `TS2307`. The `--traceResolution` flag makes the compiler print the whole search — every path it tried, every rule it applied — so diagnosis becomes reading rather than guessing.
+Every resolution failure has an exact cause: the compiler looked in specific places, applied specific rules, and did not find a file. You do not have to reconstruct that from a one-line `TS2307`. The `--traceResolution` flag makes the compiler print the whole search (every path it tried, every rule it applied), so diagnosis becomes reading rather than guessing.
 
 The output is one block per module, bracketed by `========` banners, and it is long, so the move is to run it and read the block for the import that is failing. Start by reading a trace that *succeeds*, so the shape is familiar before you need it under pressure.
 
 ## Reading a successful trace
 
-Take a relative import that resolves — the `.js`-for-`.ts` case from earlier in the module — and trace it:
+Take a relative import that resolves (the `.js`-for-`.ts` case from earlier in the module) and trace it:
 
 ```console
 $ tsc --traceResolution
@@ -49,15 +49,15 @@ File '~/lab/module-resolution/dbg/util.ts' exists - use it as a name resolution 
 ======== Module name './util.js' was successfully resolved to '~/lab/module-resolution/dbg/util.ts'. ========
 ```
 
-Six lines tell the whole story. The compiler is resolving `./util.js`; it uses `NodeNext`; it resolves **in ESM mode** with the conditions `import`, `types`, `node` (so this file is an ES module); it treats `util.js` as the candidate; it sees the `.js` extension and **strips it**; it finds `util.ts` and uses that. That stripping line is extension substitution — the rule from the *extensions and specifiers* lesson — happening in front of you. A healthy trace ends with `was successfully resolved to` and the real file on disk.
+Six lines tell the whole story. The compiler is resolving `./util.js`; it uses `NodeNext`; it resolves **in ESM mode** with the conditions `import`, `types`, `node` (so this file is an ES module); it treats `util.js` as the candidate; it sees the `.js` extension and **strips it**; it finds `util.ts` and uses that. That stripping line is extension substitution, the rule from the *extensions and specifiers* lesson, happening in front of you. A healthy trace ends with `was successfully resolved to` and the real file on disk.
 
-The two lines to anchor on in any trace are the mode line (`Resolving in ESM mode` or `CJS mode`, with the conditions) and the final banner. The mode tells you which rules are in force — an extensionless import is fine in CJS mode and fatal in ESM mode — and the banner tells you whether it ended in a file or in nothing.
+The two lines to anchor on in any trace are the mode line (`Resolving in ESM mode` or `CJS mode`, with the conditions) and the final banner. The mode tells you which rules are in force (an extensionless import is fine in CJS mode and fatal in ESM mode), and the banner tells you whether it ended in a file or in nothing.
 
 ```quiz
 id: dr-strip
 question: "A trace line reads: `File name '.../util.js' has a '.js' extension - stripping it.` What is the compiler doing?"
 options:
-  - text: "Extension substitution — looking for the `.ts` source behind the `.js` specifier you wrote"
+  - text: "Extension substitution: looking for the `.ts` source behind the `.js` specifier you wrote"
     correct: true
   - "Deleting the `util.js` file from disk"
   - "Reporting an error about the extension"
@@ -86,7 +86,7 @@ Searching all ancestor node_modules directories for fallback extensions: JavaScr
 main.ts(1,23): error TS2307: Cannot find module 'ghost-pkg' or its corresponding type declarations.
 ```
 
-Read it the same way. `ghost-pkg` is a bare specifier, so the compiler loads it **from the `node_modules` folder**, searching every ancestor `node_modules` up the tree — first for *preferred extensions* (TypeScript and Declaration files), then for *fallback extensions* (JavaScript and JSON). Here each directory reports `does not exist, skipping all lookups in it`: there is no `node_modules` at all. The block ends with `was not resolved`, and only then does the familiar `TS2307` print. The trace turned a vague "cannot find module" into a precise fact — nothing was installed — and the fix follows from the fact: run the install.
+Read it the same way. `ghost-pkg` is a bare specifier, so the compiler loads it **from the `node_modules` folder**, searching every ancestor `node_modules` up the tree, first for *preferred extensions* (TypeScript and Declaration files), then for *fallback extensions* (JavaScript and JSON). Here each directory reports `does not exist, skipping all lookups in it`: there is no `node_modules` at all. The block ends with `was not resolved`, and only then does the familiar `TS2307` print. The trace turned a vague "cannot find module" into a precise fact, that nothing was installed, and the fix follows from the fact: run the install.
 
 ## From the trace to the fix
 

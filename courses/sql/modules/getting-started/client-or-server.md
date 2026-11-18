@@ -67,7 +67,7 @@ $ psql -c "SELECT city, sum(minutes) FROM trips GROUP BY city ORDER BY 2 DESC"
 (2 rows)
 ```
 
-The SQL is identical, including `ORDER BY 2`, which orders by the second column of the select list — a convenience the standard allows and both engines implement. The answers are identical. Everything else about these two commands is different, and the rest of the lesson is that difference.
+The SQL is identical, including `ORDER BY 2`, which orders by the second column of the select list, a convenience the standard allows and both engines implement. The answers are identical. Everything else about these two commands is different, and the rest of the lesson is that difference.
 
 ## What is running
 
@@ -132,7 +132,7 @@ Error: stepping, database is locked (5)
 exit status 5
 ```
 
-`hold.py` opens the same file, starts a transaction with **`BEGIN IMMEDIATE`** — which takes the write lock straight away rather than at the first write — sleeps four seconds and commits. Everything else is the shell: `&` puts the holder in the background, `sleep 1` gives it time to take the lock, and `wait` at the end keeps the demonstration from ending before the holder has committed. The `sh -c` wrapper is there so that the background job belongs to that shell rather than to the one you are typing in, which keeps your own terminal free of job numbers; what is inside the quotes is what matters.
+`hold.py` opens the same file, starts a transaction with **`BEGIN IMMEDIATE`** (which takes the write lock straight away rather than at the first write), sleeps four seconds and commits. Everything else is the shell: `&` puts the holder in the background, `sleep 1` gives it time to take the lock, and `wait` at the end keeps the demonstration from ending before the holder has committed. The `sh -c` wrapper is there so that the background job belongs to that shell rather than to the one you are typing in, which keeps your own terminal free of job numbers; what is inside the quotes is what matters.
 
 While the holder is in its four seconds, the `sqlite3` command tries to update a *different row*, and is refused: **`database is locked`**, SQLite result code **5**, which is `SQLITE_BUSY`.
 
@@ -170,7 +170,7 @@ $ psql -c "SELECT id, minutes FROM trips ORDER BY id"
 
 The first `psql` holds a transaction open for four seconds with `pg_sleep`, having already updated row 1, and its output goes to `/dev/null` so that only the second command's is left. That second command updates row 2 and returns **`UPDATE 1`** immediately, while the first is still sitting there. No lock, no wait, no timeout to configure: PostgreSQL locks the *row*, so two writers collide only when they want the same row.
 
-Had both statements wanted row 1, the second would have waited for the first to commit or roll back, and then proceeded — and if two transactions each wait for a row the other holds, the server notices the deadlock and kills one of them with an error that names both. That is [[locking]], and the reason two sessions can read the same rows while one is updating them is the subject of [[mvcc-and-vacuum]].
+Had both statements wanted row 1, the second would have waited for the first to commit or roll back, and then proceeded, and if two transactions each wait for a row the other holds, the server notices the deadlock and kills one of them with an error that names both. That is [[locking]], and the reason two sessions can read the same rows while one is updating them is the subject of [[mvcc-and-vacuum]].
 
 ```quiz
 id: client-server-second-writer
@@ -220,7 +220,7 @@ Neither engine is the serious one. They answer different questions, and the ques
 
 **SQLite fits** when the data belongs to one program: a desktop or phone application's own store, a command-line tool's state, a browser's history, a cache, a test fixture that must be created in a millisecond, a data file you ship to someone, an analysis of a file on your laptop. It fits when there is one writer, when the readers are in the same process or on the same machine, and when you want no operational surface at all. It is the most widely deployed database in the world for exactly these reasons.
 
-**PostgreSQL fits** when the data belongs to the organisation rather than to a program: several applications or several instances of one, writers on other machines, data that outlives every program that touches it. It brings the things a shared database needs — roles and permissions, network access, many concurrent writers, replication, point-in-time recovery, a planner for large queries, extensions, procedural languages — and it asks for operations in return: a process to run, configuration, upgrades, monitoring, backups.
+**PostgreSQL fits** when the data belongs to the organisation rather than to a program: several applications or several instances of one, writers on other machines, data that outlives every program that touches it. It brings the things a shared database needs (roles and permissions, network access, many concurrent writers, replication, point-in-time recovery, a planner for large queries, extensions, procedural languages) and it asks for operations in return: a process to run, configuration, upgrades, monitoring, backups.
 
 The honest edges are worth knowing too. SQLite handles far more read traffic than people assume, especially in WAL mode, and runs happily at gigabytes; it is not a toy. PostgreSQL runs happily in a container next to one application and is not reserved for large systems. What you should not do is reach for SQLite because a server felt heavy and then add a second writer, or reach for PostgreSQL for a single-user desktop tool and ship an installer with a database server in it. [[other-engines]] puts MySQL, the embedded alternatives and the non-relational stores on the same map.
 

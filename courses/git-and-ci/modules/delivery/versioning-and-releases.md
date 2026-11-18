@@ -1,7 +1,7 @@
 ---
 id: versioning-and-releases
 title: "Versioning and releases"
-summary: "A version number is a promise about compatibility, and a release is the moment it is made. This lesson derives the next version from the commits since the last tag, writes the changelog section from the same commits, puts those notes inside a signed tag, and then runs the release pipeline from a tag push event — taking the version from the ref and the commit from the tag object. It ends with the refusals that matter: a version already released, a dirty tree, a tag that does not exist, and a signature whose key nobody vouches for."
+summary: "A version number is a promise about compatibility, and a release is the moment it is made. This lesson derives the next version from the commits since the last tag, writes the changelog section from the same commits, puts those notes inside a signed tag, and then runs the release pipeline from a tag push event, taking the version from the ref and the commit from the tag object. It ends with the refusals that matter: a version already released, a dirty tree, a tag that does not exist, and a signature whose key nobody vouches for."
 minutes: 120
 objectives:
   - "Decide the next version from the commits since the last tag rather than by hand, and say what each part of a SemVer number promises"
@@ -96,9 +96,9 @@ jobs:
           sh tools/meta.sh "$v"
 ```
 
-Eight commits, a `v1.0.0` tag five commits back, a `CHANGELOG.md` with one section in it, and five tools. The commit subjects are the thing to notice: `feat:`, `fix:`, `docs:`, `chore:`, `release:`. That is the Conventional Commits style — a type, an optional scope in parentheses, an optional `!` for a breaking change, a colon, a space, and a summary. Git knows nothing about it; it is a convention about the first line of a message, and its whole value is that it makes the history machine-readable without anyone writing a second record by hand.
+Eight commits, a `v1.0.0` tag five commits back, a `CHANGELOG.md` with one section in it, and five tools. The commit subjects are the thing to notice: `feat:`, `fix:`, `docs:`, `chore:`, `release:`. That is the Conventional Commits style: a type, an optional scope in parentheses, an optional `!` for a breaking change, a colon, a space, and a summary. Git knows nothing about it; it is a convention about the first line of a message, and its whole value is that it makes the history machine-readable without anyone writing a second record by hand.
 
-The workflow is triggered by tags only — `on: push: tags: ["v*"]` — and its job reads `GITHUB_REF`, which is where this lesson ends up.
+The workflow is triggered by tags only (`on: push: tags: ["v*"]`) and its job reads `GITHUB_REF`, which is where this lesson ends up.
 
 ```console runnable
 $ ls -l ../keys
@@ -119,7 +119,7 @@ ssh
 /home/learner/lab/delivery/versioning/keys/allowed_signers
 ```
 
-The lab has its own signing key: an ed25519 key made by `ssh-keygen` inside the lab folder, an `allowed_signers` file naming the one identity it belongs to, and three settings that tell Git to use it — `gpg.format ssh`, `user.signingKey` pointing at the **public** half, and `gpg.ssh.allowedSignersFile` for verification. `ls -l` shows the private half as `-rw-------`, readable only by its owner, and we never print it: the only thing worth looking at is its fingerprint, `SHA256:qDrxOceD6Oqf…`, which is what `git tag -v` will name later.
+The lab has its own signing key: an ed25519 key made by `ssh-keygen` inside the lab folder, an `allowed_signers` file naming the one identity it belongs to, and three settings that tell Git to use it (`gpg.format ssh`, `user.signingKey` pointing at the **public** half, and `gpg.ssh.allowedSignersFile` for verification). `ls -l` shows the private half as `-rw-------`, readable only by its owner, and we never print it: the only thing worth looking at is its fingerprint, `SHA256:qDrxOceD6Oqf…`, which is what `git tag -v` will name later.
 
 This is the arrangement [[signing-and-releases]] builds from nothing; here it is already in place, the way a release machine would have it, so the lesson can spend its attention on the release.
 
@@ -142,9 +142,9 @@ $ git checkout -- README.md; git describe --tags --dirty
 v1.0.0-5-g387138e
 ```
 
-`git describe` answers "where am I, in terms of the last tag", and the answer has three fields joined by dashes. `v1.0.0-5-g387138e` means: the nearest tag reachable from here is `v1.0.0`, there are **5** commits between it and here, and the commit we are on abbreviates to `387138e` — the `g` stands for git and is there so the string can be told apart from a plain tag name. On a commit that *is* tagged, `describe` prints just the tag, which is why `--long` exists: it forces the three-field form so a script never has to handle two shapes. Here we are five commits out, so both forms agree.
+`git describe` answers "where am I, in terms of the last tag", and the answer has three fields joined by dashes. `v1.0.0-5-g387138e` means: the nearest tag reachable from here is `v1.0.0`, there are **5** commits between it and here, and the commit we are on abbreviates to `387138e`. The `g` stands for git and is there so the string can be told apart from a plain tag name. On a commit that *is* tagged, `describe` prints just the tag, which is why `--long` exists: it forces the three-field form so a script never has to handle two shapes. Here we are five commits out, so both forms agree.
 
-`--abbrev=0` throws the distance and the hash away and leaves the tag name — the one-line way to ask "what was the last release?", which is exactly what the version tool needs. `--match "v[0-9]*"` keeps it from being confused by tags that are not releases.
+`--abbrev=0` throws the distance and the hash away and leaves the tag name, the one-line way to ask "what was the last release?", which is exactly what the version tool needs. `--match "v[0-9]*"` keeps it from being confused by tags that are not releases.
 
 `--dirty` appends `-dirty` when the working tree differs from the commit. It is cheap insurance for anything that stamps a version into a binary: a build whose version says `-dirty` is a build nobody else can reproduce, and the string says so out loud. [[signing-and-releases]] covers `describe` as release identity in more detail.
 
@@ -163,7 +163,7 @@ $ git shortlog -s -n v1.0.0..HEAD
      5	Day Baker
 ```
 
-Five commits since the tag, and the subjects say what kind of five they are: one `fix`, one `docs`, one `feat`, two `chore`. `git shortlog -s -n` groups the same range by author with counts — the other question a release asks, and in a lab with one author a short answer.
+Five commits since the tag, and the subjects say what kind of five they are: one `fix`, one `docs`, one `feat`, two `chore`. `git shortlog -s -n` groups the same range by author with counts, the other question a release asks, and in a lab with one author a short answer.
 
 ## The version follows from the commits
 
@@ -203,9 +203,9 @@ Twenty-nine lines, and the arithmetic is the least interesting part of it.
 
 `last=$(git describe --tags --abbrev=0 --match "v[0-9]*")` finds the previous release, and the `|| last=` arranges that a repository with no tags at all gets the answer `1.0.0 no release yet` rather than an error. Then the three numbers come out of the tag name with ordinary shell parameter expansion: `${last#v}` drops the `v`, `${cur%%.*}` keeps everything before the first dot, `${rest#*.}` drops everything up to the first dot, and `${rest##*.}` keeps everything after the last one. No `cut`, no `sed`, no subprocesses.
 
-The counts are the decision. `--grep` searches the whole commit message, so the breaking count asks for commits whose message has a line beginning `BREAKING CHANGE:` *or* a subject with a `!` before the colon — two patterns, and `git log` treats repeated `--grep` as "any of these", so a commit matching both is still one commit. The feature and fix counts look only at subjects, one line per commit, so counting lines is counting commits.
+The counts are the decision. `--grep` searches the whole commit message, so the breaking count asks for commits whose message has a line beginning `BREAKING CHANGE:` *or* a subject with a `!` before the colon: two patterns, and `git log` treats repeated `--grep` as "any of these", so a commit matching both is still one commit. The feature and fix counts look only at subjects, one line per commit, so counting lines is counting commits.
 
-Then the ladder: any breaking change makes it a major release, otherwise any feature makes it a minor one, otherwise it is a patch. That ordering is SemVer's, and it matters that it is a ladder rather than a sum — a release with one breaking change and nine features is a major release, not both.
+Then the ladder: any breaking change makes it a major release, otherwise any feature makes it a minor one, otherwise it is a patch. That ordering is SemVer's, and it matters that it is a ladder rather than a sum: a release with one breaking change and nine features is a major release, not both.
 
 ```console runnable
 $ sh tools/version.sh
@@ -215,7 +215,7 @@ $ git log --no-merges -E --grep "^feat(\([^)]*\))?:" --format="%h %s" v1.0.0..HE
 a46d19a feat: a json command for the version
 ```
 
-`1.1.0 1 added since v1.0.0`: one feature in the range, no breaking changes, so the minor number goes up and the patch number goes back to zero. The second command is the tool's own question asked by hand, and it names the commit responsible — `a46d19a feat: a json command for the version`. A version number you can trace to a commit is a version number you can defend in a meeting.
+`1.1.0 1 added since v1.0.0`: one feature in the range, no breaking changes, so the minor number goes up and the patch number goes back to zero. The second command is the tool's own question asked by hand, and it names the commit responsible: `a46d19a feat: a json command for the version`. A version number you can trace to a commit is a version number you can defend in a meeting.
 
 ## The changelog comes from the same place
 
@@ -257,11 +257,11 @@ mv CHANGELOG.new CHANGELOG.md
 cat .git/release-notes.txt
 ```
 
-The `group` function is the whole file. `git log --no-merges --reverse --format="%s (%h)"` prints one line per commit, oldest first, as a subject followed by its abbreviated hash in parentheses. `sed -n "s/^$1//p"` keeps only the lines whose subject starts with the pattern it was given — and *strips that prefix*, so `feat: a json command for the version (a46d19a)` becomes `a json command for the version (a46d19a)`. The second `sed` turns it into a markdown bullet.
+The `group` function is the whole file. `git log --no-merges --reverse --format="%s (%h)"` prints one line per commit, oldest first, as a subject followed by its abbreviated hash in parentheses. `sed -n "s/^$1//p"` keeps only the lines whose subject starts with the pattern it was given, and *strips that prefix*, so `feat: a json command for the version (a46d19a)` becomes `a json command for the version (a46d19a)`. The second `sed` turns it into a markdown bullet.
 
 The patterns are worth reading closely. `feat[^:!]*: ` matches `feat: ` and `feat(cli): ` and stops at a `!`, so a breaking feature is *not* counted as an ordinary addition; `[a-z]*!: ` is the one that catches it, and its section comes first because a reader scanning a changelog needs the breaking news at the top.
 
-The date is the released commit's own date, not today's — `git log -1 --date=short --format=%cd` — so running the tool twice on the same history gives the same section. The notes are written to `.git/release-notes.txt` as well as prepended to `CHANGELOG.md`, because the tag is about to want them.
+The date is the released commit's own date, not today's (`git log -1 --date=short --format=%cd`) so running the tool twice on the same history gives the same section. The notes are written to `.git/release-notes.txt` as well as prepended to `CHANGELOG.md`, because the tag is about to want them.
 
 ```console runnable
 $ sh tools/changelog.sh 1.1.0
@@ -295,7 +295,7 @@ $ head -n 14 CHANGELOG.md
 $ git checkout -- CHANGELOG.md; git status --short
 ```
 
-`## 1.1.0 - 2026-09-17`, an `### Added` bullet and a `### Fixed` bullet, each ending in the hash of the commit it came from. Prepending puts the new section directly under the `# Changelog` title and leaves `1.0.0` below it, which is the order a changelog is read in: newest first. The two `chore` commits and the `docs` commit are not in it, and that is a decision, not an oversight — a changelog is for the people who use the software, and they do not care that the tools directory was tidied.
+`## 1.1.0 - 2026-09-17`, an `### Added` bullet and a `### Fixed` bullet, each ending in the hash of the commit it came from. Prepending puts the new section directly under the `# Changelog` title and leaves `1.0.0` below it, which is the order a changelog is read in: newest first. The two `chore` commits and the `docs` commit are not in it, and that is a decision, not an oversight: a changelog is for the people who use the software, and they do not care that the tools directory was tidied.
 
 `git checkout -- CHANGELOG.md` puts it back, because the next tool is going to do this properly.
 
@@ -332,7 +332,7 @@ Deleted tag 'notes-kept' (was c511fe7)
 
 And here is a trap worth meeting once, deliberately. `git tag -a notes-test -F .git/release-notes.txt` reads the message from the file, and the tag it makes has *lost every markdown heading*: no `## 1.1.0`, no `### Added`, just the two bullets. Git's default cleanup for a tag message strips lines beginning with `#`, because in an editor those are the instruction lines Git itself put there. Handed a markdown file, that rule quietly eats the structure.
 
-`--cleanup=verbatim` turns it off, and `notes-kept` holds the section exactly as written, headings and all. `git tag -n99 -l` is how to read a tag message back — `-n<N>` prints up to N lines of it, and 99 is the conventional way of saying "all of it".
+`--cleanup=verbatim` turns it off, and `notes-kept` holds the section exactly as written, headings and all. `git tag -n99 -l` is how to read a tag message back: `-n<N>` prints up to N lines of it, and 99 is the conventional way of saying "all of it".
 
 ```console runnable
 $ cat tools/release.sh
@@ -367,7 +367,7 @@ git tag -v "v$v" 2>&1 | sed -n 's/^Good/signature: Good/p'
 
 The refusals come first and in order of cheapness: the version has to look like three numbers, which `case` checks without spawning anything; `refs/tags/v$v` must not already exist, because a released version is a promise about a particular set of bytes and reissuing it breaks that promise; and `git diff --quiet HEAD` must be silent, because a release built from a tree nobody committed is not a release, as the previous lesson showed at length.
 
-Then: write the changelog section, commit it with the subject `release: $v`, and tag that commit with `git tag -s --cleanup=verbatim -F .git/release-notes.txt`. The order matters. The changelog commit is part of the release, so the tag has to come after it — which means the tag names a commit that contains the notes describing it, and the notes live in the tag as well. Finally the script verifies its own signature and prints the one line of `git tag -v` that matters.
+Then: write the changelog section, commit it with the subject `release: $v`, and tag that commit with `git tag -s --cleanup=verbatim -F .git/release-notes.txt`. The order matters. The changelog commit is part of the release, so the tag has to come after it, which means the tag names a commit that contains the notes describing it, and the notes live in the tag as well. Finally the script verifies its own signature and prints the one line of `git tag -v` that matters.
 
 ```console runnable
 $ sh tools/release.sh 1.1.0
@@ -411,7 +411,7 @@ $ head -n 12 CHANGELOG.md
 
 `release: v1.1.0 on bcaf329ccfc1`, and then `Good "git" signature for day@yard.example with ED25519 key SHA256:qDrxOceD6Oqf…`. The word `"git"` in that line is the signature's namespace: SSH signatures carry one, and Git's is `git`, which is how the same key can sign a Git object and an email without either signature being valid in the other's context.
 
-`git cat-file -p v1.1.0` shows what the tag object is, trimmed here to its first twelve lines: an `object` line naming the commit, a `type`, the tag's own name, a `tagger` with a timestamp, a blank line, and then the message — our changelog section, headings intact. Below the message, in the same object, comes the signature, which is why signing a tag signs all of it: change one byte of the notes and the signature fails.
+`git cat-file -p v1.1.0` shows what the tag object is, trimmed here to its first twelve lines: an `object` line naming the commit, a `type`, the tag's own name, a `tagger` with a timestamp, a blank line, and then the message (our changelog section, headings intact). Below the message, in the same object, comes the signature, which is why signing a tag signs all of it: change one byte of the notes and the signature fails.
 
 `git tag -v` re-checks that, and `CHANGELOG.md` is now committed with the new section at the top.
 
@@ -435,7 +435,7 @@ version: nothing has been committed since v1.1.0
 version exit status 1
 ```
 
-Four refusals, four exit statuses of 1. Releasing `1.1.0` twice is refused because the tag exists. `1.2` is refused for its shape. A dirty tree is refused before anything is written. And asking for the next version when nothing has been committed since the last release gets `version: nothing has been committed since v1.1.0` — the honest answer to "what should the next version be" when the answer is "there is nothing to release".
+Four refusals, four exit statuses of 1. Releasing `1.1.0` twice is refused because the tag exists. `1.2` is refused for its shape. A dirty tree is refused before anything is written. And asking for the next version when nothing has been committed since the last release gets `version: nothing has been committed since v1.1.0`, the honest answer to "what should the next version be" when the answer is "there is nothing to release".
 
 Each of these is a line of shell. Each of them is also a release incident that did not happen.
 
@@ -483,7 +483,7 @@ notes 2a15fd5037d1249b
 signer day@yard.example
 ```
 
-`git rev-parse v1.1.0` prints `f2e78835cf12…` and `git cat-file -t` says that object is a `tag`, while `git rev-parse v1.1.0^{commit}` prints `bcaf329ccfc1…`. Two different ids for the same release: the annotated tag object, and the commit it points at. Lesson [[ci-fundamentals]] met this already on the CI side — a tag push carries the **tag object's** id, so `github.sha` in a tag run is not a commit, and anything that wants the commit has to ask with `^{commit}`.
+`git rev-parse v1.1.0` prints `f2e78835cf12…` and `git cat-file -t` says that object is a `tag`, while `git rev-parse v1.1.0^{commit}` prints `bcaf329ccfc1…`. Two different ids for the same release: the annotated tag object, and the commit it points at. Lesson [[ci-fundamentals]] met this already on the CI side: a tag push carries the **tag object's** id, so `github.sha` in a tag run is not a commit, and anything that wants the commit has to ask with `^{commit}`.
 
 `meta.sh` writes both, plus the tree, plus `git describe --tags --long v1.1.0` (`v1.1.0-0-gbcaf329`: zero commits past the tag, by construction), plus a short hash of the notes so that an altered changelog is visible as a changed number, plus the signer. It refuses twice before writing anything: no such tag, or a signature that does not verify.
 
@@ -521,7 +521,7 @@ f2e78835cf1295532837c1ccc2e2e4c56d45d028
 true
 ```
 
-A tag push event is a small JSON document: the ref that moved, what it pointed at before — forty zeros, because the tag did not exist — what it points at now, and `created: true`. The `after` field is the **tag object's** id, which is why `event.sh` resolves it with `git rev-parse` rather than writing the commit.
+A tag push event is a small JSON document: the ref that moved, what it pointed at before (forty zeros, because the tag did not exist), what it points at now, and `created: true`. The `after` field is the **tag object's** id, which is why `event.sh` resolves it with `git rev-parse` rather than writing the commit.
 
 ```console runnable
 $ act push --eventpath events/tag-push.json -P self-hosted=-self-hosted --env REPO="$PWD" 2>&1 | tail -n 20
@@ -547,7 +547,7 @@ $ act push --eventpath events/tag-push.json -P self-hosted=-self-hosted --env RE
 [tag release/release] 🏁  Job succeeded
 ```
 
-`act push --eventpath` feeds that event to the workflow, and the ref in it satisfies the workflow's `tags: ["v*"]` filter — on GitHub that filter is what decides whether a run starts at all; locally `act` reads it and runs the job either way, so here it is documentation. Then the job prints what it was given: `event push ref refs/tags/v1.1.0 type tag`, and `sha f2e78835cf12…` — wait for it — `is a tag`. The second step takes the version out of the ref with `${GITHUB_REF#refs/tags/v}` and nothing else: no argument, no file, no guess. `1.1.0`, and the metadata that follows is the same eight lines `meta.sh` printed by hand.
+`act push --eventpath` feeds that event to the workflow, and the ref in it satisfies the workflow's `tags: ["v*"]` filter. On GitHub that filter is what decides whether a run starts at all; locally `act` reads it and runs the job either way, so here it is documentation. Then the job prints what it was given: `event push ref refs/tags/v1.1.0 type tag`, and `sha f2e78835cf12…` (wait for it) `is a tag`. The second step takes the version out of the ref with `${GITHUB_REF#refs/tags/v}` and nothing else: no argument, no file, no guess. `1.1.0`, and the metadata that follows is the same eight lines `meta.sh` printed by hand.
 
 That is the whole shape of a release pipeline. A human decides to release and makes a signed tag; the tag is the event; the pipeline derives everything else. Nothing in the job needs to be told what version it is building, which means nothing in the job can be told the wrong one.
 
@@ -594,9 +594,9 @@ signer day@yard.example
 
 Renaming `count` to `tally` breaks every script that used it, so the commit says so twice: a `!` in the subject, and a `BREAKING CHANGE:` footer explaining what moved. The footer is for people, the `!` is for the tool, and either one alone is enough for the version to come out right.
 
-`sh tools/version.sh` now says `2.0.0 1 breaking since v1.1.0`. One commit, and the major number goes up while the minor and patch go back to zero — because a major release is not "the next one up", it is "the one where the promise changed". The release goes through exactly as before, and the tag's notes lead with `### Breaking`.
+`sh tools/version.sh` now says `2.0.0 1 breaking since v1.1.0`. One commit, and the major number goes up while the minor and patch go back to zero, because a major release is not "the next one up", it is "the one where the promise changed". The release goes through exactly as before, and the tag's notes lead with `### Breaking`.
 
-The date in this section is the day you ran it, since the commit is yours; everything else — the hashes, the bullet, the version — follows from the history.
+The date in this section is the day you ran it, since the commit is yours; everything else (the hashes, the bullet, the version) follows from the history.
 
 ## Sorting
 
@@ -634,7 +634,7 @@ Deleted tag 'v1.10.0' (was bcaf329)
 
 Two more tags, and the default order gives this: `v1.0.0`, `v1.1.0`, `v1.10.0`, `v1.9.0`, `v2.0.0`. `v1.10.0` before `v1.9.0`, because the default is byte order and `1` sorts before `9`. Every project that reaches a double-digit minor meets this, usually in a script that takes the last line of `git tag -l` as the current version.
 
-`--sort=version:refname` knows about the dots and sorts `v1.9.0` before `v1.10.0`. Setting `tag.sort` to the same value makes it the default for this repository, so the next person to run `git tag -l` cannot get the wrong answer. Note what was *not* affected: `git describe --abbrev=0` said `v2.0.0` the whole time, because describe walks the commit graph rather than reading a sorted list — it answers "the nearest tag behind me", which is a different question and immune to this.
+`--sort=version:refname` knows about the dots and sorts `v1.9.0` before `v1.10.0`. Setting `tag.sort` to the same value makes it the default for this repository, so the next person to run `git tag -l` cannot get the wrong answer. Note what was *not* affected: `git describe --abbrev=0` said `v2.0.0` the whole time, because describe walks the commit graph rather than reading a sorted list. It answers "the nearest tag behind me", which is a different question and immune to this.
 
 ## When the tag is not there
 
@@ -691,11 +691,11 @@ signer day@yard.example
 
 Two last failures, both of which a release pipeline will meet.
 
-The first is an event naming a tag that does not exist — the kind of thing a hand-edited replay or a deleted tag produces. The ref filter is satisfied, the job starts, and `meta.sh` refuses: `meta: there is no tag v9.9.9`, the step fails, the job fails, and `act` exits 1. A pipeline that trusted the ref name and carried on would have published a release with no object behind it.
+The first is an event naming a tag that does not exist, the kind of thing a hand-edited replay or a deleted tag produces. The ref filter is satisfied, the job starts, and `meta.sh` refuses: `meta: there is no tag v9.9.9`, the step fails, the job fails, and `act` exits 1. A pipeline that trusted the ref name and carried on would have published a release with no object behind it.
 
 The second is more interesting. With `allowed_signers` moved out of the way, `git tag -v` prints `Good "git" signature with ED25519 key SHA256:qDrxOceD6Oqf…` and then refuses anyway: `Unable to open allowed keys file`, `No principal matched.`, exit status 1. The signature is mathematically fine; what is missing is anyone willing to say that key belongs to someone who may cut releases. `meta.sh` turns that into `the signature on v2.0.0 does not verify` and writes nothing. Put the file back and the metadata is written again, signer and all.
 
-That distinction — a valid signature against a trusted signer — is the whole subject of [[signing-and-releases]], and it is why the verification step belongs *in* the release tooling rather than in a human's checklist.
+That distinction (a valid signature against a trusted signer) is the whole subject of [[signing-and-releases]], and it is why the verification step belongs *in* the release tooling rather than in a human's checklist.
 
 The next lesson takes the artifact and the digest this one named and moves them: into a running service, one strategy at a time, with the recorded digest as the only thing that decides what runs.
 ```task
@@ -704,7 +704,7 @@ title: The version the commits decided
 goal: |
   `~/lab/delivery/deciding` holds the lab: a project in `work` whose history is written in the Conventional Commits style, a `v1.0.0` tag five commits back, and five tools in `tools`.
 
-  Ask the tooling what the next version should be, then add commits and ask again, so that each answer is the history's answer rather than yours. Record the decision as the history stands, then commit a `fix:` change and record it again, then commit a change that renames the `json` command to `kv` — breaking every caller — and record it a third time. The breaking commit must say so both ways: a `!` before the colon in its subject, and a `BREAKING CHANGE:` line in its body.
+  Ask the tooling what the next version should be, then add commits and ask again, so that each answer is the history's answer rather than yours. Record the decision as the history stands, then commit a `fix:` change and record it again, then commit a change that renames the `json` command to `kv` (breaking every caller) and record it a third time. The breaking commit must say so both ways: a `!` before the colon in its subject, and a `BREAKING CHANGE:` line in its body.
 
   Write four files in the lab directory:
 
@@ -717,7 +717,7 @@ hints:
   - 'The last released tag is one command: `git describe --tags --abbrev=0 --match "v[0-9]*"`.'
   - 'A multi-paragraph message is two `-m` options: the first is the subject, the second becomes the body.'
   - 'Single-quote a subject containing `!` so the shell leaves it alone.'
-  - 'Nothing here needs a new tag — the question is what the next version *would* be.'
+  - 'Nothing here needs a new tag: the question is what the next version *would* be.'
 checks:
   - name: Seven commits since the release
     run: 'cd /home/learner/lab/delivery/deciding/work && git rev-list --count --no-merges v1.0.0..HEAD'
@@ -764,9 +764,9 @@ title: The notes inside the tag
 goal: |
   `~/lab/delivery/releasing` holds the same lab.
 
-  Cut the `1.1.0` release with the tooling, then read back what the release *is* — not from your notes, from the repository. Release `1.1.0`, and write three files in the lab directory:
+  Cut the `1.1.0` release with the tooling, then read back what the release *is*: not from your notes, from the repository. Release `1.1.0`, and write three files in the lab directory:
 
-  - `notes.txt`: the contents of the release tag — the message it carries, with its markdown headings exactly as the changelog had them;
+  - `notes.txt`: the contents of the release tag, the message it carries, with its markdown headings exactly as the changelog had them;
   - `verified.txt`: everything `git tag -v` says about that tag, both of its output streams;
   - `meta.txt`: the release metadata, as the metadata tool writes it.
 
@@ -833,7 +833,7 @@ goal: |
   Each refusal goes to standard error, and the repository must be left clean, with no tag for a version that was never released.
 hints:
   - 'A refusal is a message on standard error and a non-zero status: `cmd 2> file > /dev/null` keeps the one you want.'
-  - '`$?` is the status of the command that just ran, and the next command replaces it — so write it down immediately.'
+  - '`$?` is the status of the command that just ran, and the next command replaces it, so write it down immediately.'
   - '`git checkout -- README.md` undoes an uncommitted edit to one file.'
   - 'Appending to `statuses.txt` is `>>`; the first one can use `>`.'
 checks:
@@ -938,7 +938,7 @@ solution: |
 ```
 ```quiz
 id: ver-why-the-ladder
-question: "A release range contains one commit marked `feat!:` with a `BREAKING CHANGE:` footer and nine ordinary `feat:` commits. `version.sh` reports `2.0.0 1 breaking since v1.1.0` — one major step and nothing else. Why is that the right answer rather than a major step plus nine minor ones?"
+question: "A release range contains one commit marked `feat!:` with a `BREAKING CHANGE:` footer and nine ordinary `feat:` commits. `version.sh` reports `2.0.0 1 breaking since v1.1.0`, one major step and nothing else. Why is that the right answer rather than a major step plus nine minor ones?"
 options:
   - text: "A version number describes the compatibility of the release as a whole, and once anything in it breaks compatibility the whole release is breaking; the minor and patch fields reset because they count additions and fixes made *within* the current promise"
     correct: true
@@ -946,7 +946,7 @@ options:
   - text: "The nine features are not counted because `--grep` stops at the first matching commit, so only the breaking one was ever seen"
   - text: "The features would be counted if they had scopes; a bare `feat:` subject is advisory and only `feat(scope):` increments the minor number"
 explain: |
-  The three fields are not three counters. They say what a consumer has to do to adopt the release: a major step means read the notes and change your code, a minor step means you may use something new, a patch step means nothing of yours changes. A release that breaks one thing and adds nine needs the first of those answers, and saying `2.9.0` would claim the nine additions are safe to adopt without reading anything — which they are, except for the part that isn't. That is why `version.sh` is a ladder of `if`/`elif` rather than three independent counts, and why the minor and patch fields go to zero: they are counts *inside* a promise, and the promise has just been replaced. Answer **b** states a rule SemVer does not have — it is about what each field means, not about how many may move. Answer **c** misreads `--grep`, which filters the whole range and does not stop at a match; the lesson's tool counts features separately and they really are nine. Answer **d** invents a distinction: a scope is an optional note about *where* the change landed, and `feat:` and `feat(cli):` carry exactly the same weight.
+  The three fields are not three counters. They say what a consumer has to do to adopt the release: a major step means read the notes and change your code, a minor step means you may use something new, a patch step means nothing of yours changes. A release that breaks one thing and adds nine needs the first of those answers, and saying `2.9.0` would claim the nine additions are safe to adopt without reading anything, which they are, except for the part that isn't. That is why `version.sh` is a ladder of `if`/`elif` rather than three independent counts, and why the minor and patch fields go to zero: they are counts *inside* a promise, and the promise has just been replaced. Answer **b** states a rule SemVer does not have: it is about what each field means, not about how many may move. Answer **c** misreads `--grep`, which filters the whole range and does not stop at a match; the lesson's tool counts features separately and they really are nine. Answer **d** invents a distinction: a scope is an optional note about *where* the change landed, and `feat:` and `feat(cli):` carry exactly the same weight.
 ```
 ```quiz
 id: ver-what-cleanup-verbatim-is-for
@@ -958,23 +958,23 @@ options:
   - text: "The headings were kept but `git tag -n99 -l` prints only lines it recognises as prose; `git cat-file -p` would have shown them"
   - text: "Markdown is not valid in a tag message because the object format reserves `#` for the header block, so the headings have to be written as `**1.1.0**` instead"
 explain: |
-  Git has one message-cleanup policy and it is tuned for the editor: when it opens an editor for a commit or a tag it writes instruction lines beginning with `#`, and the default `strip` cleanup removes them so you do not have to. Hand the same path a markdown file and the policy cannot tell your headings from its own comments — so they go, silently, and the tag looks fine until someone reads it. `--cleanup=verbatim` is the switch that says the message is already exactly what it should be, which is why the lesson's `release.sh` passes it. The contrast is worth doing once by hand, because nothing warns you. Answer **b** describes a behaviour `-F` does not have; it reads the file whole and then cleanup is applied, the same cleanup `-m` gets. Answer **c** is checkable and false — `git tag -n99 -l` prints the message, and `cat-file -p` on `notes-test` shows the same stripped text, because the stripping happened when the object was written. Answer **d** confuses the object's header block, which Git writes itself, with the message after it; markdown in a tag message is ordinary text.
+  Git has one message-cleanup policy and it is tuned for the editor: when it opens an editor for a commit or a tag it writes instruction lines beginning with `#`, and the default `strip` cleanup removes them so you do not have to. Hand the same path a markdown file and the policy cannot tell your headings from its own comments, so they go, silently, and the tag looks fine until someone reads it. `--cleanup=verbatim` is the switch that says the message is already exactly what it should be, which is why the lesson's `release.sh` passes it. The contrast is worth doing once by hand, because nothing warns you. Answer **b** describes a behaviour `-F` does not have; it reads the file whole and then cleanup is applied, the same cleanup `-m` gets. Answer **c** is checkable and false: `git tag -n99 -l` prints the message, and `cat-file -p` on `notes-test` shows the same stripped text, because the stripping happened when the object was written. Answer **d** confuses the object's header block, which Git writes itself, with the message after it; markdown in a tag message is ordinary text.
 ```
 ```quiz
 id: ver-the-sha-on-a-tag-push
 question: "A workflow triggered by `on: push: tags: [v*]` runs for the tag `v1.1.0`, which is an annotated, signed tag. The job echoes `git cat-file -t $GITHUB_SHA` and gets `tag`. What does that mean for a step that wants the source the release was cut from?"
 options:
-  - text: "`GITHUB_SHA` is the id of the tag object, not of a commit, so anything that needs the commit or its tree must resolve it — `git rev-parse $GITHUB_SHA^{commit}` — and anything that passes it straight to a build argument will record an id that is not a commit at all"
+  - text: "`GITHUB_SHA` is the id of the tag object, not of a commit, so anything that needs the commit or its tree must resolve it (`git rev-parse $GITHUB_SHA^{commit}`) and anything that passes it straight to a build argument will record an id that is not a commit at all"
     correct: true
   - text: "The tag is broken: a push event always carries a commit id, so `cat-file -t` returning `tag` means the tag object was pushed without its commit and the checkout is incomplete"
   - text: "Nothing in particular, because Git dereferences tag objects automatically wherever a commit is expected, including in `git archive`, `git log` and a build argument recorded into an image label"
   - text: "It means the workflow was triggered by the tag rather than by a commit, so the source has to come from the `before` field of the event, which holds the commit the tag was made on"
 explain: |
-  An annotated tag is its own object — a pointer to a commit, plus a name, a tagger, a message and, here, a signature — and a tag push event names that object, which is exactly why the lesson prints the type rather than assuming it. Most Git commands do dereference it for you, which is what makes this a quiet bug: `git log $GITHUB_SHA` and `git archive $GITHUB_SHA` behave, and then the id gets written into an image label or a metadata file and names something no commit lookup will ever find. `^{commit}` is the fix, and the lesson's `meta.sh` records both ids side by side so the difference is visible rather than inferred. Answer **b** invents a failure; pushing a tag pushes the commit it needs, and `tag` is simply the truth about the object. Answer **c** is right about the convenience and wrong about the conclusion — automatic dereferencing is why the problem surfaces late, not why it is absent. Answer **d** misreads the event: `before` is what the ref pointed at previously, which for a new tag is forty zeros.
+  An annotated tag is its own object (a pointer to a commit, plus a name, a tagger, a message and, here, a signature) and a tag push event names that object, which is exactly why the lesson prints the type rather than assuming it. Most Git commands do dereference it for you, which is what makes this a quiet bug: `git log $GITHUB_SHA` and `git archive $GITHUB_SHA` behave, and then the id gets written into an image label or a metadata file and names something no commit lookup will ever find. `^{commit}` is the fix, and the lesson's `meta.sh` records both ids side by side so the difference is visible rather than inferred. Answer **b** invents a failure; pushing a tag pushes the commit it needs, and `tag` is simply the truth about the object. Answer **c** is right about the convenience and wrong about the conclusion: automatic dereferencing is why the problem surfaces late, not why it is absent. Answer **d** misreads the event: `before` is what the ref pointed at previously, which for a new tag is forty zeros.
 ```
 ```quiz
 id: ver-why-version-refname
-question: "`git tag -l` in a repository with five release tags prints `v1.0.0`, `v1.1.0`, `v1.10.0`, `v1.9.0`, `v2.0.0` — with `v1.10.0` ahead of `v1.9.0`. Meanwhile `git describe --tags --abbrev=0` has been answering `v2.0.0` correctly the whole time. What is going on?"
+question: "`git tag -l` in a repository with five release tags prints `v1.0.0`, `v1.1.0`, `v1.10.0`, `v1.9.0`, `v2.0.0`, with `v1.10.0` ahead of `v1.9.0`. Meanwhile `git describe --tags --abbrev=0` has been answering `v2.0.0` correctly the whole time. What is going on?"
 options:
   - text: "`git tag -l` lists refs in byte order, where `1` precedes `9`, and `--sort=version:refname` (or `tag.sort` set to it) compares the numbers instead; `describe` is unaffected because it walks the commit graph for the nearest reachable tag rather than reading a sorted list"
     correct: true
@@ -982,5 +982,5 @@ options:
   - text: "`describe` and `tag -l` use the same ordering, and the agreement is luck: `v2.0.0` happens to sort last as well as being the newest, so the same bug is simply invisible in `describe`"
   - text: "The tags are listed correctly and `v1.10.0` really does precede `v1.9.0`, because SemVer compares version strings as text and `1.10` is an earlier version than `1.9`"
 explain: |
-  Two different questions with two different implementations. `git tag -l` is a ref listing, and a listing's default order is lexicographic over the ref names, which knows nothing about dots or digits — so `v1.10.0` lands between `v1.1.0` and `v1.9.0`, and any script taking the last line as the current version gets the wrong answer the moment a project reaches a double-digit minor. `--sort=version:refname` compares the numeric fields, and `git config set tag.sort version:refname` makes that the repository's default so the next person cannot be caught by it. `describe` never consulted the list: it walks backwards through the commit graph and reports the first tag it reaches, which is why it kept saying `v2.0.0`. Answer **b** describes `--sort=creatordate`, which is available and not the default. Answer **c** is disproved by the lesson in two commands — the extra tags point at an older commit, and `describe` ignores them entirely. Answer **d** has SemVer backwards: it compares each field numerically, so `1.9.0` precedes `1.10.0`, and the text comparison is exactly the bug.
+  Two different questions with two different implementations. `git tag -l` is a ref listing, and a listing's default order is lexicographic over the ref names, which knows nothing about dots or digits, so `v1.10.0` lands between `v1.1.0` and `v1.9.0`, and any script taking the last line as the current version gets the wrong answer the moment a project reaches a double-digit minor. `--sort=version:refname` compares the numeric fields, and `git config set tag.sort version:refname` makes that the repository's default so the next person cannot be caught by it. `describe` never consulted the list: it walks backwards through the commit graph and reports the first tag it reaches, which is why it kept saying `v2.0.0`. Answer **b** describes `--sort=creatordate`, which is available and not the default. Answer **c** is disproved by the lesson in two commands: the extra tags point at an older commit, and `describe` ignores them entirely. Answer **d** has SemVer backwards: it compares each field numerically, so `1.9.0` precedes `1.10.0`, and the text comparison is exactly the bug.
 ```

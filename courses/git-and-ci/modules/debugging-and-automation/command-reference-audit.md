@@ -56,7 +56,7 @@ work on the current change (see also: git help everyday)
 
 A one-commit repository and a `bin` directory, which the external-commands section uses later.
 
-`git help` with no arguments prints the usage line and then about twenty commands grouped by what you are trying to do — start a working area, work on the current change, examine the history. It is the right list for a person learning Git and the wrong one for everything in this lesson, because it is deliberately short. Each group also names the guide that goes with it, which is the first hint that there is more documentation than manual pages.
+`git help` with no arguments prints the usage line and then about twenty commands grouped by what you are trying to do: start a working area, work on the current change, examine the history. It is the right list for a person learning Git and the wrong one for everything in this lesson, because it is deliberately short. Each group also names the guide that goes with it, which is the first hint that there is more documentation than manual pages.
 
 ## Everything, in sections
 
@@ -97,7 +97,7 @@ Low-level Commands / Manipulators
 
 `git help -a` is the full list, and the thing to notice is not its length but its structure. Eleven headings, and they are a taxonomy rather than a formatting choice.
 
-Main Porcelain Commands are what you type: `add`, `commit`, `status`, `log`. Ancillary Commands are split into manipulators and interrogators — the ones that change something and the ones that only look. Interacting with Others holds the commands for other systems, the import and export tools. Then four low-level sections, also split by what they do: manipulators, interrogators, syncing repositories, and internal helpers. Then two documentation lists, and then external commands.
+Main Porcelain Commands are what you type: `add`, `commit`, `status`, `log`. Ancillary Commands are split into manipulators and interrogators: the ones that change something and the ones that only look. Interacting with Others holds the commands for other systems, the import and export tools. Then four low-level sections, also split by what they do: manipulators, interrogators, syncing repositories, and internal helpers. Then two documentation lists, and then external commands.
 
 That is the answer to "is this command one I should be scripting against", and it is one grep away. The porcelain sections hold commands whose output is for people; the low-level sections hold commands whose output is for programs.
 
@@ -130,7 +130,7 @@ Low-level Commands / Syncing Repositories
 
 Six familiar commands, and the line numbers place each one. `describe` at 17 and `status` at 44 are in Main Porcelain. `update-index` at 113 is a low-level manipulator; `cat-file` at 118 and `rev-list` at 135 are low-level interrogators; `send-pack` at 147 is in syncing.
 
-That is not trivia. The manual states the contract in so many words: the interface to the low-level commands — input, output, options and semantics — is meant to be a lot more stable than the porcelain layer, because those commands are primarily for scripted use, while the porcelain interface is subject to change to improve the end-user experience. A script built on `git status --short` is built on a surface Git reserves the right to improve; a script built on `git status --porcelain=v2` or on `git diff-index` is not.
+That is not trivia. The manual states the contract in so many words: the interface to the low-level commands (input, output, options and semantics) is meant to be a lot more stable than the porcelain layer, because those commands are primarily for scripted use, while the porcelain interface is subject to change to improve the end-user experience. A script built on `git status --short` is built on a surface Git reserves the right to improve; a script built on `git status --porcelain=v2` or on `git diff-index` is not.
 
 The interrogators are where most scripting lives: `cat-file`, `diff-files`, `diff-index`, `rev-list`, `for-each-ref`, `ls-files`. [[index-and-tree-plumbing]] uses the manipulators in the same section, and [[git-internals]] takes the object-level ones apart.
 
@@ -191,7 +191,7 @@ Thirteen concept guides, printed by `git help -g`, each readable with `git help 
 
 `git help --user-interfaces` is the list people most often do not know exists: the file formats you are expected to write by hand. Attributes, the command-line conventions, hooks, ignore files, mailmap, submodule definitions, the repository layout and the revision syntax. When the question is "what is the syntax of this file", this list has the answer and `git help -a` buries it.
 
-`git help --developer-interfaces` is the other half: the on-disk and on-the-wire formats — the bundle format, chunk-based formats, the commit-graph, the index, the pack format. You need those when you are writing something that reads Git's files without Git.
+`git help --developer-interfaces` is the other half: the on-disk and on-the-wire formats (the bundle format, chunk-based formats, the commit-graph, the index, the pack format). You need those when you are writing something that reads Git's files without Git.
 
 And `git help everyday` opens the guide itself, which is a manual page like any other, with `giteveryday(7)` as its real name.
 
@@ -224,7 +224,7 @@ gitcvs.commitMsgAnnotation
 gitcvs.dbDriver
 ```
 
-Nearly a thousand configuration variable names, one per line, with no descriptions — `git help -c` exists to be searched and to feed shell completion, not to be read.
+Nearly a thousand configuration variable names, one per line, with no descriptions. `git help -c` exists to be searched and to feed shell completion, not to be read.
 
 Searched, it is the fastest documentation in Git. A grep for `untracked` finds five variables across four namespaces, and the one you probably wanted is `status.showUntrackedFiles`. A count of the `status.` prefix says ten. A grep for `column.` finds five, which is the next section of this lesson arriving early.
 
@@ -281,11 +281,11 @@ $ git help -a | wc -l; git help -a --no-external-commands | wc -l
 191
 ```
 
-The last section of `git help -a` lists external commands, and this installation has two before we add anything: `filter-repo` and `lfs`. Both are ordinary executables on `$PATH` named `git-filter-repo` and `git-lfs`, which is the entire mechanism — `git foo` looks for a built-in called `foo`, then for `git-foo` in the exec path, then for `git-foo` on `$PATH`.
+The last section of `git help -a` lists external commands, and this installation has two before we add anything: `filter-repo` and `lfs`. Both are ordinary executables on `$PATH` named `git-filter-repo` and `git-lfs`, which is the entire mechanism: `git foo` looks for a built-in called `foo`, then for `git-foo` in the exec path, then for `git-foo` on `$PATH`.
 
 `git --exec-path` prints the directory Git keeps its own helpers in, and that directory has 173 entries here. Most of them are the same binary under different names.
 
-Writing one is a handful of lines of shell. `git-yard` takes a subcommand, counts tracked files or prints the exec path, and complains with a usage message and exit 2 for anything else. Put its directory on `$PATH` and `git yard` works like any other subcommand — Git finds it, runs it, and passes the arguments along. It also appears in `git help -a` from then on, and the count goes up by one; `--no-external-commands` drops the whole section, which is five lines rather than one, because the heading and the blank line go too.
+Writing one is a handful of lines of shell. `git-yard` takes a subcommand, counts tracked files or prints the exec path, and complains with a usage message and exit 2 for anything else. Put its directory on `$PATH` and `git yard` works like any other subcommand: Git finds it, runs it, and passes the arguments along. It also appears in `git help -a` from then on, and the count goes up by one; `--no-external-commands` drops the whole section, which is five lines rather than one, because the heading and the blank line go too.
 
 Note that `git help -a` counts 173 indented entries as well, as the brief near the end of this lesson shows. The two numbers matching is a coincidence: one is files in a directory, the other is commands, guides, interface documents and externals in a printed list.
 
@@ -330,7 +330,7 @@ Here is a sharp edge worth knowing before you rely on the listing.
 
 A repository-local alias works perfectly: set `alias.loc` in this repository's config, run `git loc`, and the log appears. But `git help -a` does not mention it. The listing ends at the external commands with no aliases section at all.
 
-Put the same kind of alias in a global config file — here through `GIT_CONFIG_GLOBAL`, which points Git at a file of your choosing — and the alias both runs and appears, under a `Command aliases` heading, with its expansion beside it. `--no-aliases` removes that section again.
+Put the same kind of alias in a global config file (here through `GIT_CONFIG_GLOBAL`, which points Git at a file of your choosing) and the alias both runs and appears, under a `Command aliases` heading, with its expansion beside it. `--no-aliases` removes that section again.
 
 So `git help -a` is a catalogue of what is installed, not an inventory of what your next `git <word>` will do. When you are debugging someone's "unknown command" or, worse, their "that command did something unexpected", check `git config get --all --show-origin --regexp "^alias\."` rather than the help listing.
 
@@ -367,9 +367,9 @@ column.status
 
 `git column` is the layout helper Git uses for its own lists, exposed as a command. Feed it one item per line and it fills the terminal width for you.
 
-The modes differ in how they fill. `column` goes down the first column and then across — alphabetical order reads vertically. `row` goes across and then down — alphabetical order reads horizontally. `dense` packs variable-width columns to fit more in, which is why its columns are narrower and its rows uneven. With `--width` you can choose a width rather than inheriting the terminal's.
+The modes differ in how they fill. `column` goes down the first column and then across. Alphabetical order reads vertically. `row` goes across and then down. Alphabetical order reads horizontally. `dense` packs variable-width columns to fit more in, which is why its columns are narrower and its rows uneven. With `--width` you can choose a width rather than inheriting the terminal's.
 
-It is a small thing that makes shell output look like Git's output, and `column.ui` plus the per-command variables — `column.branch`, `column.clean`, `column.status`, `column.tag` — are where Git's own lists get the same treatment.
+It is a small thing that makes shell output look like Git's output, and `column.ui` plus the per-command variables (`column.branch`, `column.clean`, `column.status`, `column.tag`) are where Git's own lists get the same treatment.
 
 ## A brief, answered from the help system
 
@@ -454,13 +454,13 @@ $ MANWIDTH=78 git help column 2>/dev/null | col -bx | sed -n "/^       --mode=<m
 
 Five passages.
 
-`git(1)` separates the porcelain commands into the main commands and some ancillary user utilities — the division the listing's first three sections follow.
+`git(1)` separates the porcelain commands into the main commands and some ancillary user utilities, the division the listing's first three sections follow.
 
 `git(1)` on plumbing, which is the paragraph to quote at anyone writing a script against a porcelain command: the low-level commands are sufficient to support development of alternative porcelains, and their interface is meant to be a lot more stable than the porcelain level, because they are primarily for scripted use, while the porcelain interface is subject to change in order to improve the end user experience.
 
 `git-help(1)` on `-a` and its two negatives: `--no-external-commands` excludes external `git-*` commands found in `$PATH`, and `--no-aliases` excludes configured aliases. Note that both are phrased as exclusions, which tells you the default.
 
-`git-help(1)` on `-c`, which lists all available configuration variables and is explicitly a short summary of the list in `git-config(1)` — the names, not the meanings.
+`git-help(1)` on `-c`, which lists all available configuration variables and is explicitly a short summary of the list in `git-config(1)`: the names, not the meanings.
 
 And `git-column(1)` on `--mode`, which points at `column.ui` for the syntax, because the command and the configuration variable share one grammar.
 
@@ -647,7 +647,7 @@ options:
   - text: "Porcelain commands require a working tree and plumbing commands do not"
   - text: "Plumbing output is guaranteed never to change, while porcelain output changes with every release"
 explain: |
-  The manual puts it plainly: the low-level commands are sufficient to support development of alternative porcelains, and their interface — input, output, options and semantics — is meant to be a lot more stable, because they are primarily for scripted use, while the porcelain interface is subject to change in order to improve the end user experience. Nothing is frozen forever, and plumbing output does occasionally gain fields, but the direction of the promise is clear. The named porcelain formats such as `--porcelain=v2` are the third category: stable output from a porcelain command, versioned so that a new format can be added without breaking the old one. `git help -a` tells you which category a command is in, under a heading.
+  The manual puts it plainly: the low-level commands are sufficient to support development of alternative porcelains, and their interface (input, output, options and semantics) is meant to be a lot more stable, because they are primarily for scripted use, while the porcelain interface is subject to change in order to improve the end user experience. Nothing is frozen forever, and plumbing output does occasionally gain fields, but the direction of the promise is clear. The named porcelain formats such as `--porcelain=v2` are the third category: stable output from a porcelain command, versioned so that a new format can be added without breaking the old one. `git help -a` tells you which category a command is in, under a heading.
 ```
 
 ```quiz
@@ -673,18 +673,18 @@ options:
   - text: "`git loc` is finding an external `git-loc` on `$PATH` rather than an alias"
   - text: "Aliases whose expansion is another Git command are run but not listed"
 explain: |
-  Aliases work from any config scope, but the listing does not show the repository's. Move the same alias into a global file — `GIT_CONFIG_GLOBAL` will point Git at one for a single command — and it appears under `Command aliases` with its expansion beside it, and `--no-aliases` takes it away again. The lesson for debugging is that `git help -a` is a catalogue of what is installed, not an inventory of what the next command will do. When a command behaves unexpectedly, `git config get --all --show-origin --regexp "^alias\."` is the question you actually wanted to ask.
+  Aliases work from any config scope, but the listing does not show the repository's. Move the same alias into a global file (`GIT_CONFIG_GLOBAL` will point Git at one for a single command) and it appears under `Command aliases` with its expansion beside it, and `--no-aliases` takes it away again. The lesson for debugging is that `git help -a` is a catalogue of what is installed, not an inventory of what the next command will do. When a command behaves unexpectedly, `git config get --all --show-origin --regexp "^alias\."` is the question you actually wanted to ask.
 ```
 
 ```quiz
 id: cra-which-help-surface
 question: "Someone asks for the syntax of the file that sets per-path behaviour, such as end-of-line handling. Which part of the help system lists it?"
 options:
-  - text: "`git help --user-interfaces`, which lists the file and command interfaces — attributes, hooks, ignore, mailmap, modules, the repository layout and the revision syntax"
+  - text: "`git help --user-interfaces`, which lists the file and command interfaces: attributes, hooks, ignore, mailmap, modules, the repository layout and the revision syntax"
     correct: true
   - text: "`git help -a`, under Ancillary Commands, since the file is read by a command"
   - text: "`git help -c`, which lists every configuration variable including the ones read from that file"
   - text: "`git help -g`, which lists the concept guides and includes every file format"
 explain: |
-  Git's documentation has four lists and they hold different things. `git help -a` is commands. `git help -g` is the concept guides — tutorials, the glossary, the FAQ, everyday Git. `git help -c` is configuration variable names and nothing else, an index to `git-config(1)` rather than documentation in itself. And `git help --user-interfaces` is the one people miss: the formats you are expected to write by hand, with `attributes` among them. There is a fifth for the formats you are not — `git help --developer-interfaces` has the index, pack and bundle formats.
+  Git's documentation has four lists and they hold different things. `git help -a` is commands. `git help -g` is the concept guides: tutorials, the glossary, the FAQ, everyday Git. `git help -c` is configuration variable names and nothing else, an index to `git-config(1)` rather than documentation in itself. And `git help --user-interfaces` is the one people miss: the formats you are expected to write by hand, with `attributes` among them. There is a fifth for the formats you are not: `git help --developer-interfaces` has the index, pack and bundle formats.
 ```

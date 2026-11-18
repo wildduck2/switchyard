@@ -323,7 +323,7 @@ error: server "fetch": command not found: exec: "docker": executable file not fo
 [exit 1]
 ```
 
-Use metadata when a published definition fits, and `--command` for development, private servers or your own `docker run` flags. The help is blunt about what a command server is: "Local servers are for ad-hoc development only. They have no identity, no verifiable supply chain, and no sandboxing. The process runs with your host user's full permissions — it can read your filesystem, access your network, and call any API your user can." A container it starts has Docker's isolation on your host, not the sandbox's.
+Use metadata when a published definition fits, and `--command` for development, private servers or your own `docker run` flags. The help is blunt about what a command server is: "Local servers are for ad-hoc development only. They have no identity, no verifiable supply chain, and no sandboxing. The process runs with your host user's full permissions. It can read your filesystem, access your network, and call any API your user can." A container it starts has Docker's isolation on your host, not the sandbox's.
 
 ### OAuth servers
 
@@ -443,7 +443,7 @@ $ sbx mcp load linear --sandbox my-session
 MCP server "linear" loaded into sandbox "my-session" (live)
 ```
 
-(From the docs.) "Connected agents see the new server's tools immediately via the standard MCP tools/list_changed notification — no agent restart required" (from the help). The server stays attached across restarts. `load` needs a sign-in:
+(From the docs.) "Connected agents see the new server's tools immediately via the standard MCP tools/list_changed notification, no agent restart required" (from the help). The server stays attached across restarts. `load` needs a sign-in:
 
 ```console
 $ sbx mcp load nosuch --sandbox demo
@@ -603,7 +603,7 @@ $ sbx ssh known-hosts demo.sbx
 demo.sbx ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIKh+SWnXHA4r…
 ```
 
-(The keys are cut.) `sbx ssh known-hosts` printed the same key for a sandbox that doesn't exist. `sbx ssh proxy` is "Not intended to be run directly" (from the help), and `sbx ssh` alone is "a provisioning helper, not a connect command — sandboxd exposes SSH as an API" (from the help).
+(The keys are cut.) `sbx ssh known-hosts` printed the same key for a sandbox that doesn't exist. `sbx ssh proxy` is "Not intended to be run directly" (from the help), and `sbx ssh` alone is "a provisioning helper, not a connect command: sandboxd exposes SSH as an API" (from the help).
 
 `--alias` changes the pattern, and `remove` takes it all out:
 
@@ -752,7 +752,7 @@ The first sandbox lesson introduced the workspace modes. For Git they compare li
 | Changes visible on host | Immediately | After fetch or agent push | Immediately |
 | Agent can use Git | Yes | Yes | No |
 | Parallelism | No | Multiple agents, one sandbox | One sandbox per parallel task |
-| Mode fixed at create time | No | Yes | — |
+| Mode fixed at create time | No | Yes | n/a |
 
 ### Direct mode
 

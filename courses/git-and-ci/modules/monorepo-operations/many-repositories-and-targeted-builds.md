@@ -1,7 +1,7 @@
 ---
 id: many-repositories-and-targeted-builds
 title: "Many repositories and targeted builds"
-summary: "Two problems wear the same clothes: running one command across twenty repositories, and running one build across twenty directories inside a single repository. This lesson does the first with `git for-each-repo` over a configured list, watching what `--keep-going` changes, and the second with `git diff --name-only --merge-base` feeding a dependency-aware selection script — along with the reason the two-dot diff everyone reaches for first selects too much."
+summary: "Two problems wear the same clothes: running one command across twenty repositories, and running one build across twenty directories inside a single repository. This lesson does the first with `git for-each-repo` over a configured list, watching what `--keep-going` changes, and the second with `git diff --name-only --merge-base` feeding a dependency-aware selection script, along with the reason the two-dot diff everyone reaches for first selects too much."
 minutes: 85
 objectives:
   - "Store a list of repository paths in a multi-valued configuration key"
@@ -32,7 +32,7 @@ resources:
 
 ## Twenty repositories and one question
 
-Nobody sets out to have twenty repositories. They arrive: a service here, a library there, a tools repository somebody started in 2019. Then a question arrives that applies to all of them at once — which branch is each one on, has anyone pushed since Friday, do they all have the same hook installed — and the answer is a loop.
+Nobody sets out to have twenty repositories. They arrive: a service here, a library there, a tools repository somebody started in 2019. Then a question arrives that applies to all of them at once (which branch is each one on, has anyone pushed since Friday, do they all have the same hook installed), and the answer is a loop.
 
 The lab has three repositories standing in for the twenty, each with an origin that is one commit ahead, and an empty repository called `control` whose only job will be to hold the list.
 
@@ -85,7 +85,7 @@ Notice the order, too: the shell expanded `repos/*` alphabetically, so the baker
 
 ## A list Git can read
 
-`git for-each-repo` takes its list from configuration: a multi-valued key whose values are paths. Any key will do — `git maintenance register` uses `maintenance.repo`, and the lesson on [[maintenance-and-integrity]] goes into what that does with it — so here the list goes in a key of our own, in the local configuration of the `control` repository.
+`git for-each-repo` takes its list from configuration: a multi-valued key whose values are paths. Any key will do (`git maintenance register` uses `maintenance.repo`, and the lesson on [[maintenance-and-integrity]] goes into what that does with it), so here the list goes in a key of our own, in the local configuration of the `control` repository.
 
 ```console runnable
 $ cd control
@@ -132,7 +132,7 @@ main
 main
 ```
 
-Everything after `--` is handed to `git` in each repository in turn, in the order the values appear. The output is the plain output of each run, one after another, with nothing to say where one stops and the next starts — which is why `rev-parse --show-toplevel` is a useful thing to run first when you are not sure the list is what you think it is.
+Everything after `--` is handed to `git` in each repository in turn, in the order the values appear. The output is the plain output of each run, one after another, with nothing to say where one stops and the next starts, which is why `rev-parse --show-toplevel` is a useful thing to run first when you are not sure the list is what you think it is.
 
 Two things it does not do are worth stating. It does not run a shell: `-- log --oneline -1` is a Git command, not a command line, so pipes, redirections and `&&` belong outside, around the whole `for-each-repo`. And it does not run anything in parallel; this is a loop, in order, one at a time.
 
@@ -152,7 +152,7 @@ $ git for-each-repo --config=yard.repo -- log --oneline main..origin/main
 6f93202 mill: a note
 ```
 
-This is the use the command was built for. Three fetches, no output because of `--quiet`, and then every repository reports `behind 1` — each origin had a commit nobody had collected.
+This is the use the command was built for. Three fetches, no output because of `--quiet`, and then every repository reports `behind 1`: each origin had a commit nobody had collected.
 
 `main..origin/main` then shows what arrived in each one. Reading that list across twenty repositories in a single screen is the sort of thing that makes a morning shorter.
 
@@ -170,7 +170,7 @@ b612cc6
 
 Only the mill has a branch called `wip`. Without `--keep-going`, the first failure ends the whole run: one `fatal: Needed a single revision`, status 128, and the bakery and the mill were never visited. That is the right default for a command you are about to depend on, and the wrong one for a sweep.
 
-With `--keep-going` every repository is visited, the two failures are reported as they happen, and the mill prints its answer. The exit status is 1 rather than 128 — not the status of the last command, and not zero: it means *something in here failed*, which is exactly what a sweep should tell its caller.
+With `--keep-going` every repository is visited, the two failures are reported as they happen, and the mill prints its answer. The exit status is 1 rather than 128 (not the status of the last command, and not zero): it means *something in here failed*, which is exactly what a sweep should tell its caller.
 
 ## When one of them is not there
 
@@ -195,7 +195,7 @@ $ git config get --all yard.repo | wc -l
 3
 ```
 
-A path that does not exist produces `fatal: cannot change to …`, from `for-each-repo` itself rather than from the command. Stale entries are the normal state of a list like this — repositories get archived, moved and renamed — which is another reason `--keep-going` belongs in anything scheduled.
+A path that does not exist produces `fatal: cannot change to …`, from `for-each-repo` itself rather than from the command. Stale entries are the normal state of a list like this (repositories get archived, moved and renamed), which is another reason `--keep-going` belongs in anything scheduled.
 
 `git config --local --unset yard.repo <value>` removes one value from a multi-valued key by matching the value. Without that second argument the command refuses, because it will not guess which of the four you meant.
 
@@ -270,9 +270,9 @@ c481b10 works: a front page
 
 Three commands, two answers.
 
-`git diff --name-only main` compares the tip of `main` with the working tree. It lists `libs/dough/order.txt` — a file this branch never touched. That file is in `main` and not in `rota`, so from the diff's point of view it was deleted, and a selection script reading that list would rebuild the oven for nothing. On a busy `main` this is not a small error: the list grows with every commit anyone else lands.
+`git diff --name-only main` compares the tip of `main` with the working tree. It lists `libs/dough/order.txt`, a file this branch never touched. That file is in `main` and not in `rota`, so from the diff's point of view it was deleted, and a selection script reading that list would rebuild the oven for nothing. On a busy `main` this is not a small error: the list grows with every commit anyone else lands.
 
-`git diff --name-only --merge-base main` compares the *merge base* — the commit where the branch left `main` — with the working tree. That is the question you meant: what did this branch do.
+`git diff --name-only --merge-base main` compares the *merge base* (the commit where the branch left `main`) with the working tree. That is the question you meant: what did this branch do.
 
 `git diff --name-only main...HEAD` gives the same answer, which is what the three-dot form means in a diff. The difference is that the three-dot form compares two commits, so it cannot see uncommitted work, while `--merge-base` is an ordinary diff with its left-hand side computed for you and therefore includes the working tree. For a build selection running on a checked-out branch with local changes, that is usually the one you want.
 
@@ -331,7 +331,7 @@ The first loop reads paths and marks the root that owns each one, by asking whet
 
 The second loop is the closure, and it repeats until a pass adds nothing. One pass is not enough as soon as dependencies chain: if the oven needs the dough and the dough needs the clock, a change to the clock reaches the oven only on the second pass. Running until nothing changes is the simplest correct answer, and for a list of this size the cost does not matter.
 
-The last loop prints the result in the order the roots appear in `deps`, so the output is stable — a selection that comes out in a different order every run is one nobody can diff.
+The last loop prints the result in the order the roots appear in `deps`, so the output is stable: a selection that comes out in a different order every run is one nobody can diff.
 
 ## Selecting
 
@@ -358,7 +358,7 @@ The honest list selects three roots: the clock because it changed, the gate beca
 
 The two-dot list selects four. The extra one is the dough, pulled in by that file `main` added, and with it everything that depends on the dough.
 
-A change to a file no root owns — the README — selects nothing at all. Whether that should mean *build nothing* or *build everything* is a policy decision, not a technical one: a change to a top-level lock file or a CI definition usually ought to mean everything, and the usual way to say so is a rule in the script that marks every root when certain paths appear.
+A change to a file no root owns, the README, selects nothing at all. Whether that should mean *build nothing* or *build everything* is a policy decision, not a technical one: a change to a top-level lock file or a CI definition usually ought to mean everything, and the usual way to say so is a rule in the script that marks every root when certain paths appear.
 
 ## Building only what is affected
 
@@ -379,9 +379,9 @@ $ wc -l < ../affected.txt
 3
 ```
 
-Three roots, three builds, in a loop over a file that anything can read. In a pipeline the same file is what you would pass to the test runner, upload as an artefact, or print in the job summary so the next person can see what was skipped and why — the practice that [[testing-in-pipelines]] builds on.
+Three roots, three builds, in a loop over a file that anything can read. In a pipeline the same file is what you would pass to the test runner, upload as an artefact, or print in the job summary so the next person can see what was skipped and why, the practice that [[testing-in-pipelines]] builds on.
 
-The last thing worth knowing is where this stops. Selection by changed path is only as good as the dependency list, and a dependency list maintained by hand will eventually be wrong. Every build system that does this properly derives the graph from the real imports instead. What the Git half gives you — the honest list of changed paths, measured from the merge base — is the same either way.
+The last thing worth knowing is where this stops. Selection by changed path is only as good as the dependency list, and a dependency list maintained by hand will eventually be wrong. Every build system that does this properly derives the graph from the real imports instead. What the Git half gives you (the honest list of changed paths, measured from the merge base) is the same either way.
 
 ```console runnable
 $ cd /home/learner/lab/monorepo-operations/many && ls
@@ -413,7 +413,7 @@ goal: |
 hints:
   - 'A multi-valued key is built by adding to it, not by setting it.'
   - 'Use full paths; a relative path would be read relative to whichever directory the command happens to run in.'
-  - 'Redirection belongs around the whole command — `for-each-repo` passes its arguments to Git, not to a shell.'
+  - 'Redirection belongs around the whole command: `for-each-repo` passes its arguments to Git, not to a shell.'
 checks:
   - name: The list has three entries
     run: "cd /home/learner/lab/monorepo-operations/many/control && git config get --all yard.repo | wc -l"
@@ -449,7 +449,7 @@ title: Sweep past a repository that is not there
 goal: |
   Work in `~/lab/monorepo-operations/many-fetch`. Build the same list in `control`, but add a fourth path, `repos/orchard`, which does not exist.
 
-  Fetch in every repository in one command, surviving the missing one, and leave the combined output — the failure included — in `~/lab/monorepo-operations/many-fetch/sweep.txt`.
+  Fetch in every repository in one command, surviving the missing one, and leave the combined output (the failure included) in `~/lab/monorepo-operations/many-fetch/sweep.txt`.
 hints:
   - 'There is a flag that turns the first failure from the end of the run into one more line of output.'
   - 'The failure is reported on standard error, and you want it in the file too.'
@@ -488,7 +488,7 @@ title: List what the branch actually changed
 goal: |
   Work in `~/lab/monorepo-operations/many-diff/works`, which is on the branch `rota` while `main` has moved on by a commit of its own.
 
-  Write the files this branch changed — measured from the point where it left `main`, not from the tip of `main` — into `~/lab/monorepo-operations/many-diff/changed.txt`, and the merge base commit's short name into `~/lab/monorepo-operations/many-diff/base.txt`.
+  Write the files this branch changed (measured from the point where it left `main`, not from the tip of `main`) into `~/lab/monorepo-operations/many-diff/changed.txt`, and the merge base commit's short name into `~/lab/monorepo-operations/many-diff/base.txt`.
 hints:
   - 'The tip of `main` is the wrong left-hand side; there is a flag that computes the right one.'
   - 'Two files changed on this branch. If you see three, you measured from the tip.'
@@ -571,7 +571,7 @@ options:
   - text: "`-- sh -c 'pwd; git branch --show-current'`, because the first argument may be any program"
   - text: "Two `--config` keys, one per command"
 explain: |
-  `for-each-repo` changes directory and runs `git` with the arguments you gave it. There is no shell, so no `&&` and no pipeline, and the first word is a Git subcommand rather than a program. When a sweep needs two commands or any shell syntax, the loop goes in the shell — and at that point `git -C` in a `for` loop is the simpler tool.
+  `for-each-repo` changes directory and runs `git` with the arguments you gave it. There is no shell, so no `&&` and no pipeline, and the first word is a Git subcommand rather than a program. When a sweep needs two commands or any shell syntax, the loop goes in the shell, and at that point `git -C` in a `for` loop is the simpler tool.
 ```
 
 ```quiz
@@ -597,7 +597,7 @@ options:
   - text: "The dependency closure is being run twice"
   - text: "`origin/main` is stale and has to be fetched before the diff"
 explain: |
-  Those files really do differ between the two commits — they were added on `origin/main` — but the branch did not touch them, so rebuilding what depends on them is waste that grows with every commit anyone else lands. `--merge-base origin/main` or `origin/main...HEAD` asks the question the pipeline meant: what did this branch change.
+  Those files really do differ between the two commits (they were added on `origin/main`) but the branch did not touch them, so rebuilding what depends on them is waste that grows with every commit anyone else lands. `--merge-base origin/main` or `origin/main...HEAD` asks the question the pipeline meant: what did this branch change.
 ```
 
 ```quiz
@@ -610,5 +610,5 @@ options:
   - text: "A changed file that no root owns"
   - text: "A root listed in `deps` with no dependencies of its own"
 explain: |
-  One pass marks everything that depends directly on a changed root. The application at the end of a chain depends on something that only became affected during that pass, so it is picked up on the second — and a chain of three needs a third. Running until nothing changes is the simplest way to be right at any depth.
+  One pass marks everything that depends directly on a changed root. The application at the end of a chain depends on something that only became affected during that pass, so it is picked up on the second, and a chain of three needs a third. Running until nothing changes is the simplest way to be right at any depth.
 ```

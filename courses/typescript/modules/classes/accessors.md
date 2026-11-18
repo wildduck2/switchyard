@@ -1,7 +1,7 @@
 ---
 id: accessors
 title: "Accessors"
-summary: "A getter and a setter let a property look like a plain field while running code on every read and write: `obj.fahrenheit` calls a method, and `obj.fahrenheit = 212` calls another, so you can compute a value, validate an assignment, or keep a hidden field in step. A getter with no setter is read-only, and writing to it is `TS2540`, the same error a `readonly` field gives. This lesson writes a get/set pair backed by a `#private` field, reads the clean property type the compiler records for the pair, and meets the `accessor` keyword — the auto-accessor that generates the whole get/set/backing-field trio for you, at the cost of being non-erasable syntax `node` cannot strip."
+summary: "A getter and a setter let a property look like a plain field while running code on every read and write: `obj.fahrenheit` calls a method, and `obj.fahrenheit = 212` calls another, so you can compute a value, validate an assignment, or keep a hidden field in step. A getter with no setter is read-only, and writing to it is `TS2540`, the same error a `readonly` field gives. This lesson writes a get/set pair backed by a `#private` field, reads the clean property type the compiler records for the pair, and meets the `accessor` keyword, the auto-accessor that generates the whole get/set/backing-field trio for you, at the cost of being non-erasable syntax `node` cannot strip."
 minutes: 22
 objectives:
   - "Expose a computed property with a getter"
@@ -17,19 +17,19 @@ sources:
   - title: "MDN: set"
     url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Functions/set
 resources:
-  - title: "MDN: Classes — auto-accessors"
+  - title: "MDN: Classes (auto-accessors)"
     url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Classes/Public_class_fields#accessor_fields
     kind: docs
     note: "The runtime feature behind the `accessor` keyword: a field declaration that generates a getter, a setter and a private backing store, which this lesson shows TypeScript types."
   - title: "TypeScript 4.9 release notes: auto-accessors"
     url: https://www.typescriptlang.org/docs/handbook/release-notes/typescript-4-9.html#auto-accessors-in-classes
     kind: reference
-    note: "Where `accessor` landed in TypeScript, with the detail that it compiles to a get/set pair over a private field — non-erasable syntax, which is why `node` alone cannot run it."
+    note: "Where `accessor` landed in TypeScript, with the detail that it compiles to a get/set pair over a private field (non-erasable syntax, which is why `node` alone cannot run it)."
 ---
 
 ## A property that runs code
 
-A **getter** is a method you read like a field. Write `get name()` and callers use `obj.name` with no parentheses — but behind that access, your method runs. The most common use is a value computed from other fields, so it is always current and never stored twice:
+A **getter** is a method you read like a field. Write `get name()` and callers use `obj.name` with no parentheses, but behind that access, your method runs. The most common use is a value computed from other fields, so it is always current and never stored twice:
 
 ```console runnable
 $ mkdir -p ~/lab/classes/accessors
@@ -57,11 +57,11 @@ $ node temp.ts
 true
 ```
 
-`Temp` stores only `#celsius`. The `fahrenheit` **getter** computes the Fahrenheit value on demand; the `fahrenheit` **setter** takes an assigned Fahrenheit value and converts it back into `#celsius`. From outside, `t.fahrenheit` looks exactly like a field — you read it and assign it with ordinary syntax — but every read and write runs your conversion. Set `212`, and reading back gives `212`, because the setter stored `100` in `#celsius` and the getter turned it back. There is one source of truth, `#celsius`, and the accessor is a computed view onto it. (This file runs under `node`: a getter, a setter, and a `#private` field are all ordinary JavaScript.)
+`Temp` stores only `#celsius`. The `fahrenheit` **getter** computes the Fahrenheit value on demand; the `fahrenheit` **setter** takes an assigned Fahrenheit value and converts it back into `#celsius`. From outside, `t.fahrenheit` looks exactly like a field (you read it and assign it with ordinary syntax) but every read and write runs your conversion. Set `212`, and reading back gives `212`, because the setter stored `100` in `#celsius` and the getter turned it back. There is one source of truth, `#celsius`, and the accessor is a computed view onto it. (This file runs under `node`: a getter, a setter, and a `#private` field are all ordinary JavaScript.)
 
 ## A setter can validate
 
-Because the setter is a real method, it can do more than store — it can reject bad input, clamp a range, or log. This is the reason to wrap a field in a setter rather than exposing it directly:
+Because the setter is a real method, it can do more than store: it can reject bad input, clamp a range, or log. This is the reason to wrap a field in a setter rather than exposing it directly:
 
 ```console runnable
 $ cat > account.ts <<'EOF'
@@ -96,7 +96,7 @@ negative
 id: ac-getter-is-a-call
 question: "With a getter `get fahrenheit()`, what does reading `t.fahrenheit` (no parentheses) do?"
 options:
-  - text: "Calls the getter method and returns its result — it looks like a field but runs code"
+  - text: "Calls the getter method and returns its result: it looks like a field but runs code"
     correct: true
   - "Returns a function you must then call"
   - "Reads a stored field named `fahrenheit`"
@@ -106,7 +106,7 @@ explain: "A getter is accessed like a property, without `()`. The access runs th
 
 ## A getter with no setter is read-only
 
-Omit the setter and the property becomes read-only: readable, but any assignment is rejected at compile time — with the very same `TS2540` a `readonly` field gives:
+Omit the setter and the property becomes read-only: readable, but any assignment is rejected at compile time, with the very same `TS2540` a `readonly` field gives:
 
 ```console runnable
 $ cat > reading.ts <<'EOF'
@@ -124,7 +124,7 @@ $ tsc --noEmit reading.ts
 reading.ts(8,3): error TS2540: Cannot assign to 'value' because it is a read-only property.
 ```
 
-`value` has a getter and no setter, so `r.value = 5` is `TS2540` — "read-only property." This is often exactly what you want: expose a computed value for reading, but give callers no way to write it. A getter-only accessor is the natural way to publish derived state that the class alone controls.
+`value` has a getter and no setter, so `r.value = 5` is `TS2540`, "read-only property." This is often exactly what you want: expose a computed value for reading, but give callers no way to write it. A getter-only accessor is the natural way to publish derived state that the class alone controls.
 
 ## The type the compiler records
 
@@ -149,7 +149,7 @@ declare class Temp {
 }
 ```
 
-The declaration shows the getter's return type (`number`, inferred from the arithmetic) and the setter's parameter type. The `#private` line is the compiler telling consumers the class has some private field without naming it — a `#` field is genuinely hidden, even from the type. To outside code, `fahrenheit` is a writable `number` property; the backing `#c` is invisible.
+The declaration shows the getter's return type (`number`, inferred from the arithmetic) and the setter's parameter type. The `#private` line is the compiler telling consumers the class has some private field without naming it. A `#` field is genuinely hidden, even from the type. To outside code, `fahrenheit` is a writable `number` property; the backing `#c` is invisible.
 
 ## The auto-accessor
 
@@ -171,7 +171,7 @@ empty
 full
 ```
 
-`accessor label = "empty"` declares a property `label` that is really a getter and a setter over a hidden backing field, created for you. From outside it reads and writes like a field — `empty`, then `full`. Its type shows the generated pair in a declaration:
+`accessor label = "empty"` declares a property `label` that is really a getter and a setter over a hidden backing field, created for you. From outside it reads and writes like a field: `empty`, then `full`. Its type shows the generated pair in a declaration:
 
 ```console runnable
 $ tsc --declaration --emitDeclarationOnly box.ts
@@ -182,13 +182,13 @@ declare class Box {
 }
 ```
 
-Notice the command that ran it: `tsx box.ts`, not `node`. Like a parameter property, the `accessor` keyword is **non-erasable** — it expands into a get/set pair and a private field, which stripping cannot generate. So `node box.ts` cannot run it; `tsx`, which transforms, can. The auto-accessor earns its place when you want a field today and the option to intercept it tomorrow — most useful with decorators, the subject of [[decorators-and-metadata]]. For a value you never need to compute or guard, a plain field is simpler.
+Notice the command that ran it: `tsx box.ts`, not `node`. Like a parameter property, the `accessor` keyword is **non-erasable**: it expands into a get/set pair and a private field, which stripping cannot generate. So `node box.ts` cannot run it; `tsx`, which transforms, can. The auto-accessor earns its place when you want a field today and the option to intercept it tomorrow, most useful with decorators, the subject of [[decorators-and-metadata]]. For a value you never need to compute or guard, a plain field is simpler.
 
 ```quiz
 id: ac-auto-runner
 question: "Why does `node box.ts` fail on `accessor label = \"empty\"` while `tsx box.ts` runs it?"
 options:
-  - text: "`accessor` expands into a getter, setter and backing field — non-erasable syntax that `node` cannot strip but `tsx` transforms"
+  - text: "`accessor` expands into a getter, setter and backing field: non-erasable syntax that `node` cannot strip but `tsx` transforms"
     correct: true
   - "`accessor` is a type annotation `node` cannot parse"
   - "`tsx` is a newer `node`"
@@ -261,7 +261,7 @@ solution: |
 id: ac-readonly-getter
 title: A read-only computed property
 goal: |
-  Still in `~/lab/classes/accessors`, write `circle.ts` with a class `Circle` whose constructor takes a `radius` and stores it in a `#radius` field. Add an `area` **getter with no setter** — that is what makes the property read-only — returning `Math.PI * #radius * #radius`. Create a circle of radius `2` and print its area.
+  Still in `~/lab/classes/accessors`, write `circle.ts` with a class `Circle` whose constructor takes a `radius` and stores it in a `#radius` field. Add an `area` **getter with no setter** (that is what makes the property read-only) returning `Math.PI * #radius * #radius`. Create a circle of radius `2` and print its area.
 
   The file must type-check, and running it must print exactly:
 
@@ -271,7 +271,7 @@ goal: |
 setup: |
   mkdir -p /home/learner/lab/classes/accessors
 hints:
-  - 'Give `area` a getter and no setter — a getter alone is read-only.'
+  - 'Give `area` a getter and no setter: a getter alone is read-only.'
   - 'Store `#radius` from the constructor parameter; a `#private` field assigned in the constructor runs under `node`.'
   - 'Use `Math.PI` for the constant.'
 checks:

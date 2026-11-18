@@ -1,7 +1,7 @@
 ---
 id: delivery-evidence-and-retention
 title: "Delivery evidence and retention"
-summary: "A release leaves proof in three places that all die with the workspace: the run's log, the approval that let it out, and the signed record of what it was. This lesson packs those into one archive that carries its own checksums, audits a release out of that archive alone, forges one and watches the signature catch it — then prunes old evidence under a rule that refuses to delete what is in front, deletes the entire deployment, and puts the release back from the archive without building anything."
+summary: "A release leaves proof in three places that all die with the workspace: the run's log, the approval that let it out, and the signed record of what it was. This lesson packs those into one archive that carries its own checksums, audits a release out of that archive alone, forges one and watches the signature catch it, then prunes old evidence under a rule that refuses to delete what is in front, deletes the entire deployment, and puts the release back from the archive without building anything."
 minutes: 120
 objectives:
   - "Keep a local run's log at all, since nothing but a redirect makes one exist"
@@ -25,7 +25,7 @@ resources:
   - title: "NIST SP 800-92: guide to computer security log management"
     url: https://csrc.nist.gov/pubs/sp/800/92/final
     kind: docs
-    note: "Why logs are kept, for how long, and what makes a retained log worth anything — the reasoning behind a retention rule, from people who audit them."
+    note: "Why logs are kept, for how long, and what makes a retained log worth anything: the reasoning behind a retention rule, from people who audit them."
   - title: "OpenSSH: ssh-keygen"
     url: https://man.openbsd.org/ssh-keygen
     kind: reference
@@ -40,9 +40,9 @@ Every pipeline in this module has produced evidence and then left it lying in a 
 
 Now ask the question an auditor asks, or a court, or you yourself three months from now when the question is *who approved this and what exactly went out*: which of those things will still be there? The image will, because a registry is a service somebody maintains. The tag will, because the repository is backed up. Everything else is in a directory on one machine, and a directory on one machine is one `rm -rf`, one lost laptop and one expired cloud runner away from nothing.
 
-Hosted CI puts a clock on it too. GitHub keeps workflow logs and artifacts for ninety days by default — ninety-five days after a release you cannot see what its pipeline did, and the retention setting is an administrative option somebody may have turned down to seven. Locally the clock is harsher: a run log lives as long as the scrollback, which is to say it was never a record at all.
+Hosted CI puts a clock on it too. GitHub keeps workflow logs and artifacts for ninety days by default: ninety-five days after a release you cannot see what its pipeline did, and the retention setting is an administrative option somebody may have turned down to seven. Locally the clock is harsher: a run log lives as long as the scrollback, which is to say it was never a record at all.
 
-So this lesson is about the unglamorous half of delivery: collecting what proves a release, into something that can be moved, checked and thrown away deliberately rather than by accident. And then the only test that matters for any backup — deleting the real thing and putting it back.
+So this lesson is about the unglamorous half of delivery: collecting what proves a release, into something that can be moved, checked and thrown away deliberately rather than by accident. And then the only test that matters for any backup: deleting the real thing and putting it back.
 
 ## What the lab starts with
 
@@ -123,7 +123,7 @@ Nine tools, three hundred lines of shell. Four of them are the pipeline from the
 
 `1.0.0` is released, approved, archived and serving on `127.0.0.1:8087`, where it answers `app 1.0.0 3776692a5452` and `/health` says `ok`. `v1.1.0` is tagged and nothing has been done with it.
 
-Look at the two records printed at the end, because every later check in this lesson is about one of them. The manifest is six lines: the version, the tag, the commit the tag points at, the image digest, the checksum of the checksum file, and the name of whoever signed it. The approval is five: the digest, the version, the commit, the environment, and who approved it. Between them they say what went out and who said it could — and both of them are plain files in a directory that nothing is protecting.
+Look at the two records printed at the end, because every later check in this lesson is about one of them. The manifest is six lines: the version, the tag, the commit the tag points at, the image digest, the checksum of the checksum file, and the name of whoever signed it. The approval is five: the digest, the version, the commit, the environment, and who approved it. Between them they say what went out and who said it could, and both of them are plain files in a directory that nothing is protecting.
 
 ## The log that only exists if you keep it
 
@@ -192,7 +192,7 @@ That is the release of `1.1.0`, and the important part of the command is the lea
 
 This is a real asymmetry between local and hosted pipelines, and it cuts both ways. Hosted CI keeps the log for you, and takes it away on a schedule you may not control. Locally nothing keeps it, and nothing takes it away. The fix is the same in both cases: if the log matters, it belongs somewhere you chose, before the clock starts.
 
-Then `approve.sh 1.1.0 prod` writes the approval, keyed by digest — `approvals/sha256:de7884217629….prod`, the same shape the promotion lesson used, because an approval that names a version instead of bytes approves whatever that version happens to mean later.
+Then `approve.sh 1.1.0 prod` writes the approval, keyed by digest (`approvals/sha256:de7884217629….prod`, the same shape the promotion lesson used), because an approval that names a version instead of bytes approves whatever that version happens to mean later.
 
 ## One archive, and what goes in it
 
@@ -257,9 +257,9 @@ printf 'archived %s: %s files in archive/evidence-%s.tar.gz\n' "$v" "$files" "$v
 
 Fifty-five lines, and the only interesting decisions are about what to include and how to make the thing self-checking.
 
-The two refusals come first. No manifest for this version and there is nothing to archive — the version was never released. No run log and it refuses too, with the sentence that explains the whole tool: *a release nobody recorded is not evidence*. That is a policy, not a technical requirement; it would be easy to archive a manifest and a signature and call it done. The refusal is there because a bundle that can tell you what went out but not what produced it answers half the questions an incident review asks.
+The two refusals come first. No manifest for this version and there is nothing to archive: the version was never released. No run log and it refuses too, with the sentence that explains the whole tool: *a release nobody recorded is not evidence*. That is a policy, not a technical requirement; it would be easy to archive a manifest and a signature and call it done. The refusal is there because a bundle that can tell you what went out but not what produced it answers half the questions an incident review asks.
 
-Then the approvals. `for a in approvals/"$d".*` collects every approval naming this release's digest, across environments — `staging` and `prod` would both be in here — and `[ "$n" -gt 0 ]` refuses a release that nothing has approved. The digest is read out of the manifest rather than taken on the caller's word, so the approvals in the bundle are necessarily approvals of the image the manifest names.
+Then the approvals. `for a in approvals/"$d".*` collects every approval naming this release's digest, across environments (`staging` and `prod` would both be in here) and `[ "$n" -gt 0 ]` refuses a release that nothing has approved. The digest is read out of the manifest rather than taken on the caller's word, so the approvals in the bundle are necessarily approvals of the image the manifest names.
 
 `index.txt` is four lines of metadata: version, image, how many approvals, and `archived-at` in UTC. It is the one file in the bundle whose contents depend on when the archiving happened rather than what is being archived.
 
@@ -270,9 +270,9 @@ The self-checking part is five lines:
 - `tar -czf archive/evidence-$v.tar.gz -C evidence "$v"` packs the directory, named by version so the unpacked bundle lands in its own folder.
 - `sha256sum archive/evidence-$v.tar.gz > archive/evidence-$v.tar.gz.sha256` hashes the archive itself.
 
-So there are two layers of checksums and they do different work. `evidence.sums` inside says *these are the files that went in*. The `.sha256` outside says *this is the archive that was written*. You need both: the inner one survives the archive being unpacked, copied and re-packed, and the outer one is what tells you the file on disk now is the file you made then — which is the question you actually have when you find an archive on a backup drive.
+So there are two layers of checksums and they do different work. `evidence.sums` inside says *these are the files that went in*. The `.sha256` outside says *this is the archive that was written*. You need both: the inner one survives the archive being unpacked, copied and re-packed, and the outer one is what tells you the file on disk now is the file you made then, which is the question you actually have when you find an archive on a backup drive.
 
-The last thing it writes is the ledger line: version, the archive's hash, the archive's size in bytes. The ledger is an index of the archives that exist, one line per version, oldest first — which is why `archive.sh` removes any existing line for the version before appending. Archiving a release twice replaces its entry rather than adding a second one.
+The last thing it writes is the ledger line: version, the archive's hash, the archive's size in bytes. The ledger is an index of the archives that exist, one line per version, oldest first, which is why `archive.sh` removes any existing line for the version before appending. Archiving a release twice replaces its entry rather than adding a second one.
 
 ```console runnable
 $ sh tools/archive.sh 1.1.0
@@ -313,9 +313,9 @@ $ cat archive/evidence-1.1.0.tar.gz.sha256
 
 `archived 1.1.0: 6 files in archive/evidence-1.1.0.tar.gz`, and the ledger now has two lines. The whole bundle is 1554 bytes, which is worth noticing: a release's evidence is tiny. The image is megabytes and lives in a registry; the proof that it is the right image is a kilobyte and a half, and nobody keeping a kilobyte and a half for ten years will notice the cost.
 
-`tar -tzf` lists what is in it: the manifest and its signature, the checksum file for the release, the approval under `approvals/`, `index.txt`, and `run.log` — the run log, renamed, because inside the bundle it is *this release's* log and does not need a version in its name.
+`tar -tzf` lists what is in it: the manifest and its signature, the checksum file for the release, the approval under `approvals/`, `index.txt`, and `run.log` (the run log, renamed, because inside the bundle it is *this release's* log and does not need a version in its name).
 
-`evidence.sums` has one line per file and that is the file `sha256sum -c` reads. Note that the long filename with the colons in it — `approvals/sha256:de7884217629….prod` — goes through all of this unharmed; `sha256sum` splits its lines on the two spaces after the hash, so a filename containing a colon is not a problem, though a filename containing a newline would be.
+`evidence.sums` has one line per file and that is the file `sha256sum -c` reads. Note that the long filename with the colons in it (`approvals/sha256:de7884217629….prod`) goes through all of this unharmed; `sha256sum` splits its lines on the two spaces after the hash, so a filename containing a colon is not a problem, though a filename containing a newline would be.
 
 ## Auditing a release out of its archive
 
@@ -404,14 +404,14 @@ printf 'audit: %s is fully attested\n' "$v"
 
 Eight checks, each with its own refusal, and the ordering is the design. Read it as a question each step answers:
 
-1. **Is this the archive that was recorded?** `sha256sum -c "$a.sha256"` — the outer check, and it is first because everything else in the tool reads this file. The output of this one is not suppressed: `sha256sum` is better at saying what went wrong than any wrapper around it.
-2. **Unpack it somewhere that is not the workspace.** `rm -rf "audit/$v"` then `tar -xzf "$a" -C audit` puts the bundle in `audit/1.1.0/`. The point of the separate directory is that nothing read from here can be confused with the live files in `release/` — an audit that reads the workspace is an audit of the workspace.
+1. **Is this the archive that was recorded?** `sha256sum -c "$a.sha256"`: the outer check, and it is first because everything else in the tool reads this file. The output of this one is not suppressed: `sha256sum` is better at saying what went wrong than any wrapper around it.
+2. **Unpack it somewhere that is not the workspace.** `rm -rf "audit/$v"` then `tar -xzf "$a" -C audit` puts the bundle in `audit/1.1.0/`. The point of the separate directory is that nothing read from here can be confused with the live files in `release/`: an audit that reads the workspace is an audit of the workspace.
 3. **Is every file in it the file that went in?** `sha256sum -c evidence.sums` from inside the unpacked bundle, output sent to `/dev/null` because the tool prints its own count: `ok  6 files match the checksums inside the archive`.
 4. **Is the manifest signed by somebody this project trusts?** `ssh-keygen -Y verify` against `../keys/allowed_signers`, with the signer read out of the manifest and the `file` namespace that signed it. This is the only check in the tool that cannot be satisfied by rewriting files, and the next section is about exactly that.
 5. **Does an approval in the bundle name the digest the manifest names?** `grep -l "^digest $d$" approvals/*`, anchored at both ends so a partial digest cannot match.
 6. **Was the run recorded?** `grep -q "Job succeeded" run.log`. A log that shows a failed run, or no log at all, means this bundle is evidence of something other than a successful release.
 7. **Is the tag still signed, and does it still point where the manifest said?** `git verify-tag` and a comparison against the commit in the manifest. This is the step that reaches outside the bundle into the repository, and it is how a bundle is tied to source history rather than just to bytes.
-8. **Does the registry still have the image?** `crane manifest --insecure` on the digest. This can fail for a reason that is nobody's fault — a retention policy on the registry — and when it does, the bundle is still proof of what the release was; it is just proof of something you can no longer deploy.
+8. **Does the registry still have the image?** `crane manifest --insecure` on the digest. This can fail for a reason that is nobody's fault (a retention policy on the registry) and when it does, the bundle is still proof of what the release was; it is just proof of something you can no longer deploy.
 
 ```console runnable
 $ sh tools/audit.sh 1.1.0
@@ -428,7 +428,7 @@ $ git verify-tag v1.1.0
 Good "git" signature for day@yard.example with ED25519 key SHA256:HVkRqxnW0yk/ZCDxzbgd5yL5xLE7YZle+dK6QpOtrmM
 ```
 
-`sha256sum`'s own `OK` for the archive, six `ok` lines from the tool, and a verdict — eight checks and seven lines, because the unpacking in the middle has nothing to report when it works. Then `git verify-tag v1.1.0` on its own, to see what step 7 is doing with its output hidden: *Good "git" signature for day@yard.example with ED25519 key SHA256:HVkRqxnW0yk…*. That is the same check [[signing-and-releases]] introduced, running here against a tag made minutes ago and verified from the archive's claim about it.
+`sha256sum`'s own `OK` for the archive, six `ok` lines from the tool, and a verdict: eight checks and seven lines, because the unpacking in the middle has nothing to report when it works. Then `git verify-tag v1.1.0` on its own, to see what step 7 is doing with its output hidden: *Good "git" signature for day@yard.example with ED25519 key SHA256:HVkRqxnW0yk…*. That is the same check [[signing-and-releases]] introduced, running here against a tag made minutes ago and verified from the archive's claim about it.
 
 ## A changed byte
 
@@ -463,11 +463,11 @@ ok  6 files match the checksums inside the archive
 audit: the manifest in the archive is not signed by anyone this project trusts
 ```
 
-This is the interesting attack, and it is the one a checksum file cannot survive on its own. Unpack the bundle, change the commit in the manifest to forty zeros, and then — the part that matters — recompute `evidence.sums` over the modified files, re-pack, and rewrite the outer `.sha256` as well. Everything a hash can check now agrees with everything else. The archive matches its recorded hash. The files match the checksums inside the archive.
+This is the interesting attack, and it is the one a checksum file cannot survive on its own. Unpack the bundle, change the commit in the manifest to forty zeros, and then (the part that matters) recompute `evidence.sums` over the modified files, re-pack, and rewrite the outer `.sha256` as well. Everything a hash can check now agrees with everything else. The archive matches its recorded hash. The files match the checksums inside the archive.
 
 And then step 4: `audit: the manifest in the archive is not signed by anyone this project trusts`.
 
-Hashes establish that a set of bytes has not changed since somebody wrote down their hash. They say nothing whatsoever about who wrote down the hash, which means a hash chain can always be rebuilt by anyone who can rewrite the whole chain. The signature is a different kind of statement — *this content was signed by the holder of this key* — and it cannot be regenerated by someone who does not hold the key. One signature at the root is what makes the rest of the chain worth anything, which is the same structure a signed tag gives a repository and a signed commit gives a review.
+Hashes establish that a set of bytes has not changed since somebody wrote down their hash. They say nothing whatsoever about who wrote down the hash, which means a hash chain can always be rebuilt by anyone who can rewrite the whole chain. The signature is a different kind of statement (*this content was signed by the holder of this key*) and it cannot be regenerated by someone who does not hold the key. One signature at the root is what makes the rest of the chain worth anything, which is the same structure a signed tag gives a repository and a signed commit gives a review.
 
 ## What the signature does not cover
 
@@ -497,13 +497,13 @@ audit: 1.1.0 is fully attested
 
 Same procedure, one line different: instead of the manifest, the forgery edits the approval, changing `approved-by` to `nobody@yard.example`. Checksums recomputed, archive re-packed, outer hash rewritten.
 
-`audit: 1.1.0 is fully attested` — and on the way there, in the middle of eight `ok` lines, `ok  nobody@yard.example approves 1.1.0`.
+`audit: 1.1.0 is fully attested`, and on the way there, in the middle of eight `ok` lines, `ok  nobody@yard.example approves 1.1.0`.
 
 Nothing in this lab is broken. The audit does exactly what it was built to do, and the limit it just demonstrated is a limit of the design, which is worth stating plainly: **only the manifest is signed, so only the manifest is protected.** The approval is a file somebody's script wrote, and anybody who can write files can write a different one. The tool reports who approved, and that report is as trustworthy as the place the file came from and no more.
 
 There are three honest responses, and they are all in use somewhere:
 
-- **Sign the approvals too.** `approve.sh` would gain two lines — `ssh-keygen -Y sign` with the approver's own key — and `audit.sh` would verify each approval against an allowed-signers file listing who may approve for each environment. This is the right fix for a lab like this one, and the reason the digest-keyed filename matters: the thing signed is a statement about bytes.
+- **Sign the approvals too.** `approve.sh` would gain two lines (`ssh-keygen -Y sign` with the approver's own key) and `audit.sh` would verify each approval against an allowed-signers file listing who may approve for each environment. This is the right fix for a lab like this one, and the reason the digest-keyed filename matters: the thing signed is a statement about bytes.
 - **Name the approvals in the manifest.** The manifest is signed and names the checksum file; it could equally name the approval digests, and then changing an approval would break step 3 against a signed value. This is what an in-toto layout or an SLSA attestation does: one signed statement that enumerates everything else.
 - **Keep the platform's record.** On a hosted runner the approval is an entry in an audit log that the approver's account authenticated into, and no file in your bundle is the original. The archive holds a copy for convenience; the original is somewhere you cannot rewrite, which is most of the value of a hosted approval gate.
 
@@ -547,7 +547,7 @@ sed -i "1,${drop}d" archive/ledger.txt
 printf 'prune: kept %s\n' "$(kept)"
 ```
 
-Thirty-two lines, and almost all of it is the refusal. The rule is "keep the newest N" — `drop=$((total - keep))`, the oldest `drop` lines of the ledger — with one exception that makes the tool safe to run from a timer: whatever is deployed now is not expendable.
+Thirty-two lines, and almost all of it is the refusal. The rule is "keep the newest N" (`drop=$((total - keep))`, the oldest `drop` lines of the ledger), with one exception that makes the tool safe to run from a timer: whatever is deployed now is not expendable.
 
 `live` comes from the deployment ledger: the last line whose state is `healthy`, which is the release currently in front. The loop that checks it runs *before* the loop that deletes anything, so a refusal leaves every archive in place. That ordering is the difference between a retention script you can run unattended and one you run and then check.
 
@@ -571,7 +571,7 @@ evidence-1.1.0.tar.gz.sha256
 ledger.txt
 ```
 
-Deploy `1.0.0` — a rollback, exactly as the previous lesson did it — and the deployment ledger now ends with `1.0.0 … healthy` again, three lines in and the newest one pointing back to the oldest release. Now `prune.sh 1` would keep `1.1.0` and delete `1.0.0`, which is the version serving traffic: `prune: 1.0.0 is what is deployed; its evidence is not expendable`, exit 1, nothing removed.
+Deploy `1.0.0` (a rollback, exactly as the previous lesson did it) and the deployment ledger now ends with `1.0.0 … healthy` again, three lines in and the newest one pointing back to the oldest release. Now `prune.sh 1` would keep `1.1.0` and delete `1.0.0`, which is the version serving traffic: `prune: 1.0.0 is what is deployed; its evidence is not expendable`, exit 1, nothing removed.
 
 This is the failure mode worth designing against, because it is so easy to arrive at by accident. Retention rules are written in terms of age, and rollbacks make the oldest thing the most important thing. A six-month-old release that a rollback has just put back in production is exactly the release you will be asked about, and a retention timer that ran yesterday is exactly the reason you cannot answer.
 
@@ -598,7 +598,7 @@ prune: nothing to remove, keeping 1.1.0
 
 Deploy `1.1.0` again and the same command does the work it was asked to do: `removed the evidence for 1.0.0`, `prune: kept 1.1.0`, one line left in the ledger, two files gone from `archive/`.
 
-And then the cost, stated by the tool that used to be able to answer: `audit: there is no archive for 1.0.0`. Not *failed*, not *tampered*: there is nothing to check. The image is still in the registry and the tag is still in the repository and the manifest is still in `release/`, so plenty is still knowable about `1.0.0` — but the run that produced it, the approval that let it out and the self-checking bundle that tied those together are gone, by a decision somebody made when they chose the number `1`.
+And then the cost, stated by the tool that used to be able to answer: `audit: there is no archive for 1.0.0`. Not *failed*, not *tampered*: there is nothing to check. The image is still in the registry and the tag is still in the repository and the manifest is still in `release/`, so plenty is still knowable about `1.0.0`, but the run that produced it, the approval that let it out and the self-checking bundle that tied those together are gone, by a decision somebody made when they chose the number `1`.
 
 Running `prune.sh 1` again says `prune: nothing to remove, keeping 1.1.0`, which is what a retention timer firing every night should say three hundred and sixty-four times a year.
 
@@ -625,7 +625,7 @@ sh tools/deploy.sh "$v"
 printf 'restore: %s is serving again, out of its archive and the registry\n' "$v"
 ```
 
-Fifteen lines, and the first one is the whole idea: `restore.sh` runs `audit.sh` and stops if it refuses. Restoring from an archive you have not verified is how a corrupted backup becomes a corrupted production system. Then it copies the manifest, the signature and the checksum file out of the *audited* unpacked bundle into `release/`, writes `state/digest-$v.txt` from the manifest's digest, and calls `deploy.sh` — which verifies the signature again before it starts anything, because it has no reason to trust `release/` either.
+Fifteen lines, and the first one is the whole idea: `restore.sh` runs `audit.sh` and stops if it refuses. Restoring from an archive you have not verified is how a corrupted backup becomes a corrupted production system. Then it copies the manifest, the signature and the checksum file out of the *audited* unpacked bundle into `release/`, writes `state/digest-$v.txt` from the manifest's digest, and calls `deploy.sh`, which verifies the signature again before it starts anything, because it has no reason to trust `release/` either.
 
 ```console runnable
 $ docker rm -f app-kept; rm -rf release state dist audit
@@ -645,7 +645,7 @@ $ curl -sS -m 2 http://127.0.0.1:8087/
 curl: (7) Failed to connect to 127.0.0.1 port 8087 after 0 ms: Could not connect to server
 ```
 
-Now the damage: the container is gone, and `release/`, `state/` and `dist/` with it — the manifest, the signature, the checksum file, both ledgers, the recorded digest and the source tarball. `audit/` is gone too, so there is no unpacked copy lying around to cheat with. What is left in the working directory is the source, the tools, the approvals, the logs and `archive/`. The front door answers `curl: (7) Failed to connect`.
+Now the damage: the container is gone, and `release/`, `state/` and `dist/` with it (the manifest, the signature, the checksum file, both ledgers, the recorded digest and the source tarball). `audit/` is gone too, so there is no unpacked copy lying around to cheat with. What is left in the working directory is the source, the tools, the approvals, the logs and `archive/`. The front door answers `curl: (7) Failed to connect`.
 
 ```console runnable
 $ sh tools/restore.sh 1.1.0
@@ -678,7 +678,7 @@ reg  registry:3
 
 One command. `restore.sh 1.1.0` audits the archive, puts three files back in `release/`, writes the digest into `state/`, verifies the signature, starts the image **by digest** from the registry, waits for `/health`, and reports. The front door is serving `app 1.1.0 da39b35b93bd` again, with the same digest as before: `sha256:de7884217629…`, which `crane digest` confirms is still what the registry serves for the tag `1.1.0`.
 
-Nothing was built. There was no commit to check out, no Dockerfile read, no layer pushed — and that is the only reason this restore is believable. A restore that rebuilds is not a restore; it is a new release that has never been approved, wearing an old version number.
+Nothing was built. There was no commit to check out, no Dockerfile read, no layer pushed, and that is the only reason this restore is believable. A restore that rebuilds is not a restore; it is a new release that has never been approved, wearing an old version number.
 
 ## What the archive deliberately does not keep
 
@@ -696,13 +696,13 @@ $ git archive --format=tar.gz --prefix="app-1.1.0/" v1.1.0 | sha256sum
 78bfef7324d686e286a552d49070b5497208fb59f553f9f6029e14f11245c230  -
 ```
 
-`release/app-1.1.0.sums` came back from the bundle, and running it finds nothing to check: `sha256sum: dist/app-1.1.0.tar.gz: No such file or directory`, then `FAILED open or read` and `WARNING: 1 listed file could not be read`. Note that these are two different `sha256sum -c` failures and they mean different things — `FAILED` is a file whose contents changed, `FAILED open or read` is a file that is not there. A verification script that treats them the same will eventually tell somebody that their release was tampered with when in fact somebody moved a directory.
+`release/app-1.1.0.sums` came back from the bundle, and running it finds nothing to check: `sha256sum: dist/app-1.1.0.tar.gz: No such file or directory`, then `FAILED open or read` and `WARNING: 1 listed file could not be read`. Note that these are two different `sha256sum -c` failures and they mean different things: `FAILED` is a file whose contents changed, `FAILED open or read` is a file that is not there. A verification script that treats them the same will eventually tell somebody that their release was tampered with when in fact somebody moved a directory.
 
-The archive never held the tarball. That was a choice: the bundle keeps the things that cannot be regenerated — the log of a run that happened once, the approval somebody gave once, the signature over the record — and leaves out the one thing that can be made again from a source of truth that is already backed up. `git archive --format=tar.gz --prefix="app-1.1.0/"` on the tag's commit regenerates it, and `sha256sum -c` then says `OK`: byte for byte the tarball the release was signed against. Archiving the tag object rather than the commit gives the same bytes — `78bfef7324d6…` either way — because `git archive` resolves the tag to its commit and the content of a commit is fixed.
+The archive never held the tarball. That was a choice: the bundle keeps the things that cannot be regenerated (the log of a run that happened once, the approval somebody gave once, the signature over the record) and leaves out the one thing that can be made again from a source of truth that is already backed up. `git archive --format=tar.gz --prefix="app-1.1.0/"` on the tag's commit regenerates it, and `sha256sum -c` then says `OK`: byte for byte the tarball the release was signed against. Archiving the tag object rather than the commit gives the same bytes (`78bfef7324d6…` either way) because `git archive` resolves the tag to its commit and the content of a commit is fixed.
 
-That is the division of labour worth taking away. The registry holds the image. The repository holds the source, the tag and — through `git archive` — any source artifact derived from them. The evidence archive holds what nothing else does. If you cannot regenerate your artifact from a tag, then it belongs in the bundle too, and the bundle stops being a kilobyte.
+That is the division of labour worth taking away. The registry holds the image. The repository holds the source, the tag and, through `git archive`, any source artifact derived from them. The evidence archive holds what nothing else does. If you cannot regenerate your artifact from a tag, then it belongs in the bundle too, and the bundle stops being a kilobyte.
 
-And the harder case: if the *registry* loses the image, the archive proves exactly what you lost — which version, which digest, approved by whom, built by which run — and cannot bring it back. Keeping the image is a separate job with separate tools: a registry with replication, or `crane pull` into cold storage, or an image kept in a mirror. The same question applies to the repository itself, and [[bundles-and-backups]] answers it with `git bundle`, which is the one file that holds history the way this archive holds evidence.
+And the harder case: if the *registry* loses the image, the archive proves exactly what you lost (which version, which digest, approved by whom, built by which run) and cannot bring it back. Keeping the image is a separate job with separate tools: a registry with replication, or `crane pull` into cold storage, or an image kept in a mirror. The same question applies to the repository itself, and [[bundles-and-backups]] answers it with `git bundle`, which is the one file that holds history the way this archive holds evidence.
 
 ```console runnable
 $ git tag -l; cat archive/ledger.txt
@@ -727,7 +727,7 @@ $ curl -s http://127.0.0.1:8087/
 app 1.1.0 da39b35b93bd
 ```
 
-Two tags, one archive, one line in the deployment ledger, sixteen kilobytes in `archive/`, and the front door serving the release that the archive proves. The `audit/1.1.0` directory is there because the restore unpacked it — that is the working copy of the evidence, not the evidence.
+Two tags, one archive, one line in the deployment ledger, sixteen kilobytes in `archive/`, and the front door serving the release that the archive proves. The `audit/1.1.0` directory is there because the restore unpacked it: that is the working copy of the evidence, not the evidence.
 
 ## What to carry out of this
 
@@ -736,11 +736,11 @@ The pipeline questions in this module were about making the right bytes and gett
 Four rules survive this lab:
 
 - **A run that is not recorded did not leave evidence.** Redirect the log, or accept that your account of a release is a memory.
-- **Two layers of checksums, one signature.** The inner checksums travel with the files, the outer one identifies the file on disk, and the signature is the only thing a forger cannot rebuild — so put the signature over the record that names everything else.
+- **Two layers of checksums, one signature.** The inner checksums travel with the files, the outer one identifies the file on disk, and the signature is the only thing a forger cannot rebuild, so put the signature over the record that names everything else.
 - **Retention rules must know what is running.** Age is the wrong sole criterion in a world with rollbacks.
 - **Restore is the test.** Delete the deployment, delete the state, and bring it back from the archive without building. If that does not work, the archive was a hope.
 
-The maintenance side of the same instinct — checking that what you have is still intact before you need it — is [[maintenance-and-integrity]], and the workflow machinery this lab drives with `act` is [[github-actions]]. The capstone that follows takes a project through all of it at once: a repository, a pipeline, a review, a release, a failure, a recovery, and an audit at the end that reads nothing but what was written down.
+The maintenance side of the same instinct (checking that what you have is still intact before you need it) is [[maintenance-and-integrity]], and the workflow machinery this lab drives with `act` is [[github-actions]]. The capstone that follows takes a project through all of it at once: a repository, a pipeline, a review, a release, a failure, a recovery, and an audit at the end that reads nothing but what was written down.
 ```task
 id: evi-the-evidence-of-a-release
 title: The evidence of a release
@@ -816,7 +816,7 @@ goal: |
 
   - `good.txt`: the audit of the archive as it is now;
   - `changed.txt`: the audit after a single byte has been appended to the archive file;
-  - `forged.txt`: the audit after the archive has been rebuilt with the commit in its manifest changed to forty zeros — and with the checksums inside it **and** the recorded hash of the archive recomputed, so that every hash in the system agrees.
+  - `forged.txt`: the audit after the archive has been rebuilt with the commit in its manifest changed to forty zeros, and with the checksums inside it **and** the recorded hash of the archive recomputed, so that every hash in the system agrees.
 
   When you are done, `archive/evidence-1.0.0.tar.gz` must audit clean again and its manifest must name the real commit.
 hints:
@@ -888,7 +888,7 @@ solution: |
 id: evi-the-retention-that-knows-what-is-running
 title: The retention that knows what is running
 goal: |
-  `~/lab/delivery/pruning` holds the same lab with both releases archived — `1.0.0` and `1.1.0` — and `1.0.0` is the one serving on `127.0.0.1:8087`, because somebody rolled back to it.
+  `~/lab/delivery/pruning` holds the same lab with both releases archived (`1.0.0` and `1.1.0`) and `1.0.0` is the one serving on `127.0.0.1:8087`, because somebody rolled back to it.
 
   Retention here is one archive. Get there, without losing the evidence for anything that is in front, and write three files in the lab directory:
 
@@ -1027,47 +1027,47 @@ solution: |
 id: evi-why-a-signature-at-the-root
 question: "The forged bundle was unpacked, its manifest edited, its inner `evidence.sums` recomputed over the modified files, re-packed, and its outer `.sha256` rewritten. The audit then printed `archive/evidence-1.0.0.tar.gz: OK` and `ok  6 files match the checksums inside the archive` before refusing at the next gate. What does that sequence establish about the two layers of checksums?"
 options:
-  - text: "That checksums only prove nothing has changed since somebody wrote the hash down, so a whole chain of them can be rebuilt by anyone who can rewrite every link — which is why one signature over the record is what makes the rest of the chain worth anything"
+  - text: "That checksums only prove nothing has changed since somebody wrote the hash down, so a whole chain of them can be rebuilt by anyone who can rewrite every link, which is why one signature over the record is what makes the rest of the chain worth anything"
     correct: true
   - text: "That the inner checksum file is redundant, since the outer hash already covers every byte of the archive and a second layer adds nothing but work"
   - text: "That SHA-256 was broken by the forgery, so the bundle should use a stronger hash and then the two layers would be enough on their own"
   - text: "That the audit's gate order is wrong: the signature should be checked first, and then neither checksum layer would have reported `OK` on a forged file"
 explain: |
-  A hash answers one question — *are these the bytes whose hash this is* — and it answers it to anyone holding the hash. It says nothing about who produced the hash, so a forger who can write files can write the hashes of the files they wrote, and every comparison will agree. That is exactly what happened: both layers reported clean on a bundle whose manifest had been changed. The signature is a different kind of statement, because producing it requires the key, and the key is the one thing the forger did not have. Put the signature over the record that names everything else and a single unforgeable fact anchors the whole bundle. Answer **b** mistakes the two layers for duplicates; they answer different questions — the inner one travels with the files after the archive is unpacked and re-packed, and the outer one identifies the file sitting on a backup drive — and the lesson's own two failures, a flipped byte and a missing file, were each caught by only one of them. Answer **c** blames the hash function: nothing about SHA-256 failed here, the forger simply recomputed it honestly. Answer **d** changes the order to hide the result; checking the signature first would still leave a bundle whose checksums anyone can regenerate, and it would mean reading files out of an archive before establishing that the archive is the one that was recorded.
+  A hash answers one question (*are these the bytes whose hash this is*) and it answers it to anyone holding the hash. It says nothing about who produced the hash, so a forger who can write files can write the hashes of the files they wrote, and every comparison will agree. That is exactly what happened: both layers reported clean on a bundle whose manifest had been changed. The signature is a different kind of statement, because producing it requires the key, and the key is the one thing the forger did not have. Put the signature over the record that names everything else and a single unforgeable fact anchors the whole bundle. Answer **b** mistakes the two layers for duplicates; they answer different questions (the inner one travels with the files after the archive is unpacked and re-packed, and the outer one identifies the file sitting on a backup drive), and the lesson's own two failures, a flipped byte and a missing file, were each caught by only one of them. Answer **c** blames the hash function: nothing about SHA-256 failed here, the forger simply recomputed it honestly. Answer **d** changes the order to hide the result; checking the signature first would still leave a bundle whose checksums anyone can regenerate, and it would mean reading files out of an archive before establishing that the archive is the one that was recorded.
 ```
 ```quiz
 id: evi-what-the-unsigned-approval-means
-question: "The same forgery applied to the approval record instead of the manifest — `approved-by` changed to `nobody@yard.example`, checksums recomputed, outer hash rewritten — produced `ok  nobody@yard.example approves 1.1.0` and then `audit: 1.1.0 is fully attested`. What is the right reading of that result?"
+question: "The same forgery applied to the approval record instead of the manifest (`approved-by` changed to `nobody@yard.example`, checksums recomputed, outer hash rewritten) produced `ok  nobody@yard.example approves 1.1.0` and then `audit: 1.1.0 is fully attested`. What is the right reading of that result?"
 options:
-  - text: "The audit is working as designed and the design has a stated limit: only the manifest is signed, so only the manifest is protected, and the approval is a copy whose authority comes from wherever it was written — which is why the fixes are to sign approvals, to name them in the signed manifest, or to keep the platform's own audit log"
+  - text: "The audit is working as designed and the design has a stated limit: only the manifest is signed, so only the manifest is protected, and the approval is a copy whose authority comes from wherever it was written, which is why the fixes are to sign approvals, to name them in the signed manifest, or to keep the platform's own audit log"
     correct: true
   - text: "The audit has a bug: it should compare the approval against the copy in `approvals/` in the workspace, which would have caught the forgery immediately"
   - text: "Approvals should not be archived at all, since an unsigned file in a bundle is worse than nothing and invites exactly this kind of confidence"
-  - text: "The forgery was detected, because the audit printed the forged name — reporting the changed value is what catching it means"
+  - text: "The forgery was detected, because the audit printed the forged name: reporting the changed value is what catching it means"
 explain: |
-  Nothing malfunctioned. The bundle's integrity was verified, the manifest's signature was verified, and an approval naming the right digest was found — all true statements, none of which was ever a statement about who really approved. Saying so plainly is the point: a verification tool's value depends on knowing precisely which claims it covers, and a tool that implies more than it checks is worse than one that checks less and says so. The three repairs are all real practice. Signing the approval with the approver's key and verifying it against an allowed-signers list per environment is the direct fix. Naming the approval digests inside the signed manifest pulls them under the existing signature, which is what an in-toto layout or an SLSA attestation does with one signed statement that enumerates the rest. And on a hosted runner the original approval is an entry in an audit log the approver authenticated into, where the file in your bundle is only a convenient copy. Answer **b** proposes comparing the archive against the workspace, which inverts the purpose of an archive — the workspace is the thing that will not be there. Answer **c** throws away a useful copy; the mistake is not keeping it but mistaking it for proof. Answer **d** confuses reporting a value with verifying it.
+  Nothing malfunctioned. The bundle's integrity was verified, the manifest's signature was verified, and an approval naming the right digest was found: all true statements, none of which was ever a statement about who really approved. Saying so plainly is the point: a verification tool's value depends on knowing precisely which claims it covers, and a tool that implies more than it checks is worse than one that checks less and says so. The three repairs are all real practice. Signing the approval with the approver's key and verifying it against an allowed-signers list per environment is the direct fix. Naming the approval digests inside the signed manifest pulls them under the existing signature, which is what an in-toto layout or an SLSA attestation does with one signed statement that enumerates the rest. And on a hosted runner the original approval is an entry in an audit log the approver authenticated into, where the file in your bundle is only a convenient copy. Answer **b** proposes comparing the archive against the workspace, which inverts the purpose of an archive: the workspace is the thing that will not be there. Answer **c** throws away a useful copy; the mistake is not keeping it but mistaking it for proof. Answer **d** confuses reporting a value with verifying it.
 ```
 ```quiz
 id: evi-why-retention-asks-what-is-deployed
 question: "`prune.sh 1` refused with `prune: 1.0.0 is what is deployed; its evidence is not expendable`, and the version it was protecting was the *oldest* archive in the ledger. The refusal happens in a loop that runs before anything is deleted. Why is that rule worth the extra code, and why that ordering?"
 options:
-  - text: "Because a rollback makes the oldest release the one in production and so the one you will be asked about, which an age-based rule gets exactly backwards — and because a check that runs before the deletions means a refusal leaves every archive intact, which is what makes the tool safe to run unattended"
+  - text: "Because a rollback makes the oldest release the one in production and so the one you will be asked about, which an age-based rule gets exactly backwards, and because a check that runs before the deletions means a refusal leaves every archive intact, which is what makes the tool safe to run unattended"
     correct: true
   - text: "Because deleting the archive of a running release would stop the container, so the check protects the deployment rather than the evidence"
   - text: "Because the newest archive is always the one that matters and the rule is a safety net for the rare case where the ledger is out of order"
   - text: "Because the ledger must never shrink while a deployment exists, so retention can only run when nothing is deployed"
 explain: |
-  Retention rules are written in terms of age because age is easy to compute, and rollbacks are precisely the event that breaks the assumption behind it. A six-month-old release that was put back in front last night is the single release an incident review will ask about, and an age-based timer that ran before the question arrived is the reason nobody can answer it. Asking the deployment ledger what is actually running costs five lines and removes that whole class of accident. The ordering matters for a different reason: a tool that deletes two archives and then refuses on the third has already done damage, and nobody can trust it on a timer. Checking every candidate first and only then deleting means the refusal is total, and the operator finds the system exactly as they left it. Answer **b** invents a dependency — the container runs from the registry and does not read the archive at all, which is why `audit` reports the pruned release as missing while the deployment carries on. Answer **d** turns a narrow exception into a prohibition; retention has to work in a system that always has something deployed. Answer **c** has it upside down: the rule exists for the ordinary case, not a rare one, and the ledger's order was correct throughout.
+  Retention rules are written in terms of age because age is easy to compute, and rollbacks are precisely the event that breaks the assumption behind it. A six-month-old release that was put back in front last night is the single release an incident review will ask about, and an age-based timer that ran before the question arrived is the reason nobody can answer it. Asking the deployment ledger what is actually running costs five lines and removes that whole class of accident. The ordering matters for a different reason: a tool that deletes two archives and then refuses on the third has already done damage, and nobody can trust it on a timer. Checking every candidate first and only then deleting means the refusal is total, and the operator finds the system exactly as they left it. Answer **b** invents a dependency: the container runs from the registry and does not read the archive at all, which is why `audit` reports the pruned release as missing while the deployment carries on. Answer **d** turns a narrow exception into a prohibition; retention has to work in a system that always has something deployed. Answer **c** has it upside down: the rule exists for the ordinary case, not a rare one, and the ledger's order was correct throughout.
 ```
 ```quiz
 id: evi-what-the-archive-leaves-out
 question: "After the restore, `sha256sum -c release/app-1.1.0.sums` reported `dist/app-1.1.0.tar.gz: FAILED open or read`, and `git archive --format=tar.gz --prefix=app-1.1.0/` on the tag's commit produced a file that then verified `OK`. The archive had never held that tarball. Was leaving it out defensible, and what does the result turn on?"
 options:
-  - text: "Yes: the bundle keeps what nothing else can regenerate — the run's log, the approval, the signature — and leaves out an artifact that a backed-up repository reproduces byte for byte from its tag; if an artifact cannot be regenerated that way, it belongs in the bundle"
+  - text: "Yes: the bundle keeps what nothing else can regenerate (the run's log, the approval, the signature) and leaves out an artifact that a backed-up repository reproduces byte for byte from its tag; if an artifact cannot be regenerated that way, it belongs in the bundle"
     correct: true
   - text: "No: a release archive that cannot produce the release's own artifact is incomplete, and the regeneration only worked because this project's tarball happens to be small"
   - text: "Yes, because the checksum file is the real evidence and the artifact it describes never needs to exist again once a release has been deployed"
   - text: "No: the `FAILED open or read` line shows the restore was incomplete, and a correct restore would have rebuilt both the tarball and the image from source"
 explain: |
-  The division of labour is the whole answer. The registry holds the image. The repository holds the source, the tag, and through `git archive` anything derived from them — the regenerated tarball hashed to the same value the release was signed against, from the tag object or the commit alike, because a commit's content is fixed. What nothing else holds is the log of a run that happened once, the approval somebody gave once, and the signature over the record of both, and that is exactly what the bundle keeps, in about a kilobyte and a half. The condition is worth remembering as a rule: if you cannot regenerate your artifact from a tag — a compiled binary, a container image, anything a toolchain's version leaks into — then it belongs in the bundle too, and the bundle stops being small. Answer **b** generalises from size when the real property is reproducibility. Answer **c** goes too far in the other direction: the artifact is the thing users receive, and the checksum file exists to say something about it, not to replace it. Answer **d** asks a restore to rebuild, which is the one thing a restore must not do — a rebuild produces bytes nobody approved, wearing an old version number, and the whole point of restoring from a digest in a signed manifest is that it is provably the artifact that worked.
+  The division of labour is the whole answer. The registry holds the image. The repository holds the source, the tag, and through `git archive` anything derived from them: the regenerated tarball hashed to the same value the release was signed against, from the tag object or the commit alike, because a commit's content is fixed. What nothing else holds is the log of a run that happened once, the approval somebody gave once, and the signature over the record of both, and that is exactly what the bundle keeps, in about a kilobyte and a half. The condition is worth remembering as a rule: if you cannot regenerate your artifact from a tag (a compiled binary, a container image, anything a toolchain's version leaks into), then it belongs in the bundle too, and the bundle stops being small. Answer **b** generalises from size when the real property is reproducibility. Answer **c** goes too far in the other direction: the artifact is the thing users receive, and the checksum file exists to say something about it, not to replace it. Answer **d** asks a restore to rebuild, which is the one thing a restore must not do: a rebuild produces bytes nobody approved, wearing an old version number, and the whole point of restoring from a digest in a signed manifest is that it is provably the artifact that worked.
 ```

@@ -1,7 +1,7 @@
 ---
 id: events-and-forms-in-react
 title: Events and forms in React
-summary: "React does not hand your event handlers the raw DOM events of [[the-dom-types]]; it wraps them in its own synthetic events, typed as `ChangeEvent`, `FormEvent`, `MouseEvent` and friends, each parameterised by the element they fire on. This lesson types a change handler, a submit handler and a click handler, reads `currentTarget` with its precise element type, lets an inline handler infer its event, and watches the compiler reject a handler wired to the wrong element — the mistake that would otherwise read a property that is not there."
+summary: "React does not hand your event handlers the raw DOM events of [[the-dom-types]]; it wraps them in its own synthetic events, typed as `ChangeEvent`, `FormEvent`, `MouseEvent` and friends, each parameterised by the element they fire on. This lesson types a change handler, a submit handler and a click handler, reads `currentTarget` with its precise element type, lets an inline handler infer its event, and watches the compiler reject a handler wired to the wrong element, the mistake that would otherwise read a property that is not there."
 minutes: 26
 objectives:
   - "Type a React event handler with `ChangeEvent`, `FormEvent` or `MouseEvent` over its element"
@@ -29,7 +29,7 @@ resources:
 
 ## React wraps events in synthetic events
 
-When you handle an event in the DOM directly, you get a `MouseEvent` or an `Event`, as [[the-dom-types]] covered. React is different: it passes your handler a **synthetic event**, its own cross-browser wrapper, and `@types/react` gives those wrappers their own names — `ChangeEvent`, `FormEvent`, `MouseEvent`, `KeyboardEvent` — each generic over the element it fired on. Type a handler by naming the right wrapper and element:
+When you handle an event in the DOM directly, you get a `MouseEvent` or an `Event`, as [[the-dom-types]] covered. React is different: it passes your handler a **synthetic event**, its own cross-browser wrapper, and `@types/react` gives those wrappers their own names (`ChangeEvent`, `FormEvent`, `MouseEvent`, `KeyboardEvent`), each generic over the element it fired on. Type a handler by naming the right wrapper and element:
 
 ```console runnable
 $ mkdir -p ~/lab/typing-react/events
@@ -81,7 +81,7 @@ Each handler names its event precisely. `handleChange` takes `ChangeEvent<HTMLIn
 id: tr-event-synthetic
 question: "What type annotation does a React `onChange` handler on an `<input>` take?"
 options:
-  - text: "`ChangeEvent<HTMLInputElement>` — React's synthetic change event, generic over the element"
+  - text: "`ChangeEvent<HTMLInputElement>`: React's synthetic change event, generic over the element"
     correct: true
   - "`Event`, the raw DOM event"
   - "`InputEvent`, with no element parameter"
@@ -91,7 +91,7 @@ explain: "React passes handlers synthetic events from `@types/react`, not raw DO
 
 ## currentTarget, and inferring the event inline
 
-The element parameter is what gives `currentTarget` its type, so `e.currentTarget.value` on a `ChangeEvent<HTMLInputElement>` is a checked `string`. You do not always have to write the event type, though — when the handler is written **inline** in the JSX, React infers it from the attribute, because `onChange` already knows it passes a `ChangeEvent<HTMLInputElement>`:
+The element parameter is what gives `currentTarget` its type, so `e.currentTarget.value` on a `ChangeEvent<HTMLInputElement>` is a checked `string`. You do not always have to write the event type, though. When the handler is written **inline** in the JSX, React infers it from the attribute, because `onChange` already knows it passes a `ChangeEvent<HTMLInputElement>`:
 
 ```console runnable
 $ cat > inline.tsx <<'EOF'
@@ -113,11 +113,11 @@ $ tsc --noEmit --jsx react-jsx inline.tsx && echo clean
 clean
 ```
 
-No annotation on `e`, yet `e.currentTarget.value` is a typed `string` — the `onChange` attribute's type flowed into the arrow. This is the contextual typing of [[functions-as-types]]: **an inline handler infers its event; an extracted named handler must annotate it**, because a standalone function has no JSX attribute to read the type from. Inline handlers are the common case and need no types; reach for an explicit `ChangeEvent<...>` only when you pull the handler out into its own function.
+No annotation on `e`, yet `e.currentTarget.value` is a typed `string`: the `onChange` attribute's type flowed into the arrow. This is the contextual typing of [[functions-as-types]]: **an inline handler infers its event; an extracted named handler must annotate it**, because a standalone function has no JSX attribute to read the type from. Inline handlers are the common case and need no types; reach for an explicit `ChangeEvent<...>` only when you pull the handler out into its own function.
 
 ## The compiler rejects a handler on the wrong element
 
-The element parameter is not decoration — wire a handler built for one element to an attribute that fires a different event, and the types clash. Here a change handler for an input is passed to a form's `onSubmit`:
+The element parameter is not decoration: wire a handler built for one element to an attribute that fires a different event, and the types clash. Here a change handler for an input is passed to a form's `onSubmit`:
 
 ```console runnable
 $ cat > badform.tsx <<'EOF'
@@ -140,10 +140,10 @@ badform.tsx(7,20): error TS2322: Type '(e: ChangeEvent<HTMLInputElement, Element
           Type 'EventTarget & HTMLFormElement' is missing the following properties from type 'HTMLInputElement': accept, align, alt, capture, and 51 more.
 ```
 
-`TS2322`, and the chain reads top-down: a `ChangeEvent<HTMLInputElement>` handler cannot be a `SubmitEventHandler<HTMLFormElement>`, because the form element it would receive is missing all the input-only properties (`accept`, `align`, and dozens more). The fix is to type the handler for the element it actually serves — `FormEvent<HTMLFormElement>` for `onSubmit`. The element parameter turns "handler attached to the wrong thing" into a compile error.
+`TS2322`, and the chain reads top-down: a `ChangeEvent<HTMLInputElement>` handler cannot be a `SubmitEventHandler<HTMLFormElement>`, because the form element it would receive is missing all the input-only properties (`accept`, `align`, and dozens more). The fix is to type the handler for the element it actually serves: `FormEvent<HTMLFormElement>` for `onSubmit`. The element parameter turns "handler attached to the wrong thing" into a compile error.
 
 ```mistakes
-- **Reaching for the raw DOM `Event` types.** A React handler gets a *synthetic* event — `ChangeEvent`, `FormEvent`, `MouseEvent` from `react`, not the globals. The raw DOM events are for `addEventListener`, not JSX attributes.
+- **Reaching for the raw DOM `Event` types.** A React handler gets a *synthetic* event: `ChangeEvent`, `FormEvent`, `MouseEvent` from `react`, not the globals. The raw DOM events are for `addEventListener`, not JSX attributes.
 - **Annotating an inline handler.** `onChange={(e: ChangeEvent<HTMLInputElement>) => ...}` repeats what React already infers. Leave inline handlers unannotated; annotate only extracted ones.
 - **Using `e.target` where you mean `e.currentTarget`.** `currentTarget` is typed to the element the handler is on; `target` is widened (it can be a descendant) and often needs a cast. Prefer `currentTarget`.
 - **Forgetting `e.preventDefault()` on a submit.** Without it the form reloads the page. It is a method on the typed `FormEvent`, so the call itself is checked.

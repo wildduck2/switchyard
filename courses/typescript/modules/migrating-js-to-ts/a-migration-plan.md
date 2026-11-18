@@ -1,7 +1,7 @@
 ---
 id: a-migration-plan
 title: "A migration plan"
-summary: "The five techniques of this module — `allowJs`, `checkJs`, JSDoc, renaming, the strictness ratchet — are not a menu; they are a sequence, ordered loosest to strictest so the project compiles and ships at every single step. This lesson assembles them into one plan against a real mixed project: a `tsconfig` that admits the JavaScript with `allowJs` and a loose baseline, the same `tsconfig` tightened to `checkJs` and `strict` to reveal exactly which code still owes types, and the JSDoc that closes the gap — each stage a green build you could merge. It ends with the rule that makes the whole thing safe: never a flag day, always one reversible step at a time."
+summary: "The five techniques of this module (`allowJs`, `checkJs`, JSDoc, renaming, the strictness ratchet) are not a menu; they are a sequence, ordered loosest to strictest so the project compiles and ships at every single step. This lesson assembles them into one plan against a real mixed project: a `tsconfig` that admits the JavaScript with `allowJs` and a loose baseline, the same `tsconfig` tightened to `checkJs` and `strict` to reveal exactly which code still owes types, and the JSDoc that closes the gap, each stage a green build you could merge. It ends with the rule that makes the whole thing safe: never a flag day, always one reversible step at a time."
 minutes: 26
 objectives:
   - "Order the migration techniques loosest-to-strictest as one sequence"
@@ -20,11 +20,11 @@ resources:
   - title: "TypeScript Handbook: What is a tsconfig.json"
     url: https://www.typescriptlang.org/docs/handbook/tsconfig-json.html
     kind: docs
-    note: "The file where every migration setting lives — `allowJs`, `checkJs`, `strict`, and the include globs. The plan in this lesson is really a sequence of edits to this one file."
+    note: "The file where every migration setting lives: `allowJs`, `checkJs`, `strict`, and the include globs. The plan in this lesson is really a sequence of edits to this one file."
   - title: "TypeScript tsconfig: checkJs"
     url: https://www.typescriptlang.org/tsconfig/#checkJs
     kind: reference
-    note: "The switch the plan flips at stage two. Combined with `strict`, it turns the compiler into a worklist generator — every diagnostic is one more piece of JavaScript that still needs a type."
+    note: "The switch the plan flips at stage two. Combined with `strict`, it turns the compiler into a worklist generator: every diagnostic is one more piece of JavaScript that still needs a type."
 ---
 
 ## The sequence, not the menu
@@ -32,12 +32,12 @@ resources:
 Each lesson in this module taught one technique. The plan is to apply them in a fixed order, because the order is what keeps the project green the whole way through:
 
 1. **`allowJs`, loose baseline.** Admit the `.js` files so the compiler sees the whole program, with `strict: false` and `checkJs: false`. Nothing is checked yet; nothing breaks. The project now builds through TypeScript.
-2. **`checkJs`, file by file.** Turn checking on for the JavaScript — globally, or one file at a time with `// @ts-check`. Real bugs surface from inference alone.
+2. **`checkJs`, file by file.** Turn checking on for the JavaScript: globally, or one file at a time with `// @ts-check`. Real bugs surface from inference alone.
 3. **JSDoc the hotspots.** Annotate untyped parameters and shapes in place, quieting the implicit-`any` flood and catching call-site mistakes, all without leaving JavaScript.
 4. **Rename, leaf first.** Move `.js` to `.ts` one file at a time, converting JSDoc to inline annotations and CommonJS to ES modules as you go.
 5. **Ratchet `strict`.** Enable `noImplicitAny`, then `strictNullChecks`, then the rest, fixing each class of error before the next, until `strict: true` is green.
 
-Every stage is a commit you could ship. You never have a day where the build is red and the team is blocked — the defining failure of migrations that try to do everything at once.
+Every stage is a commit you could ship. You never have a day where the build is red and the team is blocked, the defining failure of migrations that try to do everything at once.
 
 Every setting in that list lives in one file, `tsconfig.json`. Build a small mixed project to walk the plan against:
 
@@ -61,7 +61,7 @@ console.log(slugify(title))
 EOF
 ```
 
-One `.ts` file importing one `.js` file — a codebase mid-migration, with a typed front and an untyped tail.
+One `.ts` file importing one `.js` file, a codebase mid-migration, with a typed front and an untyped tail.
 
 ## Stage one: admit the JavaScript
 
@@ -86,7 +86,7 @@ $ echo "exit $?"
 exit 0
 ```
 
-A clean build with `tsc -p tsconfig.json`, which compiles the project the config describes rather than a single named file. Both files are in the program — `app.ts` is checked, `legacy.js` is merely compiled — and it all runs:
+A clean build with `tsc -p tsconfig.json`, which compiles the project the config describes rather than a single named file. Both files are in the program (`app.ts` is checked, `legacy.js` is merely compiled), and it all runs:
 
 ```console runnable
 $ tsx src/app.ts
@@ -130,7 +130,7 @@ $ tsc -p tsconfig.json
 src/legacy.js(1,25): error TS7006: Parameter 'text' implicitly has an 'any' type.
 ```
 
-One error, and it is precise: `legacy.js` has an untyped parameter. The strict compiler just handed you the migration's to-do list — not a vague "there is work left," but the exact file, line, and column. `app.ts` raised nothing, because it was written as TypeScript from the start. On a real codebase this is dozens or hundreds of entries, but each one is a specific, fixable thing, and the count only goes down.
+One error, and it is precise: `legacy.js` has an untyped parameter. The strict compiler just handed you the migration's to-do list, not a vague "there is work left," but the exact file, line, and column. `app.ts` raised nothing, because it was written as TypeScript from the start. On a real codebase this is dozens or hundreds of entries, but each one is a specific, fixable thing, and the count only goes down.
 
 ## Stage three: close the gap
 
@@ -153,38 +153,38 @@ $ echo "exit $?"
 exit 0
 ```
 
-Green under the *strict* config — `checkJs` and `strict` both on — with the file still plain JavaScript that runs unchanged:
+Green under the *strict* config (`checkJs` and `strict` both on), with the file still plain JavaScript that runs unchanged:
 
 ```console runnable
 $ tsx src/app.ts
 hello-world
 ```
 
-That is the whole arc in one project: admit the JavaScript, tighten to see the work, do the work, and arrive at a strict build that still runs. Scale it up and the only difference is that stage three is a long loop — fix an entry, rebuild, watch the count fall — rather than a single edit. The deeper configuration knobs are the subject of [[tsconfig-in-depth]], shipping the types you generate is [[declaration-files]], and validating the untyped data that crosses your boundaries is [[runtime-validation]].
+That is the whole arc in one project: admit the JavaScript, tighten to see the work, do the work, and arrive at a strict build that still runs. Scale it up and the only difference is that stage three is a long loop (fix an entry, rebuild, watch the count fall) rather than a single edit. The deeper configuration knobs are the subject of [[tsconfig-in-depth]], shipping the types you generate is [[declaration-files]], and validating the untyped data that crosses your boundaries is [[runtime-validation]].
 
 ```quiz
 id: mp-worklist
 question: "After stage one is green, you turn on `checkJs` and `strict`. What have you gained?"
 options:
-  - text: "A precise worklist — every diagnostic names a file and line that still needs a type, and the count only falls as you fix them"
+  - text: "A precise worklist: every diagnostic names a file and line that still needs a type, and the count only falls as you fix them"
     correct: true
   - "A faster build with fewer files"
   - "Automatic conversion of `.js` files to `.ts`"
   - "Runtime validation of your external data"
-explain: "Tightening the config turns the compiler into a worklist generator: each error is one concrete, located piece of remaining work. You fix them down to zero, at which point the strict build is green — the migration's finish line."
+explain: "Tightening the config turns the compiler into a worklist generator: each error is one concrete, located piece of remaining work. You fix them down to zero, at which point the strict build is green, the migration's finish line."
 ```
 
 ## Never a flag day
 
-The one rule underneath the whole plan: no flag day. A *flag day* is the all-at-once switch — rename everything, enable full `strict`, fix the thousand errors in one heroic branch that is red for a week and conflicts with everything. It is how migrations stall and get reverted.
+The one rule underneath the whole plan: no flag day. A *flag day* is the all-at-once switch: rename everything, enable full `strict`, fix the thousand errors in one heroic branch that is red for a week and conflicts with everything. It is how migrations stall and get reverted.
 
-The plan's every stage is the opposite: a small, reversible edit that leaves the build green and shippable. `allowJs` on — green, merge. One file renamed — green, merge. `noImplicitAny` on and its errors fixed — green, merge. If a stage turns out badly, you revert one small commit, not a month of work. A migration done this way is never "in progress and broken"; it is a series of finished, shipped improvements that happen to add up to a typed codebase. The native-compiler migration path for large projects, [[the-native-compiler-and-migration]], follows the same incremental spirit at the toolchain level.
+The plan's every stage is the opposite: a small, reversible edit that leaves the build green and shippable. `allowJs` on, green, merge. One file renamed, green, merge. `noImplicitAny` on and its errors fixed, green, merge. If a stage turns out badly, you revert one small commit, not a month of work. A migration done this way is never "in progress and broken"; it is a series of finished, shipped improvements that happen to add up to a typed codebase. The native-compiler migration path for large projects, [[the-native-compiler-and-migration]], follows the same incremental spirit at the toolchain level.
 
 ```mistakes
 - **Attempting a flag day.** Renaming everything and enabling full `strict` in one branch produces a wall of errors, a week-long red build, and a revert. Advance one green, shippable step at a time.
 - **Skipping the loose baseline.** Turning on `allowJs` *and* `strict` together as step one floods you before you have a foothold. Get the project green with `allowJs` alone first, then tighten.
 - **Doing the stages out of order.** Renaming before you have checked and typed a file just moves the errors into a `.ts` where they are mandatory. Check and JSDoc first; rename a file that is already clean.
-- **Treating `checkJs` + `strict` output as failure.** Those diagnostics are the plan working — a located worklist, not a broken build. The number falling to zero is the migration finishing.
+- **Treating `checkJs` + `strict` output as failure.** Those diagnostics are the plan working: a located worklist, not a broken build. The number falling to zero is the migration finishing.
 ```
 
 ## Practice
@@ -249,7 +249,7 @@ goal: |
 setup: |
   mkdir -p /home/learner/lab/migrating-js-to-ts/practice-plan/src
 hints:
-  - 'The strict config turns the compiler into a worklist — `TS7006` names the untyped parameter.'
+  - 'The strict config turns the compiler into a worklist: `TS7006` names the untyped parameter.'
   - 'Close the gap in place with JSDoc; the file stays `.js`.'
   - 'The braces-first order is `@param {string} s`.'
 checks:

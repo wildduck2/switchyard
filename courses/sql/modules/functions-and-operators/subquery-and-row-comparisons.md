@@ -50,7 +50,7 @@ $ psql -tAc "select exists (select 1/0 where false) as safe, exists (select null
 f|t
 ```
 
-The first column would raise if the division were evaluated, and it is not, because no row is produced. The second selects a null and is still true — `EXISTS` counts rows, not values. That makes it the one comparison here that cannot be confused by a null.
+The first column would raise if the division were evaluated, and it is not, because no row is produced. The second selects a null and is still true. `EXISTS` counts rows, not values. That makes it the one comparison here that cannot be confused by a null.
 
 ```console runnable
 $ psql -tAc "select exists (select 1 where false) as e, not exists (select 1 where false) as ne, exists (select 1) as e2"
@@ -92,7 +92,7 @@ $ psql -tAc "select 3 > some (values (1),(5))"
 t
 ```
 
-The empty set is where they part company, and the answers are not arbitrary — they follow from `ANY` being an OR over the rows and `ALL` being an AND:
+The empty set is where they part company, and the answers are not arbitrary. They follow from `ANY` being an OR over the rows and `ALL` being an AND:
 
 ```console runnable
 $ psql -tAc "select 1 in (select 1 where false) as in_, 1 = any (select 1 where false) as any_, 1 <> all (select 1 where false) as all_, 1 > all (select 1 where false) as gt_all"
@@ -168,7 +168,7 @@ $ psql -c "explain (costs off) select c.name from customers c where not exists (
 (5 rows)
 ```
 
-An **anti join** — the mirror image, emitting left rows with no match. And then:
+An **anti join**: the mirror image, emitting left rows with no match. And then:
 
 ```console runnable
 $ psql -c "explain (costs off) select c.name from customers c where c.id not in (select o.customer_id from orders o)"
@@ -181,7 +181,7 @@ $ psql -c "explain (costs off) select c.name from customers c where c.id not in 
 (4 rows)
 ```
 
-No join at all. `NOT IN` is stuck as a filter with a sub-plan, because the three-valued semantics mean the planner cannot treat it as an anti join without changing the answer — exactly the semantics that gave the wrong answer above. So `NOT IN` is both the one that is wrong and the one that is slow, for the same reason. [[explain-and-the-planner]] is where reading these plans properly belongs.
+No join at all. `NOT IN` is stuck as a filter with a sub-plan, because the three-valued semantics mean the planner cannot treat it as an anti join without changing the answer, exactly the semantics that gave the wrong answer above. So `NOT IN` is both the one that is wrong and the one that is slow, for the same reason. [[explain-and-the-planner]] is where reading these plans properly belongs.
 
 ## Comparing more than one column
 
@@ -192,7 +192,7 @@ $ psql -tAc "select (1, 'a') in (select 1, 'a') as pair, (1, 'a') in (select 2, 
 t|f
 ```
 
-A row constructor can be compared against a subquery with the ordering operators too, and the comparison is lexicographic — first field, then second only if the first ties:
+A row constructor can be compared against a subquery with the ordering operators too, and the comparison is lexicographic (first field, then second only if the first ties):
 
 ```console runnable
 $ psql -tAc "select row(1, 2) = (select 1, 2) as eq, row(1, 2) < (select 1, 3) as lt"
@@ -208,7 +208,7 @@ That lexicographic row comparison is what keyset pagination is built on: `where 
 
 ## The scalar subquery
 
-A subquery in a value position must produce one row and one column. No rows is not an error — it is null:
+A subquery in a value position must produce one row and one column. No rows is not an error. It is null:
 
 ```console runnable
 $ psql -tAc "select (select 1 where false) is null"
@@ -264,7 +264,7 @@ DELETE 1
 (1 row)
 ```
 
-The deleted row is the one with the null `customer_id` — `not exists` found no matching customer for it, as it would for any value with no match. And a correlated subquery fills a column:
+The deleted row is the one with the null `customer_id`: `not exists` found no matching customer for it, as it would for any value with no match. And a correlated subquery fills a column:
 
 ```console runnable
 $ psql -tAc "alter table customers add column n int; update customers c set n = (select count(*) from orders o where o.customer_id = c.id); select string_agg(name || '=' || n, ',' order by name) from customers"
@@ -304,17 +304,17 @@ $ mysql learner -N -B -e "select 3 > any (select v from (select 1 as v union all
 1	0
 ```
 
-So the `NOT IN` trap is not a PostgreSQL quirk — it is the standard, and it is waiting in all three. The difference between the engines is what the planner makes of each form, and historically MySQL was much worse at `IN (subquery)` than at `EXISTS`, which is where the folk advice to "always rewrite IN as EXISTS" came from. In PostgreSQL that advice is pointless, as the two identical plans above show; the advice that survives is about `NOT IN`, and it is about correctness.
+So the `NOT IN` trap is not a PostgreSQL quirk: it is the standard, and it is waiting in all three. The difference between the engines is what the planner makes of each form, and historically MySQL was much worse at `IN (subquery)` than at `EXISTS`, which is where the folk advice to "always rewrite IN as EXISTS" came from. In PostgreSQL that advice is pointless, as the two identical plans above show; the advice that survives is about `NOT IN`, and it is about correctness.
 
 ```quiz
 id: sub-empty-set
 question: "Over an empty subquery, what are x IN (…), x = ANY (…), x <> ALL (…) and EXISTS (…)?"
 options:
-  - text: "false, false, true, false — ANY is an OR over no rows and ALL is an AND over no rows"
+  - text: "false, false, true, false: ANY is an OR over no rows and ALL is an AND over no rows"
     correct: true
-  - text: "null, null, null, false — every comparison against nothing is unknown"
-  - text: "false, false, false, false — nothing matches, so nothing is true"
-  - text: "true, true, true, true — the vacuous cases are all true"
+  - text: "null, null, null, false: every comparison against nothing is unknown"
+  - text: "false, false, false, false: nothing matches, so nothing is true"
+  - text: "true, true, true, true: the vacuous cases are all true"
 explain: "ANY is a disjunction and ALL a conjunction over the subquery's rows. With no rows the disjunction is false and the conjunction is true, so a <> ALL filter lets everything through when its subquery is empty. EXISTS is simply false."
 ```
 
@@ -339,7 +339,7 @@ options:
   - text: "PostgreSQL constant-folds 1/0 to null inside a subquery"
   - text: "WHERE false removes the expression from the query before planning, which is specific to constants"
   - text: "EXISTS catches errors in its subquery and returns false"
-explain: "EXISTS counts rows, not values — select 1, select *, select null and select 1/0 are all the same to it, because no row means nothing in the list is ever computed. That is also why EXISTS cannot be confused by a null the way IN can."
+explain: "EXISTS counts rows, not values (select 1, select *, select null and select 1/0 are all the same to it, because no row means nothing in the list is ever computed). That is also why EXISTS cannot be confused by a null the way IN can."
 ```
 
 ```quiz
@@ -358,12 +358,12 @@ explain: "A scalar subquery is checked at runtime, not at planning time: one row
 id: sub-semi-anti
 question: "EXISTS and IN produce identical plans here, both a semi join. What follows for how you should choose between them?"
 options:
-  - text: "Choose by readability — correlated conditions read better as EXISTS, plain value lists as IN — since there is no performance difference in PostgreSQL"
+  - text: "Choose by readability (correlated conditions read better as EXISTS, plain value lists as IN), since there is no performance difference in PostgreSQL"
     correct: true
   - text: "Always prefer EXISTS; IN is only rewritten when the subquery is small"
   - text: "Always prefer IN; it allows the planner to hash the subquery first"
   - text: "Prefer whichever matches the index on the inner table, since the plans differ by index"
-explain: "PostgreSQL turns both into a semi join, so the old advice to rewrite IN as EXISTS for speed — which came from MySQL — buys nothing here. The advice that does survive is about the negated forms: NOT EXISTS becomes an anti join, NOT IN cannot, and NOT IN is also wrong around nulls."
+explain: "PostgreSQL turns both into a semi join, so the old advice to rewrite IN as EXISTS for speed (which came from MySQL) buys nothing here. The advice that does survive is about the negated forms: NOT EXISTS becomes an anti join, NOT IN cannot, and NOT IN is also wrong around nulls."
 ```
 
 ```quiz
@@ -446,7 +446,7 @@ goal: |
      `explain (costs off)` output mentions a semi join.
   2. Write `anti.txt`: the count of plans, out of the `NOT EXISTS` form alone, whose output
      mentions an anti join.
-  3. Write `subplan.txt`: the number of sub-plan nodes in the `NOT IN` plan — the lines whose
+  3. Write `subplan.txt`: the number of sub-plan nodes in the `NOT IN` plan, the lines whose
      first word is `SubPlan` followed by a number. The word appears inside the `Filter:` line too,
      so anchor the pattern to the start of the line.
   4. Write `rows.txt`: one line, `exists|in|notexists|notin`, the number of customers each of the

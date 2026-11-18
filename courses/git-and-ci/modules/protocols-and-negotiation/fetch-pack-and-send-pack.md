@@ -60,7 +60,7 @@ The lab holds a bare repository `srv.git` with `main`, `topic` and an annotated 
 
 `work` also has two branches that were made for this lesson: `newbr`, a new branch off the server's `main`, and `back`, which starts one commit *before* the server's `main` and adds its own commit. Those two are the material for the rejections further down.
 
-Everything here is local. There is no network, no daemon and no SSH — and the four commands below still run exactly as they would across one, because the transport is the only part that changes.
+Everything here is local. There is no network, no daemon and no SSH, and the four commands below still run exactly as they would across one, because the transport is the only part that changes.
 
 ## What each server says first
 
@@ -88,11 +88,11 @@ $ git receive-pack --advertise-refs srv.git | tr "\0" "\n" | sed -n 2p | wc -w
 
 Both server programs can be asked to print their opening advertisement and exit, and the two are not the same shape.
 
-`git upload-pack --advertise-refs` — the fetch side — leads with `HEAD`, carries sixteen capabilities after the NUL, and ends with `refs/tags/v1^{}`: the *peeled* tag, the commit the annotated tag points at. A client that wants to fetch a tag needs to know what is under it.
+`git upload-pack --advertise-refs` (the fetch side) leads with `HEAD`, carries sixteen capabilities after the NUL, and ends with `refs/tags/v1^{}`: the *peeled* tag, the commit the annotated tag points at. A client that wants to fetch a tag needs to know what is under it.
 
-`git receive-pack --advertise-refs` — the push side — has no `HEAD` line, no peeled tag, and nine capabilities. Of those nine, four exist only here: `report-status`, `report-status-v2`, `delete-refs` and `atomic`. A push needs to be told what happened to each ref, to be allowed to delete one, and to ask for all-or-nothing. A fetch needs none of that, and its `shallow`, `deepen-*`, `include-tag` and `multi_ack*` capabilities are meaningless to a push.
+`git receive-pack --advertise-refs` (the push side) has no `HEAD` line, no peeled tag, and nine capabilities. Of those nine, four exist only here: `report-status`, `report-status-v2`, `delete-refs` and `atomic`. A push needs to be told what happened to each ref, to be allowed to delete one, and to ask for all-or-nothing. A fetch needs none of that, and its `shallow`, `deepen-*`, `include-tag` and `multi_ack*` capabilities are meaningless to a push.
 
-The two lists are the clearest statement of the asymmetry: fetching is a negotiation about history, pushing is a transaction about refs. The byte framing — the four hex digits, the NUL, the `0000` — is the pkt-line format from [[hosting-and-transports]] and the lessons before this one.
+The two lists are the clearest statement of the asymmetry: fetching is a negotiation about history, pushing is a transaction about refs. The byte framing (the four hex digits, the NUL, the `0000`) is the pkt-line format from [[hosting-and-transports]] and the lessons before this one.
 
 ## fetch-pack moves objects, not refs
 
@@ -129,11 +129,11 @@ e8b9ceb yard: entry 2
 ae29aec yard: entry 1
 ```
 
-`git init`, then one plumbing command, and the empty repository has three commits of history in it. Read what `fetch-pack` printed: one line, the object name and the ref it came from. The `remote:` lines above it come from the other process — `upload-pack`, started for this one transfer, counting and compressing on the other side of a pipe.
+`git init`, then one plumbing command, and the empty repository has three commits of history in it. Read what `fetch-pack` printed: one line, the object name and the ref it came from. The `remote:` lines above it come from the other process: `upload-pack`, started for this one transfer, counting and compressing on the other side of a pipe.
 
 Then look at what the repository has. Nine loose objects, and `git show-ref` prints *nothing* and exits 1. There is no `main`. `git log main` fails with the usual ambiguous-argument message, because nothing in this repository names that commit.
 
-That is the whole difference between the plumbing and the porcelain. `fetch-pack` moves objects and reports what it found; deciding which local ref should point at the result is `git fetch`'s job, through the refspec. Here we do it ourselves: run `fetch-pack` again — it transfers nothing the second time, since the objects are already present, and still prints the line — keep the object name, and hand it to `git update-ref`. Now `git log` works.
+That is the whole difference between the plumbing and the porcelain. `fetch-pack` moves objects and reports what it found; deciding which local ref should point at the result is `git fetch`'s job, through the refspec. Here we do it ourselves: run `fetch-pack` again (it transfers nothing the second time, since the objects are already present, and still prints the line), keep the object name, and hand it to `git update-ref`. Now `git log` works.
 
 ## Everything, and keeping the pack
 
@@ -175,9 +175,9 @@ error: no such remote ref main
 status 1
 ```
 
-`--all` asks for every advertised ref and prints four lines, `HEAD` among them: thirteen objects, four more than `main` alone, because `topic` and the tag object come too. Note where `--all` goes — before the repository, since anything after it is read as a ref to fetch.
+`--all` asks for every advertised ref and prints four lines, `HEAD` among them: thirteen objects, four more than `main` alone, because `topic` and the tag object come too. Note where `--all` goes: before the repository, since anything after it is read as a ref to fetch.
 
-`-k` changes what happens when the pack lands. Without it a small pack is exploded into loose objects, which is why the counts above read `count: 13` and `in-pack: 0`. With it the pack is kept whole and indexed: `count: 0`, `in-pack: 13`, `packs: 1`, and four files in `.git/objects/pack` — the pack, its index, its reverse index and a `.keep` file that tells `git gc` to leave it alone. The hexadecimal name is that pack's own checksum, so it will read differently in your copy. [[packs-and-performance]] is where that file set is taken apart.
+`-k` changes what happens when the pack lands. Without it a small pack is exploded into loose objects, which is why the counts above read `count: 13` and `in-pack: 0`. With it the pack is kept whole and indexed: `count: 0`, `in-pack: 13`, `packs: 1`, and four files in `.git/objects/pack` (the pack, its index, its reverse index and a `.keep` file that tells `git gc` to leave it alone). The hexadecimal name is that pack's own checksum, so it will read differently in your copy. [[packs-and-performance]] is where that file set is taken apart.
 
 The last command is the one that catches everybody. `fetch-pack` takes ref names as the server advertises them, not the shorthands the porcelain accepts: `main` is not a ref, `refs/heads/main` is, and asking for the first gets you `error: no such remote ref main` and status 1.
 
@@ -213,9 +213,9 @@ error refs/tags/v1 no match
 Everything up-to-date
 ```
 
-The push side starts with a clone of the server so the rest of the lesson has something to break. `send-pack -n` is the dry run: it holds the whole conversation, prints the update it would make — the old and new object names, and `main -> main` — and the server's `main` is still at `yard: entry 3` afterwards.
+The push side starts with a clone of the server so the rest of the lesson has something to break. `send-pack -n` is the dry run: it holds the whole conversation, prints the update it would make (the old and new object names, and `main -> main`) and the server's `main` is still at `yard: entry 3` afterwards.
 
-Run it for real and the server moves to `yard: entry 4`. Now read the next line carefully: in `work`, `origin/main` is *still* `yard: entry 3`. `send-pack` updated the ref on the server and did not touch the remote-tracking ref at home — that bookkeeping belongs to `git push`, exactly as ref creation belonged to `git fetch` above.
+Run it for real and the server moves to `yard: entry 4`. Now read the next line carefully: in `work`, `origin/main` is *still* `yard: entry 3`. `send-pack` updated the ref on the server and did not touch the remote-tracking ref at home. That bookkeeping belongs to `git push`, exactly as ref creation belonged to `git fetch` above.
 
 A second send has nothing to do and says `Everything up-to-date`. `--helper-status` is the machine-readable version of the same report, and it answers for every ref the server advertised: `ok refs/heads/main up to date`, and `error … no match` for `topic` and the tag, meaning no refspec on the command line mentioned them. That is the format a remote helper would hand back to the transport layer.
 
@@ -260,9 +260,9 @@ To ../srv2.git
 
 `back` is the branch that starts behind the server's `main`, so sending it is not a fast-forward, and the refusal comes back as the familiar line with `(non-fast-forward)` and status 1. The refusal is the server's: `receive-pack` compared the old value it advertised with what the client asked for.
 
-`--atomic` is the interesting one. Asked to create `newbr` *and* rewind `main`, the server rejects both — the error names the ref that actually failed, and the second line gives `(atomic push failed)` as the reason for the innocent one. Counting refs on the server afterwards gives three: `newbr` was never created. Drop `--atomic` and the same pair of refspecs gets you a partial push — `newbr` is created, `main` is still rejected, status is still 1, and the server now has four refs. Those two outcomes, from one command and one flag, are worth remembering before scripting a multi-ref push.
+`--atomic` is the interesting one. Asked to create `newbr` *and* rewind `main`, the server rejects both: the error names the ref that actually failed, and the second line gives `(atomic push failed)` as the reason for the innocent one. Counting refs on the server afterwards gives three: `newbr` was never created. Drop `--atomic` and the same pair of refspecs gets you a partial push: `newbr` is created, `main` is still rejected, status is still 1, and the server now has four refs. Those two outcomes, from one command and one flag, are worth remembering before scripting a multi-ref push.
 
-The last two refspec forms are the ones that do move a ref the server would otherwise defend. A leading `+` forces the update, and the report shows `+`, three dots instead of two, and `(forced update)`. A refspec with an empty left side deletes the ref — that is what `delete-refs` in the advertisement was promising. Both are plumbing: no hook, no reflog on this side, no confirmation. [[hooks-and-policy]] is where a server stops accepting either.
+The last two refspec forms are the ones that do move a ref the server would otherwise defend. A leading `+` forces the update, and the report shows `+`, three dots instead of two, and `(forced update)`. A refspec with an empty left side deletes the ref: that is what `delete-refs` in the advertisement was promising. Both are plumbing: no hook, no reflog on this side, no confirmation. [[hooks-and-policy]] is where a server stops accepting either.
 
 ## Watching the server process
 
@@ -301,9 +301,9 @@ To ../srv3.git
 
 Here is the proof that there are two processes. `bin/log-upload-pack` is a three-line shell script that appends its arguments to a log and then execs the real `git upload-pack`; its sibling does the same for `receive-pack`. `--upload-pack` and `--receive-pack` tell the client to run those instead.
 
-The log has one line per transfer, and each shows the one argument the client passes: the repository path. That is the whole interface. The client hands the server program a directory, and everything after that happens in pkt-lines over the pair's stdin and stdout — which is why the same two programs serve a local path, an SSH command and a CGI request without knowing which they are in.
+The log has one line per transfer, and each shows the one argument the client passes: the repository path. That is the whole interface. The client hands the server program a directory, and everything after that happens in pkt-lines over the pair's stdin and stdout, which is why the same two programs serve a local path, an SSH command and a CGI request without knowing which they are in.
 
-Then the hook. Copy `hooks/post-receive` into the server's own hooks directory, make it executable, and push a branch: the hook's output comes back prefixed `remote:`, through the side-band, because `receive-pack` ran it with the ref that changed on its standard input. A fetch has no equivalent — nothing on the server changes — which is why the log above shows `upload-pack` being invoked but no hook firing.
+Then the hook. Copy `hooks/post-receive` into the server's own hooks directory, make it executable, and push a branch: the hook's output comes back prefixed `remote:`, through the side-band, because `receive-pack` ran it with the ref that changed on its standard input. A fetch has no equivalent (nothing on the server changes), which is why the log above shows `upload-pack` being invoked but no hook firing.
 
 ## The push on the wire
 
@@ -324,11 +324,11 @@ $ grep -c "^git" wire.txt
 10
 ```
 
-One traced push, filtered to the client's own packets, is ten lines. Five are the advertisement it read — four refs and the flush — and three are the report it was sent. The two it wrote are the whole request.
+One traced push, filtered to the client's own packets, is ten lines. Five are the advertisement it read (four refs and the flush) and three are the report it was sent. The two it wrote are the whole request.
 
-The first is the update command: the old object name (all zeros, because `refs/heads/traced` does not exist yet), the new one, the ref, then a NUL and the capabilities the client is choosing to use — `report-status-v2`, `side-band-64k`, `quiet`, `object-format=sha1` and its agent string, a subset of the nine the server offered. After the flush comes the packfile itself, which the trace does not print.
+The first is the update command: the old object name (all zeros, because `refs/heads/traced` does not exist yet), the new one, the ref, then a NUL and the capabilities the client is choosing to use (`report-status-v2`, `side-band-64k`, `quiet`, `object-format=sha1` and its agent string, a subset of the nine the server offered). After the flush comes the packfile itself, which the trace does not print.
 
-The reply is two pkt-lines inside the side-band: `unpack ok`, meaning the pack was indexed, then one line per ref — `ok refs/heads/traced`. A rejection takes the same shape with `ng` and a reason instead, which is what the `! [rejected]` lines earlier in this lesson were made from.
+The reply is two pkt-lines inside the side-band: `unpack ok`, meaning the pack was indexed, then one line per ref, `ok refs/heads/traced`. A rejection takes the same shape with `ng` and a reason instead, which is what the `! [rejected]` lines earlier in this lesson were made from.
 
 ## Practice
 
@@ -338,7 +338,7 @@ title: Fetch objects, then make the ref
 goal: |
   `~/lab/protocols-and-negotiation/plumb` holds the bare repository `srv.git` and a clone `work`.
 
-  Create an empty repository `fresh` in the lab directory and use `git fetch-pack` — not `git fetch` — to bring in the server's `topic` branch. Then show what the repository does and does not have, and finish the job by hand. Write four files in the lab directory:
+  Create an empty repository `fresh` in the lab directory and use `git fetch-pack`, not `git fetch`, to bring in the server's `topic` branch. Then show what the repository does and does not have, and finish the job by hand. Write four files in the lab directory:
 
   - `norefs.txt`: the exit status of `git show-ref` in `fresh` straight after the transfer;
   - `count.txt`: the `count:` line of `git count-objects -v` in `fresh`;
@@ -392,7 +392,7 @@ goal: |
   - `exts.txt`: the extensions of the files in `kept/.git/objects/pack`, sorted, separated by single spaces.
 hints:
   - '`--all` has to come before the repository argument, or it is read as the name of a ref to fetch.'
-  - 'With `-k` the output has one extra line that names the kept pack, not a ref — count the lines that mention `refs/` or `HEAD`.'
+  - 'With `-k` the output has one extra line that names the kept pack, not a ref: count the lines that mention `refs/` or `HEAD`.'
   - '`sed "s/.*\.//" | sort | paste -sd" "` turns a file listing into a line of extensions.'
 checks:
   - name: Four refs reported
@@ -428,7 +428,7 @@ title: Send a branch, then be refused
 goal: |
   `~/lab/protocols-and-negotiation/push` holds the bare repository `srv.git` and the clone `work`, which is one commit ahead on `main` and also has the branches `newbr` and `back`.
 
-  Make your own bare server `srv2.git` by cloning `srv.git`, then use `git send-pack` — not `git push` — against it: first a dry run, then the real thing, then an `--atomic` push of `newbr` and `back:refs/heads/main` together. Write four files in the lab directory:
+  Make your own bare server `srv2.git` by cloning `srv.git`, then use `git send-pack`, not `git push`, against it: first a dry run, then the real thing, then an `--atomic` push of `newbr` and `back:refs/heads/main` together. Write four files in the lab directory:
 
   - `dry.txt`: the subject of `srv2.git`'s `main` after the dry run;
   - `sent.txt`: its subject after the real send;
@@ -437,7 +437,7 @@ goal: |
 hints:
   - '`git clone --bare srv.git srv2.git` gives you a server of your own to push into.'
   - 'The dry-run flag is `-n`, and `send-pack` takes the repository path and then refspecs.'
-  - '`back` starts behind the server''s `main`, so that half of the atomic push cannot be a fast-forward — and with `--atomic` neither half lands.'
+  - '`back` starts behind the server''s `main`, so that half of the atomic push cannot be a fast-forward, and with `--atomic` neither half lands.'
 checks:
   - name: The dry run changed nothing
     run: "cd /home/learner/lab/protocols-and-negotiation/push && cat dry.txt"
@@ -483,7 +483,7 @@ goal: |
 hints:
   - 'The capabilities follow a NUL on the first advertised line: `tr "\0" "\n" | sed -n 2p | wc -w` counts them.'
   - 'The wrappers log to `calls.log` beside them, and `--upload-pack=` and `--receive-pack=` take an absolute path.'
-  - 'A hook has to be executable, and its output reaches the client prefixed with `remote:` — `grep -o` can pull out the message alone.'
+  - 'A hook has to be executable, and its output reaches the client prefixed with `remote:`. `grep -o` can pull out the message alone.'
 checks:
   - name: Sixteen on the fetch side
     run: "cd /home/learner/lab/protocols-and-negotiation/watch && cat upcaps.txt"
@@ -525,7 +525,7 @@ options:
   - text: "The transfer only wrote the pack index, so the commits cannot be read until `git gc` runs"
   - text: "fetch-pack created `FETCH_HEAD` instead, and `main` needs a second run with `--update-head-ok`"
 explain: |
-  The objects are there — `git count-objects -v` shows them, and `git cat-file` reads them. What is missing is a name. `git fetch` would have applied a refspec and written `refs/remotes/origin/main`; the plumbing leaves that to you, which is why one `git update-ref` with the object name fetch-pack printed is enough to finish the job.
+  The objects are there: `git count-objects -v` shows them, and `git cat-file` reads them. What is missing is a name. `git fetch` would have applied a refspec and written `refs/remotes/origin/main`; the plumbing leaves that to you, which is why one `git update-ref` with the object name fetch-pack printed is enough to finish the job.
 ```
 
 ```quiz
@@ -538,7 +538,7 @@ options:
   - text: "Peeled tags are only sent over protocol v2, which `receive-pack` does not speak"
   - text: "`HEAD` is omitted because a bare repository has no `HEAD`"
 explain: |
-  The advertisement tells the client what it needs for the job at hand. A fetch resolves `HEAD` to pick a default branch and peels tags to know which commits to want. A push compares each ref's advertised value with the old value in its update command, so names and values are all it needs — and the capabilities differ for the same reason.
+  The advertisement tells the client what it needs for the job at hand. A fetch resolves `HEAD` to pick a default branch and peels tags to know which commits to want. A push compares each ref's advertised value with the old value in its update command, so names and values are all it needs, and the capabilities differ for the same reason.
 ```
 
 ```quiz
@@ -551,7 +551,7 @@ options:
   - text: "Atomic retries the rejected ref until it succeeds, so both end up with four refs"
   - text: "Without `--atomic` the whole push is refused, because one bad refspec aborts the command before anything is sent"
 explain: |
-  Without `--atomic` each ref is decided on its own and a partial push is the normal outcome — the non-zero status is the only sign that something was refused. With it, `receive-pack` puts every update in one transaction, names the ref that genuinely failed, and reports the others as `(atomic push failed)`.
+  Without `--atomic` each ref is decided on its own and a partial push is the normal outcome: the non-zero status is the only sign that something was refused. With it, `receive-pack` puts every update in one transaction, names the ref that genuinely failed, and reports the others as `(atomic push failed)`.
 ```
 
 ```quiz
@@ -564,5 +564,5 @@ options:
   - text: "One long-lived server process handles both transfers, and the log shows it being reconfigured"
   - text: "The path argument is the client's working directory, not the repository, which the server locates from the refspec"
 explain: |
-  A directory on the command line and a bidirectional pipe is the whole server interface. That is why the same two programs work behind a local path, an SSH command and a CGI request — and why `--upload-pack` and `--receive-pack` exist at all, since a host that keeps `git` somewhere unusual needs the client to name a different program.
+  A directory on the command line and a bidirectional pipe is the whole server interface. That is why the same two programs work behind a local path, an SSH command and a CGI request, and why `--upload-pack` and `--receive-pack` exist at all, since a host that keeps `git` somewhere unusual needs the client to name a different program.
 ```

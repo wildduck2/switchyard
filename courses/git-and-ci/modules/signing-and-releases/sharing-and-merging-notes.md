@@ -1,7 +1,7 @@
 ---
 id: sharing-and-merging-notes
 title: "Sharing and merging notes"
-summary: "Notes are not branches and not tags, so nothing fetches or pushes them for you — a clone of a repository full of notes arrives with none. This lesson moves them by hand and then by configuration, makes two people annotate the same commit, and works through every way Git offers to settle the argument."
+summary: "Notes are not branches and not tags, so nothing fetches or pushes them for you. A clone of a repository full of notes arrives with none. This lesson moves them by hand and then by configuration, makes two people annotate the same commit, and works through every way Git offers to settle the argument."
 minutes: 90
 objectives:
   - "See exactly what an ordinary clone leaves behind, and why"
@@ -72,7 +72,7 @@ $ git config get --all remote.origin.fetch
 
 The clone has the commit, and nothing else. No notes ref, no notes, and no `Notes:` section in the log.
 
-The last line is the reason. A clone writes one fetch refspec into the config — `+refs/heads/*:refs/remotes/origin/*` — and that is the whole of what `git fetch` will ever bring back. Notes are not under `refs/heads`, so they are never asked for.
+The last line is the reason. A clone writes one fetch refspec into the config, `+refs/heads/*:refs/remotes/origin/*`, and that is the whole of what `git fetch` will ever bring back. Notes are not under `refs/heads`, so they are never asked for.
 
 ## Asking for them
 
@@ -125,9 +125,9 @@ $ git notes show HEAD
 Reviewed by Day Baker.
 ```
 
-Now the config has two fetch refspecs. The first brings branches to `refs/remotes/origin/*`; the second brings notes to `refs/notes/origin/*`, which is a plain ref name and not a special kind of remote-tracking ref — Git has no such thing for notes, so the convention is just to write `origin` into the path and keep it out of the way.
+Now the config has two fetch refspecs. The first brings branches to `refs/remotes/origin/*`; the second brings notes to `refs/notes/origin/*`, which is a plain ref name and not a special kind of remote-tracking ref. Git has no such thing for notes, so the convention is just to write `origin` into the path and keep it out of the way.
 
-A plain `git fetch origin` now collects both. The local `refs/notes/commits` is untouched, and `git notes merge` is what brings the fetched copy into it — here a fast-forward onto nothing, since there was nothing local.
+A plain `git fetch origin` now collects both. The local `refs/notes/commits` is untouched, and `git notes merge` is what brings the fetched copy into it: here a fast-forward onto nothing, since there was nothing local.
 
 ## Two people, one commit
 
@@ -156,7 +156,7 @@ hint: 'git pull' before pushing again.
 hint: See the 'Note about fast-forwards' in 'git push --help' for details.
 ```
 
-That is an ordinary non-fast-forward rejection, and it reads exactly like one on a branch, because `refs/notes/commits` on the server is an ordinary ref. The hint suggests `git pull`, which is not the command here — notes are merged with `git notes merge`, not `git merge` — but the diagnosis is right: fetch first.
+That is an ordinary non-fast-forward rejection, and it reads exactly like one on a branch, because `refs/notes/commits` on the server is an ordinary ref. The hint suggests `git pull`, which is not the command here (notes are merged with `git notes merge`, not `git merge`) but the diagnosis is right: fetch first.
 
 ```console runnable
 $ git fetch origin
@@ -197,7 +197,7 @@ Also tested on the deck oven.
 
 Notes are merged three-way, note by note, exactly like files. Both sides changed the note on the same commit, so the merge stops.
 
-`.git/NOTES_MERGE_WORKTREE` is where it stops. It is a real directory containing one file per unresolved note, named after the annotated object — the same naming the notes tree itself uses — and the file holds the usual conflict markers, with the local ref's name on the first and the merged ref's name on the last. [[merge-engine]] covers what those markers mean in detail; they mean the same thing here.
+`.git/NOTES_MERGE_WORKTREE` is where it stops. It is a real directory containing one file per unresolved note, named after the annotated object (the same naming the notes tree itself uses) and the file holds the usual conflict markers, with the local ref's name on the first and the merged ref's name on the last. [[merge-engine]] covers what those markers mean in detail; they mean the same thing here.
 
 ```console runnable
 $ git notes merge --abort
@@ -252,7 +252,7 @@ Also tested on the deck oven.
 $ git update-ref refs/notes/commits "$(cat ../mine.txt)"
 ```
 
-`union` concatenates, local first, with a blank line between. For notes used as a running log — build results, deployment stamps — this is almost always the right answer, because every line is worth keeping and the order barely matters.
+`union` concatenates, local first, with a blank line between. For notes used as a running log (build results, deployment stamps), this is almost always the right answer, because every line is worth keeping and the order barely matters.
 
 There is a fourth, `cat_sort_uniq`, which concatenates and then sorts the lines and drops duplicates. It is for notes that are a set of one-line facts rather than prose, where the same line being added twice means nothing.
 
@@ -298,7 +298,7 @@ Checked by Night Baker on the deck.
 
 Now the push is a fast-forward and the server takes it. Day's repository fetches into its own `origin` namespace and merges, and this time the merge is a fast-forward: nothing changed on Day's side since the push, so the local notes ref simply catches up.
 
-Both sides now hold the same note, and the server holds it too. Pushing notes needs the refspec spelled out every time, exactly like fetching did — `git push origin refs/notes/commits`, or `refs/notes/*:refs/notes/*` for all of them. There is a `remote.<name>.push` setting for that, and the same warning applies as for fetch: it makes every `git push` send notes, which is usually what a project that uses notes wants. [[hosting-and-transports]] covers the refspec grammar in full.
+Both sides now hold the same note, and the server holds it too. Pushing notes needs the refspec spelled out every time, exactly like fetching did: `git push origin refs/notes/commits`, or `refs/notes/*:refs/notes/*` for all of them. There is a `remote.<name>.push` setting for that, and the same warning applies as for fetch: it makes every `git push` send notes, which is usually what a project that uses notes wants. [[hosting-and-transports]] covers the refspec grammar in full.
 
 ## A default strategy
 
@@ -309,7 +309,7 @@ $ git config get notes.mergeStrategy
 union
 ```
 
-`notes.mergeStrategy` sets the strategy for every `git notes merge` that does not pass `-s`. There is a per-ref form too, `notes.<name>.mergeStrategy`, where `<name>` is the notes ref without the `refs/notes/` prefix — so reviews can stay manual while build logs take the union.
+`notes.mergeStrategy` sets the strategy for every `git notes merge` that does not pass `-s`. There is a per-ref form too, `notes.<name>.mergeStrategy`, where `<name>` is the notes ref without the `refs/notes/` prefix, so reviews can stay manual while build logs take the union.
 
 ## Where everything ended up
 
@@ -434,7 +434,7 @@ goal: |
 
   Write the resolved note into `../resolved.txt`.
 hints:
-  - 'The conflicted file is `.git/NOTES_MERGE_WORKTREE/$(git rev-parse HEAD)` — one file per unresolved note, named after the annotated commit.'
+  - 'The conflicted file is `.git/NOTES_MERGE_WORKTREE/$(git rev-parse HEAD)`, one file per unresolved note, named after the annotated commit.'
   - 'Write the wanted text over it; `printf` with two lines is enough.'
   - '`git notes merge --commit` finishes the merge and is silent on success.'
 setup: |

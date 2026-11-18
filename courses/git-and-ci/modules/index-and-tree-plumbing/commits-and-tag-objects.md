@@ -1,7 +1,7 @@
 ---
 id: commits-and-tag-objects
 title: "Commit and tag objects"
-summary: "A commit is a short text file: a tree line, some parent lines, two identity lines with epoch timestamps, and a message. `git commit-tree` writes one and prints its name, moving no ref and touching no file — which is how you make a merge, a root commit or a whole history out of nothing but object names. Tag objects have the same shape, and `git mktag` writes them only if they pass a strict check, so this lesson also collects three of its refusals."
+summary: "A commit is a short text file: a tree line, some parent lines, two identity lines with epoch timestamps, and a message. `git commit-tree` writes one and prints its name, moving no ref and touching no file, which is how you make a merge, a root commit or a whole history out of nothing but object names. Tag objects have the same shape, and `git mktag` writes them only if they pass a strict check, so this lesson also collects three of its refusals."
 minutes: 90
 objectives:
   - "Read a commit object's headers with `git cat-file -p` and account for its size"
@@ -17,7 +17,7 @@ sources:
     url: https://git-scm.com/docs/git-commit-tree
   - title: "git-mktag(1)"
     url: https://git-scm.com/docs/git-mktag
-  - title: "Git Internals — Git Objects"
+  - title: "Git Internals: Git Objects"
     url: https://git-scm.com/book/en/v2/Git-Internals-Git-Objects
 resources:
   - title: "gitformat-commit-graph"
@@ -49,10 +49,10 @@ book: the opening page
 
 One hundred and seventy-nine bytes, and every one of them is on screen. A commit object holds:
 
-- `tree` — the snapshot, exactly one;
-- `parent` — zero, one or many, in order;
-- `author` — who wrote the change, with a timestamp in seconds since the epoch and a UTC offset;
-- `committer` — who put it in the repository, in the same format;
+- `tree`: the snapshot, exactly one;
+- `parent`: zero, one or many, in order;
+- `author`: who wrote the change, with a timestamp in seconds since the epoch and a UTC offset;
+- `committer`: who put it in the repository, in the same format;
 - a blank line, then the message.
 
 There is no diff in a commit. The change you see in `git show` is computed, on demand, by comparing this commit's tree with its parent's. There is no branch name in a commit either, no author of record beyond those two lines, and nothing that says where the commit lives.
@@ -106,7 +106,7 @@ $ git log --oneline early
 63c5913 book: the opening page
 ```
 
-`git log` shows the same single commit it showed before, and the only branch is still `main`. The commit exists in the object store and nothing points at it — the state [[git-internals]] calls unreachable. `git update-ref refs/heads/early <commit>` is what turns an object into history, and now `git log early` walks it. Making the object and naming it are two separate acts, which is exactly why plumbing can build a commit and then decide what to do with it. [[refs-and-storage]] is where naming gets its own treatment.
+`git log` shows the same single commit it showed before, and the only branch is still `main`. The commit exists in the object store and nothing points at it: the state [[git-internals]] calls unreachable. `git update-ref refs/heads/early <commit>` is what turns an object into history, and now `git log early` walks it. Making the object and naming it are two separate acts, which is exactly why plumbing can build a commit and then decide what to do with it. [[refs-and-storage]] is where naming gets its own treatment.
 
 ## Building a layout from the leaves up
 
@@ -124,7 +124,7 @@ $ git ls-tree HEAD | sed "s/9b2e183de046a8ec8d998221933a30b6aee7baf9/68a9b7a5ea1
 cfdedd85d329fb94244cabecba3056508b1305d1
 ```
 
-Three `mktree` calls, because a changed file changes every tree above it: the bakery tree, then the yard tree that names it, then the top tree. Everything else — `hours.md`, the whole `yard/mill` tree — is named by exactly the same object as before. That is structural sharing, and it is the reason a commit in a repository of a million files costs a handful of objects.
+Three `mktree` calls, because a changed file changes every tree above it: the bakery tree, then the yard tree that names it, then the top tree. Everything else (`hours.md`, the whole `yard/mill` tree) is named by exactly the same object as before. That is structural sharing, and it is the reason a commit in a repository of a million files costs a handful of objects.
 
 ```console runnable
 $ GIT_AUTHOR_DATE="2026-09-03T07:00:00+00:00" GIT_COMMITTER_DATE="2026-09-03T07:00:00+00:00" git commit-tree cfdedd85d329fb94244cabecba3056508b1305d1 -p HEAD -m "bakery: saturday cakes"
@@ -157,7 +157,7 @@ a1f8c05 bakery: saturday cakes
 63c5913 book: the opening page
 ```
 
-Two `-p` options, two `parent` lines, in the order given. That order is not decoration: the first parent is the branch you were on, which is what `git log --first-parent`, `HEAD^1` and every "mainline" calculation in [[merge-engine]] depends on. A commit with two parents is a merge commit, and `commit-tree` will happily give you one without any merging having taken place — the tree we handed it is just one of the two sides.
+Two `-p` options, two `parent` lines, in the order given. That order is not decoration: the first parent is the branch you were on, which is what `git log --first-parent`, `HEAD^1` and every "mainline" calculation in [[merge-engine]] depends on. A commit with two parents is a merge commit, and `commit-tree` will happily give you one without any merging having taken place: the tree we handed it is just one of the two sides.
 
 ```console runnable
 $ GIT_AUTHOR_DATE="2026-09-05T07:00:00+00:00" GIT_COMMITTER_DATE="2026-09-05T07:00:00+00:00" git commit-tree be2105b62b3606eb3bfdb421cee8f79164e6c74a -m "book: a fresh start"
@@ -174,19 +174,19 @@ $ git log --oneline 717336464337557220c47ce7f155157e8a4f4275
 7173364 book: a fresh start
 ```
 
-No `-p` at all, and the object has no `parent` line. That is a root commit: `git log` stops there, because there is nowhere else to go. Repositories usually have one, created by the first `git commit`, and nothing stops them having several — an imported history grafted in beside the original is exactly that.
+No `-p` at all, and the object has no `parent` line. That is a root commit: `git log` stops there, because there is nowhere else to go. Repositories usually have one, created by the first `git commit`, and nothing stops them having several: an imported history grafted in beside the original is exactly that.
 
 Notice also that the same tree is now reachable from two different commits. Trees do not belong to commits.
 
 ## Reproducibility
 
-Everything that goes into a commit object is on that screen: tree, parents, two identities, two timestamps, message. Hash those bytes and you have the name. Change any one of them — a second in the committer date, a space in the message — and the name changes completely.
+Everything that goes into a commit object is on that screen: tree, parents, two identities, two timestamps, message. Hash those bytes and you have the name. Change any one of them (a second in the committer date, a space in the message) and the name changes completely.
 
 That is why a rebase cannot preserve commit names, why an amended commit is a new object, and why two machines building the same release from the same inputs with the same fixed dates get byte-identical commits. It is also why `GIT_COMMITTER_DATE` exists: without pinning it, a script that rebuilds a commit gets a new name every time it runs.
 
 ## Tag objects
 
-A tag object has the same shape as a commit — headers, blank line, message — with different headers.
+A tag object has the same shape as a commit (headers, blank line, message) with different headers.
 
 ```console runnable
 $ printf "object 80e8d6746afcd4daa0668e08c13df0cf89a7b4d7\ntype commit\ntag v1\ntagger Day Baker <day@yard.example> 1788332400 +0000\n\nthe first season\n" | git mktag
@@ -243,7 +243,7 @@ $ git cat-file -t v1
 tag
 ```
 
-`git update-ref refs/tags/v1 <tag object>` publishes it. `git rev-parse v1` gives the tag object's name; `v1^{commit}` peels through the tag to the commit it points at, which is what every command that wants a commit does automatically. `git cat-file -t v1` says `tag`, not `commit` — a distinction that matters the moment a script compares `git rev-parse v1` with a commit name and finds they differ.
+`git update-ref refs/tags/v1 <tag object>` publishes it. `git rev-parse v1` gives the tag object's name; `v1^{commit}` peels through the tag to the commit it points at, which is what every command that wants a commit does automatically. `git cat-file -t v1` says `tag`, not `commit`, a distinction that matters the moment a script compares `git rev-parse v1` with a commit name and finds they differ.
 
 ```console runnable
 $ GIT_COMMITTER_DATE="2026-09-06T07:00:00+00:00" git tag -a v2 -m "the second season" 80e8d6746afcd4daa0668e08c13df0cf89a7b4d7
@@ -266,7 +266,7 @@ c3af95b27d9703cab4033be93a45a2f19a67bad6 tag	refs/tags/v1
 
 `git tag -a` is the porcelain for the whole sequence: it builds the same four headers, writes the object, and creates the ref. The object it produced is the same shape as the hand-made one.
 
-And `refs/tags/v3` is a lightweight tag: a ref pointing straight at the commit, with no tag object at all. `git for-each-ref` shows the difference in its type column — two `tag` objects and one `commit` — which is the reliable way for a script to tell them apart. A signature, when there is one, is one more header on the tag object, and that is [[signing-and-releases]].
+And `refs/tags/v3` is a lightweight tag: a ref pointing straight at the commit, with no tag object at all. `git for-each-ref` shows the difference in its type column (two `tag` objects and one `commit`), which is the reliable way for a script to tell them apart. A signature, when there is one, is one more header on the tag object, and that is [[signing-and-releases]].
 
 ```console runnable
 $ git log --oneline --all
@@ -277,7 +277,7 @@ a1f8c05 bakery: saturday cakes
 $ git fsck --no-dangling
 ```
 
-Three commits, and `git fsck --no-dangling` says nothing at all. We built five commit objects in this lesson and only three of them are reachable: the merge and the root commit were never named by a ref, so `--all` does not walk them and `git log` cannot see them. They are still in the object store, and the next `git gc` will decide their fate — which is [[maintenance-and-integrity]]'s subject, and the reason `commit-tree` without an `update-ref` is a thing you can quietly leave lying around.
+Three commits, and `git fsck --no-dangling` says nothing at all. We built five commit objects in this lesson and only three of them are reachable: the merge and the root commit were never named by a ref, so `--all` does not walk them and `git log` cannot see them. They are still in the object store, and the next `git gc` will decide their fate, which is [[maintenance-and-integrity]]'s subject, and the reason `commit-tree` without an `update-ref` is a thing you can quietly leave lying around.
 
 ## Practice
 
@@ -327,7 +327,7 @@ title: Build a commit with no parent
 goal: |
   Work in `~/lab/index-and-tree-plumbing/commitroot/book`.
 
-  Make a second root commit — no parent at all — holding the current commit's tree unchanged, with the message `book: a fresh start` and `2026-09-11T07:00:00+00:00` as both dates. Point a branch called `fresh` at it.
+  Make a second root commit (no parent at all) holding the current commit's tree unchanged, with the message `book: a fresh start` and `2026-09-11T07:00:00+00:00` as both dates. Point a branch called `fresh` at it.
 hints:
   - '`HEAD^{tree}` names the tree you want.'
   - 'A root commit is `git commit-tree` with no `-p`.'
@@ -403,7 +403,7 @@ goal: |
   2. tagging the current commit with `type blob`;
   3. tagging the object `1111111111111111111111111111111111111111` with `type commit`.
 
-  Attempts 2 and 3 use the tagger line `Day Baker <day@yard.example> 1788764400 +0000`. Then write the correct tag — current commit, `type commit`, that same tagger line — and publish it as `refs/tags/release-1`.
+  Attempts 2 and 3 use the tagger line `Day Baker <day@yard.example> 1788764400 +0000`. Then write the correct tag (current commit, `type commit`, that same tagger line) and publish it as `refs/tags/release-1`.
 hints:
   - 'The messages are on standard error: `2>&1 | tail -1 >> errors.txt`.'
   - 'Nothing is written when `mktag` refuses, so the first three attempts leave no objects behind.'
@@ -446,7 +446,7 @@ solution: |
 id: commit-what-is-in-it
 question: "Where is the diff stored in a commit object?"
 options:
-  - text: "Nowhere — a commit stores one tree, its parents, two identities and a message; the diff is computed against the parent when you ask for it"
+  - text: "Nowhere: a commit stores one tree, its parents, two identities and a message; the diff is computed against the parent when you ask for it"
     correct: true
   - text: "After the message, in unified diff format"
   - text: "In a separate object the commit points at"
@@ -465,7 +465,7 @@ options:
   - text: "HEAD was detached onto the new commit"
   - text: "Nothing at all until you run `git commit`"
 explain: |
-  Writing the object and naming it are separate acts, and `commit-tree` only does the first — the commit is unreachable until `git update-ref` or a branch update points something at it. That separation is what lets a script build several candidate commits and decide afterwards which one to keep.
+  Writing the object and naming it are separate acts, and `commit-tree` only does the first: the commit is unreachable until `git update-ref` or a branch update points something at it. That separation is what lets a script build several candidate commits and decide afterwards which one to keep.
 ```
 
 ```quiz
@@ -478,18 +478,18 @@ options:
   - text: "Yes, but only for display in `git log --graph`"
   - text: "No: Git reorders them by commit date when it writes the object"
 explain: |
-  Parent lines are stored in the order given, and that order is load-bearing. Swapping them produces a different object with a different name, and it changes what `--first-parent` reports — which for a repository that merges feature branches into a trunk is the difference between a readable mainline and nonsense.
+  Parent lines are stored in the order given, and that order is load-bearing. Swapping them produces a different object with a different name, and it changes what `--first-parent` reports, which for a repository that merges feature branches into a trunk is the difference between a readable mainline and nonsense.
 ```
 
 ```quiz
 id: tag-annotated-vs-lightweight
 question: "`git cat-file -t v1` says `tag` and `git cat-file -t v3` says `commit`. What is the difference between the two tags?"
 options:
-  - text: "`v1` is annotated — the ref points at a tag object that points at the commit; `v3` is lightweight — the ref points straight at the commit"
+  - text: "`v1` is annotated (the ref points at a tag object that points at the commit); `v3` is lightweight (the ref points straight at the commit)"
     correct: true
   - text: "`v3` is broken: a tag ref must always point at a tag object"
   - text: "`v1` is signed and `v3` is not"
   - text: "`v3` is a branch that happens to live under `refs/tags/`"
 explain: |
-  A lightweight tag is nothing but a ref, so it carries no tagger, no date, no message and no signature. An annotated tag is a real object with all of those, and the ref points at it — which is why `git rev-parse v1` and `git rev-parse v1^{commit}` give different answers, and why release tooling insists on annotated tags.
+  A lightweight tag is nothing but a ref, so it carries no tagger, no date, no message and no signature. An annotated tag is a real object with all of those, and the ref points at it, which is why `git rev-parse v1` and `git rev-parse v1^{commit}` give different answers, and why release tooling insists on annotated tags.
 ```

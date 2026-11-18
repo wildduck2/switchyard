@@ -72,7 +72,7 @@ Two directives do the core of the work.
 
 | Syntax | Default | Context |
 | --- | --- | --- |
-| `fastcgi_pass address;` | — | `location`, `if in location` |
+| `fastcgi_pass address;` | n/a | `location`, `if in location` |
 | `fastcgi_param parameter value [if_not_empty];` | `fastcgi_param HTTP_HOST $host$is_request_port$request_port;` | `http`, `server`, `location` |
 
 [`fastcgi_pass`](https://nginx.org/en/docs/http/ngx_http_fastcgi_module.html#fastcgi_pass) "Sets the address of a FastCGI server", as a host and port, `fastcgi_pass localhost:9000;`, or "a UNIX-domain socket path", `fastcgi_pass unix:/tmp/fastcgi.socket;`. As with `proxy_pass`, the address "can be specified as a server group" or hold variables. Unlike `proxy_pass`, there is no URI after the address: a FastCGI back end is told the script to run through a parameter, not through the request line.
@@ -163,7 +163,7 @@ A request for a directory, `/`, has no file name to run. [`fastcgi_index`](https
 
 | Syntax | Default | Context |
 | --- | --- | --- |
-| `fastcgi_index name;` | — | `http`, `server`, `location` |
+| `fastcgi_index name;` | n/a | `http`, `server`, `location` |
 
 It "Sets a file name that will be appended after a URI that ends with a slash, in the value of the `$fastcgi_script_name` variable." With `fastcgi_index index.php;`, a request for `/` makes `$fastcgi_script_name` equal `/index.php`, and so `SCRIPT_FILENAME` ends in `/index.php`. In this lab the `try_files ... /index.php` in `location /` already rewrites `/` to `/index.php`, so `fastcgi_index` never fires here; it matters when a request reaches the `.php` location with a trailing slash, such as `/admin/` mapped straight to FastCGI. Add it and watch `$fastcgi_script_name`:
 
@@ -220,7 +220,7 @@ A FastCGI response has two streams: the output (`stdout`), which becomes the cli
 
 | Syntax | Default | Context |
 | --- | --- | --- |
-| `fastcgi_catch_stderr string;` | — | `http`, `server`, `location` |
+| `fastcgi_catch_stderr string;` | n/a | `http`, `server`, `location` |
 
 It "Sets a string to search for in the error stream of a response"; if the string is found "then it is considered that the FastCGI server has returned an invalid response", which `fastcgi_next_upstream` can then retry. The docs' example catches a fatal PHP error and fails over:
 
@@ -240,8 +240,8 @@ By default nginx does not pass a FastCGI response's `Status` or any `X-Accel-...
 
 | Syntax | Default | Context |
 | --- | --- | --- |
-| `fastcgi_hide_header field;` | — | `http`, `server`, `location` |
-| `fastcgi_pass_header field;` | — | `http`, `server`, `location` |
+| `fastcgi_hide_header field;` | n/a | `http`, `server`, `location` |
+| `fastcgi_pass_header field;` | n/a | `http`, `server`, `location` |
 
 [`fastcgi_hide_header`](https://nginx.org/en/docs/http/ngx_http_fastcgi_module.html#fastcgi_hide_header) "sets additional fields that will not be passed", on top of the built-in hidden ones; [`fastcgi_pass_header`](https://nginx.org/en/docs/http/ngx_http_fastcgi_module.html#fastcgi_pass_header) does the opposite, letting an otherwise-hidden field through. They are the FastCGI twins of `proxy_hide_header` and `proxy_pass_header` from [[headers-and-cors]]. Two more decide whether the request even reaches the back end:
 
@@ -270,7 +270,7 @@ The method, the custom header (as `HTTP_X_TRACE`) and the body's content type al
 
 | Syntax | Default | Context |
 | --- | --- | --- |
-| `fastcgi_bind address [transparent] \| off;` | — | `http`, `server`, `location` |
+| `fastcgi_bind address [transparent] \| off;` | n/a | `http`, `server`, `location` |
 
 [`fastcgi_bind`](https://nginx.org/en/docs/http/ngx_http_fastcgi_module.html#fastcgi_bind) "Makes outgoing connections to a FastCGI server originate from the specified local IP address", the twin of `proxy_bind` from the proxy module. It matters only for a FastCGI back end over TCP on a host with several addresses; over a Unix socket, as here, there is no source address to pin, so it is a directive you will meet far more often for `proxy_pass` than for `fastcgi_pass`. `off` cancels an inherited `fastcgi_bind`, and `transparent` lets the connection use a non-local address such as the client's, which needs elevated privileges.
 

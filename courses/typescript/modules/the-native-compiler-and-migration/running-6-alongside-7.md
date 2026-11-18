@@ -1,7 +1,7 @@
 ---
 id: running-6-alongside-7
 title: "Running 6 alongside 7"
-summary: "The native compiler is a Go binary, and it does not ship the JavaScript compiler API that in-process tools import — so a tool that calls `ts.createProgram` or `ts.transpileModule`, like typescript-eslint's typed linting, cannot run against TypeScript 7. The fix is not to downgrade: you keep `typescript@7` as the compiler you build with and install `typescript@6` under an alias for the tools that need the old API. This lesson probes what each package exposes to Node, sets up the `npm:typescript@6` alias and the `tsc6` command, and explains which half of your toolchain uses which."
+summary: "The native compiler is a Go binary, and it does not ship the JavaScript compiler API that in-process tools import, so a tool that calls `ts.createProgram` or `ts.transpileModule`, like typescript-eslint's typed linting, cannot run against TypeScript 7. The fix is not to downgrade: you keep `typescript@7` as the compiler you build with and install `typescript@6` under an alias for the tools that need the old API. This lesson probes what each package exposes to Node, sets up the `npm:typescript@6` alias and the `tsc6` command, and explains which half of your toolchain uses which."
 minutes: 25
 objectives:
   - "Explain that the native TS7 package exposes no in-process compiler API"
@@ -20,7 +20,7 @@ resources:
     url: https://typescript-eslint.io/getting-started/typed-linting/
     kind: docs
     note: "Why typed linting loads the TypeScript compiler API to build a program. The clearest example of a tool that needs the 6.x API, not the native binary."
-  - title: "microsoft/typescript-go — API status"
+  - title: "microsoft/typescript-go: API status"
     url: https://github.com/microsoft/typescript-go
     kind: reference
     note: "Tracks the native port, including the state of a programmatic API. Check it to see whether a tool you depend on can target the native compiler yet."
@@ -28,7 +28,7 @@ resources:
 
 ## The native compiler builds; it does not expose an API
 
-Two different things wear the name "the TypeScript compiler". One is the **command** `tsc`, which you run to type-check and emit. The other is the **library** — the `typescript` npm package's JavaScript module, the one a tool `import`s to call `ts.createProgram`, walk an AST, or `ts.transpileModule` a string. For ten years those were the same package: `tsc` was a thin wrapper around that library. The native compiler splits them. `tsc` in TypeScript 7 is a Go binary; it does the command's job superbly and fast, but it is not a JavaScript module your code can import and call function-by-function.
+Two different things wear the name "the TypeScript compiler". One is the **command** `tsc`, which you run to type-check and emit. The other is the **library**: the `typescript` npm package's JavaScript module, the one a tool `import`s to call `ts.createProgram`, walk an AST, or `ts.transpileModule` a string. For ten years those were the same package: `tsc` was a thin wrapper around that library. The native compiler splits them. `tsc` in TypeScript 7 is a Go binary; it does the command's job superbly and fast, but it is not a JavaScript module your code can import and call function-by-function.
 
 See the split directly. Import each package from Node and ask what it offers:
 
@@ -43,7 +43,7 @@ $ node probe.mjs
 [typescript6] transpiled: "\"use strict\";\nconst x = 1;"
 ```
 
-Both packages import, and both report a version — but only the 6.x one carries the API. `typescript@7` gives you `version` and not the functions a tool reaches for; `typescript6` (an alias for `typescript@6`) gives you `createProgram`, `transpileModule`, the lot, and the last line proves it works — it transpiled `const x: number = 1` down to `const x = 1;` in-process. A tool built on that API runs against the 6.x package and finds nothing to call in the 7.x one.
+Both packages import, and both report a version, but only the 6.x one carries the API. `typescript@7` gives you `version` and not the functions a tool reaches for; `typescript6` (an alias for `typescript@6`) gives you `createProgram`, `transpileModule`, the lot, and the last line proves it works. It transpiled `const x: number = 1` down to `const x = 1;` in-process. A tool built on that API runs against the 6.x package and finds nothing to call in the 7.x one.
 
 This is why a typed linter is the usual thing that breaks. typescript-eslint builds a *program* with the compiler API so its rules can ask the type-checker real questions ("is this value possibly null?"). Point it at TypeScript 7 and it cannot find the API it needs; it refuses rather than lint half-blind. The module [[linting-and-formatting]] sets this exact situation up and resolves it, and [[the-compiler-api]] is a whole module on writing against the library this lesson is talking about.
 
@@ -77,7 +77,7 @@ $ grep typescript package.json
     "typescript6": "npm:typescript@^6.0.3",
 ```
 
-Now `import("typescript")` resolves to the 7.x package (and `tsc` is the native binary), while `import("typescript6")` resolves to the full 6.x library. A tool that must call the API is pointed at the `typescript6` name — or, more often, you expose the 6.x `tsc` under a second command so build scripts can choose:
+Now `import("typescript")` resolves to the 7.x package (and `tsc` is the native binary), while `import("typescript6")` resolves to the full 6.x library. A tool that must call the API is pointed at the `typescript6` name, or, more often, you expose the 6.x `tsc` under a second command so build scripts can choose:
 
 ```console
 $ tsc --version
@@ -87,7 +87,7 @@ $ tsc6 --version
 Version 6.0.3
 ```
 
-`tsc` is your fast native build. `tsc6` is the compatibility compiler for anything still on the old API. You are not downgrading and you are not forking your config — you are running the right compiler for each job, from one project, until every tool you depend on can target the native one. When it can, you drop the `typescript6` entry and the extra command, and keep only 7.
+`tsc` is your fast native build. `tsc6` is the compatibility compiler for anything still on the old API. You are not downgrading and you are not forking your config. You are running the right compiler for each job, from one project, until every tool you depend on can target the native one. When it can, you drop the `typescript6` entry and the extra command, and keep only 7.
 
 ```quiz
 id: alongside-setup
@@ -103,8 +103,8 @@ explain: "npm aliases let two versions of the same package coexist under differe
 
 ```mistakes
 - **Downgrading the whole project to 6 because one tool needs it.** You lose the native compiler's speed for the sake of a linter. Alias in a second `typescript@6` for that tool and keep building on 7.
-- **Expecting `import('typescript')` to give you `createProgram` on 7.** It will not — the native package exposes `version`, not the API. If your own code calls the library, import the 6.x alias, or wait for the native API.
-- **Assuming every tool needs the old API.** Most do not. A formatter like Prettier or the Biome toolchain does its own parsing and never touches the TypeScript library, so it is unaffected. Only tools that ask the type-checker questions — typed linting, some codegen — need the 6.x build.
+- **Expecting `import('typescript')` to give you `createProgram` on 7.** It will not. The native package exposes `version`, not the API. If your own code calls the library, import the 6.x alias, or wait for the native API.
+- **Assuming every tool needs the old API.** Most do not. A formatter like Prettier or the Biome toolchain does its own parsing and never touches the TypeScript library, so it is unaffected. Only tools that ask the type-checker questions (typed linting, some codegen) need the 6.x build.
 - **Leaving the `typescript6` alias in forever.** It is a bridge for tools that have not caught up. Re-check them each upgrade; drop the alias the moment the tool supports the native compiler, so you are not shipping two TypeScripts for no reason.
 ```
 

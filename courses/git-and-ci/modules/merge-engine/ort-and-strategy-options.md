@@ -31,9 +31,9 @@ resources:
 
 ## The engine behind every merge
 
-When you type `git merge night-rota`, Git does not merge anything itself. It hands the two commits and their merge base to a **strategy**, a self-contained piece of code whose job is to produce a tree. Since Git 2.34 the strategy for merging one branch into another has been **ort** — the name is an acronym for *Ostensibly Recursive's Twin*, because it was written to replace the strategy called `recursive`.
+When you type `git merge night-rota`, Git does not merge anything itself. It hands the two commits and their merge base to a **strategy**, a self-contained piece of code whose job is to produce a tree. Since Git 2.34 the strategy for merging one branch into another has been **ort**. The name is an acronym for *Ostensibly Recursive's Twin*, because it was written to replace the strategy called `recursive`.
 
-You have been using it all along: the line `Merge made by the 'ort' strategy.` in every successful merge says so. What this lesson is about is the second half of the mechanism — the `-X` options, which change how `ort` decides things it would otherwise have to ask you about.
+You have been using it all along: the line `Merge made by the 'ort' strategy.` in every successful merge says so. What this lesson is about is the second half of the mechanism: the `-X` options, which change how `ort` decides things it would otherwise have to ask you about.
 
 Build a repository where one file conflicts and another does not. That combination is what makes the options worth telling apart.
 
@@ -174,11 +174,11 @@ HEAD is now at 6f81e86 Two day bakers on Wednesday
 
 Look at what each merge produced, because this is the point of the whole section.
 
-With `-X ours` the Wednesday line is ours, **Two Day Bakers** — and `oven.md` still has the `Rack oven` line the other branch added. The summary line says `1 file changed`, and the file that changed is `oven.md`. Our side won *the conflict*; it did not win the merge. Every change from the other branch that did not conflict is still there.
+With `-X ours` the Wednesday line is ours, **Two Day Bakers**, and `oven.md` still has the `Rack oven` line the other branch added. The summary line says `1 file changed`, and the file that changed is `oven.md`. Our side won *the conflict*; it did not win the merge. Every change from the other branch that did not conflict is still there.
 
 With `-X theirs` the Wednesday line is theirs, **Night Baker**, and `oven.md` is unchanged from the first merge because the other side's work was already in it. The summary now lists both files.
 
-`--strategy-option=ours` is the long spelling of `-X ours`; the two are the same option. And if you pass both `-X ours` and `-X theirs`, the last one wins — there is no error, so a stray option in a script is silent.
+`--strategy-option=ours` is the long spelling of `-X ours`; the two are the same option. And if you pass both `-X ours` and `-X theirs`, the last one wins: there is no error, so a stray option in a script is silent.
 
 The merge still produces an ordinary merge commit with the usual message, `Merge branch 'night-rota'`. Nothing in the commit records which option you used, so if the choice mattered, the place to say so is the message.
 
@@ -240,17 +240,17 @@ $ git status --short
 
 `-s ort` is what you get anyway, so it conflicts exactly as the plain merge did.
 
-`-s recursive` is accepted, and the summary line says `Merge made by the 'recursive' strategy.` — but that name is now only a label. The old `recursive` implementation was an alternative until Git 2.49 and was redirected to mean `ort` in 2.50, so on any current Git the two names run the same code. A script that still says `-s recursive` is not doing anything different; it is just printing a different word.
+`-s recursive` is accepted, and the summary line says `Merge made by the 'recursive' strategy.`, but that name is now only a label. The old `recursive` implementation was an alternative until Git 2.49 and was redirected to mean `ort` in 2.50, so on any current Git the two names run the same code. A script that still says `-s recursive` is not doing anything different; it is just printing a different word.
 
 `-s resolve` is a genuinely different strategy, and its output shows it: a different algorithm, a different set of messages, and `ERROR: content conflict in rota.md` where `ort` says `CONFLICT (content)`. It handles only two heads and does not detect renames at all. It is worth knowing that it exists, mostly so that its unfamiliar output does not surprise you.
 
-The error for an unknown strategy lists the names Git recognises — `octopus ours recursive resolve subtree`. Note what is missing: `ort` is not in that list, although it is the default and `-s ort` works. The list is of the strategies implemented as separate programs, and the default is built in.
+The error for an unknown strategy lists the names Git recognises: `octopus ours recursive resolve subtree`. Note what is missing: `ort` is not in that list, although it is the default and `-s ort` works. The list is of the strategies implemented as separate programs, and the default is built in.
 
 The last command shows that an option can be accepted without changing the outcome. `-X diff-algorithm=patience` chooses a different diff algorithm for the three-way merge; here both sides rewrote the same line, so no algorithm can avoid the conflict. `ort` already defaults to `diff-algorithm=histogram`, and `-X patience` and `-X histogram` are deprecated spellings of the same thing.
 
 ## Renames
 
-Rename detection is the part of `ort` that catches people out. Git does not record a rename in a commit — it records that one path is gone and another has arrived — so every tool that wants to see a rename has to **guess** it by comparing contents. A merge has to guess too, and it guesses with a similarity threshold of **50%** by default.
+Rename detection is the part of `ort` that catches people out. Git does not record a rename in a commit (it records that one path is gone and another has arrived), so every tool that wants to see a rename has to **guess** it by comparing contents. A merge has to guess too, and it guesses with a similarity threshold of **50%** by default.
 
 Build a repository where one file was renamed untouched and another was renamed and rewritten at the same time.
 
@@ -309,7 +309,7 @@ $ git diff --summary -M20% main~1 main
  rename rack.md => rack-oven.md (100%)
 ```
 
-`git diff --summary` shows what the guess depends on. With the default threshold, `rack.md => rack-oven.md (100%)` is found — the content did not change at all — and the deck oven sheet is reported as a delete and a create, because `deck-oven.md` keeps only a quarter of the old file. Drop the threshold to 20% and the same pair is reported as `rename oven.md => deck-oven.md (26%)`. The rename did not change; only the question did.
+`git diff --summary` shows what the guess depends on. With the default threshold, `rack.md => rack-oven.md (100%)` is found (the content did not change at all) and the deck oven sheet is reported as a delete and a create, because `deck-oven.md` keeps only a quarter of the old file. Drop the threshold to 20% and the same pair is reported as `rename oven.md => deck-oven.md (26%)`. The rename did not change; only the question did.
 
 ## Finding renames, and not finding them
 
@@ -367,7 +367,7 @@ DU rack.md
 $ git merge --abort
 ```
 
-The plain merge finds the rack oven rename, so the night crew line lands in `rack-oven.md` without a word. It does not find the deck oven rename, so it reports `CONFLICT (modify/delete): oven.md deleted in HEAD and modified in night-rota` and leaves the branch's version of `oven.md` in the tree beside the renamed file. `git status --short` spells out the two different outcomes: `DU oven.md` — deleted by us, modified by them — and `M rack-oven.md`.
+The plain merge finds the rack oven rename, so the night crew line lands in `rack-oven.md` without a word. It does not find the deck oven rename, so it reports `CONFLICT (modify/delete): oven.md deleted in HEAD and modified in night-rota` and leaves the branch's version of `oven.md` in the tree beside the renamed file. `git status --short` spells out the two different outcomes: `DU oven.md` (deleted by us, modified by them) and `M rack-oven.md`.
 
 `-X find-renames=20%` lowers the threshold for this one merge. Now both renames are found, the branch's change to the second line is applied to `deck-oven.md`, and the merge completes. The file afterwards has main's rewritten middle and the branch's **Preheat to 240 for the night bake**, which is exactly what a human doing it by hand would have produced.
 
@@ -432,7 +432,7 @@ Shop opens at seven\r$
 Last bake at eight\r$
 ```
 
-The repository starts with CRLF line endings committed as they stand — no `.gitattributes`, so Git stored the carriage returns. `night-rota` adds a line, still CRLF. Then `main` adds `* text=auto` and runs `git add --renormalize .`, which re-stages every file through the new attribute, converting the stored content to LF.
+The repository starts with CRLF line endings committed as they stand: no `.gitattributes`, so Git stored the carriage returns. `night-rota` adds a line, still CRLF. Then `main` adds `* text=auto` and runs `git add --renormalize .`, which re-stages every file through the new attribute, converting the stored content to LF.
 
 `sed -n l` is the quickest way to see the difference without trusting a terminal: it prints each line with a `$` at the end, and any control character as an escape. `main`'s version of the file ends each line at `$`; `night-rota`'s has a `\r` before it.
 
@@ -494,9 +494,9 @@ HEAD is now at 658d27d Normalise the line endings
 $ git status --short
 ```
 
-The plain merge is the disaster you would expect. Every line differs, because every line differs by one byte, so Git cannot merge a single one and the conflict covers the whole file — our three LF lines against their four CRLF lines, with no common ground in between.
+The plain merge is the disaster you would expect. Every line differs, because every line differs by one byte, so Git cannot merge a single one and the conflict covers the whole file: our three LF lines against their four CRLF lines, with no common ground in between.
 
-`-X renormalize` fixes it in one word. It runs each of the three stages — base, ours, theirs — through a virtual check-out and check-in before comparing them, so all three arrive at the merge normalised, and the only real difference left is the line the branch added. The merge succeeds, the committed blob is LF throughout, and the working tree matches.
+`-X renormalize` fixes it in one word. It runs each of the three stages (base, ours, theirs) through a virtual check-out and check-in before comparing them, so all three arrive at the merge normalised, and the only real difference left is the line the branch added. The merge succeeds, the committed blob is LF throughout, and the working tree matches.
 
 `merge.renormalize=true` is the same thing as a setting, which is what you turn on for the duration of such a migration; the demonstration above passes it with `git -c` for a single command. `-X no-renormalize` overrides the setting the other way.
 
@@ -508,7 +508,7 @@ The plain merge is the disaster you would expect. Every line differs, because ev
 id: ort-x-ours
 question: "You merge with git merge -X ours other-branch. What happens to a change on other-branch that does not conflict with anything?"
 options:
-  - text: "It is applied — only the conflicting hunks are decided in our favour"
+  - text: "It is applied: only the conflicting hunks are decided in our favour"
     correct: true
   - "It is discarded, because ours means our tree wins"
   - "It is left in the working tree as an unstaged change"
@@ -520,7 +520,7 @@ explain: "-X ours is a conflict resolution policy, not a tree replacement. The s
 id: ort-recursive
 question: "A script runs git merge -s recursive. On a current Git, what does that do?"
 options:
-  - text: "It runs ort — recursive has been a synonym for it since Git 2.50"
+  - text: "It runs ort: recursive has been a synonym for it since Git 2.50"
     correct: true
   - "It fails, because the recursive strategy was removed"
   - "It runs the old recursive implementation, which is still shipped"

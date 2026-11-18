@@ -29,7 +29,7 @@ resources:
     note: "The null-safe equality operator, and GREATEST and LEAST which propagate a null."
 ---
 
-Almost everything in this lesson exists because of nulls. `CASE` is the general tool for choosing a value, and the rest — `COALESCE`, `NULLIF`, `GREATEST`, `IS DISTINCT FROM` — are short ways of writing the handful of choices people make over and over, nearly all of them about a value that might be missing. These are expressions in the grammar rather than functions in the catalogue, which is why `\df coalesce` finds nothing:
+Almost everything in this lesson exists because of nulls. `CASE` is the general tool for choosing a value, and the rest (`COALESCE`, `NULLIF`, `GREATEST`, `IS DISTINCT FROM`) are short ways of writing the handful of choices people make over and over, nearly all of them about a value that might be missing. These are expressions in the grammar rather than functions in the catalogue, which is why `\df coalesce` finds nothing:
 
 ```console runnable
 $ psql -tAc "select 'greatest is syntax, not a function' where not exists (select 1 from pg_proc where proname in ('greatest','least','coalesce','nullif'))"
@@ -70,7 +70,7 @@ $ psql -c "select v, case v when 1 then 'one' when 2 then 'two' else 'many' end 
 (3 rows)
 ```
 
-The simple form compares with `=`, which means it cannot match a null — `case v when null then …` never fires, because `v = null` is unknown, not true. For a null, use the searched form and `v is null`.
+The simple form compares with `=`, which means it cannot match a null: `case v when null then …` never fires, because `v = null` is unknown, not true. For a null, use the searched form and `v is null`.
 
 With no `ELSE`, a `CASE` that matches nothing gives null rather than failing:
 
@@ -105,7 +105,7 @@ $ psql -tAc "select case when min(v) > 0 then min(1/v) else 0 end from (values (
 ERROR:  division by zero
 ```
 
-`min(1/v)` had to be computed over every row to have a value for the `CASE` to choose, and `1/0` is in there. Guard inside the aggregate — `min(1/nullif(v, 0))` — not outside it. The same applies to a window function. A sub-select in a branch, on the other hand, is not evaluated unless the branch is taken:
+`min(1/v)` had to be computed over every row to have a value for the `CASE` to choose, and `1/0` is in there. Guard inside the aggregate, `min(1/nullif(v, 0))`, not outside it. The same applies to a window function. A sub-select in a branch, on the other hand, is not evaluated unless the branch is taken:
 
 ```console runnable
 $ psql -tAc "select case when false then (select 1/0) else 2 end"
@@ -128,7 +128,7 @@ $ psql -tAc "select nullif(5, 5), nullif(5, 4), nullif('', 'x'), nullif('a', 'A'
 |5||a
 ```
 
-The first and third columns are null — the third because `nullif('', 'x')` compares an empty string with `'x'`, which are not equal, so it returns the first argument, which is the empty string, printed as nothing in this format. (The unaligned output cannot tell an empty string from a null; `\pset null` or an `is null` test can.)
+The first and third columns are null, the third because `nullif('', 'x')` compares an empty string with `'x'`, which are not equal, so it returns the first argument, which is the empty string, printed as nothing in this format. (The unaligned output cannot tell an empty string from a null; `\pset null` or an `is null` test can.)
 
 The use for `NULLIF` that comes up constantly is making a division safe:
 
@@ -155,7 +155,7 @@ LINE 1: select coalesce(1, date '2026-03-07')
 
 ## GREATEST and LEAST
 
-These pick the largest and smallest of their arguments — across a row, not down a column:
+These pick the largest and smallest of their arguments, across a row, not down a column:
 
 ```console runnable
 $ psql -c "create table readings (station text, am int, pm int); insert into readings values ('north', 12, 19), ('south', 22, 17); select station, greatest(am, pm) as warmest_hour, (select max(am) from readings) as warmest_morning from readings order by station"
@@ -184,7 +184,7 @@ $ psql -tAc "select greatest(3, 7, null, 5), least(3, 7, null, 5), greatest(null
 7|3||
 ```
 
-Three and seven and five, with a null among them, give seven. Only when every argument is null is the answer null. The SQL standard says the opposite — a null anywhere makes the result null — and so do the other two engines, which this lesson shows at the end. A query moved either way across that line changes its answers silently, with no error to notice. If you want the standard behaviour here, say so: `case when num_nulls(a, b, c) > 0 then null else greatest(a, b, c) end`.
+Three and seven and five, with a null among them, give seven. Only when every argument is null is the answer null. The SQL standard says the opposite: a null anywhere makes the result null, and so do the other two engines, which this lesson shows at the end. A query moved either way across that line changes its answers silently, with no error to notice. If you want the standard behaviour here, say so: `case when num_nulls(a, b, c) > 0 then null else greatest(a, b, c) end`.
 
 ## Counting the nulls in a row
 
@@ -200,7 +200,7 @@ $ psql -tAc "select num_nulls(VARIADIC array[1, null, 3]::int[])"
 1
 ```
 
-That is a completeness check in one expression — `num_nonnulls(name, email, phone) >= 2` as a check constraint says "at least two ways to reach this person" without three columns of `OR`.
+That is a completeness check in one expression: `num_nonnulls(name, email, phone) >= 2` as a check constraint says "at least two ways to reach this person" without three columns of `OR`.
 
 ## BETWEEN
 
@@ -218,7 +218,7 @@ $ psql -tAc "select 5 between symmetric 10 and 1"
 t
 ```
 
-The inclusive upper end is the thing to watch with timestamps. `at between '2026-03-01' and '2026-03-31'` misses everything on the 31st after midnight, because a bare date is midnight. The half-open form — `at >= '2026-03-01' and at < '2026-04-01'` — is the one to write, and it is also the one an index can use without thinking about it.
+The inclusive upper end is the thing to watch with timestamps. `at between '2026-03-01' and '2026-03-31'` misses everything on the 31st after midnight, because a bare date is midnight. The half-open form (`at >= '2026-03-01' and at < '2026-04-01'`) is the one to write, and it is also the one an index can use without thinking about it.
 
 A null bound makes the whole thing unknown, as the expansion implies:
 
@@ -227,7 +227,7 @@ $ psql -tAc "select 5 between 1 and null, 5 between null and 10, 5 not between 1
 ||
 ```
 
-All three are null, including the `NOT` one — negating unknown gives unknown.
+All three are null, including the `NOT` one: negating unknown gives unknown.
 
 ## IS DISTINCT FROM
 
@@ -251,7 +251,7 @@ $ psql -c "select a::text, b::text, (a = b)::text as eq, (a is distinct from b):
 (4 rows)
 ```
 
-The `eq` column is blank — unknown — on both rows that have a null. The `distinct_` column has an answer for every row, which is what makes it usable in a `WHERE` clause. The difference shows up as missing rows:
+The `eq` column is blank (unknown) on both rows that have a null. The `distinct_` column has an answer for every row, which is what makes it usable in a `WHERE` clause. The difference shows up as missing rows:
 
 ```console runnable
 $ psql -tAc "select count(*) from (values (1),(null),(3)) as t(v) where v <> 1"
@@ -272,7 +272,7 @@ $ psql -tAc "select null::boolean is true, null::boolean is false, null::boolean
 f|f|t|t
 ```
 
-`x IS TRUE` is false for a null, where `x` alone would be unknown — a useful way to make a condition definite.
+`x IS TRUE` is false for a null, where `x` alone would be unknown, a useful way to make a condition definite.
 
 ## IS NULL on a row
 
@@ -306,14 +306,14 @@ $ psql -tAc "select 1 in (1, null) as present, 2 in (1, null) as absent, 2 not i
 t||
 ```
 
-`2 in (1, null)` is unknown rather than false: 2 is not 1, and whether 2 is the null is unanswerable, so the `OR` of false and unknown is unknown. `NOT IN` inherits it, and this is the bug that eats whole result sets — `where id not in (select parent_id from t)` returns *no rows* the moment one `parent_id` is null, because every row's test is unknown. The same holds for the operator forms:
+`2 in (1, null)` is unknown rather than false: 2 is not 1, and whether 2 is the null is unanswerable, so the `OR` of false and unknown is unknown. `NOT IN` inherits it, and this is the bug that eats whole result sets. The query `where id not in (select parent_id from t)` returns *no rows* the moment one `parent_id` is null, because every row's test is unknown. The same holds for the operator forms:
 
 ```console runnable
 $ psql -tAc "select 2 = any (array[1, null]) as any_, 2 <> all (array[1, null]) as all_"
 |
 ```
 
-`NOT EXISTS` has no such problem, because it asks about rows rather than about values, and that is the reason to prefer it — [[subqueries-ctes-and-sets]] goes into the rewrite.
+`NOT EXISTS` has no such problem, because it asks about rows rather than about values, and that is the reason to prefer it. [[subqueries-ctes-and-sets]] goes into the rewrite.
 
 ## Counting a condition
 
@@ -342,7 +342,7 @@ t|f|t|t
 
 ## The other two engines
 
-SQLite has `ifnull` for the two-argument `coalesce`, `iif` for a three-argument `CASE`, and scalar `max` and `min` which are the `GREATEST` and `LEAST` of this lesson under confusing names — the same words are also its aggregates, told apart by the number of arguments:
+SQLite has `ifnull` for the two-argument `coalesce`, `iif` for a three-argument `CASE`, and scalar `max` and `min` which are the `GREATEST` and `LEAST` of this lesson under confusing names. The same words are also its aggregates, told apart by the number of arguments:
 
 ```console runnable
 $ sqlite3 ":memory:" "select coalesce(null, 3), ifnull(null, 3), nullif(5,5) is null, iif(1 < 2, 'yes', 'no'), max(3, 7, 5), min(3, 7, 5);"
@@ -393,16 +393,16 @@ options:
   - text: "CASE never short-circuits; every branch is always evaluated"
   - text: "min() of a negative result is undefined, so PostgreSQL evaluates both branches to compare them"
   - text: "The planner constant-folded the ELSE branch because 0 is a constant"
-explain: "CASE does skip branches it does not take — for ordinary expressions and for sub-selects. Aggregates and window functions are different: they belong to an earlier stage of query execution and have to have a value before the CASE can test anything. Guard inside the aggregate: min(1/nullif(v, 0))."
+explain: "CASE does skip branches it does not take, for ordinary expressions and for sub-selects. Aggregates and window functions are different: they belong to an earlier stage of query execution and have to have a value before the CASE can test anything. Guard inside the aggregate: min(1/nullif(v, 0))."
 ```
 
 ```quiz
 id: cond-greatest-null
 question: "greatest(3, null, 5) returns 7 in one of these engines and null in the others. What does PostgreSQL return, and why does it matter?"
 options:
-  - text: "5 — PostgreSQL ignores null arguments, while the standard, MySQL and SQLite return null, so a ported query changes answers silently"
+  - text: "5: PostgreSQL ignores null arguments, while the standard, MySQL and SQLite return null, so a ported query changes answers silently"
     correct: true
-  - text: "null — PostgreSQL follows the standard here, and the other engines are the non-conforming ones"
+  - text: "null: PostgreSQL follows the standard here, and the other engines are the non-conforming ones"
   - text: "5 in both directions; all three engines ignore nulls in GREATEST"
   - text: "An error, because the arguments have no common type once a null is present"
 explain: "greatest(3, null, 5) is 5 in PostgreSQL: nulls are skipped, and the result is null only when every argument is null. MySQL and SQLite's scalar max propagate the null, as the standard says. Nothing warns you when a query crosses that line. Writing case when num_nulls(a,b) > 0 then null else greatest(a,b) end makes the intent explicit."
@@ -458,7 +458,7 @@ explain: "BETWEEN includes both ends, but the upper end is the instant 2026-03-3
 
 ```mistakes
 - **Reaching for `greatest` when you meant `max`.** `greatest` goes across the columns of one row; `max` goes down the rows of one column. The names give no hint, and both compile.
-- **Carrying `greatest` across engines.** PostgreSQL ignores nulls; the standard, MySQL and SQLite return null. There is no error either way — just different numbers.
+- **Carrying `greatest` across engines.** PostgreSQL ignores nulls; the standard, MySQL and SQLite return null. There is no error either way, just different numbers.
 - **Writing `<>` where a null is possible.** The row with the null is dropped, because unknown is not true. `IS DISTINCT FROM` gives an answer for every row, and is what change detection needs.
 - **`NOT IN` over a subquery that can produce a null.** The whole result set disappears. Use `NOT EXISTS`, or add `WHERE col IS NOT NULL` to the subquery and mean it.
 - **`BETWEEN` two dates on a timestamp column.** The upper bound is midnight, so the last day is almost entirely missing. Use `>= lower AND < upper`.
@@ -523,7 +523,7 @@ goal: |
   In `/home/learner/lab/functions-and-operators/choose`, use the conditional expressions.
 
   1. Write `coalesce.txt`: one line, `a|b`, holding `coalesce(null, null, 3, 1/0)` and
-     `coalesce(10 / nullif(0, 0), -1)` — both of which run without an error.
+     `coalesce(10 / nullif(0, 0), -1)`, both of which run without an error.
   2. Write `greatest.txt`: one line, `a|b|c|d`, holding `greatest(3, 7, null, 5)`,
      `least(3, 7, null, 5)`, the number of nulls in `(1, null, 3, null)` and the number of
      non-nulls in the same four values.

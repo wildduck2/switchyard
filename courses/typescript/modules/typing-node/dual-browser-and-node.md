@@ -1,7 +1,7 @@
 ---
 id: dual-browser-and-node
 title: "Code that runs in both"
-summary: "A lot of TypeScript has to run in two places — the browser and Node — and the two differ: the browser has `window` and `document`, Node has `process`, and the type for each comes from a different place (the DOM library for `window`, `@types/node` for `process`). This lesson writes a runtime check that works in both, shows that `window`-and-`process` code type-checks only when both the DOM lib and the Node types are in scope, and uses web-standard globals like `fetch` and `TextDecoder` that now exist in both runtimes so a single typed function runs everywhere."
+summary: "A lot of TypeScript has to run in two places (the browser and Node) and the two differ: the browser has `window` and `document`, Node has `process`, and the type for each comes from a different place (the DOM library for `window`, `@types/node` for `process`). This lesson writes a runtime check that works in both, shows that `window`-and-`process` code type-checks only when both the DOM lib and the Node types are in scope, and uses web-standard globals like `fetch` and `TextDecoder` that now exist in both runtimes so a single typed function runs everywhere."
 minutes: 25
 objectives:
   - "Detect the current runtime by feature-checking globals"
@@ -29,7 +29,7 @@ resources:
 
 ## Two runtimes, different globals
 
-The same TypeScript file might be bundled into a web page and also run under Node — a validation function, a date formatter, a shared data model. The two runtimes do not offer the same globals. The browser has `window` and `document`; Node has `process` and `Buffer`. Code that wants to work in both asks, at runtime, where it is:
+The same TypeScript file might be bundled into a web page and also run under Node: a validation function, a date formatter, a shared data model. The two runtimes do not offer the same globals. The browser has `window` and `document`; Node has `process` and `Buffer`. Code that wants to work in both asks, at runtime, where it is:
 
 ```console runnable
 $ mkdir -p ~/lab/typing-node/dual
@@ -56,11 +56,11 @@ runtime: node
 has fetch: function
 ```
 
-Run under Node, there is no `window`, but `process.versions.node` is set, so the function returns `"node"`. The checks are deliberately `typeof x !== "undefined"` rather than just `if (window)` — reading an undeclared global throws a `ReferenceError`, but `typeof` on a missing name is safe and returns `"undefined"`. The second line shows `fetch` is a `function` here: it is now a global in Node too, not just the browser.
+Run under Node, there is no `window`, but `process.versions.node` is set, so the function returns `"node"`. The checks are deliberately `typeof x !== "undefined"` rather than just `if (window)`. Reading an undeclared global throws a `ReferenceError`, but `typeof` on a missing name is safe and returns `"undefined"`. The second line shows `fetch` is a `function` here: it is now a global in Node too, not just the browser.
 
 ## Each global's type has a home
 
-Here is the part that trips people up. That function references `window` *and* `process` in the same file. For it to type-check, the compiler needs the types for both — and they live in different places. `window` and `document` come from the built-in **DOM library**, which the default `lib` setting includes. `process` comes from **`@types/node`**, and only when `node` is in the `types` list, exactly as the Node types lesson showed. Leave the Node types out and the compiler cannot find `process`:
+Here is the part that trips people up. That function references `window` *and* `process` in the same file. For it to type-check, the compiler needs the types for both, and they live in different places. `window` and `document` come from the built-in **DOM library**, which the default `lib` setting includes. `process` comes from **`@types/node`**, and only when `node` is in the `types` list, exactly as the Node types lesson showed. Leave the Node types out and the compiler cannot find `process`:
 
 ```console runnable
 $ tsc --noEmit where.ts
@@ -68,7 +68,7 @@ where.ts(3,14): error TS2591: Cannot find name 'process'. Do you need to install
 where.ts(3,41): error TS2591: Cannot find name 'process'. Do you need to install type definitions for node? Try `npm i --save-dev @types/node` and then add 'node' to the types field in your tsconfig.
 ```
 
-`window` and `document` raised no error — the DOM lib is in scope by default — but `process` is `TS2591`, twice, because nothing pulled in the Node types. Add them and it compiles:
+`window` and `document` raised no error (the DOM lib is in scope by default) but `process` is `TS2591`, twice, because nothing pulled in the Node types. Add them and it compiles:
 
 ```console runnable
 $ tsc --noEmit --types node where.ts && echo "type-checks"
@@ -91,7 +91,7 @@ explain: "Browser globals like `window` and `document` are declared in the DOM l
 
 ## Prefer the globals both runtimes share
 
-Rather than branch on the runtime everywhere, lean on the globals that are now standard in both. `fetch` is one. `TextDecoder` — which turns bytes into text — is another, and unlike Node's `Buffer` it exists in the browser too, so a function built on it runs in either place unchanged:
+Rather than branch on the runtime everywhere, lean on the globals that are now standard in both. `fetch` is one. `TextDecoder`, which turns bytes into text, is another, and unlike Node's `Buffer` it exists in the browser too, so a function built on it runs in either place unchanged:
 
 ```console runnable
 $ cat > decode.ts <<'EOF'
@@ -106,7 +106,7 @@ decoded: TS
 has TextDecoder: function
 ```
 
-The bytes `84` and `83` decode to `TS`, and `TextDecoder` is a `function` under Node — the same code would decode the same bytes in a browser. `TextDecoder`, `TextEncoder`, `fetch`, `URL`, `structuredClone` and `AbortController` are all web-standard globals that modern Node provides, and they are typed by the DOM lib, so one typed function covers both runtimes. Reach for a runtime check only for the genuinely platform-specific parts, like reading a file (`process`/`fs` in Node) or touching the page (`document` in the browser).
+The bytes `84` and `83` decode to `TS`, and `TextDecoder` is a `function` under Node. The same code would decode the same bytes in a browser. `TextDecoder`, `TextEncoder`, `fetch`, `URL`, `structuredClone` and `AbortController` are all web-standard globals that modern Node provides, and they are typed by the DOM lib, so one typed function covers both runtimes. Reach for a runtime check only for the genuinely platform-specific parts, like reading a file (`process`/`fs` in Node) or touching the page (`document` in the browser).
 
 ```quiz
 id: dbn-shared-globals

@@ -448,7 +448,7 @@ explain: With the code at `src/main.rs`, the default place, no `[[bin]]` section
 id: what-cargo-new-writes
 question: "`cargo new hello_cargo` in an empty folder. What is in the package afterwards?"
 options:
-  - text: "`Cargo.toml`, `src/main.rs` with a hello world in it, a `.gitignore` holding `/target`, and a new Git repository — and no Git files at all if the folder is already inside one"
+  - text: "`Cargo.toml`, `src/main.rs` with a hello world in it, a `.gitignore` holding `/target`, and a new Git repository, and no Git files at all if the folder is already inside one"
     correct: true
   - text: "`Cargo.toml` and an empty `src/`, for you to add a file to"
     why: "Cargo writes `src/main.rs` so the package builds immediately."
@@ -463,7 +463,7 @@ explain: "`/target` is ignored because everything in it can be built again and i
 id: cargo-lock-version-4
 question: "A fresh `Cargo.lock` starts with `version = 4`. What is that the version of?"
 options:
-  - text: "The lock file's own format — nothing in the project is at version 4"
+  - text: "The lock file's own format: nothing in the project is at version 4"
     correct: true
   - text: "The package, which Cargo bumps on every build"
     why: "The package's version is in `Cargo.toml`, and the lock repeats it under `[[package]]`."
@@ -493,7 +493,7 @@ explain: "It is worth reading once. Everything Cargo does for you is in that lin
 id: editions-in-the-manifest
 question: "`edition = \"2024\"` is in a new package's manifest. What does that line mean for building it?"
 options:
-  - text: "The package says which edition its code is written in, and every compiler still builds every edition — which is how Rust changes a little syntax every few years without breaking old code"
+  - text: "The package says which edition its code is written in, and every compiler still builds every edition, which is how Rust changes a little syntax every few years without breaking old code"
     correct: true
   - text: "The package needs a compiler released in 2024 or later"
     why: "An edition is not a minimum version; the `rust-version` key is the field for that."

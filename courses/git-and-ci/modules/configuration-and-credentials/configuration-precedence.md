@@ -1,7 +1,7 @@
 ---
 id: configuration-precedence
 title: "Configuration scopes and conditional includes"
-summary: "Git has no single configuration file. Every setting arrives from one of five places — the system file, your home file, the repository, one worktree, or the command line — and the last one to speak wins. This lesson reads settings back with their origin and scope attached, overrides them one command at a time, pulls one file into another with include and includeIf, and gives a single worktree a setting of its own."
+summary: "Git has no single configuration file. Every setting arrives from one of five places (the system file, your home file, the repository, one worktree, or the command line) and the last one to speak wins. This lesson reads settings back with their origin and scope attached, overrides them one command at a time, pulls one file into another with include and includeIf, and gives a single worktree a setting of its own."
 minutes: 75
 objectives:
   - "Read every setting with the file and scope it came from using git config list --show-origin --show-scope"
@@ -36,7 +36,7 @@ resources:
 
 ## No single file
 
-There is no `gitconfig`. There are up to five places a setting can come from, and Git reads all of them in a fixed order, letting each one overwrite what the one before it said. Most of the time this is invisible and convenient. When it is not — when a commit goes out under the wrong address, or a setting you are sure you changed has no effect — the only way out is to ask Git where it is reading from.
+There is no `gitconfig`. There are up to five places a setting can come from, and Git reads all of them in a fixed order, letting each one overwrite what the one before it said. Most of the time this is invisible and convenient. When it is not (when a commit goes out under the wrong address, or a setting you are sure you changed has no effect), the only way out is to ask Git where it is reading from.
 
 ```console runnable
 $ pwd
@@ -140,7 +140,7 @@ global	core.pager=cat
 
 `--system` writes `/etc/gitconfig`, which belongs to root, so writing it needs `sudo`. Reading it does not. This is where a machine-wide default such as `init.defaultBranch` belongs when every account on the machine should get it.
 
-It is also the scope most likely to surprise you on a machine you did not set up, because nothing in your home directory mentions it. `git config list --show-scope` is the command that shows it, and dropping the `local` lines — which are the bulk of any repository's output — leaves exactly the settings that came from outside.
+It is also the scope most likely to surprise you on a machine you did not set up, because nothing in your home directory mentions it. `git config list --show-scope` is the command that shows it, and dropping the `local` lines (which are the bulk of any repository's output) leaves exactly the settings that came from outside.
 
 ## One command, one override
 
@@ -190,7 +190,7 @@ $ git config get --default 30 --type=int gc.auto
 30
 ```
 
-`--type=bool` normalises `yes`, `on`, `1` and an empty value to `true` or `false`, so a script never has to guess which spelling is in the file. `--type=int` understands the `k`, `m` and `g` suffixes — and fails loudly on a value that is not a number, which is the point: the same complaint would come out of whatever command next tried to use it.
+`--type=bool` normalises `yes`, `on`, `1` and an empty value to `true` or `false`, so a script never has to guess which spelling is in the file. `--type=int` understands the `k`, `m` and `g` suffixes, and fails loudly on a value that is not a number, which is the point: the same complaint would come out of whatever command next tried to use it.
 
 `--type=expiry-date` turns both an absolute date and a relative one such as `3.weeks.ago` into seconds since the epoch. The absolute one gives the same number every time. The relative one is three weeks before the moment you ask, so it moves whenever you run it.
 
@@ -239,7 +239,7 @@ $ git config unset --global "http.https://example.com.sslVerify"
 
 `--regexp` treats the name as a pattern instead of a key, `--show-names` puts the name back in front of each value, `--all` returns every match rather than the last, and `--value` keeps only the settings whose value matches. `list --name-only` answers "what is set here" without printing the values, which is the form to reach for when the values are long or private.
 
-`--url` is the odd one. Several of Git's settings can be written per-URL — `http.<url>.sslVerify` is the usual example — and `--url` asks which value applies to a given address. The first attempt finds nothing because nothing is set; after one per-URL setting is written, the same question answers `false`. The match is on the longest prefix, so a value under `https://example.com` applies to every path beneath it.
+`--url` is the odd one. Several of Git's settings can be written per-URL (`http.<url>.sslVerify` is the usual example) and `--url` asks which value applies to a given address. The first attempt finds nothing because nothing is set; after one per-URL setting is written, the same question answers `false`. The match is on the longest prefix, so a value under `https://example.com` applies to every path beneath it.
 
 ## Pulling in another file
 
@@ -278,7 +278,7 @@ $ git config unset --global include.path
 
 `include.path` makes Git read another file at that point, as if its contents had been pasted in. The included file lands in the scope of the file that pulled it in: these settings are reported as `global` even though they live in a directory under `lab`.
 
-`git config list --global` does not expand it. Naming a file — and `--global` names one — turns include processing off, so what you see is the file itself. `--includes` turns it back on, and the included settings appear after the `include.path` line that brought them in, which is also where they take effect in the precedence order.
+`git config list --global` does not expand it. Naming a file (and `--global` names one) turns include processing off, so what you see is the file itself. `--includes` turns it back on, and the included settings appear after the `include.path` line that brought them in, which is also where they take effect in the precedence order.
 
 ## Conditional includes
 
@@ -322,7 +322,7 @@ local	file:.git/config	day@yard.example
 
 `includeIf` is `include` with a condition on the section name. `gitdir:` matches the location of the repository Git is working in: a pattern ending in `/` matches everything beneath it, `~` is expanded, and `gitdir/i:` is the same test without case sensitivity.
 
-The two repositories show both halves of the result. In `work`, nothing changes: the condition does not match, and in any case the local file already answers for `user.email`. In `clients/acme/site`, the condition matches and the local file is silent, so the included address is the one Git reports — with the included file named as its origin, in the `global` scope.
+The two repositories show both halves of the result. In `work`, nothing changes: the condition does not match, and in any case the local file already answers for `user.email`. In `clients/acme/site`, the condition matches and the local file is silent, so the included address is the one Git reports, with the included file named as its origin, in the `global` scope.
 
 That second detail is the one that catches people. A conditional include lives in a global file, so everything it brings in is global, and a repository with a local `user.email` keeps the local one no matter what the include says. If a per-client identity is not taking effect, the first thing to check is whether the repository is answering for itself.
 
@@ -351,7 +351,7 @@ $ git config unset --global "includeIf.hasconfig:remote.*.url:https://acme.examp
 
 `hasconfig:remote.*.url:` asks a different kind of question: not where this repository sits, but where it points. The include takes effect when any remote's URL matches the pattern, which is the condition to use when work is organised by server rather than by directory.
 
-The sequence shows it switching on and off. With no remote, nothing. With a remote at `acme.example`, the file is pulled in. Change that remote's URL to somewhere else, and it stops matching again — the condition is evaluated on every read, against the configuration as it stands at that moment.
+The sequence shows it switching on and off. With no remote, nothing. With a remote at `acme.example`, the file is pulled in. Change that remote's URL to somewhere else, and it stops matching again: the condition is evaluated on every read, against the configuration as it stands at that moment.
 
 One warning from the manual worth repeating: this condition makes Git read remotes while it is still working out its configuration, so it is deliberately limited. It only looks at `remote.*.url`, and it does not see URLs that are themselves set by an included file.
 
@@ -388,7 +388,7 @@ local	day@yard.example
 
 Worktrees of one repository share `.git/config`, so by default they share every local setting. `extensions.worktreeConfig` turns on a sixth file, `config.worktree`, kept beside each worktree's administrative files, and `git config set --worktree` writes it.
 
-Inside the release worktree, `user.email` now has three answers and the worktree one wins. In the main worktree it has two, and the local one wins — `config.worktree` belongs to one worktree only, and nothing outside it reads the file.
+Inside the release worktree, `user.email` now has three answers and the worktree one wins. In the main worktree it has two, and the local one wins: `config.worktree` belongs to one worktree only, and nothing outside it reads the file.
 
 The extension itself is a local setting, and it changes how the whole repository is read, so turn it on deliberately. [[advanced-git]] covers the worktrees themselves; this is only where their settings live.
 
@@ -454,7 +454,7 @@ $ cat ~/.gitconfig
 
 The machine-wide setting is gone, the worktree is gone with its configuration file, and what remains outside the repository is one global identity and one conditional include. The local file has been written to and read from throughout, and the repository's own identity is exactly what the fixture set.
 
-Two habits are worth taking from this. When a setting does not behave, ask `git config get --show-origin --show-scope` before changing anything — the answer is usually a file you had forgotten writes that key. And when an override is for one command, make it one command: `git -c` leaves nothing behind to forget. [[getting-started]] set an identity once and moved on; this is how that identity is found again.
+Two habits are worth taking from this. When a setting does not behave, ask `git config get --show-origin --show-scope` before changing anything: the answer is usually a file you had forgotten writes that key. And when an override is for one command, make it one command: `git -c` leaves nothing behind to forget. [[getting-started]] set an identity once and moved on; this is how that identity is found again.
 
 ```quiz
 id: config-precedence-order
@@ -524,9 +524,9 @@ goal: |
 
   Then, from inside `work`, write two files beside it:
 
-  `../known.txt` — every value of `user.email` Git can see from there, one per line, in the order Git reads them.
+  `../known.txt`: every value of `user.email` Git can see from there, one per line, in the order Git reads them.
 
-  `../winner.txt` — the single value a new commit made there would use.
+  `../winner.txt`: the single value a new commit made there would use.
 hints:
   - '`git config set --global` writes `~/.gitconfig`, creating it if it is not there.'
   - 'One flag turns `git config get` from the winning value into every value.'
@@ -607,7 +607,7 @@ solution: |
 id: config-worktree-only-setting
 title: A setting for one worktree only
 goal: |
-  In the lab's `work`, add a second worktree at `../wt-release` on a new branch called `release/autumn`. Give that worktree — and only that worktree — the address `autumn@yard.example`, turning on whatever the repository needs first.
+  In the lab's `work`, add a second worktree at `../wt-release` on a new branch called `release/autumn`. Give that worktree (and only that worktree) the address `autumn@yard.example`, turning on whatever the repository needs first.
 
   The main worktree must still report `day@yard.example`, and the address must be written in the worktree's own configuration file rather than in `.git/config`.
 hints:

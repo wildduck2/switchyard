@@ -105,7 +105,7 @@ $ ls .git/refs/heads
 main
 ```
 
-`.git/refs/heads/main` contains one line: the hash of the commit at the tip of `main`. That is the whole branch. `git rev-parse main` prints the same thing by resolving the name properly, which is what you should use in a script — the file is an implementation detail, and the next section shows Git moving it somewhere else.
+`.git/refs/heads/main` contains one line: the hash of the commit at the tip of `main`. That is the whole branch. `git rev-parse main` prints the same thing by resolving the name properly, which is what you should use in a script: the file is an implementation detail, and the next section shows Git moving it somewhere else.
 
 `.git/HEAD` is the other half, and it does not contain a hash. It contains `ref: refs/heads/main`, a pointer to a pointer, which Git calls a **symbolic ref**. That one line is the answer to *which branch is checked out*, and three commands read it: `git symbolic-ref HEAD` prints the full ref, `git branch --show-current` prints the short name, and `git rev-parse --abbrev-ref HEAD` prints the short name too. Prefer `--show-current` when you want the branch and `rev-parse` when you want the hash.
 
@@ -147,7 +147,7 @@ oven-timer
 
 `git branch oven-timer` creates a branch at the current commit and leaves you where you are. The listing marks the current branch with `*`, both names resolve to the same hash, and `.git/HEAD` still says `main`. That is worth dwelling on: creating a branch is not starting work on it.
 
-A second argument is the **start point** — any revision. `git branch delivery-notes HEAD~2` puts a branch at the first commit, which is how you start work from a point in the past, and `git log -1 delivery-notes` confirms where it landed. Anything that names a commit works here: a hash, a tag, another branch, `HEAD~2`.
+A second argument is the **start point**: any revision. `git branch delivery-notes HEAD~2` puts a branch at the first commit, which is how you start work from a point in the past, and `git log -1 delivery-notes` confirms where it landed. Anything that names a commit works here: a hash, a tag, another branch, `HEAD~2`.
 
 Three files in `.git/refs/heads` now, one per branch. Nothing was copied; the three names share the same objects.
 
@@ -198,11 +198,11 @@ $ git log --oneline --graph --all
 
 `git switch oven-timer` rewrites `.git/HEAD` to point at the new branch and updates the working tree to match that branch's commit. Then a commit on `oven-timer` moves `oven-timer` alone: `git rev-parse main oven-timer` prints two different hashes, and `main` is still exactly where it was.
 
-`git switch -` goes back to the branch you were on before, the same convention as `cd -`. Back on `main`, `ls` shows that `timer.md` is gone — not deleted, just not part of this commit. The file exists in the repository, on the other branch, and it comes back when you switch.
+`git switch -` goes back to the branch you were on before, the same convention as `cd -`. Back on `main`, `ls` shows that `timer.md` is gone: not deleted, just not part of this commit. The file exists in the repository, on the other branch, and it comes back when you switch.
 
 `git log --graph --all` draws every branch in one picture. The graph is a straight line here because `oven-timer` is simply ahead of `main`; the moment two branches both have commits, the line forks, and the merging lessons that follow are about exactly that shape.
 
-Two spellings do the same job, and both appear in every codebase: `git switch -c <name>` creates a branch and switches to it, and `git checkout -b <name>` is the older form. `git switch` and `git restore` were introduced to split what `git checkout` did — moving between branches, and restoring files — into two commands with two names. New work should use `switch`; older scripts and older colleagues will use `checkout`, and the two are the same operation.
+Two spellings do the same job, and both appear in every codebase: `git switch -c <name>` creates a branch and switches to it, and `git checkout -b <name>` is the older form. `git switch` and `git restore` were introduced to split what `git checkout` did (moving between branches, and restoring files) into two commands with two names. New work should use `switch`; older scripts and older colleagues will use `checkout`, and the two are the same operation.
 
 ## When Git refuses to switch
 
@@ -249,7 +249,7 @@ $ git switch main
 Switched to branch 'main'
 ```
 
-The first refusal is **local changes**. `oven.md` differs between the two branches, and there is an uncommitted edit to it, so checking out the other version would throw the edit away. Git prints the files at fault and stops with `Aborting`, and `git status --short` shows the change is still there. `git restore oven.md` throws the edit away deliberately, and then the switch succeeds — commit it or stash it instead when you want to keep it.
+The first refusal is **local changes**. `oven.md` differs between the two branches, and there is an uncommitted edit to it, so checking out the other version would throw the edit away. Git prints the files at fault and stops with `Aborting`, and `git status --short` shows the change is still there. `git restore oven.md` throws the edit away deliberately, and then the switch succeeds. Commit it or stash it instead when you want to keep it.
 
 The second refusal is **untracked files**. `timer.md` is untracked on `main` and tracked on `oven-timer`, so the switch would have to write over a file Git has no record of, and losing it would be unrecoverable. The message says *move or remove them*, which is exactly the choice: `rm` the draft, or rename it out of the way first.
 
@@ -318,11 +318,11 @@ hint: See 'git help check-ref-format'
 hint: Disable this message with "git config set advice.refSyntax false"
 ```
 
-`git branch -m` renames. With **one** argument it renames the branch you are on — `price-sheet` to `prices` without naming the old one. With **two** it renames another branch, old name first. The current branch follows the rename: `HEAD` is updated to the new name, which is why `--show-current` keeps working.
+`git branch -m` renames. With **one** argument it renames the branch you are on: `price-sheet` to `prices` without naming the old one. With **two** it renames another branch, old name first. The current branch follows the rename: `HEAD` is updated to the new name, which is why `--show-current` keeps working.
 
-Renaming onto a name that exists is refused: `fatal: a branch named 'delivery-notes' already exists`. `-M` is the forcing form, and it does what forcing means — the branch already there is overwritten and its hash is gone from the listing. Reach for it only when you know what you are discarding.
+Renaming onto a name that exists is refused: `fatal: a branch named 'delivery-notes' already exists`. `-M` is the forcing form, and it does what forcing means. The branch already there is overwritten and its hash is gone from the listing. Reach for it only when you know what you are discarding.
 
-A slash in a branch name is not special to Git, but it is special to the filesystem: `kitchen/oven` becomes a directory `kitchen` with a file `oven` in it. The consequence is the error after it. Once `refs/heads/kitchen/oven` exists, `refs/heads/kitchen` cannot — a path cannot be a file and a directory at once — and Git says so in those terms. Pick one level of naming and keep to it: either `kitchen` or `kitchen/oven`, never both.
+A slash in a branch name is not special to Git, but it is special to the filesystem: `kitchen/oven` becomes a directory `kitchen` with a file `oven` in it. The consequence is the error after it. Once `refs/heads/kitchen/oven` exists, `refs/heads/kitchen` cannot (a path cannot be a file and a directory at once), and Git says so in those terms. Pick one level of naming and keep to it: either `kitchen` or `kitchen/oven`, never both.
 
 The rest of the naming rules live in `git check-ref-format`, and `--branch` is the form that checks a branch name: it prints the name back when it is valid and fails when it is not. A space is not allowed, which is why `git branch 'oven timer'` is rejected with the same message plus a hint pointing at that command. Use hyphens.
 
@@ -363,7 +363,7 @@ $ git branch --all
 
 `git branch` on its own prints names. `-v` adds the tip hash and its subject line, which is the fastest way to see what a branch actually is, and `--list` takes a pattern so a long list can be narrowed to the branches you mean.
 
-`--sort` reorders the listing by any field, and `-committerdate` — the leading minus means descending — puts the most recently worked-on branch first. That is a better default than alphabetical when you have more branches than fit on a screen.
+`--sort` reorders the listing by any field, and `-committerdate` (the leading minus means descending) puts the most recently worked-on branch first. That is a better default than alphabetical when you have more branches than fit on a screen.
 
 `git for-each-ref` is the scriptable version. `--format` takes the fields by name, `%(refname:short)`, `%(objectname:short)` and `%(contents:subject)` here, and the output has no `*`, no padding and no colour, so a script can split it on spaces. Use `git branch` to look, and `for-each-ref` to parse.
 
@@ -406,7 +406,7 @@ $ git branch -v
 * price-list     d2d6949 Note the delivery window
 ```
 
-`git pack-refs --all` moves every loose ref file into one sorted `.git/packed-refs`, which is what Git does for you as a repository grows or gets cloned. After it, `.git/refs/heads` is empty and the branches are all still there — `git show-ref` and `git branch -v` answer exactly as before.
+`git pack-refs --all` moves every loose ref file into one sorted `.git/packed-refs`, which is what Git does for you as a repository grows or gets cloned. After it, `.git/refs/heads` is empty and the branches are all still there: `git show-ref` and `git branch -v` answer exactly as before.
 
 This is the reason to read refs with a command rather than with `cat`. A branch is *a ref with a hash*, and whether that ref is a loose file or a line in `packed-refs` is Git's business. `git rev-parse`, `git show-ref` and `git for-each-ref` all read either form.
 
@@ -454,11 +454,11 @@ Two refusals and one warning are worth reading closely here.
 
 `-d` then deletes three branches without complaint, because each one's commits are already contained in the branch you are on. `kitchen/oven` and `price-list` sat on `main`'s tip; `delivery-notes` sat two commits behind it. Deleting those names loses nothing.
 
-`oven-timer` is different: it has a commit that `main` does not, so `-d` refuses with `the branch 'oven-timer' is not fully merged` and a hint naming the forcing form. This refusal is the one that saves work. It is not saying the branch is bad — it is saying that the only reference to a commit is about to be removed.
+`oven-timer` is different: it has a commit that `main` does not, so `-d` refuses with `the branch 'oven-timer' is not fully merged` and a hint naming the forcing form. This refusal is the one that saves work. It is not saying the branch is bad. It is saying that the only reference to a commit is about to be removed.
 
 `-D` forces it, and prints the hash it was at: `Deleted branch oven-timer (was f0e064c)`. That line is the recovery. Pass the hash to `git branch` as a start point and the branch is back, pointing at the same commit, with the same files in it. If the message has already scrolled away, `git reflog` still has the hash; [[undo-and-recovery]] is the lesson on getting commits back when nothing printed them.
 
-Deleting a branch deletes a pointer. The commits stay in the object database until Git eventually collects what nothing can reach, so a deletion is recoverable for as long as that takes — but it is a race you do not want to run. Write the hash down.
+Deleting a branch deletes a pointer. The commits stay in the object database until Git eventually collects what nothing can reach, so a deletion is recoverable for as long as that takes, but it is a race you do not want to run. Write the hash down.
 
 ```quiz
 id: branches-what-is-a-branch
@@ -493,7 +493,7 @@ options:
   - "Committing the change on the current branch"
   - "Stashing the change"
   - "git restore on the named file, which discards the change on purpose"
-explain: "The conflict is between an uncommitted edit and the version of that file on the other branch. Commit it, stash it, or discard it. Deleting a branch does not touch the working tree — and Git refuses to delete the branch you are on anyway."
+explain: "The conflict is between an uncommitted edit and the version of that file on the other branch. Commit it, stash it, or discard it. Deleting a branch does not touch the working tree, and Git refuses to delete the branch you are on anyway."
 ```
 
 ```quiz

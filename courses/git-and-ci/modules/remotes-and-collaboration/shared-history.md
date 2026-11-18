@@ -56,7 +56,7 @@ Saturday: baguette
 Sunday: closed
 ```
 
-Three commits on the branch, the third a `fixup!` for the first, and the branch is pushed — `git status -sb` shows no divergence, so the server has all three.
+Three commits on the branch, the third a `fixup!` for the first, and the branch is pushed: `git status -sb` shows no divergence, so the server has all three.
 
 ## Folding before anyone merges it
 
@@ -101,13 +101,13 @@ $ git range-diff main..origin/specials main..specials
 3:  84e44c4 < -:  ------- fixup! Start the specials board
 ```
 
-Each line pairs a commit from the old series with one from the new. The first pair is `1: f7d741c < -: -------`, meaning the old commit has no counterpart — the pairing failed here because folding the fixup changed the commit's content enough that range-diff lists it as dropped and the new one as added.
+Each line pairs a commit from the old series with one from the new. The first pair is `1: f7d741c < -: -------`, meaning the old commit has no counterpart. The pairing failed here because folding the fixup changed the commit's content enough that range-diff lists it as dropped and the new one as added.
 
 The second pair is marked `!`, meaning both exist and differ, and underneath is a diff of the diffs: the context line of that commit's hunk changed from `Tuesday: sourdoug` to `Tuesday: sourdough`. The correction that used to be a separate commit is now part of the first one, so the second commit's context reflects it.
 
 The third line shows the `fixup!` commit as gone.
 
-Read that way, range-diff answers the reviewer's question — what is different about this version of the branch — without them rereading the code. A commit pair marked `=` is one they have already approved and can skip.
+Read that way, range-diff answers the reviewer's question (what is different about this version of the branch) without them rereading the code. A commit pair marked `=` is one they have already approved and can skip.
 
 ## The push is refused
 
@@ -178,7 +178,7 @@ $ git log --oneline main..specials
 d46f637 Start the specials board
 ```
 
-Fetch and look. `git log --oneline specials..origin/specials` lists everything on the server's branch that is not on yours, which after a rewrite is the whole old series plus whatever is new — the top line, `Note the bank holidays`, is the part that matters.
+Fetch and look. `git log --oneline specials..origin/specials` lists everything on the server's branch that is not on yours, which after a rewrite is the whole old series plus whatever is new: the top line, `Note the bank holidays`, is the part that matters.
 
 ```console runnable
 $ git cherry-pick 1734fbb
@@ -226,7 +226,7 @@ $ git log --oneline origin/specials..specials
 f7d741c Start the specials board
 ```
 
-Their first `git status -sb` says nothing is wrong, because they have not fetched. The fetch reports `+ 84e44c4...6f8a73a specials -> origin/specials (forced update)` — the plus sign again, this time on a remote-tracking ref, which is the sign that the upstream was rewritten.
+Their first `git status -sb` says nothing is wrong, because they have not fetched. The fetch reports `+ 84e44c4...6f8a73a specials -> origin/specials (forced update)`: the plus sign again, this time on a remote-tracking ref, which is the sign that the upstream was rewritten.
 
 Then `git status -sb` says `[ahead 3, behind 2]`, which reads alarmingly and is not: the three commits it thinks they are ahead by are the old versions of the same work.
 
@@ -290,7 +290,7 @@ Two branches on two servers, both tidy. In the second one the colleague's commit
 
 Rewrite commits nobody else has. On a topic branch with a reviewer, rewriting is fine if they know it happens; on `main`, it is not.
 
-After a rewrite, `git status -sb` shows `[ahead N, behind M]` — two unrelated branches with the same name.
+After a rewrite, `git status -sb` shows `[ahead N, behind M]`: two unrelated branches with the same name.
 
 `git range-diff <old-range> <new-range>` compares two versions of a series and marks each pair `=`, `!`, `<` or `>`. It is what you give a reviewer instead of asking them to read it all again.
 
@@ -427,7 +427,7 @@ solution: |
 id: shared-handle-the-stale-lease
 title: Settle a refused lease
 goal: |
-  In `~/lab/remotes-and-collaboration/raced-push/day` the `specials` branch has been folded down to two commits locally — and while that was happening, a colleague pushed a commit of their own onto the branch. A lease-protected push is refused.
+  In `~/lab/remotes-and-collaboration/raced-push/day` the `specials` branch has been folded down to two commits locally, and while that was happening, a colleague pushed a commit of their own onto the branch. A lease-protected push is refused.
 
   Find out what arrived, bring their commit onto your rewritten branch so that nothing of theirs is lost, and publish. The branch must end up with three commits and no `fixup!` commit in it.
 hints:

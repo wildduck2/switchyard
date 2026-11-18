@@ -1,7 +1,7 @@
 ---
 id: classes-over-prototypes
 title: "Classes over prototypes"
-summary: "A `class` is not a new kind of thing in JavaScript — it is syntax over the prototype chain from the last lesson. A class's methods live on one shared `Class.prototype` object, every instance's hidden prototype link points at it, `instanceof` is a walk up that chain, and `static` members live on the constructor itself. This lesson proves each of those by inspecting a real class at runtime: methods are not own properties of the instance, `getPrototypeOf(instance)` is `Class.prototype`, and a static is reachable on the class but not the object."
+summary: "A `class` is not a new kind of thing in JavaScript. It is syntax over the prototype chain from the last lesson. A class's methods live on one shared `Class.prototype` object, every instance's hidden prototype link points at it, `instanceof` is a walk up that chain, and `static` members live on the constructor itself. This lesson proves each of those by inspecting a real class at runtime: methods are not own properties of the instance, `getPrototypeOf(instance)` is `Class.prototype`, and a static is reachable on the class but not the object."
 minutes: 25
 objectives:
   - "Explain a class as syntax over the prototype chain"
@@ -20,7 +20,7 @@ resources:
   - title: "MDN: Object.getPrototypeOf"
     url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Object/getPrototypeOf
     kind: reference
-    note: "The function used here to prove an instance's hidden prototype link points at `Class.prototype` — the bridge between the class syntax and the chain from the previous lesson."
+    note: "The function used here to prove an instance's hidden prototype link points at `Class.prototype`, the bridge between the class syntax and the chain from the previous lesson."
   - title: "MDN: static"
     url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Classes/static
     kind: reference
@@ -29,7 +29,7 @@ resources:
 
 ## A class is prototype syntax
 
-The last lesson built a prototype chain by hand with `Object.create`. A `class` does the same thing with nicer syntax: the methods you write in the class body are put on a single shared object, `Class.prototype`, and every instance is linked to it. Nothing about the chain changed — only how you spell it. You can prove the whole model by inspecting a class at runtime:
+The last lesson built a prototype chain by hand with `Object.create`. A `class` does the same thing with nicer syntax: the methods you write in the class body are put on a single shared object, `Class.prototype`, and every instance is linked to it. Nothing about the chain changed, only how you spell it. You can prove the whole model by inspecting a class at runtime:
 
 ```console runnable
 $ cd ~/lab/this-prototypes-and-mixins
@@ -69,23 +69,23 @@ Canis familiaris
 undefined
 ```
 
-Every line confirms a piece of the model. `rex.hasOwnProperty("name")` is `true` — `name` was assigned to the instance by the constructor, so it is an own property. But `rex.hasOwnProperty("speak")` is `false` — `speak` is *not* on the instance; it lives on `Dog.prototype`, shared by every `Dog` ever made. `getPrototypeOf(rex) === Dog.prototype` is `true`: the instance's hidden link points straight at that shared object, exactly like `dog`→`animal` in the last lesson. `Dog.prototype.speak.call(rex)` reaches the method directly and runs it with `this` as `rex`, printing `Rex barks`. `rex instanceof Dog` is `true` because `Dog.prototype` is found on `rex`'s chain. And `species`, a `static`, is on the constructor `Dog` (`Canis familiaris`) but not on the instance (`undefined`).
+Every line confirms a piece of the model. `rex.hasOwnProperty("name")` is `true`: `name` was assigned to the instance by the constructor, so it is an own property. But `rex.hasOwnProperty("speak")` is `false`. `speak` is *not* on the instance; it lives on `Dog.prototype`, shared by every `Dog` ever made. `getPrototypeOf(rex) === Dog.prototype` is `true`: the instance's hidden link points straight at that shared object, exactly like `dog`→`animal` in the last lesson. `Dog.prototype.speak.call(rex)` reaches the method directly and runs it with `this` as `rex`, printing `Rex barks`. `rex instanceof Dog` is `true` because `Dog.prototype` is found on `rex`'s chain. And `species`, a `static`, is on the constructor `Dog` (`Canis familiaris`) but not on the instance (`undefined`).
 
 ```quiz
 id: cop-methods-shared
 question: "You create 1,000 instances of a class with a `render()` method. How many copies of the `render` function exist?"
 options:
-  - text: "One — `render` lives on `Class.prototype`, shared by every instance"
+  - text: "One: `render` lives on `Class.prototype`, shared by every instance"
     correct: true
-  - "1,000 — each instance gets its own copy"
-  - "1,001 — one per instance plus one on the class"
+  - "1,000: each instance gets its own copy"
+  - "1,001: one per instance plus one on the class"
   - "None until `render` is first called"
 explain: "An ordinary method is defined once on the class's prototype. All instances share it through their prototype link, so there is a single function. (A class-field arrow is the exception: it is built per instance, which is the memory cost noted earlier.)"
 ```
 
 ## instanceof is a chain walk
 
-`rex instanceof Dog` returned `true` above, and it is not a special type check — it is the prototype chain again. `x instanceof C` asks a plain question: *is `C.prototype` anywhere on `x`'s prototype chain?* With inheritance, that makes a subclass an instance of its base too, because the base's prototype is further up the same chain:
+`rex instanceof Dog` returned `true` above, and it is not a special type check. It is the prototype chain again. `x instanceof C` asks a plain question: *is `C.prototype` anywhere on `x`'s prototype chain?* With inheritance, that makes a subclass an instance of its base too, because the base's prototype is further up the same chain:
 
 ```console runnable
 $ cat > inst.ts <<'EOF'
@@ -105,7 +105,7 @@ true
 true
 ```
 
-`rex instanceof Dog` is `true` (one step up), and `rex instanceof Animal` is `true` as well, because `extends` links `Dog.prototype`'s own prototype to `Animal.prototype` — the third line proves that link directly. So `rex`'s chain is `rex` → `Dog.prototype` → `Animal.prototype` → `Object.prototype` → `null`, and `instanceof` finds both `Dog.prototype` and `Animal.prototype` on it. `extends` is prototype linking; `instanceof` is prototype searching. The class syntax from [[classes]] is a readable face on the mechanism from the last lesson.
+`rex instanceof Dog` is `true` (one step up), and `rex instanceof Animal` is `true` as well, because `extends` links `Dog.prototype`'s own prototype to `Animal.prototype`. The third line proves that link directly. So `rex`'s chain is `rex` → `Dog.prototype` → `Animal.prototype` → `Object.prototype` → `null`, and `instanceof` finds both `Dog.prototype` and `Animal.prototype` on it. `extends` is prototype linking; `instanceof` is prototype searching. The class syntax from [[classes]] is a readable face on the mechanism from the last lesson.
 
 ```quiz
 id: cop-instanceof

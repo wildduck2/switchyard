@@ -184,7 +184,7 @@ f5208733ce23b       b1ad0e33c9012       36 seconds ago      Running             
 Nine containers for the nine Pods above, one each, newest first. Read the columns against `docker ps`:
 
 - **CONTAINER** and **POD ID** are two different ids, because a Pod is not a container: the Pod id belongs to the **sandbox**, the extra container that holds the namespaces the Pod's containers join. `docker ps` has nothing like it; a Pod with two containers would show two rows with one POD ID.
-- **IMAGE** is a truncated image **id**, not a name — `crictl ps` does not resolve it to a tag, and the two `coredns` rows share `fbccbf70a429f` because both Pods run the same image. `crictl images` maps the ids to names.
+- **IMAGE** is a truncated image **id**, not a name: `crictl ps` does not resolve it to a tag, and the two `coredns` rows share `fbccbf70a429f` because both Pods run the same image. `crictl images` maps the ids to names.
 - **ATTEMPT** is how many times the kubelet has restarted this container, the same number `kubectl get pods` prints under RESTARTS, `0` on a cluster that came up cleanly.
 - **NAME** is the container's name inside the Pod, so it is short and repeats across Pods, where `docker ps` names are unique per engine.
 

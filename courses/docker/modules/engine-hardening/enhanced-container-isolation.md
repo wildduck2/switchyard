@@ -72,7 +72,7 @@ So a container that is privileged, that mounts the socket, or that shares the VM
 
 ## Sysbox, the runtime behind it
 
-ECI is Docker Desktop's packaging of **Sysbox**, a security-enhanced fork of the OCI `runc` runtime. With ECI on, every container created by `docker run` or `docker create` starts under `sysbox-runc` instead of `runc`, with no change to any command a developer types. Docker's *default* runtime stays `runc` — `docker info` still says so — while user containers implicitly launch with Sysbox.
+ECI is Docker Desktop's packaging of **Sysbox**, a security-enhanced fork of the OCI `runc` runtime. With ECI on, every container created by `docker run` or `docker create` starts under `sysbox-runc` instead of `runc`, with no change to any command a developer types. Docker's *default* runtime stays `runc` (`docker info` still says so) while user containers implicitly launch with Sysbox.
 
 The `--runtime` flag is **ignored** with ECI on. That is deliberate: if it were honoured, asking for `runc` would be enough to opt out of the protection and be true root in the VM again. In the sandbox the runtime is simply not there, which is the other half of the same proof:
 
@@ -122,7 +122,7 @@ $ docker run --privileged djs55/bpftool map show
 Error: can't get next map: Operation not permitted
 ```
 
-Without ECI the same command lists the maps by name, `blocked_packets` and `allowed_map` among them, with their sizes — the enforcement tables, readable and writable from a container. ECI does not refuse `--privileged`; it makes it harmless. Every capability still applies **inside** the container's own user namespace, which is why Docker-in-Docker and Kubernetes-in-Docker keep working, while the things that are global to a kernel — loading modules, changing BPF settings — come back `permission denied`.
+Without ECI the same command lists the maps by name, `blocked_packets` and `allowed_map` among them, with their sizes: the enforcement tables, readable and writable from a container. ECI does not refuse `--privileged`; it makes it harmless. Every capability still applies **inside** the container's own user namespace, which is why Docker-in-Docker and Kubernetes-in-Docker keep working, while the things that are global to a kernel (loading modules, changing BPF settings) come back `permission denied`.
 
 ### Namespaces it will not share
 
@@ -143,7 +143,7 @@ $ docker run -it --rm --userns=host alpine
 
 ### Restricted mounts
 
-Folders you share from your Mac or Windows machine mount as they always did — that is the normal workflow and ECI leaves it alone. Paths that belong to the VM are refused:
+Folders you share from your Mac or Windows machine mount as they always did. That is the normal workflow and ECI leaves it alone. Paths that belong to the VM are refused:
 
 ```console
 $ docker run -it --rm -v /etc/docker/daemon.json:/mnt/daemon.json alpine
@@ -162,7 +162,7 @@ $ docker run -it --rm --cap-add SYS_ADMIN -v $HOME:/mnt:ro alpine
 mount: permission denied (are you root?)
 ```
 
-Sysbox intercepts `mount` and `umount2`, checks what is being asked, and refuses this one. Mounts the container makes inside its own filesystem are its own business and still work, remounts included — note the owner, the container's range rather than the VM's root:
+Sysbox intercepts `mount` and `umount2`, checks what is being asked, and refuses this one. Mounts the container makes inside its own filesystem are its own business and still work, remounts included. Note the owner, the container's range rather than the VM's root:
 
 ```console
 / # mkdir /root/tmpfs
@@ -174,7 +174,7 @@ Sysbox intercepts `mount` and `umount2`, checks what is being asked, and refuses
 
 ### /proc and /sys, per container
 
-Parts of `/proc` and `/sys` are not namespaced by the kernel, so a container reads the VM's values. The sandbox shows the leak plainly — the node has been up for three and a half days, and a container started a moment ago agrees:
+Parts of `/proc` and `/sys` are not namespaced by the kernel, so a container reads the VM's values. The sandbox shows the leak plainly. The node has been up for three and a half days, and a container started a moment ago agrees:
 
 ```console
 $ docker exec switchyard-docker-1 sh -c 'echo "node uptime: $(cut -d" " -f1 /proc/uptime)"; echo "in a container: $(docker run --rm alpine:3.22 cut -d" " -f1 /proc/uptime)"'
@@ -198,7 +198,7 @@ If every container has a different UID range, a shared volume ought to look wron
 
 ### What it costs
 
-Sysbox filters only **control-path** calls — the rare ones, like `mount` — and leaves data-path calls such as `read` and `write` untouched, so throughput is unaffected. The one workload that notices is one that calls `mount` and `umount` constantly, since each of those is inspected. No special images, no changed commands, no Dockerfile edits.
+Sysbox filters only **control-path** calls (the rare ones, like `mount`) and leaves data-path calls such as `read` and `write` untouched, so throughput is unaffected. The one workload that notices is one that calls `mount` and `umount` constantly, since each of those is inspected. No special images, no changed commands, no Dockerfile edits.
 
 ```quiz
 id: why-not-ban
@@ -226,7 +226,7 @@ explain: "Honouring the flag would make opting out of ECI a matter of typing `--
 
 ## Turning it on and checking it
 
-A developer turns it on for themselves. Remove every existing container first — **containers created before ECI stay unprotected**, because the runtime is chosen when a container is created:
+A developer turns it on for themselves. Remove every existing container first. **Containers created before ECI stay unprotected**, because the runtime is chosen when a container is created:
 
 ```console
 $ docker stop $(docker ps -q)
@@ -235,7 +235,7 @@ $ docker rm $(docker ps -aq)
 
 Then **Settings > General > Use Enhanced Container Isolation**, and **Apply and restart**.
 
-An organization turns it on for everyone through Settings Management — in the Admin Console, where ECI is set to **Always enabled**, or in an `admin-settings.json`:
+An organization turns it on for everyone through Settings Management (in the Admin Console, where ECI is set to **Always enabled**, or in an `admin-settings.json`):
 
 ```json
 {
@@ -247,7 +247,7 @@ An organization turns it on for everyone through Settings Management — in the 
 }
 ```
 
-`"value": true` turns it on by default and is required; `"locked": true` stops developers turning it off and greys the checkbox out in their settings, while `"locked": false` sets the default and leaves them the switch. A new installation picks the setting up when the user launches Docker Desktop and signs in. An existing one needs Docker Desktop **fully quit and reopened** — restarting from its own menu is not enough, a step that swallows a lot of time when a rollout looks like it did nothing.
+`"value": true` turns it on by default and is required; `"locked": true` stops developers turning it off and greys the checkbox out in their settings, while `"locked": false` sets the default and leaves them the switch. A new installation picks the setting up when the user launches Docker Desktop and signs in. An existing one needs Docker Desktop **fully quit and reopened**: restarting from its own menu is not enough, a step that swallows a lot of time when a rollout looks like it did nothing.
 
 Four checks say whether it is really on:
 
@@ -307,7 +307,7 @@ Some tools need the Engine's API to do their job: **Testcontainers** starts the 
 | `name:tag` | that image at that tag |
 | `name:*` | that image at any tag |
 | `name@sha256:…` | only the image with that digest, as `docker buildx imagetools inspect` reports it |
-| `*` | every image — Docker Desktop 4.36 and later |
+| `*` | every image (Docker Desktop 4.36 and later) |
 
 Docker Desktop does not trust the name alone. It downloads the digests of the allowed images from their registries, and compares the digest of the image a container was created from when that container starts. A container whose digest does not match is blocked. So the obvious way round the list does not work:
 
@@ -337,7 +337,7 @@ Tools like Paketo build ephemeral local images and then run them, so the image t
 }
 ```
 
-It comes with conditions: the derived image must be **local only**, absent from any remote registry; the base image must already be pulled; validation adds up to **a second** to each container start; and full wildcard support needs Docker Desktop 4.36 or later. Outside these two routes — derived from an allowed base, or the `"*"` wildcard — an arbitrary local-only image cannot be allowed at all.
+It comes with conditions: the derived image must be **local only**, absent from any remote registry; the base image must already be pulled; validation adds up to **a second** to each container start; and full wildcard support needs Docker Desktop 4.36 or later. Outside these two routes (derived from an allowed base, or the `"*"` wildcard) an arbitrary local-only image cannot be allowed at all.
 
 ### Which commands
 
@@ -360,7 +360,7 @@ A trailing `*` covers a whole command group: `container*` for every `docker cont
 Error response from daemon: enhanced container isolation: docker command "/v1.43/images/myimage/push?tag=latest" is blocked; if you wish to allow it, configure the docker socket command list in the Docker Desktop settings.
 ```
 
-Two limits are worth knowing before you design around this. The list is **global**: one command list covers all the allowed images, and you cannot give Testcontainers one set of rights and a CI image another. And a number of commands cannot be named in it yet — `compose`, `dev`, `extension`, `feedback`, `init`, `manifest`, `plugin`, `sbom`, `scout` and `trust` — so a deny list does not stop them.
+Two limits are worth knowing before you design around this. The list is **global**: one command list covers all the allowed images, and you cannot give Testcontainers one set of rights and a CI image another. And a number of commands cannot be named in it yet (`compose`, `dev`, `extension`, `feedback`, `init`, `manifest`, `plugin`, `sbom`, `scout` and `trust`), so a deny list does not stop them.
 
 ```quiz
 id: retagged-image
@@ -420,10 +420,10 @@ $ docker buildx build --network=host .
 ### Kubernetes, extensions and the rest
 
 - **Kubernetes with the `kubeadm` provisioner** runs unprotected, so a privileged pod can reach the VM. The **`kind` provisioner** runs each node in an ECI-protected container, and is faster and able to make multi-node clusters besides; prefer it. See [[docker-to-kubernetes]] for what moving these workloads on looks like.
-- **Docker Extensions** and **Docker Debug** containers are not protected. Install extensions only from sources you trust on a machine where this matters — [[docker-desktop]] covers how extensions get their privileges.
+- **Docker Extensions** and **Docker Debug** containers are not protected. Install extensions only from sources you trust on a machine where this matters. [[docker-desktop]] covers how extensions get their privileges.
 - **Windows containers** are not supported at all: ECI is for Linux containers, Docker Desktop's default mode. [[windows-containers]] explains that separate world.
 - **Containers created before ECI was turned on** keep the runtime they were created with. Remove them.
-- **Servers** have no ECI: it is a Docker Desktop feature. On a Linux server the same three ideas are rootless mode, `userns-remap` and Sysbox installed as a runtime of its own — all earlier in this module, and all configured by hand.
+- **Servers** have no ECI: it is a Docker Desktop feature. On a Linux server the same three ideas are rootless mode, `userns-remap` and Sysbox installed as a runtime of its own (all earlier in this module, and all configured by hand).
 
 Most workloads behave identically with ECI on. The ones to test before rolling it out across a team are those that load kernel modules, write global kernel settings such as BPF or `sysctl` values, expect a particular privilege-escalation behaviour, or want direct access to hardware devices. Those are also, not by accident, the ones [[security]] showed to be worth confining in the first place.
 
