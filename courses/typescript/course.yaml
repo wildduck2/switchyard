@@ -842,26 +842,26 @@ modules:
   - id: symbols-and-well-known-symbols
     part: "The runtime under the types"
     title: "Symbols"
-    outcome: "Use symbols as unique keys, and hook into language behaviour with the well-known symbols."
+    outcome: "Use symbols as unique keys, and change built-in language behavior with the well-known symbols."
     lessons:
       - id: creating-symbols
         title: "Creating symbols"
-        objective: "Make unique symbols, and share them through `Symbol.for`."
+        objective: "Make unique symbols and share them through `Symbol.for`."
       - id: symbols-as-keys
         title: "Symbols as keys"
-        objective: "Use a symbol as a non-colliding property key."
+        objective: "Use a symbol as a property key that cannot collide."
       - id: unique-symbol-types
         title: "unique symbol types"
         objective: "Read the `unique symbol` type and where it is required."
       - id: well-known-symbols
         title: "Well-known symbols"
-        objective: "Customise behaviour with `Symbol.iterator`, `Symbol.asyncIterator` and `Symbol.hasInstance`."
+        objective: "Customize behavior with `Symbol.iterator`, `Symbol.asyncIterator` and `Symbol.hasInstance`."
       - id: toprimitive-and-tostringtag
         title: "toPrimitive and toStringTag"
-        objective: "Control coercion and tags with `Symbol.toPrimitive` and `Symbol.toStringTag`."
+        objective: "Control conversion and tags with `Symbol.toPrimitive` and `Symbol.toStringTag`."
       - id: proxy-and-reflect
         title: "Proxy and Reflect"
-        objective: "Intercept operations with `Proxy`, and perform them with `Reflect`."
+        objective: "Intercept operations with `Proxy` and perform them with `Reflect`."
   - id: errors-and-result-types
     part: "The runtime under the types"
     title: "Errors and result types"
