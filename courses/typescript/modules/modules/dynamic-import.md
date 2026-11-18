@@ -1,7 +1,7 @@
 ---
 id: dynamic-import
 title: "Dynamic import"
-summary: "A static `import` at the top of a file loads its target the moment the program starts; a dynamic `import(\"./mod\")` is an expression you call anywhere, which loads the module on demand and hands back a promise for its namespace. This lesson awaits a dynamic import to use a module's exports, reads the `Promise<typeof import(...)>` type the compiler infers, proves that the module's code runs only when the import is reached, and reaches a default export through the namespace's `.default`."
+summary: "A static `import` loads its target before the program runs. A dynamic `import(\"./mod\")` is an expression you can call anywhere, and it loads the module on demand and returns a promise for its namespace. This lesson awaits a dynamic import to use a module's exports, reads the `Promise<typeof import(...)>` type the compiler infers and shows that the module's code runs only when the call is reached. It also reaches a default export through the namespace's `.default`."
 minutes: 25
 objectives:
   - "Load a module on demand with the `import(\"./path\")` expression"
@@ -20,21 +20,23 @@ resources:
   - title: "MDN: JavaScript modules"
     url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Guide/Modules
     kind: docs
-    note: "The dynamic-import section shows the same `import()` expression at runtime, and why it returns a promise, the module may have to be fetched before it is ready."
+    note: "Its dynamic-import section shows the same `import()` expression at runtime and explains why it returns a promise, since the module may have to be fetched before it is ready."
   - title: "TypeScript Handbook: Modules Reference"
     url: https://www.typescriptlang.org/docs/handbook/modules/reference.html
     kind: reference
-    note: "The reference for how TypeScript types `import()` and how the `module` setting decides what it compiles to. Useful once you tune module output in the configuration part."
+    note: "The reference for how TypeScript types `import()` and how the `module` setting decides what it compiles to. It becomes useful once you tune module output in the configuration part of the course."
 ---
 
 ## Loading on demand
 
-Every `import` so far has been **static**: written at the top of a file, resolved before the program runs, loaded whether or not the code path that uses it is ever reached. That is the right default, but sometimes you want to load a module *only if and when* you need it: an optional feature, a large library used on one rare path, a plugin chosen at runtime. For that TypeScript has the **dynamic import**, which looks like calling a function named `import`:
+Every `import` so far has been *static*. It sits at the top of a file, is resolved before the program runs and loads whether or not the code that uses it is ever reached. That is the right default, but sometimes you want a module only when you need it, such as an optional feature, a large library used on one rare path or a plugin chosen at runtime. For that, JavaScript has the *dynamic import*, which looks like a call to a function named `import`. The example awaits it at the top level, which needs an ES module, so the folder starts with a `package.json` that says so:
 
 ```console runnable
 $ mkdir -p ~/lab/modules/dynamic
 
 $ cd ~/lab/modules/dynamic
+
+$ echo '{ "type": "module" }' > package.json
 
 $ cat > mathd.ts <<'EOF'
 export function add(a: number, b: number): number {
@@ -55,11 +57,13 @@ $ tsx main.ts
 math
 ```
 
-`import("./mathd")` is an expression, not a statement. It returns a **promise** that resolves to the module's namespace, the same object you would get from `import * as m`. Awaiting it gives `m`, and every export hangs off it: `m.add`, `m.LABEL`. Because it is an ordinary expression, you can write it inside an `if`, a function, a loop, anywhere a value is allowed, which is exactly what a static `import` cannot do. (The `await` at the top level works because this file is a module; top-level `await` is a module-only feature.)
+`import("./mathd")` is an expression, and a static `import` is a statement. The expression returns a promise that resolves to the module's namespace, the same object you would get from `import * as m`. Awaiting it gives `m`, and every export is a property on it, as in `m.add` and `m.LABEL`. Because it is an ordinary expression, you can write it inside an `if`, a function or a loop, anywhere a value is allowed, which a static `import` cannot do.
+
+The `await` sits at the top level of the file, outside any function, and top-level `await` works only in an ES module. `tsx` decides that from the nearest `package.json`. Without `"type": "module"`, it compiles the file to CommonJS and stops with `Top-level await is currently not supported with the "cjs" output format`. That is what would happen anywhere else under `~/lab`, whose `package.json` has no `"type"` field. `tsc` has a rule of its own. A file with no top-level `import` or `export` is a script to it, so `tsc --noEmit main.ts` rejects the `await` with `TS1375`. The module-vs-script lesson covers that rule and its one-line fix.
 
 ## The promised type
 
-The compiler knows precisely what the promise resolves to. Ask it, by letting a declaration file show the inferred type:
+The compiler knows what the promise resolves to, and a declaration file shows the inferred type:
 
 ```console runnable
 $ cat > holder.ts <<'EOF'
@@ -72,7 +76,7 @@ $ cat holder.d.ts
 export declare const mod: Promise<typeof import("./mathd")>;
 ```
 
-`Promise<typeof import("./mathd")>`: a promise of the *type of the module namespace*. The `typeof import(...)` part is the compiler's name for "the shape of that module," so after you `await` it, `m.add` is fully typed, `m.nope` is a compile error, and you get the same checking a static import would give. A dynamic import trades nothing in type safety for its laziness.
+The type is `Promise<typeof import("./mathd")>`, a promise of the module namespace's type. `typeof import(...)` is the compiler's name for the shape of that module, so after you `await` it, `m.add` is fully typed and `m.nope` is a compile error (`TS2339`). You get the same checking a static import gives. That holds only while the path is a string literal written in the call. With the path in a variable, even a `const`, the compiler does not resolve it, and the result is `Promise<any>`.
 
 ```quiz
 id: di-returns
@@ -80,15 +84,15 @@ question: "What does the expression `import(\"./mod\")` evaluate to?"
 options:
   - text: "A promise that resolves to the module's namespace object"
     correct: true
-  - "The module's namespace object directly"
+  - "The module's namespace object itself"
   - "The module's default export"
-  - "`void`: it only triggers loading"
-explain: "A dynamic import returns a `Promise` for the namespace, because the module may need to be fetched or compiled first. You `await` it (or `.then()` it) to reach the exports, fully typed as `typeof import(...)`."
+  - "`void`, because it only starts the loading"
+explain: "A dynamic import returns a `Promise` for the namespace, because the module may need to be fetched or compiled first. You `await` it, or call `.then()` on it, to reach the exports, which are typed as `typeof import(...)`."
 ```
 
-## It really is lazy
+## Loading happens at the call
 
-The promise is not the only difference. A dynamic import's module is loaded (and its top-level code runs) **only when the `import()` call is reached**, not at startup. Prove it with a module that announces itself, loaded behind a condition:
+The promise is not the only difference. A dynamic import loads its module, and runs the module's top-level code, only when the `import()` call is reached. To see it, load a module that announces itself from behind a condition:
 
 ```console runnable
 $ cat > heavy.ts <<'EOF'
@@ -116,7 +120,7 @@ program started
 skipped the heavy module
 ```
 
-No `--crunch` flag, so the `if` never ran, the `import("./heavy")` never executed, and `heavy.ts` **never loaded**: its `heavy module loaded` line is absent. Pass the flag and the module loads, right at the point the call runs:
+There was no `--crunch` flag, so the `if` branch never ran, the `import("./heavy")` never executed and `heavy.ts` never loaded. Its `heavy module loaded` line is missing. Pass the flag and the module loads at the point the call runs:
 
 ```console runnable
 $ tsx lazy.ts --crunch
@@ -125,11 +129,11 @@ heavy module loaded
 81
 ```
 
-Notice the order: `program started` prints *before* `heavy module loaded`. The heavy module did not load at startup with the static imports. It loaded mid-run, the instant `await import("./heavy")` executed. That is the whole value of a dynamic import: work and memory you pay for only on the path that needs them. A static `import` of `heavy.ts` would have printed `heavy module loaded` first, every run, flag or no flag.
+`program started` prints before `heavy module loaded`. The heavy module did not load at startup. It loaded mid-run, when `await import("./heavy")` executed. That is what a dynamic import is for, since you pay the work and memory of a module only on the path that needs it. A static `import` of `heavy.ts` would have printed `heavy module loaded` first on every run, with or without the flag.
 
 ## Reaching a default export
 
-The promise resolves to the namespace, so a **default** export is not the resolved value itself. It sits on the namespace under `.default`, exactly as it would after `import * as`:
+The promise resolves to the namespace, so a default export is not the resolved value itself. It sits on the namespace under `.default`, as it would after `import * as`:
 
 ```console runnable
 $ cat > greeter.ts <<'EOF'
@@ -147,7 +151,7 @@ $ tsx usedefault.ts
 hi, Ada
 ```
 
-`mod.default` is the greeter function. A common shorthand pulls it out on the spot: `const { default: greet } = await import("./greeter")`, renaming `default` to a usable name as you destructure. Either way, remember the resolved object is the *namespace*. The default lives on it, it is not the whole of it.
+`mod.default` is the greeter function. A common shorthand pulls it out on the spot, as in `const { default: greet } = await import("./greeter")`, which renames `default` to a usable name as you destructure. Either way, the resolved object is the namespace, and the default export is one property on it.
 
 ```quiz
 id: di-lazy
@@ -155,17 +159,17 @@ question: "When does the module in `await import(\"./feature\")` load and run it
 options:
   - text: "When the `import()` call is reached at runtime, not at program startup"
     correct: true
-  - "At startup, like every import"
-  - "Never; dynamic imports are erased"
+  - "At startup, like a static import"
+  - "Never, because dynamic imports are erased"
   - "Only if the module has a default export"
-explain: "A dynamic import loads on demand, at the point the expression runs. That is why it is used for optional or expensive modules: code on an untaken path is never loaded."
+explain: "A dynamic import loads on demand, at the point the expression runs. That is why it is used for optional or expensive modules, since code on a path that never runs is never loaded."
 ```
 
 ```mistakes
-- **Forgetting to await the promise.** `const m = import("./x"); m.add(...)` reads `add` off a `Promise`, not the module: a type error, and `undefined` at runtime. `await` (or `.then`) first.
-- **Expecting the default to be the resolved value.** `await import("./x")` gives the namespace; the default export is `.default` on it, not the result itself.
-- **Reaching for a dynamic import everywhere.** It exists for on-demand loading. For a module you always need, a static `import` is simpler, loads once up front, and is easier to analyze.
-- **Assuming the path can be any runtime string without care.** A bundler needs to see enough of the specifier to know what to prepare; a fully dynamic `import(userInput)` can defeat it. Keep the literal part of the path visible when you can.
+- **Forgetting to await the promise.** `const m = import("./x")` followed by `m.add(...)` reads `add` off a `Promise`. `tsc` reports `TS2339`, and at runtime `m.add` is `undefined`. Await the promise, or call `.then` on it, first.
+- **Expecting the default to be the resolved value.** `await import("./x")` gives the namespace, and the default export is its `.default` property.
+- **Using a dynamic import everywhere.** It exists for on-demand loading. For a module you always need, a static `import` is simpler, loads once up front and is easier for tools to analyze.
+- **Building the path from a runtime string.** With a path that is not a string literal, `tsc` types the result as `Promise<any>` and checks nothing. A bundler also needs to see enough of the path to know which files to include, and a fully dynamic `import(userInput)` can defeat it. Keep the path a literal when you can.
 ```
 
 ## Practice
@@ -174,7 +178,7 @@ explain: "A dynamic import loads on demand, at the point the expression runs. Th
 id: di-load-on-demand
 title: Load a formatter only when asked
 goal: |
-  Work in `~/lab/modules/ondemand`. Write `shout.ts` exporting `shout(s: string): string` that returns the string uppercased with a `"!"` appended. Then `cli.ts` that reads `process.argv.includes("--loud")`; when the flag is present it dynamically imports `shout` and prints `shout("hello")`, otherwise it prints `hello` unchanged.
+  Work in `~/lab/modules/ondemand`, where the setup has already written a `package.json` with `"type": "module"`. Write `shout.ts`, which exports `shout(s: string): string` and returns the string uppercased with a `"!"` appended. Then write `cli.ts`, which checks `process.argv.includes("--loud")`. When the flag is present, it dynamically imports `shout` and prints `shout("hello")`. Otherwise it prints `hello` unchanged.
 
   Run it both ways. Without the flag:
 
@@ -193,7 +197,7 @@ setup: |
 hints:
   - 'Uppercase with `s.toUpperCase()` and add `"!"`.'
   - 'Guard the dynamic import: `if (loud) { const m = await import("./shout"); ... }`.'
-  - 'Top-level `await` works because the file is a module.'
+  - 'Top-level `await` works here because the `package.json` in this folder makes the file an ES module.'
 checks:
   - name: Without the flag it prints the plain string
     run: cd /home/learner/lab/modules/ondemand && tsx cli.ts
@@ -225,7 +229,7 @@ solution: |
 id: di-default-through-namespace
 title: Call a default export from a dynamic import
 goal: |
-  Work in `~/lab/modules/dyndefault`. Write `stamp.ts` with a **default** export: a function `stamp(text: string): string` returning `"[" + text + "]"`. Then `run.ts` that dynamically imports it, reaches the default through the namespace, and prints:
+  Work in `~/lab/modules/dyndefault`. Write `stamp.ts` with a default export, a function `stamp(text: string): string` that returns `"[" + text + "]"`. Then write `run.ts`, which dynamically imports it, reaches the default through the namespace and prints:
 
   ```
   [done]

@@ -403,26 +403,26 @@ modules:
   - id: modules
     part: "Shaping types"
     title: "Modules"
-    outcome: "Split code across files with ES modules, control what each exports, and load one at runtime."
+    outcome: "Split code across files with ES modules, control what each one exports and load a module at runtime."
     lessons:
       - id: import-and-export
         title: "import and export"
-        objective: "Export named bindings and a default, and import them in another file."
+        objective: "Export named bindings and a default and import them in another file."
       - id: re-exports-and-barrels
         title: "Re-exports and barrels"
-        objective: "Re-export from an index file, and know the cost of a barrel."
+        objective: "Re-export from an index file and know the cost of a barrel."
       - id: type-only-imports
         title: "Type-only imports"
-        objective: "Import and export types with `import type`, and why `verbatimModuleSyntax` wants it."
+        objective: "Import and export types with `import type` and `export type`, and know why `verbatimModuleSyntax` requires them."
       - id: dynamic-import
         title: "Dynamic import"
-        objective: "Load a module on demand with `import()`, and read its promised namespace type."
+        objective: "Load a module on demand with `import()` and read the type of the namespace it promises."
       - id: module-vs-script
         title: "Module versus script"
-        objective: "Tell a module from a global script, and what `export {}` does to a file."
+        objective: "Tell a module from a global script and know what `export {}` does to a file."
       - id: default-vs-named
         title: "Default versus named exports"
-        objective: "Weigh default against named exports, and keep import names stable."
+        objective: "Weigh default against named exports and keep import names stable."
   - id: generics
     part: "Shaping types"
     title: "Generics"
