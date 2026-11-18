@@ -1,14 +1,14 @@
 ---
 id: constraints-with-defaults
 title: "Constraints with defaults"
-summary: "A type parameter can carry a default, written `T = Something`, so a caller who does not supply the type argument gets a sensible one instead of being forced to spell it out. A default can sit alongside a constraint (`T extends object = Record<string, unknown>`), but the two interact by rules: the default must itself satisfy the constraint, or you get `TS2344`, and a parameter with a default may not be followed by one without, or you get `TS2706`. This lesson adds a default to a constrained parameter, reads how it fills in when omitted, and triggers both ordering errors on purpose."
+summary: "A type parameter can have both a constraint and a default, as in `T extends object = Record<string, unknown>`. The constraint limits what `T` can be, and the default is what `T` becomes when a use leaves the argument out. Two rules govern the pair. The default must satisfy the constraint, or the declaration fails with `TS2344`, and a parameter with a default may not be followed by one without, or it fails with `TS2706`. This lesson adds a default to a constrained parameter, reads how it fills in when the argument is left out and triggers both errors on purpose."
 minutes: 24
 objectives:
   - "Give a type parameter a default with `T = Default`"
   - "Combine a default with a constraint, `T extends C = D`"
-  - "Explain that the default must satisfy the constraint, or `TS2344` fires"
-  - "Order parameters so a defaulted one never precedes a required one, or `TS2706` fires"
-  - "Read how an omitted type argument falls back to the default"
+  - "Explain why a default that breaks the constraint is `TS2344`"
+  - "Order type parameters so a required one never follows a defaulted one, which is `TS2706`"
+  - "Read how a left-out type argument falls back to the default"
 sources:
   - title: "TypeScript 2.3 release notes: Generic parameter defaults"
     url: https://www.typescriptlang.org/docs/handbook/release-notes/typescript-2-3.html#generic-parameter-defaults
@@ -18,7 +18,7 @@ resources:
   - title: "TypeScript Handbook: Generics"
     url: https://www.typescriptlang.org/docs/handbook/2/generics.html
     kind: docs
-    note: "The generics chapter. Defaults are a small addition on top of constraints: the same `<...>` list, with an `= Default` after a parameter."
+    note: "The generics chapter. A default goes in the same `<...>` list as a constraint, written `= Default` after the parameter."
   - title: "TypeScript 2.3 release notes"
     url: https://www.typescriptlang.org/docs/handbook/release-notes/typescript-2-3.html
     kind: reference
@@ -27,7 +27,7 @@ resources:
 
 ## A default fills in an omitted type argument
 
-A constraint says what a type parameter *must* be. A **default** says what it *is* when the caller does not say. You write it with `=` after the parameter, and after the constraint, when there is one. A common shape is a container that is usually a plain object but occasionally something more specific:
+[[generics]] introduced defaults on their own, and here a default sits next to a constraint. The constraint says what `T` must be, and the default says what `T` is when a use does not say. You write the default with `=` after the parameter name, and after the constraint when there is one. A common case is a container that usually holds a plain object but sometimes holds something more specific:
 
 ```console runnable
 $ mkdir -p ~/lab/generic-constraints-and-defaults/defaults
@@ -52,23 +52,23 @@ type User = ApiResult<{
 }>;
 ```
 
-Read the parameter list: `T extends object = Record<string, unknown>`. The `extends object` is the constraint: `T` must be some object type. The `= Record<string, unknown>` is the default: if a user writes `ApiResult` with no type argument, `T` becomes `Record<string, unknown>`. So `Default` is a valid, fully-formed type even though it named no argument, while `User` supplies `{ id: number }` and overrides the default. A default turns a type argument from mandatory into optional, which keeps simple uses short while the precise use is still available.
+The parameter list is `T extends object = Record<string, unknown>`. The `extends object` part is the constraint, so `T` must be an object type. The `= Record<string, unknown>` part is the default, so a use that writes `ApiResult` with no type argument gets `Record<string, unknown>` for `T`. `Default` is therefore a complete type even though it names no argument, and `User` supplies `{ id: number }`, which overrides the default. The declaration file keeps `ApiResult` as written, and the default still applies there. A default makes the type argument optional, so a simple use stays short and an exact type is still available when you need one.
 
 ```quiz
 id: gc-default-role
 question: "What does the `= Record<string, unknown>` add in `interface ApiResult<T extends object = Record<string, unknown>>`?"
 options:
-  - text: "A default: `ApiResult` written with no type argument uses `Record<string, unknown>` for `T`"
+  - text: "A default, so `ApiResult` written with no type argument uses `Record<string, unknown>` for `T`"
     correct: true
   - "A second constraint that `T` must also match"
   - "A runtime value assigned to `data`"
-  - "An alias so `T` can be written as `Record`"
-explain: "`= Default` makes the type argument optional by supplying a fallback. The constraint `extends object` still bounds what an explicit argument may be; the default only covers the case where none is given."
+  - "The type `T` becomes at every use, even when an argument is passed"
+explain: "`= Record<string, unknown>` makes the type argument optional by supplying a fallback. The constraint `extends object` still limits what an explicit argument may be, and the default applies only when none is given."
 ```
 
 ## The default must satisfy the constraint
 
-A default is a type the compiler will use *as* `T`, so it has to obey the same constraint every explicit argument does. Give a default that breaks the bound and the compiler rejects the declaration itself, not some later use, with `TS2344`:
+The compiler uses a default as `T`, so the default has to obey the same constraint as every explicit argument. Give a default that breaks the constraint and the compiler rejects the declaration itself, not a later use, with `TS2344`:
 
 ```console runnable
 $ cat > baddefault.ts <<'EOF'
@@ -80,11 +80,11 @@ $ tsc --noEmit baddefault.ts
 baddefault.ts(1,46): error TS2344: Type 'number' does not satisfy the constraint '{ length: number; }'.
 ```
 
-`T extends { length: number }` requires every `T` to have a `length`; the default `= number` does not. `TS2344` fires at the default's position, the same "does not satisfy the constraint" error you saw for a bad explicit type argument, because a default *is* the type argument when none is given. The fix is to pick a default inside the bound, such as `= string` or `= number[]`. A default is a promise the declaration makes on the caller's behalf, so it must be a promise the constraint allows.
+`T extends { length: number }` requires every `T` to have a `length`, and `number` has none. `TS2344` is reported at the default, the same "does not satisfy the constraint" error that a bad explicit type argument gets, because a default is the type argument when none is given. The fix is a default that satisfies the constraint, such as `= string` or `= number[]`.
 
-## Required may not follow defaulted
+## A required parameter may not follow a defaulted one
 
-The second rule is about order. Once a parameter has a default, every parameter after it must have one too, exactly like optional function arguments. A required parameter sitting after a defaulted one is `TS2706`:
+The second rule is about order, and it is the same rule [[generics]] showed for defaults on their own. Once a parameter has a default, every parameter after it needs one too, as with optional function parameters. A required parameter after a defaulted one is `TS2706`:
 
 ```console runnable
 $ cat > order.ts <<'EOF'
@@ -97,25 +97,25 @@ $ tsc --noEmit order.ts
 order.ts(1,28): error TS2706: Required type parameters may not follow optional type parameters.
 ```
 
-`A` has a default, `B` does not, and `B` comes after `A`: `TS2706`. The reason is the call syntax: a caller supplies type arguments left to right, so if they want to set `B` they must also pass `A`, which makes `A`'s default unreachable whenever `B` is used. The compiler forbids the shape rather than let you write a default no one can skip. The fix is to order the list so defaults come last: `interface Pair<B, A = string>`, or give `B` a default too. Treat a defaulted type parameter like an optional function parameter: once one appears, the rest of the list is optional as well.
+`A` has a default, `B` does not, and `B` comes after `A`, so the compiler reports `TS2706`. Type arguments are written left to right, so a use that sets `B` must also write `A`, and the default for `A` could never apply. The compiler rejects that order instead of allowing a default that can never be used. The fix is to put defaults last, as in `interface Pair<B, A = string>`, or to give `B` a default too. Once one type parameter has a default, every parameter after it is optional as well.
 
 ```quiz
 id: gc-ts2706
 question: "Why is `interface Pair<A = string, B>` an error (`TS2706`)?"
 options:
-  - text: "A required parameter `B` follows a defaulted one `A`; once a parameter has a default, all after it must too"
+  - text: "A required parameter, `B`, follows a defaulted one, `A`, and every parameter after a default needs a default too"
     correct: true
-  - "An interface may have only one type parameter"
-  - "`string` is not a legal default"
-  - "`B` must also be named with a letter after `A`"
-explain: "Type arguments are supplied left to right, so a required parameter after a defaulted one could never be set without also setting the earlier one, making its default pointless. Defaults must come last, just like optional function parameters."
+  - "A default is allowed only on the last type parameter"
+  - "A default cannot be a primitive type such as `string`"
+  - "An interface type parameter cannot have a default, only a function's can"
+explain: "Type arguments are written left to right, so setting `B` would always mean writing `A` too, and the default for `A` could never be used. Defaults must come last, as optional function parameters do."
 ```
 
 ```mistakes
-- **A default that breaks its own constraint.** `T extends { length: number } = number` is `TS2344` at the declaration. The default must satisfy the bound, so choose one inside it.
+- **A default that breaks its own constraint.** `T extends { length: number } = number` is `TS2344` at the declaration. The default must satisfy the constraint, so pick one that does, such as `string`.
 - **Putting a required parameter after a defaulted one.** `<A = string, B>` is `TS2706`. Reorder so defaults are last, or give every later parameter a default.
-- **Assuming a default is also a constraint.** `<T = string>` lets a caller pass `T = number`; the default only applies when the argument is omitted. Add `extends` if you also want to bound it.
-- **Writing the default before the constraint.** The order in the declaration is name, then `extends C`, then `= D`: `<T extends object = Record<string, unknown>>`. Swapping them does not parse.
+- **Assuming a default is also a constraint.** `<T = string>` still accepts `number` as the argument, and the default applies only when the argument is left out. Add `extends` if you also want to limit `T`.
+- **Writing the default before the constraint.** The order is the name, then `extends C`, then `= D`, as in `<T extends object = Record<string, unknown>>`. Swapped, `<T = Record<string, unknown> extends object>` fails with `TS1005: '?' expected`, because the parser reads `Record<string, unknown> extends object` as the start of a conditional type.
 ```
 
 ## Practice
@@ -124,7 +124,7 @@ explain: "Type arguments are supplied left to right, so a required parameter aft
 id: gc-add-default
 title: Give a constrained parameter a default
 goal: |
-  Work in `~/lab/generic-constraints-and-defaults/defaults`. Write `env.ts` with an interface `Config<T extends object = Record<string, string>>` that has a field `values: T`. Then declare two type aliases with NO runtime code: `type Plain = Config` (using the default) and `type Ports = Config<{ http: number }>` (overriding it). Emit a declaration file and confirm the default appears in the compiled signature.
+  Work in `~/lab/generic-constraints-and-defaults/defaults`. Write `env.ts` with an interface `Config<T extends object = Record<string, string>>` that has a field `values: T`. Then declare two type aliases and no runtime code, `type Plain = Config`, which uses the default, and `type Ports = Config<{ http: number }>`, which overrides it. Emit a declaration file and confirm that the constraint and the default appear in the emitted signature.
 setup: |
   mkdir -p /home/learner/lab/generic-constraints-and-defaults/defaults
 hints:
@@ -154,13 +154,13 @@ title: Trigger the ordering error
 goal: |
   Still in `~/lab/generic-constraints-and-defaults/defaults`, write `ord.ts` with an interface `Row<A = string, B>`, a defaulted parameter followed by a required one. Confirm the compiler rejects it with `TS2706`.
 
-  Run `tsc --noEmit ord.ts` and capture the error.
+  Run `tsc --noEmit ord.ts` and read the error.
 setup: |
   mkdir -p /home/learner/lab/generic-constraints-and-defaults/defaults
 hints:
   - 'Put the default on the first parameter and leave the second required.'
   - 'The error is `TS2706`, about required parameters following optional ones.'
-  - 'Pipe stderr into grep to confirm the code.'
+  - '`tsc` prints its errors on standard output, so `tsc --noEmit ord.ts | grep TS2706` finds the line.'
 checks:
   - name: The bad ordering is rejected with TS2706
     run: cd /home/learner/lab/generic-constraints-and-defaults/defaults && tsc --noEmit ord.ts 2>&1 | grep -q 'TS2706' && echo ok
