@@ -1,35 +1,35 @@
 ---
 id: promisifying-callbacks
 title: "Promisifying callbacks"
-summary: "Plenty of older APIs (much of Node's standard library included) report their results through an error-first callback, `(err, value) => ...`, instead of returning a promise. You bring those into the promise world by wrapping them: return a `new Promise` and call `resolve` or `reject` from inside the callback. This lesson wraps a callback API by hand, shows both the success and failure paths, and then reaches for `util.promisify`, the built-in that does the same wrapping for any error-first function."
+summary: "Many older APIs, including much of the Node standard library, report their results through an error-first callback, `(err, value) => ...`, instead of returning a promise. You turn those into promises by wrapping them, which means returning a `new Promise` and calling `resolve` or `reject` from inside the callback. This lesson wraps a callback API by hand, shows both the success path and the failure path and then uses `util.promisify`, the built-in function that does the same wrapping for any error-first function."
 minutes: 25
 objectives:
   - "Recognize the error-first callback convention `(err, value)`"
-  - "Wrap a callback API in a promise with `resolve`/`reject`"
-  - "Route the callback's error to `reject` and its value to `resolve`"
+  - "Wrap a callback API in a promise with `resolve` and `reject`"
+  - "Send the error from the callback to `reject` and its value to `resolve`"
   - "Use `util.promisify` to wrap an error-first function automatically"
-  - "Explain why promisifying is worth it: chaining over nesting"
+  - "Explain why promisifying is worth it, because chains replace nesting"
 sources:
-  - title: "MDN: Using promises (Composition)"
+  - title: "MDN: Using Promises (Composition)"
     url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Guide/Using_promises#composition
   - title: "Node.js: util.promisify(original)"
     url: https://nodejs.org/api/util.html#utilpromisifyoriginal
-  - title: "MDN: Promise() constructor"
+  - title: "MDN: Promise() Constructor"
     url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Promise/Promise
 resources:
-  - title: "Node.js: Asynchronous programming (callbacks)"
+  - title: "Node.js Learn: JavaScript Asynchronous Programming and Callbacks"
     url: https://nodejs.org/en/learn/asynchronous-work/javascript-asynchronous-programming-and-callbacks
     kind: docs
-    note: "The error-first callback convention this lesson wraps: the callback's first argument is an error or `null`, the value comes second. Node's older APIs are built on it."
-  - title: "MDN: Promise.prototype.then() (return value)"
+    note: "The error-first callback convention that this lesson wraps. The first argument of the callback is an error or `null`, and the value comes second. The older Node APIs are built on it."
+  - title: "MDN: Promise.prototype.then() (Return Value)"
     url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Promise/then#return_value
     kind: reference
-    note: "Why a wrapped callback composes: the promise it returns chains like any other, so a callback API becomes one step in a flat `.then` pipeline."
+    note: "Why a wrapped callback combines well. The promise it returns chains like any other, so a callback API becomes one step in a flat `.then` chain."
 ---
 
 ## The error-first callback
 
-Before promises were common, asynchronous functions reported their results by calling a function you passed in, a **callback**. Node settled on one convention for these: the callback's first argument is an error (or `null` if all went well), and the value comes second. You will still meet this shape everywhere in older code and in parts of Node's own standard library:
+Before promises were common, asynchronous functions reported their results by calling a function you passed in, a *callback*. Node settled on one convention for these. The first argument of the callback is an error, or `null` if all went well, and the value comes second. You still meet this shape in a lot of older code and in parts of the Node standard library:
 
 ```text
 readConfig("app", (err, value) => {
@@ -38,11 +38,11 @@ readConfig("app", (err, value) => {
 })
 ```
 
-Callbacks work, but they do not **compose**. Chain three of them and you get a rightward pyramid, the "callback hell" promises were invented to flatten. The fix is to wrap the callback API so it returns a promise instead.
+Callbacks work, but they do not combine well. Put three of them in sequence and each one sits inside the previous one, in a pyramid that drifts to the right. People call that callback hell, and promises were designed to flatten it. The fix is to wrap the callback API so that it returns a promise instead.
 
 ## Wrapping by hand
 
-To promisify a callback function, return a `new Promise` and call the API from inside the executor. In the callback, send the error to `reject` and the value to `resolve`:
+To promisify a callback function, return a `new Promise` and call the API from inside the executor. In the callback, pass the error to `reject` and the value to `resolve`:
 
 ```console runnable
 $ mkdir -p ~/lab/promises/wrap
@@ -83,23 +83,23 @@ got: config:app
 error: not found
 ```
 
-`readConfig` is the old-style API: it takes a callback and never returns a promise. `readConfigAsync` wraps it. Inside the executor it calls `readConfig` with a callback that does one thing: if there is an `err`, `reject(err)`; otherwise `resolve(value)`. Now the caller gets a `Promise<string>` it can `.then` and `.catch` like any other. The `"app"` call resolves to `config:app`; the `"missing"` call rejects, and its message reaches `.catch`. The annotated return type `Promise<string>` is what makes the wrapper pleasant to use downstream.
+`readConfig` is the old-style API. It takes a callback and never returns a promise. `readConfigAsync` wraps it. Inside the executor it calls `readConfig` with a callback that does one thing. If there is an `err`, it calls `reject(err)`, and otherwise it calls `resolve(value)`. Now the caller gets a `Promise<string>` that it can use with `.then` and `.catch` like any other. The `"app"` call resolves to `config:app`, and the `"missing"` call rejects, so its message reaches `.catch`. The `value as string` cast is needed because `value` is optional in the callback type, so the compiler sees `string | undefined` there. The return type `Promise<string>` is what makes the wrapper easy to use in the rest of the program.
 
 ```quiz
 id: pc-wrap
-question: "When promisifying an error-first callback, where do the callback's two arguments go?"
+question: "When you promisify an error-first callback, where do the two arguments of the callback go?"
 options:
-  - text: "`err` goes to `reject`, `value` goes to `resolve`"
+  - text: "`err` goes to `reject` and `value` goes to `resolve`, because an error means failure and a value means success"
     correct: true
-  - "`err` goes to `resolve`, `value` goes to `reject`"
-  - "Both go to `resolve` as a pair"
-  - "`err` is ignored and `value` goes to `resolve`"
-explain: "The whole point of the wrapper is to translate the callback convention into the promise convention: an error means failure, so it rejects; a value means success, so it resolves. Ignoring `err` would swallow failures."
+  - "`err` goes to `resolve` and `value` goes to `reject`, because the first argument settles the promise first"
+  - "Both go to `resolve` as a pair, because the caller checks the error itself"
+  - "`err` is ignored and `value` goes to `resolve`, because a failed call has no value anyway"
+explain: "The wrapper translates the callback convention into the promise convention. An error means failure, so the promise rejects, and a value means success, so it resolves. Ignoring `err` would hide failures."
 ```
 
-## util.promisify does it for you
+## `util.promisify` does it for you
 
-Wrapping by hand is worth understanding, but you rarely need to. Node ships `util.promisify`, which takes any function following the error-first convention and returns a promise-returning version automatically:
+Wrapping by hand is worth understanding, but you rarely need to do it. Node ships `util.promisify`, which takes any function that follows the error-first convention and returns a version that returns a promise:
 
 ```console runnable
 $ cat > auto.ts <<'EOF'
@@ -121,25 +121,25 @@ $ node auto.ts
 row: row-7
 ```
 
-`promisify(lookup)` returns a new function that takes the original's non-callback arguments (`id`) and returns a `Promise`. It strips the callback for you and wires `err`/`value` to `reject`/`resolve` exactly as the hand-written wrapper did. For Node's own callback APIs, the promise-based versions are usually offered directly too (`fs.promises`, for instance), so reach for those first and keep `util.promisify` for third-party callback code.
+`promisify(lookup)` returns a new function that takes the arguments of the original except the callback, here only `id`, and returns a `Promise`. It supplies the callback for you and sends `err` to `reject` and `value` to `resolve`, exactly as the hand-written wrapper did. Most of the callback APIs in Node also come in a version that returns promises, such as `fs.promises`, so use those first and keep `util.promisify` for callback code from other libraries.
 
 ```quiz
 id: pc-promisify
 question: "What does `util.promisify(fn)` return?"
 options:
-  - text: "A new function that returns a `Promise`, wrapping `fn`'s error-first callback for you"
+  - text: "A new function that returns a `Promise`, because it wraps the error-first callback of `fn` for you"
     correct: true
-  - "A promise that is already resolved with `fn`'s result"
-  - "The same function `fn`, unchanged"
-  - "A function that runs `fn` synchronously and returns its value"
-explain: "`util.promisify` returns a wrapper *function*. Call it with the original arguments (minus the callback) and it hands back a promise that settles from the callback's `err`/`value`. It does the by-hand wrapping automatically for error-first functions."
+  - "A promise that is already resolved with the result of `fn`, because it calls `fn` at once"
+  - "The same function `fn`, unchanged, because it only checks that `fn` is error-first"
+  - "A function that runs `fn` synchronously and returns its value, because it removes the callback"
+explain: "`util.promisify` returns a wrapper function. Call it with the original arguments except the callback, and it returns a promise that settles from the `err` and `value` of the callback. It does the hand-written wrapping automatically for error-first functions."
 ```
 
 ```mistakes
-- **Forgetting to reject on error.** If the callback's `err` is ignored, failures silently resolve (often with `undefined`). Always `reject(err)` first.
-- **Calling `resolve` and `reject` both.** Only the first settles the promise; still, branch with `if (err) ... else ...` so the intent is clear.
+- **Forgetting to reject on error.** If the wrapper ignores `err`, failures resolve without a sound, often with `undefined`. Always check `err` first and call `reject(err)`.
+- **Calling both `resolve` and `reject`.** Only the first call settles the promise. Still, branch with `if (err) ... else ...` so that the intent is clear.
 - **Promisifying a function that is not error-first.** `util.promisify` assumes the `(err, value)` shape. A callback with a different signature needs a hand-written wrapper.
-- **Wrapping an API that already returns a promise.** Many modern APIs do. Wrapping one in `new Promise` again is the "explicit promise construction antipattern". Just use the promise it already gives you.
+- **Wrapping an API that already returns a promise.** Many modern APIs do. Wrapping one in another `new Promise` adds code and nothing else, and it is easy to drop a rejection on the way. Use the promise that the API already gives you.
 ```
 
 ## Practice
@@ -148,9 +148,13 @@ explain: "`util.promisify` returns a wrapper *function*. Call it with the origin
 id: pc-delay
 title: Promisify a delay callback
 goal: |
-  Work in `~/lab/promises/wrap`. Write `delay.ts` with a callback-style function `waitThen(ms: number, cb: (err: Error | null, value?: string) => void)` that uses `setTimeout` to call back after `ms` with `(null, "waited " + ms)`. Wrap it in `delayAsync(ms: number): Promise<string>`, then call `delayAsync(5)` and log the resolved value as `done: ...`.
+  Work in `~/lab/promises/wrap`. Write `delay.ts` with three parts:
 
-  The output must be exactly:
+  - A callback function `waitThen(ms: number, cb: (err: Error | null, value?: string) => void)` that uses `setTimeout` to call `cb(null, "waited " + ms)` after `ms` milliseconds.
+  - A function `delayAsync(ms: number): Promise<string>` that wraps `waitThen` in a promise.
+  - A call `delayAsync(5)` whose `.then` callback prints `done:` followed by the value.
+
+  The output of `node delay.ts` must be exactly:
 
   ```
   done: waited 5
@@ -193,9 +197,14 @@ solution: |
 id: pc-reject
 title: Route a callback error to reject
 goal: |
-  Still in `~/lab/promises/wrap`, write `load.ts` with a callback function `load(name: string, cb: (err: Error | null, value?: string) => void)` that calls back with `new Error("not found")` when `name` is `"ghost"` and otherwise `(null, "data:" + name)`. Wrap it in `loadAsync`, then call it once with `"real"` (log `ok: ...` on success) and once with `"ghost"` (log `fail: ...` with the message on failure).
+  Work in `~/lab/promises/wrap`. Write `load.ts` with four parts:
 
-  The output must be exactly:
+  - A callback function `load(name: string, cb: (err: Error | null, value?: string) => void)` that calls `cb(new Error("not found"))` when `name` is `"ghost"` and `cb(null, "data:" + name)` otherwise.
+  - A function `loadAsync(name: string): Promise<string>` that wraps `load` in a promise.
+  - A call `loadAsync("real")` whose `.then` callback prints `ok:` followed by the value.
+  - A call `loadAsync("ghost")` whose `.catch` callback prints `fail:` followed by the message.
+
+  The output of `node load.ts` must be exactly:
 
   ```
   ok: data:real
@@ -205,8 +214,8 @@ setup: |
   mkdir -p /home/learner/lab/promises/wrap
 hints:
   - 'Inside `load`, branch on `name === "ghost"` to call back with the error.'
-  - 'In the wrapper, `if (err) reject(err) else resolve(value as string)`.'
-  - 'Give the good call a `.then` and the ghost call a `.catch`.'
+  - 'In the wrapper, write `if (err) reject(err)` and then `else resolve(value as string)`.'
+  - 'Give the `"real"` call a `.then` and the `"ghost"` call a `.catch`.'
 checks:
   - name: The wrapper resolves the real load and rejects the ghost
     run: cd /home/learner/lab/promises/wrap && node load.ts

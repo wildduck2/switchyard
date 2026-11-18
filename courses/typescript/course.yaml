@@ -892,22 +892,22 @@ modules:
     lessons:
       - id: what-a-promise-is
         title: "What a promise is"
-        objective: "Explain the three promise states and the microtask that settles them."
+        objective: "Explain the three promise states and the microtask queue that runs their callbacks."
       - id: creating-and-consuming
         title: "Creating and consuming"
-        objective: "Build a promise with the executor, and consume it with `then`, `catch` and `finally`."
+        objective: "Build a promise with an executor and consume it with `then`, `catch` and `finally`."
       - id: chaining-and-flattening
         title: "Chaining and flattening"
-        objective: "Return from `then` to chain, and avoid the nesting trap."
+        objective: "Return values from `then` to chain steps and avoid the nesting trap."
       - id: promise-combinators
         title: "Promise combinators"
-        objective: "Combine with `all`, `allSettled`, `race` and `any`, and read their types."
+        objective: "Combine promises with `all`, `allSettled`, `race` and `any`, and read their types."
       - id: promisifying-callbacks
         title: "Promisifying callbacks"
-        objective: "Wrap a callback API in a promise."
+        objective: "Wrap an error-first callback API in a promise, by hand and with `util.promisify`."
       - id: typing-promises
         title: "Typing promises"
-        objective: "Read `Promise<T>` and avoid `Promise<any>`."
+        objective: "Read `Promise<T>` and use `Promise<unknown>` instead of `Promise<any>`."
   - id: async-await-and-concurrency
     part: "The runtime under the types"
     title: "async, await and concurrency"

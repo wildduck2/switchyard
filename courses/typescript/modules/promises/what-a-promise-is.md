@@ -1,49 +1,49 @@
 ---
 id: what-a-promise-is
 title: "What a promise is"
-summary: "A promise is an object that stands in for a value you do not have yet. It is always in one of three states, `pending`, `fulfilled` or `rejected`, and once it settles into one of the last two it is frozen there forever. This lesson shows the three states on a real promise, watches one move from pending to fulfilled, and explains the microtask queue: the reason a `.then` callback always runs after the current synchronous code but before any `setTimeout`, no matter how short the timer."
+summary: "A promise is an object that stands in for a value you do not have yet. It is always in one of three states, `pending`, `fulfilled` or `rejected`, and once it settles into one of the last two it stays there for good. This lesson shows the three states on a real promise and watches one move from pending to fulfilled. It also explains the microtask queue, which is why a `.then` callback always runs after the current synchronous code but before any `setTimeout`, however short the timer."
 minutes: 24
 objectives:
   - "Name the three states of a promise and know which two are final"
   - "Watch a promise move from pending to fulfilled"
-  - "Read how `console.log` prints a pending, fulfilled and rejected promise"
+  - "Read how `console.log` prints a pending, a fulfilled and a rejected promise"
   - "Explain that a settled promise never changes state or value again"
   - "Order a `.then` callback ahead of a `setTimeout(0)` using the microtask queue"
 sources:
-  - title: "MDN: Using promises"
+  - title: "MDN: Using Promises"
     url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Guide/Using_promises
   - title: "MDN: Promise"
     url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Promise
-  - title: "MDN: In depth (microtasks and the JavaScript runtime environment)"
+  - title: "MDN: Microtasks and the JavaScript Runtime Environment (In Depth)"
     url: https://developer.mozilla.org/en-US/docs/Web/API/HTML_DOM_API/Microtask_guide/In_depth
 resources:
-  - title: "MDN: Microtask guide"
+  - title: "MDN: Using Microtasks in JavaScript with queueMicrotask()"
     url: https://developer.mozilla.org/en-US/docs/Web/API/HTML_DOM_API/Microtask_guide
     kind: docs
-    note: "The short version of why a promise callback runs before a timer: settled promises queue their reactions on the microtask queue, which drains completely between macrotasks. [[the-event-loop]] takes this apart in full."
-  - title: "TC39: Promise objects (ECMAScript specification)"
+    note: "The short explanation of why a promise callback runs before a timer. Promise callbacks go on the microtask queue, which the runtime empties completely before it runs the next task."
+  - title: "ECMAScript Specification: Promise Objects"
     url: https://tc39.es/ecma262/#sec-promise-objects
     kind: reference
-    note: "The authoritative state machine: a promise is `pending` until it is resolved or rejected, after which it is settled and its `[[PromiseState]]` and `[[PromiseResult]]` never change."
+    note: "The official definition of the states. A promise is `pending` until it is fulfilled or rejected, and after that it is settled, and its state and result never change."
 ---
 
 ## A value that is not here yet
 
-Most of the values you have worked with are present the moment you name them: a `number` is a number, a `string` is a string. A **promise** is different. It is an object that represents a value that will exist *later*: the result of reading a file, answering a network request, or waiting for a timer. You can hold the promise now and attach code to run when the value finally arrives.
+Most of the values you have worked with are present the moment you name them. A `number` is a number, and a `string` is a string. A *promise* is different. It is an object that represents a value that will exist later, such as the result of reading a file, answering a network request or waiting for a timer. You can hold the promise now and attach code to run when the value arrives.
 
 A promise is always in exactly one of three states:
 
 | State | Meaning |
 |-------|---------|
-| `pending` | The work is not finished; there is no value yet. |
-| `fulfilled` | The work succeeded; the promise now holds a value. |
-| `rejected` | The work failed; the promise now holds a reason (usually an `Error`). |
+| `pending` | The work is not finished, and there is no value yet. |
+| `fulfilled` | The work succeeded, and the promise now holds a value. |
+| `rejected` | The work failed, and the promise now holds a reason, usually an `Error`. |
 
-A promise starts `pending`. It can move **once**, to `fulfilled` or to `rejected`, and then it is **settled**. A settled promise is frozen: its state and its value never change again. That one-way, one-time rule is what makes a promise safe to pass around and attach handlers to long after it has settled.
+A promise starts `pending`. It can move once, to `fulfilled` or to `rejected`, and then it is *settled*. A settled promise never changes its state or its value again. Because of that rule, a promise is safe to pass around, and you can attach handlers to it long after it has settled.
 
 ## Watching a promise settle
 
-`console.log` prints a promise's current state, so you can see the transition directly. This promise is still pending when first logged, and fulfilled by the time its `.then` runs:
+`console.log` prints the current state of a promise, so you can watch the change happen. This promise is still pending when it is first logged, and fulfilled by the time its `.then` callback runs:
 
 ```console runnable
 $ mkdir -p ~/lab/promises
@@ -67,7 +67,7 @@ Promise { 'done' }
 value: done
 ```
 
-The first `console.log(p)` runs immediately, while the 10ms timer has not fired, so the promise is `Promise { <pending> }`. Ten milliseconds later the timer calls `resolve("done")`, which settles the promise to fulfilled. Now its `.then` callback runs, and logging the same promise shows `Promise { 'done' }`: fulfilled, holding the value `"done"`. The value is also handed to the callback as `value`.
+The first `console.log(p)` runs at once, before the 10 ms timer has fired, so the promise is `Promise { <pending> }`. Ten milliseconds later the timer calls `resolve("done")`, which fulfills the promise. Now its `.then` callback runs, and logging the same promise shows `Promise { 'done' }`, which means fulfilled with the value `"done"`. The value is also passed to the callback as `value`.
 
 A rejected promise prints its state the same way, with the reason beside it:
 
@@ -82,23 +82,23 @@ $ node rejected-state.ts
 Promise { <rejected> 'nope' }
 ```
 
-`Promise.reject("nope")` builds a promise that is *already* rejected: it never passes through pending in any way you can observe. The `r.catch(() => {})` is there only to mark the rejection as handled (an unhandled rejection would print a warning); the `console.log` then shows `Promise { <rejected> 'nope' }`. `Promise.resolve(x)` is the matching shortcut for an already-fulfilled promise.
+`Promise.reject("nope")` builds a promise that is already rejected, so you never see it pending. The `r.catch(() => {})` is there only to mark the rejection as handled. Without it, Node ends the process with an `UnhandledPromiseRejection` error and exit status `1` once the script has run. The `console.log` then shows `Promise { <rejected> 'nope' }`. `Promise.resolve(x)` is the matching shortcut for a promise that is already fulfilled.
 
 ```quiz
 id: wap-states
 question: "How many times can a promise change state, and which states are final?"
 options:
-  - text: "Once: from `pending` to either `fulfilled` or `rejected`, both of which are final"
+  - text: "Once, from `pending` to either `fulfilled` or `rejected`, because both of those states are final"
     correct: true
-  - "As many times as you like, between all three states"
-  - "Twice: `pending` to `fulfilled` to `rejected`"
-  - "Never: the state is fixed when the promise is created"
-explain: "A promise starts `pending` and settles exactly once, to `fulfilled` or `rejected`. Once settled it is frozen: a later `resolve` or `reject` call is simply ignored. That is why a promise is safe to hand out and attach handlers to at any time."
+  - "As many times as you like, because each `resolve` or `reject` call moves it"
+  - "Twice, from `pending` to `fulfilled` and then to `rejected`, because a later error can still reject it"
+  - "Never, because the state is fixed when the promise is created"
+explain: "A promise starts `pending` and settles exactly once, to `fulfilled` or `rejected`. After that, a later `resolve` or `reject` call is ignored. That is why a promise is safe to pass around and attach handlers to at any time."
 ```
 
 ## The microtask that delivers the value
 
-When a promise settles, its `.then` and `.catch` callbacks are not run immediately and not run on a timer. They are placed on the **microtask queue**, a special queue that the runtime drains completely as soon as the current synchronous code finishes, and always before it reaches to ordinary tasks like `setTimeout`. That ordering is guaranteed, so this program's output is deterministic:
+When a promise settles, its `.then` and `.catch` callbacks do not run at once, and they do not run on a timer either. They are placed on the *microtask queue*, a separate queue that the runtime empties completely as soon as the current synchronous code finishes, and always before it moves on to ordinary tasks such as a `setTimeout` callback. That order is guaranteed, so the output of this program is always the same:
 
 ```console runnable
 $ cat > order.ts <<'EOF'
@@ -115,36 +115,40 @@ microtask
 timer
 ```
 
-Read the order. `"start"` and `"end"` print first because they are plain synchronous code: the whole script runs top to bottom before anything deferred happens. Then the microtask queue drains: `"microtask"` runs. Only after every microtask is done does the runtime take a task from the timer queue, so `"timer"` is last, even though the timer was `0` milliseconds. **A promise callback always beats a `setTimeout(0)`.** Keep that picture; [[the-event-loop]] builds the whole scheduler around it.
+Read the order. `start` and `end` print first because they are plain synchronous code, and the whole script runs from top to bottom before anything deferred happens. Then the microtask queue is emptied, and `microtask` prints. Only after every microtask is done does the runtime take a task from the timer queue, so `timer` is last, even though the timer was `0` milliseconds. A promise callback always runs before a `setTimeout(0)` callback. Keep that picture in mind, because [[the-event-loop]] builds the whole scheduler around it.
 
 ```quiz
 id: wap-microtask
 question: "In the program above, why does `\"microtask\"` print before `\"timer\"` even though the timer is `0`ms?"
 options:
-  - text: "Promise callbacks run on the microtask queue, which the runtime drains fully before it runs any timer task"
+  - text: "Promise callbacks run on the microtask queue, which the runtime empties before it runs any timer task"
     correct: true
-  - "`setTimeout(0)` actually waits several milliseconds, and the promise is faster"
+  - "`setTimeout(0)` waits several milliseconds, so the promise is faster"
   - "The promise was created before the timer, so it runs first"
-  - "`console.log` inside a promise is synchronous"
-explain: "Settled-promise reactions go on the microtask queue. The runtime empties that queue between tasks, before it picks up the next macrotask (such as a fired timer). So a promise callback always runs ahead of a `setTimeout`, regardless of the timer's delay."
+  - "`console.log` inside a promise callback is synchronous, so it prints at once"
+explain: "The callbacks of a settled promise go on the microtask queue. The runtime empties that queue before it picks up the next task, such as a timer that has fired. So a promise callback always runs before a `setTimeout` callback, whatever the delay of the timer."
 ```
 
 ```mistakes
-- **Thinking a settled promise can change its mind.** Once a promise is fulfilled or rejected, later `resolve`/`reject` calls do nothing. The first settle wins and is permanent.
-- **Expecting `.then` to run synchronously.** Even on an already-fulfilled promise, the callback is a microtask: it runs after the current synchronous code finishes, never in the middle of it.
-- **Reading `Promise { <pending> }` as a bug.** It is not a bug; it is the promise's honest state at the moment you logged it. Log it again from inside `.then` to see it settled.
-- **Assuming `setTimeout(0)` beats a promise.** It never does. Microtasks drain before any timer fires.
+- **Thinking a settled promise can change.** Once a promise is fulfilled or rejected, later `resolve` or `reject` calls do nothing. The first one wins for good.
+- **Expecting `.then` to run synchronously.** Even on a promise that is already fulfilled, the callback is a microtask. It runs after the current synchronous code finishes, never in the middle of it.
+- **Reading `Promise { <pending> }` as a bug.** It is not a bug. It is the state of the promise at the moment you logged it. Log it again from inside `.then` to see it settled.
+- **Assuming a `setTimeout(0)` callback runs before a promise callback.** It never does, because the microtask queue is emptied before any timer callback runs.
 ```
 
 ## Practice
 
 ```task
 id: wap-settle
-title: Watch a promise fulfil
+title: Watch a promise fulfill
 goal: |
-  Work in `~/lab/promises`. Write `later.ts` that creates a `Promise<number>` which resolves to `7` after a short `setTimeout`, logs the promise immediately (so you see it pending), and then in its `.then` logs the received value.
+  Work in `~/lab/promises`. Write `later.ts` with three parts:
 
-  The output must be exactly:
+  - A `Promise<number>` named `p` that resolves to `7` after a short `setTimeout`.
+  - A `console.log(p)` right after it, which shows the promise pending.
+  - A `.then` callback on `p` that prints `got:` followed by the value.
+
+  The output of `node later.ts` must be exactly:
 
   ```
   Promise { <pending> }
@@ -157,7 +161,7 @@ hints:
   - 'Log the promise with `console.log(p)` on the line right after you create it.'
   - 'In `.then`, print with `console.log("got:", value)`.'
 checks:
-  - name: It logs the pending promise then the fulfilled value
+  - name: It logs the pending promise and then the value
     run: cd /home/learner/lab/promises && node later.ts
     expect: |
       Promise { <pending> }
@@ -180,9 +184,13 @@ solution: |
 id: wap-order
 title: Prove the microtask wins
 goal: |
-  Still in `~/lab/promises`, write `race.ts` that logs `"sync"`, then queues a promise callback that logs `"micro"`, then a `setTimeout(0)` that logs `"macro"`.
+  Work in `~/lab/promises`. Write `race.ts` with three lines in this order:
 
-  The output must be exactly:
+  - A `console.log` call that prints `sync`.
+  - A promise callback that prints `micro`.
+  - A `setTimeout` with a delay of `0` whose callback prints `macro`.
+
+  The output of `node race.ts` must be exactly:
 
   ```
   sync
@@ -194,7 +202,7 @@ setup: |
 hints:
   - 'Log `"sync"` first as plain code.'
   - 'Queue the microtask with `Promise.resolve().then(() => console.log("micro"))`.'
-  - 'Queue the macrotask with `setTimeout(() => console.log("macro"), 0)`.'
+  - 'Queue the timer task with `setTimeout(() => console.log("macro"), 0)`.'
 checks:
   - name: The microtask prints before the timer
     run: cd /home/learner/lab/promises && node race.ts
