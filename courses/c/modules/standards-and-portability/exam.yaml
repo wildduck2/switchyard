@@ -1,0 +1,537 @@
+id: standards-and-portability-exam
+title: "[[standards-and-portability]] exam: Standards and portability"
+intro: |
+  The practical part asks you to guard a POSIX function with the right feature-test macro, make a byte routine give the same answer whether plain char is signed or unsigned, and write one header that both a C and a C++ compiler accept.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-std-c17-macro
+    question: 'You compile with `gcc -std=c17` and print `__STDC_VERSION__`. What value is it?'
+    options:
+      - text: '`201710L`'
+        correct: true
+        why: 'C17 finished in October 2017, so its macro is 201710L even though ISO published it in 2018.'
+      - text: '`201112L`'
+        why: 'That is C11.'
+      - text: '`201800L`'
+        why: 'The macro uses the month work finished, 201710L, not the publication year.'
+      - text: '`202311L`'
+        why: 'That is C23.'
+    explain: 'The macro is the year and month an edition was finished: C99 199901L, C11 201112L, C17 201710L, C23 202311L.'
+
+  - id: e-std-c89-macro
+    question: 'What does `echo __STDC_VERSION__ | gcc -std=c89 -E -P -` print?'
+    options:
+      - text: 'The token `__STDC_VERSION__`, unchanged, because the macro is not defined in C89.'
+        correct: true
+        why: 'The macro arrived with Amendment 1 in 1995, so plain C89 leaves it undefined and the preprocessor passes it through.'
+      - text: '`198900L`'
+        why: 'No such value exists; the macro is simply undefined in C89.'
+      - text: '`199409L`'
+        why: 'That is the value for C95, not for -std=c89.'
+      - text: 'An error, because the macro name is reserved.'
+        why: 'An undefined identifier in -E output is just printed back.'
+    explain: 'Under -std=c89 the macro does not exist, so the preprocessor prints the name back as written.'
+
+  - id: e-std-defaults
+    question: 'You compile with no `-std` flag on this sandbox. Which pair is right?'
+    options:
+      - text: 'GCC 15 uses `gnu23` and Clang 21 uses `gnu17`.'
+        correct: true
+        why: 'The predefined `__STDC_VERSION__` is 202311L for GCC and 201710L for Clang by default.'
+      - text: 'Both use `c23`, the strict standard.'
+        why: 'The defaults are gnu dialects, which include extensions, and Clang defaults to gnu17.'
+      - text: 'Both use `gnu17`.'
+        why: 'GCC 15 defaults to gnu23.'
+      - text: 'GCC uses `gnu17` and Clang uses `gnu23`.'
+        why: 'It is the other way round.'
+    explain: 'The default dialect is the compiler''s choice: GCC 15 picks gnu23, Clang 21 picks gnu17, so portable builds name the standard.'
+
+  - id: e-std-bool
+    question: 'A file declares `bool ok = true;` and uses `nullptr` with no includes. Which edition first makes that valid?'
+    options:
+      - text: 'C23'
+        correct: true
+        why: 'C23 made bool, true and false keywords and added nullptr.'
+      - text: 'C99'
+        why: 'C99 added _Bool and the header <stdbool.h>, so bool needed the include.'
+      - text: 'C11'
+        why: 'C11 added _Generic and _Static_assert, not these.'
+      - text: 'C89'
+        why: 'C89 has neither.'
+    explain: 'Annex M of N3220 lists bool, true, false, static_assert and thread_local as new keywords, plus nullptr and constexpr, in C23.'
+
+  - id: e-read-clause
+    question: 'In N3220, which clause says what `x >> n` does when `x` is a negative signed value?'
+    options:
+      - text: '6.5.8, bitwise shift operators, paragraph 5.'
+        correct: true
+        why: 'It says the resulting value is implementation-defined.'
+      - text: '7.24, general utilities.'
+        why: 'That is library functions such as malloc.'
+      - text: '5.1.1.3, diagnostics.'
+        why: 'That clause is about which messages a compiler must print.'
+      - text: '6.8, statements and blocks.'
+        why: 'Statements cover control flow; operators are in 6.5.'
+    explain: 'Operators are in 6.5, and 6.5.8p5 gives the implementation-defined result of a right shift of a negative value.'
+
+  - id: e-read-constraint
+    question: 'A program violates a constraint in the standard, for example `char i;` followed by `int i;`. What must a conforming compiler do?'
+    options:
+      - text: 'Produce at least one diagnostic message.'
+        correct: true
+        why: '5.1.1.3 requires a diagnostic for any violated syntax rule or constraint.'
+      - text: 'Say nothing, because the behavior is undefined.'
+        why: 'Even when behavior is also undefined, a constraint violation must be diagnosed.'
+      - text: 'Refuse to produce any file.'
+        why: 'It must diagnose; whether it still translates the program is not required.'
+      - text: 'Treat the second declaration as a redefinition and ignore it.'
+        why: 'The standard requires a message, not silent repair.'
+    explain: 'A diagnostic is required for every constraint or syntax violation (5.1.1.3), and both GCC and Clang print one for this pair.'
+
+  - id: e-posix-strdup
+    question: '`strdup` fails to compile under `gcc -std=c11` with "implicit declaration of function". What is the cause?'
+    options:
+      - text: 'In strict C11 the header does not declare it, because it is POSIX and not yet ISO C.'
+        correct: true
+        why: '-std=c11 sets __STRICT_ANSI__, so glibc offers ISO C names only. C23 later made strdup ISO C.'
+      - text: 'strdup was removed from glibc.'
+        why: 'It builds under gnu11 and c23 with the same library.'
+      - text: 'You forgot to link with -lstring.'
+        why: 'The error is at compile time and comes from a missing declaration, not a missing library.'
+      - text: 'strdup needs -O2.'
+        why: 'Optimization has no effect on what a header declares.'
+    explain: 'Strict C11 hides POSIX names. Asking for POSIX with `-D_POSIX_C_SOURCE=200809L`, or using C23 or a gnu dialect, brings strdup in.'
+
+  - id: e-posix-where
+    question: 'Where must `#define _POSIX_C_SOURCE 200809L` appear in a source file?'
+    options:
+      - text: 'Before the first `#include` of any system header.'
+        correct: true
+        why: 'glibc reads feature-test macros once, when features.h is first included.'
+      - text: 'Right before the line that calls the POSIX function.'
+        why: 'By then the headers have already been processed with the old setting.'
+      - text: 'After all the includes, so it overrides them.'
+        why: 'It then changes nothing for the headers already read.'
+      - text: 'Anywhere, because the preprocessor reads the whole file first.'
+        why: 'The preprocessor works top to bottom, so order matters.'
+    explain: 'Define the macro on the first line, or pass it with -D, so no header can run before it.'
+
+  - id: e-impl-char
+    question: 'On x86-64 `(char)200` prints as `-56`. On 64-bit Arm with the compiler default it prints as what?'
+    options:
+      - text: '`200`, because plain char is unsigned on aarch64.'
+        correct: true
+        why: 'The signedness of plain char is implementation-defined, and the aarch64 target chose unsigned.'
+      - text: '`-56`, because the standard says char is signed.'
+        why: 'The standard leaves it open (J.3.5 item 5).'
+      - text: '`56`, because the top bit is dropped.'
+        why: 'No bit is dropped; an unsigned char holds 200.'
+      - text: 'Undefined behavior.'
+        why: 'The conversion is implementation-defined, not undefined.'
+    explain: 'x86 chose signed char and aarch64 and riscv64 chose unsigned, which is why bytes should be unsigned char.'
+
+  - id: e-impl-order
+    question: '`printf("%d %d\n", next(), next());` prints `2 1` with GCC and `1 2` with Clang. What kind of behavior is the order of evaluation of the arguments?'
+    options:
+      - text: 'Unspecified: the standard allows any order and does not require it to be documented.'
+        correct: true
+        why: '6.5.3.3p10 says the functions can be called in any order.'
+      - text: 'Implementation-defined: each compiler documents its order.'
+        why: 'Neither compiler promises an order.'
+      - text: 'Undefined behavior.'
+        why: 'Every order is allowed, so the program is valid.'
+      - text: 'A compiler bug.'
+        why: 'Both outputs are conforming.'
+    explain: 'The order of argument evaluation is unspecified, so avoid side effects in more than one argument.'
+
+  - id: e-impl-sizeof-long
+    question: 'Which target has a 4-byte `long`?'
+    options:
+      - text: '`i686-linux-gnu`, the 32-bit x86 target.'
+        correct: true
+        why: 'The predefined __SIZEOF_LONG__ is 4 there and 8 on the 64-bit Linux targets.'
+      - text: '`x86_64-linux-gnu`'
+        why: 'On 64-bit Linux, long is 8 bytes.'
+      - text: '`aarch64-linux-gnu`'
+        why: 'long is 8 bytes on 64-bit Arm Linux.'
+      - text: '`riscv64-linux-gnu`'
+        why: 'long is 8 bytes on 64-bit RISC-V Linux.'
+    explain: 'The size of long follows the target. Use int64_t from <stdint.h> when you need 64 bits.'
+
+  - id: e-impl-library
+    question: 'The same program calls `srand(1); rand();` and prints different numbers under glibc and musl. Is either library wrong?'
+    options:
+      - text: 'No: the standard only requires that the same seed repeats the same sequence, not which numbers it produces.'
+        correct: true
+        why: '7.24.2.2 promises repeatability for a seed; the generator itself is not specified.'
+      - text: 'Yes, musl is wrong, because glibc is the reference.'
+        why: 'No library is a reference; the standard does not fix the numbers.'
+      - text: 'Yes, glibc is wrong, because musl is smaller.'
+        why: 'Size is irrelevant. Both conform.'
+      - text: 'Yes, one of them has a bug in srand.'
+        why: 'Both repeat the sequence for a seed, which is all that is required.'
+    explain: 'rand output is not portable. Write your own small generator when you need the same numbers everywhere.'
+
+  - id: e-impl-static-assert
+    question: 'What does `static_assert(sizeof(long) == 8, "needs a 64-bit long");` buy you on a 32-bit target?'
+    options:
+      - text: 'The build stops with a message naming the assumption, instead of the program misbehaving.'
+        correct: true
+        why: 'The assertion is checked at compile time against the target''s real sizes.'
+      - text: 'It changes `long` to 8 bytes.'
+        why: 'An assertion checks a fact; it never changes it.'
+      - text: 'It checks the size at run time.'
+        why: 'static_assert is a compile-time check.'
+      - text: 'Nothing: it is ignored unless you pass -pedantic.'
+        why: 'It is part of the language, and a failure is an error.'
+    explain: 'static_assert documents an assumption and turns a silent wrong answer into a build error on the machines where it fails.'
+
+  - id: e-cross-exec
+    question: 'You run an AArch64 binary directly on an x86-64 machine. What do you get?'
+    options:
+      - text: 'An exec format error: the CPU cannot run those instructions, and the kernel refuses the file.'
+        correct: true
+        why: 'The ELF header names AArch64, which does not match the machine.'
+      - text: 'It runs, but slowly, through the kernel emulator.'
+        why: 'The kernel does not emulate other architectures; qemu-aarch64 does, when you ask for it.'
+      - text: 'A segmentation fault after it starts.'
+        why: 'It is rejected before any of its code runs.'
+      - text: 'It runs correctly, since the ELF format is universal.'
+        why: 'The format is shared; the instructions inside are not.'
+    explain: 'A binary for another architecture needs an emulator such as qemu-aarch64, or real hardware.'
+
+  - id: e-cpp-extern
+    question: 'A C++ file calls a C function and the link fails with `undefined reference to ''stack_new()''`. What fixes it?'
+    options:
+      - text: 'Declare it in a header inside `extern "C"`, guarded with `#ifdef __cplusplus`.'
+        correct: true
+        why: 'C++ mangles names; extern "C" gives the declaration C linkage so the plain name is searched.'
+      - text: 'Compile the C file with the C++ standard flag.'
+        why: 'The standard flag does not change how a C function is named.'
+      - text: 'Add `-lstdc++` to the link line.'
+        why: 'The library is not the problem; the name C++ looks for is.'
+      - text: 'Make the function `static`.'
+        why: 'A static function is not visible to other files at all.'
+    explain: 'Name mangling makes C++ search for a decorated symbol. extern "C" turns it off for the declarations in the shared header.'
+
+  - id: e-cpp-char-literal
+    question: 'What does `sizeof(''a'')` give in C23 and in C++23 on x86-64?'
+    options:
+      - text: '4 in C and 1 in C++.'
+        correct: true
+        why: 'A character constant has type int in C and type char in C++.'
+      - text: '1 in both.'
+        why: 'In C the constant is an int.'
+      - text: '4 in both.'
+        why: 'In C++ the constant is a char.'
+      - text: '1 in C and 4 in C++.'
+        why: 'It is the other way round.'
+    explain: 'The type of a character constant is one of the places C and C++ differ.'
+
+  - id: e-cpp-restrict
+    question: 'A shared header uses `int *restrict p` in a prototype. A C++ build of a file that includes it fails. What is the standard fix?'
+    options:
+      - text: 'A macro that spells it `restrict` for C and `__restrict` for C++.'
+        correct: true
+        why: 'restrict is a C keyword; C++ compilers offer __restrict as an extension with the same meaning.'
+      - text: 'Delete the keyword and accept the slower code.'
+        why: 'It works but throws away the aliasing information in C.'
+      - text: 'Compile the whole project as C++.'
+        why: 'C code such as int *p = malloc(...) then fails.'
+      - text: 'Wrap the prototype in extern "C".'
+        why: 'extern "C" changes linkage, not which keywords exist.'
+    explain: 'One spelling per language behind a macro keeps a single header valid in both.'
+
+  - id: e-cmd-std-macro
+    kind: command
+    question: 'Print `__STDC_VERSION__` for C11 with only the preprocessor: echo the macro name, pipe it to gcc with `-E -P`, reading standard input.'
+    accept:
+      - echo __STDC_VERSION__ | gcc -std=c11 -E -P -
+    pattern: '^echo __STDC_VERSION__ \| (gcc|clang|cc) -std=c11 (-E -P|-P -E) -$'
+    explain: '-E stops after preprocessing, -P drops line markers, and a trailing - reads the source from standard input.'
+
+  - id: e-cmd-pedantic
+    kind: command
+    question: 'Compile main.c as strict C99 so that anything outside the standard is an error, writing the program to main.'
+    accept:
+      - gcc -std=c99 -pedantic-errors main.c -o main
+      - clang -std=c99 -pedantic-errors main.c -o main
+    pattern: '^(gcc|clang|cc) (-std=c99 -pedantic-errors|-pedantic-errors -std=c99) (main\.c -o main|-o main main\.c)$'
+    explain: '-std=c99 selects the edition and -pedantic-errors turns every departure from it into an error.'
+
+  - id: e-cmd-posix
+    kind: command
+    question: 'Compile main.c as C11 and ask the headers for POSIX.1-2008 on the command line, writing the program to main.'
+    accept:
+      - gcc -std=c11 -D_POSIX_C_SOURCE=200809L main.c -o main
+    pattern: '^(gcc|clang|cc) (-std=c11 -D_POSIX_C_SOURCE=200809L|-D_POSIX_C_SOURCE=200809L -std=c11) (main\.c -o main|-o main main\.c)$'
+    explain: '-D defines the feature-test macro before any header is read, which is the same as a #define on the first line.'
+
+  - id: e-cmd-unsigned-char
+    kind: command
+    question: 'Compile main.c with GCC so that plain char is unsigned on this machine, writing the program to main.'
+    accept:
+      - gcc -funsigned-char main.c -o main
+    pattern: '^(gcc|clang|cc) (-std=(c|gnu)23 )?-funsigned-char (-std=(c|gnu)23 )?(main\.c -o main|-o main main\.c)$'
+    explain: '-funsigned-char flips the implementation-defined signedness of plain char, which is how you test code against the other choice.'
+
+  - id: e-cmd-cross
+    kind: command
+    question: 'Cross-compile prog.c with clang for aarch64-linux-gnu as a freestanding, static program with no standard library, linked by lld, writing prog.'
+    accept:
+      - clang --target=aarch64-linux-gnu -ffreestanding -nostdlib -static -fuse-ld=lld prog.c -o prog
+    pattern: '^clang (?=.*--target=aarch64-linux-gnu)(?=.*-ffreestanding)(?=.*-nostdlib)(?=.*-static)(?=.*-fuse-ld=lld)(?=.*prog\.c)(?=.*-o prog$).*$'
+    explain: '--target picks the architecture, -ffreestanding and -nostdlib drop the libc, and -static with lld produces a complete executable.'
+
+  - id: e-cmd-qemu
+    kind: command
+    question: 'Run the AArch64 program ./prog on this x86-64 machine with QEMU user-mode emulation.'
+    accept:
+      - qemu-aarch64 ./prog
+    pattern: '^qemu-aarch64 (\./)?prog$'
+    explain: 'qemu-aarch64 translates the foreign instructions and forwards system calls to the host kernel.'
+
+  - id: e-cmd-file
+    kind: command
+    question: 'Show which machine the binary prog was built for, from its ELF header, with the file command.'
+    accept:
+      - file prog
+    pattern: '^file (\./)?prog$'
+    explain: 'file reads the ELF header and names the machine, such as ARM aarch64 or x86-64.'
+
+  - id: e-cmd-gpp
+    kind: command
+    question: 'Compile the C++ file main.cpp as C++23 with g++, link it with the C object stack.o, and write the program to main.'
+    accept:
+      - g++ -std=c++23 main.cpp stack.o -o main
+    pattern: '^g\+\+ -std=c\+\+23 (main\.cpp stack\.o -o main|stack\.o main\.cpp -o main|main\.cpp -o main stack\.o)$'
+    explain: 'The C file is compiled to stack.o by the C compiler; g++ compiles the C++ file and links both.'
+
+practical:
+  intro: |
+    Three small fixes: one asks a header for the right POSIX edition, one removes a dependency on the signedness of char, and one makes a header both compilers accept.
+  tasks:
+    - id: p-posix
+      title: Guard strtok_r with a feature-test macro
+      goal: |
+        In `~/lab/standards-and-portability/exam/posix`, `main.c` splits `a,b,c` with `strtok_r`,
+        and `cflags` builds it as `-std=c11 -pedantic-errors`. Make it build clean and print
+        `3 tokens: a b c`. Ask for POSIX.1-2008 with a feature-test macro in `main.c`, and do not
+        use `_GNU_SOURCE`.
+      hints:
+        - 'strtok_r is POSIX, so strict C11 does not declare it.'
+        - 'Put `#define _POSIX_C_SOURCE 200809L` on the first line, before any include.'
+        - 'Check with `cy-build .` then `cy-run .` from the folder.'
+      folder: /home/learner/lab/standards-and-portability/exam/posix
+      setup: |
+        mkdir -p /home/learner/lab/standards-and-portability/exam/posix
+        cd /home/learner/lab/standards-and-portability/exam/posix
+        [ -f cflags ] || printf -- '-std=c11 -pedantic-errors\n' > cflags
+        [ -f main.c ] || cat > main.c <<'C'
+        #include <stdio.h>
+        #include <string.h>
+
+        int main(void) {
+            char text[] = "a,b,c";
+            char *save = NULL;
+            int n = 0;
+            char names[3] = {0};
+            for (char *tok = strtok_r(text, ",", &save); tok && n < 3; tok = strtok_r(NULL, ",", &save))
+                names[n++] = tok[0];
+            printf("%d tokens: %c %c %c\n", n, names[0], names[1], names[2]);
+            return 0;
+        }
+        C
+      checks:
+        - name: it builds clean under strict C11
+          run: cy-build /home/learner/lab/standards-and-portability/exam/posix
+          expect: ok
+        - name: it splits the string
+          run: cy-run /home/learner/lab/standards-and-portability/exam/posix
+          expect: '3 tokens: a b c'
+        - name: it asks for POSIX, not for GNU
+          run: cd /home/learner/lab/standards-and-portability/exam/posix && grep -q '_POSIX_C_SOURCE' main.c && ! grep -q '_GNU_SOURCE' main.c && echo yes || echo no
+          expect: 'yes'
+      solution: |
+        cd /home/learner/lab/standards-and-portability/exam/posix
+        cat > main.c <<'C'
+        #define _POSIX_C_SOURCE 200809L
+        #include <stdio.h>
+        #include <string.h>
+
+        int main(void) {
+            char text[] = "a,b,c";
+            char *save = NULL;
+            int n = 0;
+            char names[3] = {0};
+            for (char *tok = strtok_r(text, ",", &save); tok && n < 3; tok = strtok_r(NULL, ",", &save))
+                names[n++] = tok[0];
+            printf("%d tokens: %c %c %c\n", n, names[0], names[1], names[2]);
+            return 0;
+        }
+        C
+        cy-run .
+
+    - id: p-char
+      title: Count non-ASCII bytes on any machine
+      goal: |
+        In `~/lab/standards-and-portability/exam/char`, `main.c` counts the bytes of
+        `"na\xc3\xafve"` that are above 127 by testing `*s < 0`. That works only where plain
+        `char` is signed. Change it so it prints `2` under both `-fsigned-char` and
+        `-funsigned-char`.
+      hints:
+        - 'With an unsigned char, `*s < 0` is never true.'
+        - 'Read each byte as `unsigned char` and compare it with 127.'
+        - 'Try both: `gcc -funsigned-char main.c -o u && ./u` and the same with `-fsigned-char`.'
+      folder: /home/learner/lab/standards-and-portability/exam/char
+      setup: |
+        mkdir -p /home/learner/lab/standards-and-portability/exam/char
+        cd /home/learner/lab/standards-and-portability/exam/char
+        [ -f main.c ] || cat > main.c <<'C'
+        #include <stdio.h>
+
+        static int non_ascii(const char *s) {
+            int n = 0;
+            for (; *s; s++)
+                if (*s < 0)
+                    n++;
+            return n;
+        }
+
+        int main(void) {
+            printf("%d\n", non_ascii("na\xc3\xafve"));
+            return 0;
+        }
+        C
+      checks:
+        - name: the unsigned-char build counts two bytes
+          run: |
+            cd /home/learner/lab/standards-and-portability/exam/char && t=$(mktemp -d) && gcc -std=c23 -funsigned-char main.c -o "$t/u" && "$t/u"
+          expect: '2'
+        - name: the signed-char and unsigned-char builds agree
+          run: |
+            cd /home/learner/lab/standards-and-portability/exam/char && t=$(mktemp -d) && gcc -std=c23 -fsigned-char main.c -o "$t/s" && gcc -std=c23 -funsigned-char main.c -o "$t/u" && a=$("$t/s") && b=$("$t/u") && [ "$a" = "$b" ] && [ "$a" = 2 ] && echo same
+          expect: same
+      solution: |
+        cd /home/learner/lab/standards-and-portability/exam/char
+        cat > main.c <<'C'
+        #include <stdio.h>
+
+        static int non_ascii(const char *s) {
+            int n = 0;
+            for (; *s; s++)
+                if ((unsigned char)*s > 127)
+                    n++;
+            return n;
+        }
+
+        int main(void) {
+            printf("%d\n", non_ascii("na\xc3\xafve"));
+            return 0;
+        }
+        C
+        gcc -std=c23 -funsigned-char main.c -o u && ./u
+        gcc -std=c23 -fsigned-char main.c -o s && ./s
+
+    - id: p-header
+      title: Write a header for C and C++
+      goal: |
+        In `~/lab/standards-and-portability/exam/header`, `counter.h` has no include guard and no
+        `extern "C"`. `util.h` includes it, and both `main.c` and `main.cpp` include both
+        headers. Edit only `counter.h` so the C object, the C user and the C++ user build with
+        `-Wall -Wextra -Werror` and print `c: 5` and `cpp: 5`.
+      hints:
+        - 'Including `counter.h` twice redefines `struct counter`, so it needs an include guard.'
+        - 'Wrap the function declarations in `extern "C"`, hidden from C with `#ifdef __cplusplus`.'
+        - 'Build with `gcc -c counter.c`, `gcc main.c counter.o -o cm` and `g++ main.cpp counter.o -o cppm`.'
+      folder: /home/learner/lab/standards-and-portability/exam/header
+      setup: |
+        mkdir -p /home/learner/lab/standards-and-portability/exam/header
+        cd /home/learner/lab/standards-and-portability/exam/header
+        [ -f counter.h ] || cat > counter.h <<'C'
+        struct counter {
+            int n;
+        };
+
+        void counter_add(struct counter *c, int by);
+        int counter_get(const struct counter *c);
+        C
+        [ -f counter.c ] || cat > counter.c <<'C'
+        #include "counter.h"
+
+        void counter_add(struct counter *c, int by) { c->n += by; }
+        int counter_get(const struct counter *c) { return c->n; }
+        C
+        [ -f util.h ] || cat > util.h <<'C'
+        #include "counter.h"
+
+        static inline void counter_inc(struct counter *c) { counter_add(c, 1); }
+        C
+        [ -f main.c ] || cat > main.c <<'C'
+        #include <stdio.h>
+        #include "counter.h"
+        #include "util.h"
+
+        int main(void) {
+            struct counter c = {0};
+            counter_add(&c, 4);
+            counter_inc(&c);
+            printf("c: %d\n", counter_get(&c));
+            return 0;
+        }
+        C
+        [ -f main.cpp ] || cat > main.cpp <<'C'
+        #include <cstdio>
+        #include "counter.h"
+        #include "util.h"
+
+        int main() {
+            struct counter c = {0};
+            counter_add(&c, 4);
+            counter_inc(&c);
+            std::printf("cpp: %d\n", counter_get(&c));
+            return 0;
+        }
+        C
+      checks:
+        - name: the C library, the C user and the C++ user build and run
+          run: |
+            cd /home/learner/lab/standards-and-portability/exam/header && gcc -std=c23 -Wall -Wextra -Werror -c counter.c -o counter.o 2>&1 && gcc -std=c23 -Wall -Wextra -Werror main.c counter.o -o cm 2>&1 && g++ -std=c++23 -Wall -Wextra -Werror main.cpp counter.o -o cppm 2>&1 && ./cm && ./cppm
+          expect: |
+            c: 5
+            cpp: 5
+        - name: the header can be included twice in either language
+          run: |
+            cd /home/learner/lab/standards-and-portability/exam/header && printf '#include "counter.h"\n#include "counter.h"\n' > twice.in && gcc -x c -std=c23 -I. -fsyntax-only twice.in 2>/dev/null && g++ -x c++ -std=c++23 -I. -fsyntax-only twice.in 2>/dev/null && echo both
+          expect: both
+      solution: |
+        cd /home/learner/lab/standards-and-portability/exam/header
+        cat > counter.h <<'C'
+        #ifndef COUNTER_H
+        #define COUNTER_H
+
+        #ifdef __cplusplus
+        extern "C" {
+        #endif
+
+        struct counter {
+            int n;
+        };
+
+        void counter_add(struct counter *c, int by);
+        int counter_get(const struct counter *c);
+
+        #ifdef __cplusplus
+        }
+        #endif
+
+        #endif
+        C
+        gcc -std=c23 -Wall -Wextra -Werror -c counter.c -o counter.o
+        gcc -std=c23 -Wall -Wextra -Werror main.c counter.o -o cm
+        g++ -std=c++23 -Wall -Wextra -Werror main.cpp counter.o -o cppm
+        ./cm
+        ./cppm
