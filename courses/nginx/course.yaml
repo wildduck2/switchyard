@@ -1026,8 +1026,27 @@ modules:
         objective: "Say what Pingora is and why Cloudflare left nginx, where River and the other Rust proxies stand, what lighttpd, H2O and OpenLiteSpeed are, choose between nginx, NGINX Plus, Angie, freenginx and OpenResty, weigh what leaving the mainstream costs, try a fork on a slice of traffic behind nginx, and see how Apache httpd, HAProxy, Caddy, Traefik and Envoy cover what Angie adds."
   - id: cdns-and-cloud-load-balancers
     part: "nginx and the alternatives"
-    title: "Cdns and cloud load balancers"
-    lessons: []
+    title: "CDNs and cloud load balancers"
+    outcome: "Run nginx as the origin behind a CDN or a cloud load balancer, played on the node by nginx itself: know what POPs, anycast, edge TLS, request collapsing and tiered caching change, which software Cloudflare (Pingora and FL2), Fastly, Akamai, AWS CloudFront, Google Cloud CDN and Azure Front Door run, send the Cache-Control a CDN obeys, take the real client address from each provider's header or the PROXY protocol with realip and the provider's ranges, lock the origin with ranges, a secret header and authenticated origin pulls, place nginx behind ALB, NLB, Google Cloud Load Balancing, Azure Application Gateway and Azure Load Balancer with health endpoints that answer correctly, keep nginx's keepalive longer than the load balancer's idle timeout, drain an instance before stopping it, and choose an architecture with its costs and lock-in in view."
+    lessons:
+      - id: what-a-cdn-does
+        title: "What a CDN does"
+        objective: "Describe points of presence, anycast and DNS steering, edge TLS, request collapsing and tiered caching and what each changes at the origin, name what Cloudflare (nginx, then OpenResty, then Pingora and FL2), Fastly (VCL from Varnish, Compute on WebAssembly), Akamai, AWS CloudFront, Google Cloud CDN, Azure Front Door run where it is public, play an edge with nginx on the node with proxy_bind and the headers a CDN adds, reproduce the redirect loop of a CDN that fetches over plain HTTP, and fix it by trusting X-Forwarded-Proto only from the CDN's range."
+      - id: cache-control-from-the-origin
+        title: "Cache-Control from the origin"
+        objective: "Know what Cloudflare and CloudFront cache when the origin says nothing, send exactly one Cache-Control per answer by hiding the application's header and choosing a policy per status with map and add_header always, see add_header's inheritance rules and the doubled header, keep Set-Cookie off cacheable pages, and use ETag, 304, gzip_vary and gzip_proxied so a CDN revalidates and keeps compressed forms apart."
+      - id: the-client-address-behind-them
+        title: "The client address behind them"
+        objective: "Read who may set CF-Connecting-IP, Fastly-Client-IP, True-Client-IP, CloudFront-Viewer-Address, X-Azure-ClientIP and X-Forwarded-For, configure realip to trust each only from the provider's ranges, take an address with a port from CloudFront-Viewer-Address, walk Google Cloud's X-Forwarded-For chain with real_ip_recursive, see why realip cannot read Forwarded, and refresh the ranges with a script that tests before it reloads."
+      - id: locking-the-origin
+        title: "Locking the origin"
+        objective: "Lock an origin to its CDN in layers, avoid the trap of allow and deny after realip by testing the connection with geo $realip_remote_addr, check and strip a secret header with map and rotate it without downtime, verify the CDN's client certificate as authenticated origin pulls do with ssl_verify_client and the subject, and know what Cloudflare Tunnel, CloudFront VPC origins, Azure Front Door Private Link and Akamai Site Shield add."
+      - id: cloud-load-balancers
+        title: "Cloud load balancers"
+        objective: "Tell the layer 7 load balancers (ALB, Google Cloud Load Balancing's Application Load Balancers on GFEs and Envoy, Azure Application Gateway) from the layer 4 ones (NLB, Google's Network Load Balancers, Azure Load Balancer), decide what moves off nginx and what stays, serve a liveness and a readiness endpoint that health checks read correctly, and accept the PROXY protocol from an NLB on a trusted address, including version 2 health checks with the LOCAL command."
+      - id: timeouts-draining-and-where-nginx-fits
+        title: "Timeouts, draining and where nginx fits"
+        objective: "Reproduce the 502 that follows when nginx's keepalive_timeout is shorter than the load balancer's idle timeout and fix it for ALB, Google Cloud Load Balancing (620 seconds) and Azure, order the response timeouts, drain an instance before nginx -s quit, choose where nginx sits among CDNs and cloud load balancers with costs and lock-in in view, and compare how Apache httpd, HAProxy, Caddy, Traefik and Envoy take the client address from a header and the PROXY protocol."
   - id: choosing-a-web-server-or-proxy
     part: "nginx and the alternatives"
     title: "Choosing a web server or proxy"
