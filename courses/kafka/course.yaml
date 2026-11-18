@@ -1,9 +1,8 @@
 id: kafka
 title: Kafka
 icon: kafka
-# a draft until every module and exam is written and the whole course passes on the sandbox
-# runner. The design it answers to is docs/superpowers/specs/2026-11-14-kafka-course-design.md
-status: draft
+# the design it answers to is docs/superpowers/specs/2026-11-14-kafka-course-design.md
+status: published
 # catalog position, after Redis
 order: 11
 tagline: Apache Kafka end to end, and when to pick something else.
