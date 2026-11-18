@@ -355,9 +355,8 @@ export class RunnerClient {
     window.dispatchEvent(new CustomEvent("switchyard:terminal", { detail: { node } }))
     const term = termId(node, this.shell)
     terminalFocus.ask(term)
-    this.startTerminal(term)
-    // Ctrl-U clears whatever is half typed, then the command
-    this.input(term, `\x15${cmd.replace(/\n/g, "\r")}\r`)
+    // Ctrl-U clears whatever is half typed, then the command; a shell that cannot open yet gets it when it does
+    this.terms.type(term, `\x15${cmd.replace(/\n/g, "\r")}\r`)
   }
 }
 
