@@ -1,0 +1,644 @@
+id: atomics-and-lock-free-exam
+title: "[[atomics-and-lock-free]] exam: Atomics and lock-free"
+intro: |
+  The practical part asks you to hand out unique tickets with one atomic operation, keep a running
+  maximum with a compare-exchange loop, and pad a queue's indices onto separate cache lines.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-data-race-ub
+    question: 'Four threads each run `hits++` a million times on one plain `long`, and nothing synchronizes them. What does the C standard say about the program?'
+    options:
+      - text: 'It has a data race, which is undefined behavior, and the total is usually wrong.'
+        correct: true
+      - text: 'It is well defined, and only the total is unpredictable.'
+        why: 'Two threads touching one object with at least one write and no synchronization is a data race, and that is undefined, not merely unpredictable.'
+      - text: 'It is well defined and always prints 4000000 on a 64-bit machine.'
+        why: 'x++ is load, add, store; interleaved stores lose increments regardless of word size.'
+      - text: 'It fails to compile without -lpthread.'
+        why: 'It compiles; the bug is at run time.'
+    explain: 'A data race is undefined behavior in C11. Make the counter atomic or guard it with a lock.'
+
+  - id: e-fetch-add-return
+    question: 'With `atomic_int n = 5;`, what does `atomic_fetch_add(&n, 3)` return, and what does `n` hold afterwards?'
+    options:
+      - text: 'It returns 5, the old value, and n holds 8.'
+        correct: true
+      - text: 'It returns 8 and n holds 8.'
+        why: 'The fetch functions return the value before the update.'
+      - text: 'It returns 8 and n holds 5.'
+        why: 'The add takes effect; n holds 8.'
+      - text: 'It returns nothing; it is a void function.'
+        why: 'It returns the previous value, which is how you get a unique ticket.'
+    explain: 'atomic_fetch_add returns the value the object held before the add, so the caller gets a number no other caller received.'
+
+  - id: e-pair-not-atomic
+    question: 'Threads run `atomic_store(&n, atomic_load(&n) + 1)` to increment a shared `atomic_int`. What is true?'
+    options:
+      - text: 'There is no data race, but updates can be lost because the load and store are two separate operations.'
+        correct: true
+      - text: 'It is exact, because both calls are atomic.'
+        why: 'Another thread can run between the load and the store.'
+      - text: 'It is undefined behavior because n is shared.'
+        why: 'Atomic accesses are exempt from the data-race rule.'
+      - text: 'The compiler turns the pair into one lock xadd.'
+        why: 'It does not; only atomic_fetch_add is one instruction.'
+    explain: 'A read-modify-write must be one atomic operation such as atomic_fetch_add, or a compare-exchange loop.'
+
+  - id: e-lock-prefix
+    question: 'In `lock xadd qword ptr [rdi], rax`, what does the `lock` prefix provide?'
+    options:
+      - text: 'The core holds the cache line exclusively for the whole read-modify-write, so no other core interleaves.'
+        correct: true
+      - text: 'An operating-system mutex around the instruction.'
+        why: 'There is no kernel involvement; it is a hardware guarantee.'
+      - text: 'It stops all other cores from running until the instruction retires.'
+        why: 'Only that one cache line is held, briefly.'
+      - text: 'It makes the memory read-only for other threads.'
+        why: 'Other cores are not given a fault; they wait for the line.'
+    explain: 'The lock prefix is exclusive ownership of the cache line for one instruction, which is what makes atomic_fetch_add indivisible.'
+
+  - id: e-release-acquire
+    question: 'A producer writes plain fields and then does a release store of `ready = 1`. A consumer does an acquire load of `ready` and reads 1. Which statement is guaranteed?'
+    options:
+      - text: 'The producer writes made before the release store are visible to the consumer after the acquire load.'
+        correct: true
+      - text: 'Only the value of `ready` is visible; the plain fields are not.'
+        why: 'That would be relaxed; release and acquire extend visibility to earlier writes.'
+      - text: 'The consumer runs only after the producer thread has exited.'
+        why: 'The pair orders one store and one load, not thread lifetimes.'
+      - text: 'The plain fields must be atomic for this to work.'
+        why: 'The flag carries the ordering; the data may be plain.'
+    explain: 'A release store that is read by an acquire load synchronizes the two threads and gives happens-before for everything before the store.'
+
+  - id: e-relaxed-ok
+    question: 'Which use of `memory_order_relaxed` is correct?'
+    options:
+      - text: 'Incrementing a statistics counter that is read only after all threads are joined.'
+        correct: true
+      - text: 'Raising a ready flag after filling a plain buffer another thread will read.'
+        why: 'Relaxed publishes nothing else; the buffer may not be visible.'
+      - text: 'Unlocking a spinlock.'
+        why: 'The unlock must be a release so the critical section is published.'
+      - text: 'Loading a node pointer and then reading the node fields.'
+        why: 'That load needs acquire to see the fields.'
+    explain: 'Relaxed gives atomicity with no ordering, so it fits only values that no other data depends on.'
+
+  - id: e-x86-passes
+    question: 'A lock-free queue uses relaxed orders for its flags and passes every test on an x86 machine. What is the right conclusion?'
+    options:
+      - text: 'It may still have a data race under the C11 rules; ThreadSanitizer or a happens-before argument is the real test.'
+        correct: true
+      - text: 'It is correct, because x86 never reorders anything.'
+        why: 'The compiler may reorder, and other CPUs do.'
+      - text: 'It is correct, because relaxed is the default order.'
+        why: 'The default is seq_cst.'
+      - text: 'It is wrong, because relaxed does not compile on x86.'
+        why: 'It compiles; the problem is the missing ordering.'
+    explain: 'A passing run on one CPU is not proof. The standard memory model, checked by a sanitizer, is what counts.'
+
+  - id: e-spin-release
+    question: 'In a spinlock built on `atomic_flag`, which orders belong on lock and unlock?'
+    options:
+      - text: 'Acquire on the successful test_and_set, release on the clear.'
+        correct: true
+      - text: 'Release on the test_and_set, acquire on the clear.'
+        why: 'Reversed: the lock takes the previous holder writes (acquire) and unlock publishes (release).'
+      - text: 'Relaxed on both; the flag provides the exclusion.'
+        why: 'Exclusion is not ordering; the data the lock guards would race.'
+      - text: 'seq_cst on lock and nothing on unlock.'
+        why: 'The unlock must publish with release.'
+    explain: 'Unlock publishes the critical section (release) and lock receives it (acquire), forming the happens-before edge between holders.'
+
+  - id: e-spin-preempt
+    question: 'Why is a spinlock a poor choice when its holder can be descheduled?'
+    options:
+      - text: 'Waiters spin at full speed doing no work until the holder runs again.'
+        correct: true
+      - text: 'The kernel releases the lock when it preempts the holder.'
+        why: 'The flag stays set; the kernel does not know about it.'
+      - text: 'The waiters deadlock permanently.'
+        why: 'They resume when the holder does; it is waste, not deadlock.'
+      - text: 'The compiler removes the loop.'
+        why: 'An atomic loop is not removed.'
+    explain: 'A spinlock burns the waiters cores while the holder is off-core, so keep its critical sections tiny or block in the kernel with a futex.'
+
+  - id: e-futex-wait
+    question: 'What does `FUTEX_WAIT` do with its expected-value argument?'
+    options:
+      - text: 'It sleeps only if the word still equals that value, and returns at once otherwise.'
+        correct: true
+      - text: 'It always sleeps until a wake call.'
+        why: 'The atomic compare avoids sleeping on a stale value and losing a wake-up.'
+      - text: 'It writes the value into the word.'
+        why: 'WAIT only compares; the lock code changes the word.'
+      - text: 'It wakes the waiter if the word is zero.'
+        why: 'Waking is FUTEX_WAKE, a separate call.'
+    explain: 'The kernel checks the word and sleeps atomically, so a wake-up between the check and the sleep cannot be lost.'
+
+  - id: e-cas-fail
+    question: 'When `atomic_compare_exchange_weak(&head, &old, n, ...)` returns false, what is true?'
+    options:
+      - text: '`old` now holds the current value of head, and head is unchanged.'
+        correct: true
+      - text: 'head was set to n anyway.'
+        why: 'A failed compare-exchange stores nothing.'
+      - text: '`old` is unchanged and must be reloaded by hand.'
+        why: 'The call writes the observed value into old.'
+      - text: 'The behavior is undefined.'
+        why: 'Failure is the normal retry case.'
+    explain: 'On failure the observed value is copied into the expected variable, which is why retry loops need no explicit reload.'
+
+  - id: e-aba
+    question: 'What is the ABA problem in a lock-free stack?'
+    options:
+      - text: 'A compare-exchange succeeds because the head is A again, although it changed to B and back in between.'
+        correct: true
+      - text: 'Two threads push the same node at once.'
+        why: 'That is a different bug; ABA is about a value that returns to an earlier one.'
+      - text: 'A compare-exchange fails forever because of a spurious failure.'
+        why: 'Spurious failure is a property of weak, and a retry loop absorbs it.'
+      - text: 'The stack grows without limit.'
+        why: 'ABA corrupts the structure; it is not a size problem.'
+    explain: 'The compare sees only the pointer value, not its history. A tag counter or safe reclamation prevents it.'
+
+  - id: e-progress
+    question: 'A push loops on compare-exchange and can retry indefinitely if other threads keep winning, but some thread always succeeds. Which guarantee is this?'
+    options:
+      - text: 'Lock free: the system always makes progress, though one thread can starve.'
+        correct: true
+      - text: 'Wait free: every thread finishes in a bounded number of steps.'
+        why: 'A retry loop has no per-thread bound.'
+      - text: 'Obstruction free only.'
+        why: 'Lock free is stronger: a failed compare means another thread made progress.'
+      - text: 'It is blocking, because it retries.'
+        why: 'Blocking means waiting on a lock holder; retrying after another success is lock free.'
+    explain: 'Lock free guarantees system-wide progress; wait free guarantees per-thread progress.'
+
+  - id: e-spsc-writers
+    question: 'Why does a single-producer single-consumer ring need no compare-and-swap?'
+    options:
+      - text: 'Each index has exactly one writer, so release and acquire loads and stores are enough.'
+        correct: true
+      - text: 'Because its capacity is a power of two.'
+        why: 'That only turns the modulo into a mask.'
+      - text: 'Because the indices are volatile.'
+        why: 'volatile gives no inter-thread ordering.'
+      - text: 'Because both threads share one core.'
+        why: 'The design assumes two cores running at once.'
+    explain: 'The producer alone writes tail and the consumer alone writes head, so nothing can overwrite a concurrent update.'
+
+  - id: e-ring-full
+    question: 'An SPSC ring has capacity 8 with counters head = 5 and tail = 13. What does a push do?'
+    options:
+      - text: 'It reports full, because tail - head equals the capacity.'
+        correct: true
+      - text: 'It succeeds, because 13 is not equal to 5.'
+        why: 'Full is tail - head == capacity, as the counters only grow.'
+      - text: 'It reports empty.'
+        why: 'Empty is head == tail.'
+      - text: 'It is undefined, since tail passed head.'
+        why: 'The counters are meant to run ahead; unsigned subtraction handles wrap.'
+    explain: 'The number of queued items is tail - head. At 8 of 8 slots the ring is full.'
+
+  - id: e-uaf-pop
+    question: 'Why can a lock-free `pop` not simply `free` the node it just removed?'
+    options:
+      - text: 'Another thread may still be about to read through a stale pointer to it, which would be a use-after-free.'
+        correct: true
+      - text: 'free is not thread-safe.'
+        why: 'malloc and free are thread-safe; the hazard is the stale pointer.'
+      - text: 'The node is still linked in the stack.'
+        why: 'A successful pop unlinks it.'
+      - text: 'Compare-exchange forbids freeing.'
+        why: 'The two are unrelated.'
+    explain: 'Removing a node and being safe to free it are different moments. Hazard pointers or epochs separate them.'
+
+  - id: e-hazard-scan
+    question: 'Thread A has published node N in its hazard slot. Thread B pops and retires N, then scans its retired list. What happens to N?'
+    options:
+      - text: 'B keeps N on its list, because a hazard slot names it, and frees it on a later scan.'
+        correct: true
+      - text: 'B frees N immediately.'
+        why: 'A scan frees only nodes that no slot names.'
+      - text: 'A is interrupted so B can free N.'
+        why: 'Reclamation never stops a reader; it delays the free.'
+      - text: 'N is leaked permanently.'
+        why: 'Once A clears the slot, a later scan frees it.'
+    explain: 'The hazard slot is a promise that the node is in use, so the scan skips it until it is cleared.'
+
+  - id: e-false-sharing
+    question: 'Thread 1 only writes `a` and thread 2 only writes `b` in `struct { atomic_long a; atomic_long b; };`, yet the pair runs far slower than with each on its own line. What is the cause?'
+    options:
+      - text: 'False sharing: both fields sit on one cache line, which bounces between the two cores on every write.'
+        correct: true
+      - text: 'A data race on the struct.'
+        why: 'Each thread writes a different atomic; there is no race, only line contention.'
+      - text: 'The compiler adds a lock around the struct.'
+        why: 'It adds none; both are lock-free atomics.'
+      - text: 'atomic_long is not lock free.'
+        why: 'An 8-byte atomic_long is a single instruction.'
+    explain: 'Independent variables on one 64-byte line force the cores to trade ownership of it. alignas(64) gives each its own line.'
+
+  - id: e-cmd-tsan
+    kind: command
+    question: 'Compile `race.c` with ThreadSanitizer into a program called `race`, linking pthreads, as C23 with debug info.'
+    accept:
+      - gcc -std=c23 -g -fsanitize=thread race.c -o race -lpthread
+    pattern: '^(gcc|cc|clang) (-std=c23 |-g |-O[0-3] )*-fsanitize=thread (-std=c23 |-g |-O[0-3] )*race\.c (-o race -lpthread|-lpthread -o race)$'
+    explain: 'ThreadSanitizer is -fsanitize=thread; link pthreads with -lpthread.'
+
+  - id: e-cmd-asan
+    kind: command
+    question: 'Compile `uaf.c` with AddressSanitizer into a program called `uaf`, linking pthreads, as C23 with debug info.'
+    accept:
+      - gcc -std=c23 -g -fsanitize=address uaf.c -o uaf -lpthread
+    pattern: '^(gcc|cc|clang) (-std=c23 |-g )*-fsanitize=address (-std=c23 |-g )*uaf\.c (-o uaf -lpthread|-lpthread -o uaf)$'
+    explain: 'AddressSanitizer is -fsanitize=address and reports a heap-use-after-free with the read, free and allocation stacks.'
+
+  - id: e-cmd-fetch-add
+    kind: command
+    question: 'Write the C call that atomically adds 1 to the `atomic_long` named `n`.'
+    accept:
+      - atomic_fetch_add(&n, 1)
+      - atomic_fetch_add(&n, 1);
+    pattern: '^atomic_fetch_add\(\s*&n\s*,\s*1\s*\);?$'
+    explain: 'atomic_fetch_add takes a pointer to the atomic and the amount, and does the read-modify-write as one step.'
+
+  - id: e-cmd-linesize
+    kind: command
+    question: 'Print the CPU L1 data cache line size in bytes with `getconf`.'
+    accept:
+      - getconf LEVEL1_DCACHE_LINESIZE
+    pattern: '^getconf LEVEL1_DCACHE_LINESIZE$'
+    explain: 'It prints 64 on this machine, the number false sharing is measured in.'
+
+  - id: e-cmd-asm
+    kind: command
+    question: 'Show the x86-64 assembly the compiler produces for `add.c` with the course helper.'
+    accept:
+      - cy-asm add.c
+    pattern: '^cy-asm add\.c$'
+    explain: 'cy-asm compiles the file at -O2 and prints the assembly, where an atomic add shows as a lock-prefixed instruction.'
+
+  - id: e-cmd-align
+    kind: command
+    question: 'Declare a member `atomic_long n;` aligned to a 64-byte cache line, using the C23 specifier.'
+    accept:
+      - alignas(64) atomic_long n;
+    pattern: '^alignas\(\s*64\s*\)\s+atomic_long\s+n\s*;$'
+    explain: 'alignas(64) places the member on its own cache line and rounds the struct size up to match.'
+
+  - id: e-cmd-latomic
+    kind: command
+    question: 'Compile `big.c`, which uses an `_Atomic` 32-byte struct, into a program called `big`, linking the library that supplies non-lock-free atomics.'
+    accept:
+      - gcc -std=c23 big.c -o big -latomic
+    pattern: '^(gcc|cc|clang) (-std=c23 )?big\.c (-o big -latomic|-latomic -o big)$'
+    explain: 'An atomic too wide for one instruction is implemented in libatomic, which needs -latomic at link time.'
+
+practical:
+  intro: |
+    Three small concurrent pieces, each graded by a result that cannot depend on scheduling: unique
+    tickets, a final maximum, and a layout.
+  tasks:
+    - id: p-ticket
+      title: Hand out unique tickets
+      goal: |
+        In `~/lab/atomics-and-lock-free/exam/ticket`, `ticket_next()` returns the next ticket
+        number, starting at 0, but it uses a plain counter, so threads get duplicate numbers.
+        Make it return a distinct number to every caller across any number of threads, using one
+        atomic operation and no lock.
+      hints:
+        - 'Keep the counter in `static atomic_uint next;` and include `<stdatomic.h>`.'
+        - '`atomic_fetch_add` returns the old value, which is exactly the ticket to hand out.'
+        - '`ticket_reset` can store 0 into the counter.'
+      folder: /home/learner/lab/atomics-and-lock-free/exam/ticket
+      setup: |
+        mkdir -p /home/learner/lab/atomics-and-lock-free/exam/ticket
+        cd /home/learner/lab/atomics-and-lock-free/exam/ticket
+        [ -f ldflags ] || printf -- '-lpthread\n' > ldflags
+        [ -f ticket.h ] || cat > ticket.h <<'H'
+        /* Hands out 0, 1, 2, ... one number per call, to any thread. */
+        void ticket_reset(void);
+        unsigned ticket_next(void);
+        H
+        [ -f ticket.c ] || cat > ticket.c <<'C'
+        #include "ticket.h"
+
+        /* BUG: a plain counter; threads read the same value and hand out duplicates. */
+        static unsigned next;
+
+        void ticket_reset(void) { next = 0; }
+        unsigned ticket_next(void) { return next++; }
+        C
+        [ -f main.c ] || cat > main.c <<'M'
+        #include <stdio.h>
+        #include "ticket.h"
+        int main(void) {
+            ticket_reset();
+            for (int i = 0; i < 3; i++) printf("%u ", ticket_next());
+            printf("\n");
+            return 0;
+        }
+        M
+      checks:
+        - name: eight threads get all distinct tickets covering the whole range
+          run: |
+            timeout 120 cy-test /home/learner/lab/atomics-and-lock-free/exam/ticket <<'T'
+            #include <pthread.h>
+            #include <cy/assert.h>
+            #include "ticket.h"
+            #define NT 8
+            #define PER 50000
+            static unsigned got[NT][PER];
+            static unsigned char seen[NT * PER];
+            static void *work(void *arg) {
+                long t = (long)arg;
+                for (int i = 0; i < PER; i++) got[t][i] = ticket_next();
+                return NULL;
+            }
+            CY_TEST(tickets_are_distinct) {
+                pthread_t th[NT];
+                ticket_reset();
+                for (long t = 0; t < NT; t++) pthread_create(&th[t], NULL, work, (void *)t);
+                for (int t = 0; t < NT; t++) pthread_join(th[t], NULL);
+                long bad = 0;
+                for (int t = 0; t < NT; t++)
+                    for (int i = 0; i < PER; i++) {
+                        unsigned v = got[t][i];
+                        if (v >= NT * PER) bad++; else seen[v]++;
+                    }
+                for (int v = 0; v < NT * PER; v++) if (seen[v] != 1) bad++;
+                CY_ASSERT_EQ(bad, 0);
+            }
+            T
+          expect: ok
+        - name: it starts at zero after a reset
+          run: |
+            cy-test /home/learner/lab/atomics-and-lock-free/exam/ticket <<'T'
+            #include <cy/assert.h>
+            #include "ticket.h"
+            CY_TEST(starts_at_zero) {
+                ticket_reset();
+                CY_ASSERT_EQ(ticket_next(), 0u);
+                CY_ASSERT_EQ(ticket_next(), 1u);
+                CY_ASSERT_EQ(ticket_next(), 2u);
+            }
+            T
+          expect: ok
+        - name: the counter is atomic
+          run: 'cd /home/learner/lab/atomics-and-lock-free/exam/ticket && grep -cE "atomic_(uint|int|long|ulong)|_Atomic" ticket.c; true'
+          match: '[1-9][0-9]*'
+      solution: |
+        cd /home/learner/lab/atomics-and-lock-free/exam/ticket
+        cat > ticket.c <<'C'
+        #include <stdatomic.h>
+        #include "ticket.h"
+
+        static atomic_uint next;
+
+        void ticket_reset(void) { atomic_store(&next, 0); }
+        unsigned ticket_next(void) { return atomic_fetch_add(&next, 1); }
+        C
+        cy-build .
+        cy-run .
+
+    - id: p-atomic-max
+      title: Keep a running maximum
+      goal: |
+        In `~/lab/atomics-and-lock-free/exam/maxval`, `max_update(v)` raises a shared maximum to
+        `v` if `v` is larger. It reads, compares and writes, so a smaller value written late can
+        overwrite a larger one. No single `atomic_fetch_` function does this, so write it as a
+        compare-exchange retry loop: after any number of concurrent updates, `max_get()` must be
+        the largest value ever submitted.
+      hints:
+        - 'Load the current maximum; while `v` is larger, try `atomic_compare_exchange_weak(&best, &cur, v)`.'
+        - 'A failed compare-exchange reloads `cur` for you; if the new `cur` is already at least `v`, stop.'
+        - 'The maximum is `static atomic_long best;`, set to the smallest long by `max_reset`.'
+      folder: /home/learner/lab/atomics-and-lock-free/exam/maxval
+      setup: |
+        mkdir -p /home/learner/lab/atomics-and-lock-free/exam/maxval
+        cd /home/learner/lab/atomics-and-lock-free/exam/maxval
+        [ -f ldflags ] || printf -- '-lpthread\n' > ldflags
+        [ -f maxval.h ] || cat > maxval.h <<'H'
+        /* A maximum that many threads raise at once. */
+        void max_reset(void);
+        void max_update(long v);
+        long max_get(void);
+        H
+        [ -f maxval.c ] || cat > maxval.c <<'C'
+        #include <limits.h>
+        #include <stdatomic.h>
+        #include "maxval.h"
+
+        static atomic_long best = LONG_MIN;
+
+        void max_reset(void) { atomic_store(&best, LONG_MIN); }
+
+        /* BUG: the compare and the store are separate; a smaller value can land last. */
+        void max_update(long v) {
+            if (v > atomic_load(&best)) atomic_store(&best, v);
+        }
+
+        long max_get(void) { return atomic_load(&best); }
+        C
+        [ -f main.c ] || cat > main.c <<'M'
+        #include <stdio.h>
+        #include "maxval.h"
+        int main(void) {
+            max_reset();
+            max_update(3); max_update(9); max_update(4);
+            printf("max = %ld\n", max_get());
+            return 0;
+        }
+        M
+      checks:
+        - name: the true maximum survives four racing threads
+          run: |
+            timeout 120 cy-test /home/learner/lab/atomics-and-lock-free/exam/maxval <<'T'
+            #include <pthread.h>
+            #include <cy/assert.h>
+            #include "maxval.h"
+            static void *work(void *arg) {
+                long t = (long)arg;
+                for (long i = 0; i < 400000; i++) {
+                    long v = i * 4 + t;
+                    if (t == 2 && i == 1000) v = 2000000000L;
+                    max_update(v);
+                }
+                return NULL;
+            }
+            CY_TEST(max_survives) {
+                pthread_t th[4];
+                max_reset();
+                for (long t = 0; t < 4; t++) pthread_create(&th[t], NULL, work, (void *)t);
+                for (int t = 0; t < 4; t++) pthread_join(th[t], NULL);
+                CY_ASSERT_EQ(max_get(), 2000000000L);
+            }
+            T
+          expect: ok
+        - name: sequential updates still give the largest value and ignore smaller ones
+          run: |
+            cy-test /home/learner/lab/atomics-and-lock-free/exam/maxval <<'T'
+            #include <cy/assert.h>
+            #include "maxval.h"
+            CY_TEST(sequential) {
+                max_reset();
+                max_update(-5);
+                CY_ASSERT_EQ(max_get(), -5);
+                max_update(40);
+                max_update(7);
+                CY_ASSERT_EQ(max_get(), 40);
+            }
+            T
+          expect: ok
+        - name: the update is a compare-exchange loop
+          run: 'cd /home/learner/lab/atomics-and-lock-free/exam/maxval && grep -c atomic_compare_exchange maxval.c; true'
+          match: '[1-9][0-9]*'
+      solution: |
+        cd /home/learner/lab/atomics-and-lock-free/exam/maxval
+        cat > maxval.c <<'C'
+        #include <limits.h>
+        #include <stdatomic.h>
+        #include "maxval.h"
+
+        static atomic_long best = LONG_MIN;
+
+        void max_reset(void) { atomic_store(&best, LONG_MIN); }
+
+        void max_update(long v) {
+            long cur = atomic_load(&best);
+            while (v > cur && !atomic_compare_exchange_weak(&best, &cur, v)) { }
+        }
+
+        long max_get(void) { return atomic_load(&best); }
+        C
+        cy-build .
+        cy-run .
+
+    - id: p-pad-ring
+      title: Separate the ring's indices
+      goal: |
+        In `~/lab/atomics-and-lock-free/exam/ring`, the single-producer single-consumer ring in
+        `ring.h` is correct, but its `head` (written by the consumer) and `tail` (written by the
+        producer) sit on the same cache line. Align each to its own 64-byte line with `alignas`
+        without changing the functions, and keep the ring delivering every item in order.
+      hints:
+        - 'Put `alignas(64)` in front of the `head` member and in front of `tail`.'
+        - 'The buffer can follow; only the two hot indices must be on separate lines.'
+        - 'In C23 `alignas` is a keyword and needs no header.'
+      folder: /home/learner/lab/atomics-and-lock-free/exam/ring
+      setup: |
+        mkdir -p /home/learner/lab/atomics-and-lock-free/exam/ring
+        cd /home/learner/lab/atomics-and-lock-free/exam/ring
+        [ -f ldflags ] || printf -- '-lpthread\n' > ldflags
+        [ -f ring.h ] || cat > ring.h <<'H'
+        #include <stddef.h>
+        #include <stdatomic.h>
+        #include <stdbool.h>
+        #define RING_CAP 64
+        struct ring {
+            atomic_size_t head;                  /* written only by the consumer */
+            atomic_size_t tail;                  /* written only by the producer */
+            long buf[RING_CAP];
+        };
+        bool ring_push(struct ring *r, long v);
+        bool ring_pop(struct ring *r, long *v);
+        H
+        [ -f ring.c ] || cat > ring.c <<'C'
+        #include "ring.h"
+
+        bool ring_push(struct ring *r, long v) {
+            size_t t = atomic_load_explicit(&r->tail, memory_order_relaxed);
+            size_t h = atomic_load_explicit(&r->head, memory_order_acquire);
+            if (t - h == RING_CAP) return false;
+            r->buf[t & (RING_CAP - 1)] = v;
+            atomic_store_explicit(&r->tail, t + 1, memory_order_release);
+            return true;
+        }
+
+        bool ring_pop(struct ring *r, long *v) {
+            size_t h = atomic_load_explicit(&r->head, memory_order_relaxed);
+            size_t t = atomic_load_explicit(&r->tail, memory_order_acquire);
+            if (h == t) return false;
+            *v = r->buf[h & (RING_CAP - 1)];
+            atomic_store_explicit(&r->head, h + 1, memory_order_release);
+            return true;
+        }
+        C
+        [ -f main.c ] || cat > main.c <<'M'
+        #include <stdio.h>
+        #include "ring.h"
+        int main(void) {
+            struct ring r = {0};
+            long v = 0;
+            ring_push(&r, 11);
+            ring_pop(&r, &v);
+            printf("value = %ld, head at %zu, tail at %zu\n", v, offsetof(struct ring, head), offsetof(struct ring, tail));
+            return 0;
+        }
+        M
+      checks:
+        - name: head and tail are on different cache lines
+          run: |
+            cy-test /home/learner/lab/atomics-and-lock-free/exam/ring <<'T'
+            #include <stddef.h>
+            #include <cy/assert.h>
+            #include "ring.h"
+            CY_TEST(separate_lines) {
+                size_t h = offsetof(struct ring, head), t = offsetof(struct ring, tail);
+                size_t d = h > t ? h - t : t - h;
+                CY_ASSERT(d >= 64);
+                CY_ASSERT_EQ(h % 64, 0u);
+                CY_ASSERT_EQ(t % 64, 0u);
+            }
+            T
+          expect: ok
+        - name: the ring still delivers every item in order across two threads
+          run: |
+            timeout 120 cy-test /home/learner/lab/atomics-and-lock-free/exam/ring <<'T'
+            #include <pthread.h>
+            #include <cy/assert.h>
+            #include "ring.h"
+            #define K 300000
+            static struct ring q;
+            static void *producer(void *arg) {
+                (void)arg;
+                for (long i = 0; i < K; i++) while (!ring_push(&q, i)) { }
+                return NULL;
+            }
+            CY_TEST(in_order) {
+                pthread_t p;
+                long got = 0, bad = 0, v;
+                pthread_create(&p, NULL, producer, NULL);
+                while (got < K) {
+                    if (!ring_pop(&q, &v)) continue;
+                    if (v != got) bad++;
+                    got++;
+                }
+                pthread_join(p, NULL);
+                CY_ASSERT_EQ(got, K);
+                CY_ASSERT_EQ(bad, 0);
+            }
+            T
+          expect: ok
+      solution: |
+        cd /home/learner/lab/atomics-and-lock-free/exam/ring
+        cat > ring.h <<'H'
+        #include <stddef.h>
+        #include <stdatomic.h>
+        #include <stdbool.h>
+        #define RING_CAP 64
+        struct ring {
+            alignas(64) atomic_size_t head;      /* written only by the consumer */
+            alignas(64) atomic_size_t tail;      /* written only by the producer */
+            long buf[RING_CAP];
+        };
+        bool ring_push(struct ring *r, long v);
+        bool ring_pop(struct ring *r, long *v);
+        H
+        cy-build .
+        cy-run .
