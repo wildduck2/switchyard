@@ -270,7 +270,7 @@ checks:
   - name: greet.js was produced by the compiler
     run: cd /home/learner/lab/running-typescript/hello-typescript && test -f greet.js && echo ok
     expect: ok
-  - name: Running it prints the welcome line in the right shape
+  - name: Running greet.js prints "Hi, <name>, welcome to TypeScript." exactly, period included
     run: cd /home/learner/lab/running-typescript/hello-typescript && node greet.js
     match: '^Hi, .+, welcome to TypeScript\.$'
 solution: |
