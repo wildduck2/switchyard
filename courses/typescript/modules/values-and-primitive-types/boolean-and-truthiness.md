@@ -1,7 +1,7 @@
 ---
 id: boolean-and-truthiness
 title: Boolean and truthiness
-summary: "The `boolean` type has two values, `true` and `false`, and comparisons produce them. But JavaScript also treats every value as true-ish or false-ish when it needs a yes/no answer: in an `if`, a `&&`, a `!`. This coercion is called truthiness, and the exact list of falsy values is short and worth memorizing, because the ones that are NOT on it (an empty array, the string `\"0\"`) trip up everyone at least once."
+summary: "The `boolean` type has two values, `true` and `false`, and comparisons produce them. JavaScript also treats every value as true or false when it needs a yes or no answer, as in an `if`, a `&&` or a `!`. This is called truthiness. The list of falsy values is short and worth learning by heart, because values that are not on it, such as an empty array or the string `\"0\"`, are easy to get wrong."
 minutes: 25
 objectives:
   - Write `boolean` values and produce them with comparisons
@@ -20,16 +20,16 @@ resources:
   - title: "MDN: Boolean"
     url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Boolean
     kind: reference
-    note: "The `Boolean()` function and the `!!` idiom for turning any value into a real `true`/`false`. Reach for it when you need an actual boolean rather than a truthy operand."
+    note: "The `Boolean()` function and the `!!` idiom turn any value into a real `true`/`false`. Use them when you need an actual boolean rather than a truthy operand."
   - title: "MDN: Logical AND and OR"
     url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Operators/Logical_AND
     kind: reference
-    note: "Why `&&` and `||` return one of their operands rather than a plain true/false, and how that powers the fallback and guard patterns you will write every day."
+    note: "Why `&&` and `||` return one of their operands rather than a plain true/false, and how the fallback and guard patterns you will write every day rely on that."
 ---
 
 ## Booleans and comparisons
 
-The `boolean` type has exactly two values: `true` and `false`. You write them directly, and comparison operators produce them:
+The `boolean` type has two values: `true` and `false`. You write them directly, and comparison operators produce them:
 
 ```console runnable
 $ mkdir -p ~/lab/values-and-primitive-types/booleans
@@ -51,11 +51,11 @@ true
 false
 ```
 
-`>`, `===`, `<`, and the rest hand back a `boolean`. (Use `===`, the strict equality operator, not `==`: the last section says why.)
+`>`, `===`, `<` and the other comparison operators return a `boolean`. Use `===`, the strict equality operator, rather than `==`. The last section explains why.
 
 ## Truthiness: every value is true-ish or false-ish
 
-Here is the thing that makes JavaScript different from stricter languages. When a value appears where a boolean is expected (the condition of an `if`, the operand of `!`, either side of `&&` or `||`), it is **coerced** to a boolean. Every value is either **truthy** (coerces to `true`) or **falsy** (coerces to `false`).
+This is where JavaScript differs from stricter languages. When a value appears where a boolean is expected, such as the condition of an `if`, the operand of `!`, or either side of `&&` or `||`, it is *coerced* to a boolean. Every value is either *truthy* (it coerces to `true`) or *falsy* (it coerces to `false`).
 
 The falsy values are a short, fixed list. Memorize it, because everything not on it is truthy:
 
@@ -81,11 +81,11 @@ undefined -> falsy
 NaN -> falsy
 ```
 
-That is the whole list: **`false`, `0` (and `-0` and `0n`), `""` (the empty string), `null`, `undefined`, and `NaN`.** Seven values. (The blank line in the output is the empty string printing as nothing.) Everything else (every non-empty string, every non-zero number, every object and array) is truthy.
+These seven values are the falsy ones: `false`, `0`, `0n`, `""` (the empty string), `null`, `undefined` and `NaN`. Add `-0`, the negative zero, and the list is complete. In the output, the blank line is the empty string printing as nothing, and the second `0` line is `0n`, because `String(0n)` drops the `n`. Everything else is truthy: every non-empty string, every non-zero number, and every object and array.
 
 ## The ones that surprise people
 
-The traps are the values that *feel* like they should be falsy but are not:
+The traps are values that seem as if they should be falsy but are not:
 
 ```console runnable
 $ cat > truthy.ts <<'EOF'
@@ -103,7 +103,7 @@ false -> truthy
 -1 -> truthy
 ```
 
-The string `"0"` is truthy: it is a non-empty string, and only the *empty* string is falsy. The string `"false"` is truthy for the same reason. An empty array `[]` is truthy, because every object is truthy, and an array is an object. And `-1` is truthy, because only `0` is falsy, not "negative." These four catch people constantly: a form field that reads `"0"` passes an `if (value)` check even though the user typed zero, and `if (array.length)` is how you test for an empty array, never `if (array)`.
+The string `"0"` is truthy because it is not empty, and only the empty string is falsy. The string `"false"` is truthy for the same reason. An empty array `[]` is truthy, because every object is truthy and an array is an object. And `-1` is truthy, because `0` is falsy and negative numbers are not. These four cause real bugs. A form field that reads `"0"` passes an `if (value)` check even though the user typed zero. To test whether an array has elements, use `if (array.length)`, never `if (array)`.
 
 ```quiz
 id: bool-empty-array
@@ -111,10 +111,10 @@ question: "Is an empty array `[]` truthy or falsy?"
 options:
   - text: "Truthy: every object, including an array, is truthy"
     correct: true
-  - Falsy, because it has no elements
+  - "Falsy: it has no elements"
   - It throws in a boolean context
   - It depends on strict mode
-explain: "Only the seven falsy values coerce to false; arrays are objects and never appear on that list, so `[]` is truthy. To test for an empty array, check `array.length === 0`, not the array itself."
+explain: "Only the falsy values listed in the lesson coerce to false. Arrays are objects, and no object is on that list, so `[]` is truthy. To test for an empty array, check `array.length === 0`, not the array itself."
 ```
 
 ```quiz
@@ -126,12 +126,12 @@ options:
   - "No: `\"0\"` is zero, which is falsy"
   - It throws
   - Only in strict mode
-explain: "The only falsy string is the empty string `\"\"`. `\"0\"` has a character in it, so it is truthy and the block runs. This bites when a value comes in as text: parse it to a number before testing."
+explain: "The only falsy string is the empty string `\"\"`. `\"0\"` has a character in it, so it is truthy and the block runs. This matters when a value arrives as text, so parse it to a number before testing it."
 ```
 
 ## && and || return an operand
 
-One more surprise, and a useful one: `&&` and `||` do not return `true` or `false`. They return *one of their operands*, chosen by truthiness:
+`&&` and `||` have one more surprise, and a useful one. They do not return `true` or `false`. They return one of their operands, chosen by truthiness:
 
 ```console runnable
 $ cat > logic.ts <<'EOF'
@@ -146,9 +146,9 @@ fallback
 second
 ```
 
-`||` returns the first **truthy** operand (or the last one): `"" || "fallback"` is `"fallback"` because `""` is falsy. This is the classic fallback-default pattern. `&&` returns the first **falsy** operand (or the last one): `"set" && "second"` is `"second"` because `"set"` is truthy so it moves on. These let you write `const name = input || "anonymous"` and `user && user.name`. There is a sharper tool for "only when null or undefined" (the `??` operator), which the next lessons in this module cover.
+`||` returns the first truthy operand, or the last one if none is truthy. `"" || "fallback"` is `"fallback"` because `""` is falsy, and this is the usual way to supply a default. `&&` returns the first falsy operand, or the last one if none is falsy. `"set" && "second"` is `"second"`, because `"set"` is truthy, so it moves on to the next operand. That is what lets you write `const name = input || "anonymous"` and `user && user.name`. For a default that applies only when a value is null or undefined, there is the sharper `??` operator, covered in the next lesson.
 
-When you genuinely need a real `boolean` out of any value, coerce it with `Boolean(x)` or the double-bang `!!x`:
+When you need a real `boolean` from any value, coerce it with `Boolean(x)` or the double-bang `!!x`:
 
 ```console runnable
 $ node -e 'console.log(Boolean("text"), !!"", !!"0")'
@@ -157,7 +157,7 @@ true false true
 
 ## Strict equality, not loose
 
-Use `===` (strict), not `==` (loose). Loose `==` coerces its operands before comparing, which produces results no one wants:
+Use `===` (strict), not `==` (loose). Loose `==` coerces its operands before comparing, which gives surprising results:
 
 ```console runnable
 $ node -e 'console.log(0 == ""); console.log(0 === "")'
@@ -165,13 +165,13 @@ true
 false
 ```
 
-`0 == ""` is `true` because `==` coerces both sides, treating the empty string as `0`. `0 === ""` is `false`, which is the sane answer: a number is not a string. Always reach for `===` and `!==`; loose equality has no use that strict cannot do more clearly.
+`0 == ""` is `true` because `==` coerces both sides and treats the empty string as `0`. `0 === ""` is `false`, the sensible answer, because a number is not a string. Use `===` and `!==`. Strict equality says what you mean, and loose equality only adds coercion rules to remember.
 
 ```mistakes
 - **Testing an array with `if (array)`.** Every array is truthy, empty or not. Use `if (array.length)` to ask whether it has elements.
-- **Assuming `\"0\"` or `\"false\"` is falsy.** Only the empty string is falsy. Any non-empty string is truthy: parse text to a number or boolean before testing it.
-- **Expecting `&&`/`||` to return `true`/`false`.** They return an operand. `0 || 42` is `42`, not `true`. That is a feature, but know it.
-- **Using `==` instead of `===`.** Loose equality coerces and surprises (`0 == \"\"` is `true`). Use strict `===`/`!==` everywhere.
+- **Assuming `\"0\"` or `\"false\"` is falsy.** Only the empty string is falsy. Any non-empty string is truthy, so parse text to a number or boolean before testing it.
+- **Expecting `&&`/`||` to return `true`/`false`.** They return an operand, so `0 || 42` is `42`, not `true`. That is useful once you expect it.
+- **Using `==` instead of `===`.** Loose equality coerces first, so `0 == \"\"` is `true`. Use strict `===`/`!==` everywhere.
 ```
 
 ## Practice
@@ -194,7 +194,7 @@ setup: |
   mkdir -p /home/learner/lab/values-and-primitive-types/booleans
 hints:
   - 'A ternary reads cleanly: `value ? "truthy" : "falsy"`.'
-  - 'Remember only the empty string is falsy; `"0"` is truthy.'
+  - 'Only the empty string is falsy, so `"0"` is truthy.'
   - 'An empty array is truthy.'
 checks:
   - name: Each value is classified correctly in order

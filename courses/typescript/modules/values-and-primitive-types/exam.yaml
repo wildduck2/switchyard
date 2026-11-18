@@ -1,18 +1,17 @@
 id: values-and-primitive-types-exam
 title: "Exam: [[values-and-primitive-types]]"
 intro: |
-  Six lessons about the plain, immutable values a program is built from.
-  The seven primitives and the one runtime operator that names them:
-  including the famous case where it lies. The single `number` type and the
-  two ways a 64-bit float betrays you: a large whole number that rounds, and
-  a decimal that will not sit still; and `bigint`, which is exact but will
-  not mix with `number`. The three ways to quote a string and the backticks
-  that interpolate and span lines. The short, fixed list of falsy values,
-  the ones that surprise people, and the operators that return an operand
-  rather than a boolean. The two kinds of nothing, the compiler option that
-  keeps them out of every other type, and the `??` that defaults only on
-  them. And the choice, on every value, between stating its type and letting
-  the compiler infer it.
+  This exam covers the six lessons on the plain values a program is built
+  from. It asks about the seven primitives and the `typeof` operator,
+  including the one case it gets wrong. It asks about the single `number`
+  type and its two weak spots, whole numbers so large they round and
+  decimals it cannot store exactly, and about `bigint`, which is exact but
+  does not mix with `number`. It also covers the three ways to quote a
+  string, the falsy values and the ones that surprise people, the
+  operators that return an operand instead of a boolean, the two kinds of
+  nothing and the option that keeps them out of other types, the `??`
+  operator, and the choice between annotating a type and letting the
+  compiler infer it.
 
   The questions check that you can predict a value's type and a program's
   output before you run it. The practical gives you a sandbox: write a typed
@@ -29,17 +28,17 @@ questions:
         correct: true
       - "Three: string, number, and boolean"
       - "Five"
-      - "Unlimited; every value is its own type"
+      - "Unlimited: every value is its own type"
     explain: "There are seven primitives: string, number, boolean, bigint, symbol, null, and undefined. Everything else (arrays, functions, plain objects) is an object."
   - id: e-vp-typeof-null
     question: "What does `typeof null` evaluate to?"
     options:
-      - text: "`\"object\"`, a long-standing JavaScript quirk"
+      - text: "`\"object\"`"
         correct: true
       - "`\"null\"`"
       - "`\"undefined\"`"
       - "It throws"
-    explain: "`typeof null` is `\"object\"`, a bug kept for backward compatibility. `null` is still a primitive; `typeof` just reports it wrong. Check for it with `value === null`."
+    explain: "`typeof null` is `\"object\"`, a bug kept for backward compatibility. `null` is still a primitive, and `typeof` reports it wrong. Check for it with `value === null`."
   - id: e-vp-const-literal
     question: "You write `const color = \"green\"` with no annotation. What type does the compiler infer?"
     options:
@@ -61,25 +60,25 @@ questions:
   - id: e-vp-number-one-type
     question: "How does TypeScript represent an ordinary whole number like `42`?"
     options:
-      - text: "As a `number`: the one numeric type, a 64-bit floating-point value"
+      - text: "As a `number`, a 64-bit floating-point value"
         correct: true
       - "As an `int`, separate from floating-point numbers"
       - "As a `bigint` by default"
       - "As a `Number` object"
-    explain: "There is a single `number` type for whole and fractional values alike, and under the hood every one is a 64-bit IEEE 754 float. There is no separate integer type."
+    explain: "There is a single `number` type for whole and fractional values alike, and every one is stored as a 64-bit IEEE 754 float. There is no separate integer type."
   - id: e-vp-max-safe
     question: "Why does `9007199254740991 + 1 === 9007199254740991 + 2` evaluate to `true`?"
     options:
-      - text: "Both sums are past `Number.MAX_SAFE_INTEGER`, where a 64-bit float can no longer tell consecutive integers apart, so both round to the same value"
+      - text: "Both sums are past `Number.MAX_SAFE_INTEGER`, so they round to the same float"
         correct: true
-      - "The `===` operator is broken for large numbers"
-      - "`1` and `2` are equal in JavaScript"
-      - "TypeScript rounds every number over a million"
+      - "The `===` operator only compares the first 15 digits of a number"
+      - "Adding to a value that large always returns the value unchanged"
+      - "TypeScript rounds large number literals when it compiles the file"
     explain: "Above `Number.MAX_SAFE_INTEGER` (9007199254740991) there are not enough bits to represent every integer, so `+1` and `+2` both round to 9007199254740992 and compare equal."
   - id: e-vp-decimal
     question: "What does `0.1 + 0.2` print?"
     options:
-      - text: "`0.30000000000000004`: a float cannot store `0.1` exactly"
+      - text: "`0.30000000000000004`"
         correct: true
       - "`0.3`"
       - "`0.30`"
@@ -88,21 +87,21 @@ questions:
   - id: e-vp-bigint-suffix
     question: "`console.log(10n)` prints what?"
     options:
-      - text: "`10n`: the trailing `n` is how Node marks a bigint when it prints one"
+      - text: "`10n`"
         correct: true
       - "`10`"
       - "`10.0`"
       - "`BigInt(10)`"
-    explain: "`console.log` of a bigint shows the `n` marker. It is not part of the value (a template literal `${10n}` prints just `10`) but `console.log` labels it a bigint."
+    explain: "`console.log` shows a bigint with the `n` marker. The marker is not part of the value, since a template literal `${10n}` gives just `10`. `console.log` adds it to label the value a bigint."
   - id: e-vp-no-mix
     question: "You write `a + b` where `a` is a `number` and `b` is a `bigint`. What happens?"
     options:
       - text: "The compiler reports TS2365, and at runtime it would throw a TypeError"
         correct: true
-      - "It works, returning a `number`"
-      - "It works, returning a `bigint`"
-      - "`b` is silently converted to a `number`"
-    explain: "`number` and `bigint` do not mix. There is no unambiguous result. TypeScript rejects it at compile time (TS2365) and the runtime throws. Convert explicitly with `Number(b)` or `BigInt(a)`."
+      - "It works, and the result is a `number` with the fraction kept"
+      - "It works, and the result is a `bigint` with the fraction dropped"
+      - "`b` is silently converted to a `number` before the addition"
+    explain: "`number` and `bigint` do not mix, because there is no unambiguous result. TypeScript rejects it at compile time (TS2365) and the runtime throws. Convert explicitly with `Number(b)` or `BigInt(a)`."
   - id: e-vp-template-interpolate
     question: "Which string syntax lets you embed a value with `${...}`?"
     options:
@@ -115,7 +114,7 @@ questions:
   - id: e-vp-interpolation-coerces
     question: "In `` `id ${10n}` ``, what is the result and why?"
     options:
-      - text: "`\"id 10\"`: interpolation coerces the value to text, and a bigint's text form drops the `n`"
+      - text: "`\"id 10\"`"
         correct: true
       - "`\"id 10n\"`"
       - "A type error, because you cannot interpolate a bigint"
@@ -135,28 +134,28 @@ questions:
     options:
       - text: "Truthy: every object, including an array, is truthy"
         correct: true
-      - "Falsy, because it has no elements"
+      - "Falsy: it has no elements"
       - "It throws in a boolean context"
       - "It depends on strict mode"
     explain: "Arrays are objects and never appear on the falsy list, so `[]` is truthy. To test for an empty array, check `array.length === 0`, not the array itself."
   - id: e-vp-logical-operand
     question: "What does `0 || 42` evaluate to?"
     options:
-      - text: "`42`: `||` returns the first truthy operand, and `0` is falsy"
+      - text: "`42`"
         correct: true
       - "`true`"
       - "`0`"
       - "`false`"
-    explain: "`&&` and `||` return one of their operands, not a boolean. `0` is falsy, so `0 || 42` falls through to `42`. This is the classic default-value pattern."
+    explain: "`&&` and `||` return one of their operands, not a boolean. `0` is falsy, so `0 || 42` falls through to `42`. This is the usual way to supply a default."
   - id: e-vp-strict-equality
     question: "Why prefer `===` over `==`?"
     options:
-      - text: "`==` coerces its operands before comparing, so `0 == \"\"` is `true`; `===` does not, so `0 === \"\"` is `false`"
+      - text: "`==` coerces its operands first, so `0 == \"\"` is `true`"
         correct: true
-      - "`===` is faster at runtime"
+      - "`==` only works on numbers and strings"
       - "`==` was removed in TypeScript 7"
-      - "They are identical; `===` is just newer syntax"
-    explain: "Loose `==` coerces and surprises. Strict `===` compares without coercion and gives the sane answer. Use `===` and `!==` everywhere."
+      - "They are identical, and `===` is newer syntax"
+    explain: "Loose `==` coerces its operands, which gives surprising results. Strict `===` compares without coercion, so `0 === \"\"` is `false`. Use `===` and `!==` everywhere."
   - id: e-vp-no-return-undefined
     question: "A function has no `return` statement. What does calling it produce?"
     options:
@@ -165,23 +164,23 @@ questions:
       - "`null`"
       - "`0`"
       - "An error"
-    explain: "A function that returns nothing returns `undefined`, the \"never set\" nothing. `null` is only ever produced by assigning it deliberately."
+    explain: "A function that returns nothing returns `undefined`, the \"never set\" nothing. `null` appears only where code chooses to return or assign it."
   - id: e-vp-strictnullchecks
     question: "With `strictNullChecks` on, you assign `null` to a `let` typed `string`. What happens?"
     options:
       - text: "A compile error, TS2322: `null` is not assignable to `string`"
         correct: true
-      - "Nothing; `null` is a member of every type"
+      - "Nothing: `null` is a member of every type"
       - "A runtime crash only"
       - "The variable becomes `string | null` automatically"
-    explain: "With the check on, `string` means a string and only a string. To allow nothing, widen the type to a union like `string | null`. Without the check, the assignment is silently accepted, the bug it exists to catch."
+    explain: "With the check on, `string` means a string and only a string. To allow nothing, widen the type to a union like `string | null`. Without the check, the assignment is silently accepted, which is the bug the check exists to catch."
   - id: e-vp-nullish
     question: "What does `0 ?? 99` evaluate to, and why?"
     options:
       - text: "`0`: `??` falls back only on `null` or `undefined`, and `0` is neither"
         correct: true
-      - "`99`, because `0` is falsy"
-      - "`0`, because `??` never falls back"
+      - "`99`: `0` is falsy"
+      - "`0`: `??` never falls back"
       - "A syntax error"
     explain: "`??` defaults only when the left side is null or undefined, so a real `0` is kept. That is the difference from `||`, where `0 || 99` is `99`."
   - id: e-vp-void
@@ -192,11 +191,11 @@ questions:
       - "`undefined`"
       - "`null`"
       - "`never`"
-    explain: "The compiler infers `void` for a function that returns no useful value. At runtime the value is `undefined`, but the type `void` says \"called for its effect: do not use the result.\""
+    explain: "The compiler infers `void` for a function that returns no useful value. At runtime the value is `undefined`, but the type `void` says the function is called for its effect, so its result should not be used."
   - id: e-vp-annotate-param
-    question: "Which of these genuinely needs a type annotation?"
+    question: "Which of these needs a type annotation?"
     options:
-      - text: "A function parameter, like `w` in `function area(w, h)`"
+      - text: "The `w` in `function area(w, h)`"
         correct: true
       - "`const total = 3 + 4`"
       - "`const name = \"duck\"`"
@@ -205,21 +204,21 @@ questions:
   - id: e-vp-const-let-widen
     question: "`const a = \"go\"` infers `\"go\"`, but `let b = \"go\"` infers `string`. Why?"
     options:
-      - text: "A `const` cannot be reassigned, so its type is the exact value; a `let` might change, so it widens to `string`"
+      - text: "A `const` cannot be reassigned, so its type is the exact value, while a `let` widens to `string`"
         correct: true
-      - "`let` is older syntax"
-      - "The compiler has a bug with `let`"
-      - "`const` is faster to evaluate"
+      - "`let` is older syntax, so the compiler gives it less precise types"
+      - "The compiler has a bug with `let` that widens its literals"
+      - "`const` is faster to evaluate, so it can have the narrower type"
     explain: "Inference reasons about what can happen. A `const` is fixed, so the narrowest honest type is the literal. A `let` could be reassigned to any string, so the compiler widens it."
   - id: e-vp-wrong-annotation
     question: "What does `const port: number = \"8080\"` produce?"
     options:
       - text: "A compile error, TS2322: the annotation is checked against the value"
         correct: true
-      - "Nothing; the string is coerced to a number"
+      - "Nothing: the string is coerced to a number"
       - "`port` becomes `string | number`"
       - "A runtime error only"
-    explain: "An annotation is not just documentation. The compiler checks the value against it. The string does not fit the `number` slot, so you get TS2322 at compile time."
+    explain: "An annotation is more than documentation, because the compiler checks the value against it. The string does not fit the `number` slot, so you get TS2322 at compile time."
 practical:
   intro: |
     Starting resets the sandbox and empties `~/lab`, so the task builds its
@@ -232,7 +231,7 @@ practical:
       title: A bigint, a nullable name, and a template line
       goal: |
         Work in `~/lab/exam-values-and-primitive-types`. Write `account.ts`
-        that does four things, printing one line each in this order:
+        that prints four lines, in this order:
 
         - Declare `const balance` annotated as a `bigint`, set to the exact
           value `9007199254740993n`, and print it with `console.log`. Because

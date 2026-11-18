@@ -1,7 +1,7 @@
 ---
 id: null-and-undefined
 title: Null, undefined and void
-summary: "Two primitives mean \"nothing\": `undefined`, the value a thing has when it was never set, and `null`, the empty you assign on purpose. The difference matters, and so does one compiler option, `strictNullChecks`, which decides whether `null` and `undefined` are allowed everywhere (the old, dangerous default) or kept out of a type until you opt in with a union. This lesson also covers `void`, the return type of a function that gives nothing back, and `??`, the operator that defaults only on nothing."
+summary: "Two primitives mean \"nothing\": `undefined`, the value of something that was never set, and `null`, the empty value you assign on purpose. The compiler option `strictNullChecks` decides whether `null` and `undefined` are allowed in every type, as they were in early TypeScript, or kept out of a type until you add them with a union. This lesson also covers `void`, the return type of a function that gives nothing back, and `??`, the operator that supplies a default only for null and undefined."
 minutes: 25
 objectives:
   - Tell `undefined` (never set) from `null` (deliberately empty)
@@ -20,18 +20,18 @@ resources:
   - title: "tsconfig reference: strict"
     url: https://www.typescriptlang.org/tsconfig/#strict
     kind: reference
-    note: "The umbrella `strict` flag that turns on `strictNullChecks` along with the rest of the strict family. Read what the one switch buys you; every project in this course has it on."
+    note: "The umbrella `strict` flag turns on `strictNullChecks` and the rest of the strict family. Read what the one switch gives you. Every project in this course has it on."
   - title: "MDN: Optional chaining (?.)"
     url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Operators/Optional_chaining
     kind: docs
-    note: "`?.`, the companion to `??`. Reach into a value that might be null or undefined and get `undefined` back instead of a crash. The two pair up constantly once a value is allowed to be absent."
+    note: "`?.` is the companion to `??`. It reaches into a value that might be null or undefined and gives `undefined` back instead of a crash. The two often appear together once a value is allowed to be absent."
 ---
 
 ## Two kinds of nothing
 
 JavaScript has two primitives for "no value," and they are not the same.
 
-**`undefined`** is what a value is when nothing has set it. A declared-but-unassigned variable, a property that is not there, a function that returns nothing, all `undefined`:
+**`undefined`** is the value of anything nothing has set. A declared but unassigned variable, a missing property and the result of a function with no return value are all `undefined`:
 
 ```console runnable
 $ mkdir -p ~/lab/values-and-primitive-types/nullish
@@ -53,9 +53,9 @@ undefined
 undefined
 ```
 
-**`null`** is different: it is a value you assign *on purpose* to mean "deliberately empty." Nothing produces `null` on its own: it is always a choice. The common convention is to let `undefined` mean "absent" and use `null` only when you want to say "this is intentionally set to nothing," though many codebases simply pick one and stick to it.
+**`null`** is a value you assign on purpose to mean "deliberately empty". JavaScript never uses it for something that was simply not set. It appears only where code chose it, yours or an API's, such as `"duck".match(/x/)`, which returns `null` when nothing matches. A common convention is to let `undefined` mean "absent" and use `null` only to say "this is set to nothing on purpose", though many codebases pick one of the two and use it everywhere.
 
-They are distinct primitives, and you check for them differently: `value === undefined`, `value === null`, or `value == null` (the one sensible use of loose `==`, which matches both).
+They are distinct primitives, and you check for them with `value === undefined` or `value === null`. `value == null` matches both, and it is the one common use of loose `==`.
 
 ```quiz
 id: null-which-nothing
@@ -66,14 +66,14 @@ options:
   - "`null`"
   - "`0`"
   - An error
-explain: "A function that returns nothing returns `undefined`, the \"never set\" nothing. `null` is only ever produced by assigning it deliberately; nothing hands it to you automatically."
+explain: "A function that returns nothing returns `undefined`, the \"never set\" kind of nothing. `null` appears only where code chooses to return or assign it."
 ```
 
 ## strictNullChecks: the option that changes every type
 
-Here is the most important compiler option you will meet early. Without `strictNullChecks`, `null` and `undefined` are members of *every* type (you can put `null` into a `string`, a `number`, anything) and the compiler says nothing. That was TypeScript's original behaviour, and it let the single most common runtime crash ("cannot read property of undefined") slip straight through. Its inventor called the null reference his "billion dollar mistake."
+`strictNullChecks` is the most important compiler option you will meet early on. Without it, `null` and `undefined` are members of every type. You can put `null` into a `string`, a `number` or anything else, and the compiler says nothing. That was TypeScript's original behaviour, and it let one of the most common runtime crashes, "cannot read properties of undefined", slip straight through. Tony Hoare, who invented the null reference, later called it his "billion dollar mistake".
 
-Turning `strictNullChecks` on (it is part of `strict`) fixes this. Now `string` means a string and *only* a string:
+Turning on `strictNullChecks` fixes this. It is part of `strict`, which TypeScript 7 turns on by default. Now `string` means a string and only a string:
 
 ```console runnable
 $ cat > assign.ts <<'EOF'
@@ -94,11 +94,11 @@ $ echo "exit $?"
 exit 0
 ```
 
-That silence is the bug. Under strict checks, the error is the compiler forcing you to decide: is `greeting` ever allowed to be nothing? If yes, you say so explicitly. Every project in this course, and every project you should start, has `strictNullChecks` on.
+That silence is the bug. Under strict checks, the error makes you decide whether `greeting` is ever allowed to be nothing, and if it is, you say so explicitly. Every project in this course has `strictNullChecks` on, and so should every project you start.
 
 ## Allowing nothing on purpose
 
-When a value genuinely can be absent, you widen its type with a **union** (`string | null` or `string | undefined`), which says "a string, or nothing":
+When a value can be absent, widen its type with a *union*, such as `string | null` or `string | undefined`, which says "a string, or nothing":
 
 ```console runnable
 $ cat > union.ts <<'EOF'
@@ -113,7 +113,7 @@ $ echo "exit $?"
 exit 0
 ```
 
-Now `null` is allowed, because you declared it allowed. This is the whole point of strict null checking: nothing is nullable by accident, only by declaration. Once a value is `string | null`, the compiler makes you handle the `null` case before you use it as a string, the business of [[narrowing]]. Unions themselves open up in [[unions-and-literals]].
+Now `null` is allowed, because you declared it. Under strict null checking, nothing can be null by accident, only by declaration. Once a value is `string | null`, the compiler makes you handle the `null` case before you use it as a string, which is what [[narrowing]] is about. [[unions-and-literals]] covers unions in full.
 
 ## void: a function that returns nothing
 
@@ -132,11 +132,11 @@ $ cat voidfn.d.ts
 declare function logLine(msg: string): void;
 ```
 
-`logLine` returns `void`. At runtime the value is `undefined`, but the *type* `void` carries an extra meaning: "this function is called for its effect, not its result. Do not use what it returns." You will annotate callbacks and event handlers `void` all the time; [[functions-as-types]] goes into why `void` is not quite the same as `undefined` in a return position.
+`logLine` returns `void`. At runtime the value is `undefined`, but the type `void` adds a meaning: this function is called for its effect, so do not use what it returns. You will often type callbacks and event handlers as returning `void`. [[functions-as-types]] explains why `void` is not quite the same as `undefined` in a return position.
 
 ## ?? defaults only on nothing
 
-You saw that `||` falls back on any falsy value. Often that is too eager: you want a default only when the value is actually *missing*, not when it is `0` or `""`. That is `??`, the nullish coalescing operator: it returns the right side only when the left is `null` or `undefined`:
+You saw that `||` falls back on any falsy value. Often that is too eager, because you want a default only when the value is missing, not when it is `0` or `""`. For that there is `??`, the nullish coalescing operator. It returns the right side only when the left is `null` or `undefined`:
 
 ```console runnable
 $ cat > nullish.ts <<'EOF'
@@ -153,7 +153,7 @@ fallback
 fallback
 ```
 
-`0 ?? 99` is `0`: zero is a real value, not nothing, so no fallback. `"" ?? "x"` is `""` (the blank line). Only `null` and `undefined` trigger the right side. Compare that to `||`, where `0 || 99` would be `99`. Reach for `??` when `0`, `""`, and `false` are legitimate values you want to keep, and `||` only when any falsy value should fall back.
+`0 ?? 99` is `0`, because zero is a real value and needs no fallback. `"" ?? "x"` is `""`, the blank line. Only `null` and `undefined` trigger the right side. With `||`, `0 || 99` would be `99`. Use `??` when `0`, `""` and `false` are real values you want to keep, and `||` only when any falsy value should fall back.
 
 ```quiz
 id: null-nullish
@@ -161,14 +161,14 @@ question: "What does `0 ?? 99` evaluate to, and why?"
 options:
   - text: "`0`: `??` only falls back on `null` or `undefined`, and `0` is neither"
     correct: true
-  - "`99`, because `0` is falsy"
-  - "`0`, because `??` never falls back"
+  - "`99`: `0` is falsy"
+  - "`0`: `??` never falls back"
   - It is a syntax error
 explain: "`??` defaults only when the left side is null or undefined. `0` is a real value, so it is kept. That is the difference from `||`, where `0 || 99` is `99` because `0` is falsy."
 ```
 
 ```mistakes
-- **Starting a project without `strictNullChecks`.** Off, `null` and `undefined` hide in every type and crash you at runtime. Keep `strict` on; it includes this check.
+- **Starting a project without `strictNullChecks`.** With it off, `null` and `undefined` hide in every type and crash the program at runtime. Keep `strict` on, since it includes this check.
 - **Treating `null` and `undefined` as interchangeable.** They are distinct primitives with a convention behind them: `undefined` is absent, `null` is deliberately empty. Check with `=== null`, `=== undefined`, or `== null` for both.
 - **Using `||` when `0` or `\"\"` is a valid value.** `count || 10` turns a real `0` into `10`. Use `count ?? 10` so only missing values default.
 - **Reading a possibly-null value without checking.** Under strict checks the compiler stops you. Narrow it first with an `if` or `?.`, covered in [[narrowing]].

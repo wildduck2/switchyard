@@ -1,12 +1,12 @@
 ---
 id: the-primitive-types
 title: The primitive types
-summary: "Everything in a TypeScript program is built from a small set of primitive types (string, number, boolean, bigint, symbol, null and undefined). A primitive is a plain, immutable value, not an object. This lesson names all seven, writes a literal of each, and shows you two ways to ask what type a value has: the runtime `typeof` operator, and the type the compiler infers, which for a `const` is surprisingly specific."
+summary: "JavaScript has seven primitive types: string, number, boolean, bigint, symbol, null and undefined. A primitive is a plain value that cannot be changed, and it is not an object. This lesson writes a literal of each and shows two ways to ask what type a value has: the runtime `typeof` operator, and the type the compiler infers, which for a `const` is the exact value."
 minutes: 25
 objectives:
   - Name the seven primitive types of JavaScript and TypeScript
   - Write a literal value of each primitive
-  - Use the runtime `typeof` operator and know its one famous quirk
+  - Use the runtime `typeof` operator and know its quirk with null
   - Read the type the compiler infers for a literal
   - Use the lowercase type names, not the capitalized wrapper objects
 sources:
@@ -20,16 +20,16 @@ resources:
   - title: "MDN: JavaScript data types"
     url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Guide/Data_structures
     kind: docs
-    note: "The runtime side of the story (what a primitive is, how it differs from an object, and why `typeof null` is `object`). The types in this lesson are TypeScript's names for these values."
+    note: "The runtime side: what a primitive is, how it differs from an object, and why `typeof null` is `object`. The types in this lesson are TypeScript's names for these values."
   - title: "TypeScript Handbook: The primitives"
     url: https://www.typescriptlang.org/docs/handbook/2/everyday-types.html#the-primitives-string-number-and-boolean
     kind: docs
-    note: "The three you will use most, with the rule that matters: use lowercase `string`/`number`/`boolean`, never the capitalized wrapper types."
+    note: "The three primitives you will use most, and the rule for them. Write lowercase `string`/`number`/`boolean`, never the capitalized wrapper types."
 ---
 
 ## Seven kinds of value
 
-Every value in JavaScript is either an **object** or a **primitive**. A primitive is a single, immutable value with no properties of its own to change: the number `42`, the string `"duck"`, the boolean `true`. There are exactly seven primitive types, and TypeScript has a name for each:
+Every value in JavaScript is either an *object* or a *primitive*. A primitive is a single value that cannot be changed and has no properties of its own, such as the number `42`, the string `"duck"` or the boolean `true`. There are seven primitive types, and TypeScript has a name for each:
 
 | Type | A literal | What it holds |
 |------|-----------|---------------|
@@ -41,11 +41,11 @@ Every value in JavaScript is either an **object** or a **primitive**. A primitiv
 | `null` | `null` | a deliberate "no value" |
 | `undefined` | `undefined` | a value that was never set |
 
-You will spend almost all your time with the first three. `bigint` and `symbol` have specific jobs: `bigint` is the next lesson, and `symbol` gets its own module, [[symbols-and-well-known-symbols]]. `null` and `undefined` are the two kinds of "nothing," and they get their own lesson later in this module.
+You will use the first three most of the time. `bigint` and `symbol` have narrower jobs. `bigint` is the next lesson, and `symbol` gets its own module, [[symbols-and-well-known-symbols]]. `null` and `undefined` are the two kinds of "nothing", and they get their own lesson later in this module.
 
 ## Asking a value its type at runtime
 
-JavaScript has a `typeof` operator that, at runtime, hands back a string naming the kind of value. Run it on one of each:
+At runtime, JavaScript's `typeof` operator returns a string that names the kind of value. Run it on one of each:
 
 ```console runnable
 $ mkdir -p ~/lab/values-and-primitive-types
@@ -72,23 +72,23 @@ undefined
 object
 ```
 
-Six of the seven report exactly what you expect. The last one does not: **`typeof null` is `"object"`, not `"null"`.** This is a famous, decades-old bug in JavaScript that can never be fixed without breaking the web, so it is simply a fact to memorize. `null` is a primitive; `typeof` just mislabels it. Every other primitive names itself.
+Six of the seven report what you expect. The last one does not: `typeof null` is `"object"`, where you would expect `"null"`. The bug dates from the first version of JavaScript, and fixing it now would break existing websites, so it stays. `null` is a primitive, and `typeof` mislabels it. Every other primitive names itself.
 
 ```quiz
 id: prim-typeof-null
 question: "What does `typeof null` evaluate to?"
 options:
   - "`\"null\"`"
-  - text: "`\"object\"`: a long-standing JavaScript quirk"
+  - text: "`\"object\"`"
     correct: true
   - "`\"undefined\"`"
   - It throws an error
-explain: "`typeof null` is `\"object\"`, a bug baked into JavaScript since the beginning and kept for backward compatibility. `null` is still a primitive; `typeof` simply reports it wrong. Every other primitive reports its own name."
+explain: "`typeof null` is `\"object\"`, a bug from the first version of JavaScript, kept for backward compatibility. `null` is still a primitive, and `typeof` reports it wrong. Every other primitive reports its own name."
 ```
 
 ## The type the compiler gives a literal
 
-`typeof` is a runtime operator. The compiler has its own, deeper answer to "what type is this?", and for a `const`, it is more specific than you might guess. Emit a declaration file and read what the compiler inferred:
+`typeof` is a runtime operator. The compiler has its own answer to "what type is this?", and for a `const` it is more specific than you might expect. Emit a declaration file and read what the compiler inferred:
 
 ```console runnable
 $ cat > lits.ts <<'EOF'
@@ -107,11 +107,11 @@ declare const b = true;
 declare const big = 10n;
 ```
 
-Look closely: the compiler did not say `s` is `string`. It said `s` is `"hello"`, the exact value. Because `const s` can never be reassigned, the compiler knows `s` will *always* be `"hello"`, so it gives it the narrowest possible type: the **literal type** `"hello"`. Same for `n` (`42`), `b` (`true`), and `big` (`10n`). A `const` holding a primitive gets a literal type; a `let`, which can change, gets the wide type like `string`. That difference is the whole of this module's last lesson, and literal types open up in [[unions-and-literals]]. For now, just notice the compiler knows more than "it's a string."
+The compiler did not say `s` is `string`. It said `s` is `"hello"`, the exact value. `const s` can never be reassigned, so the compiler knows `s` will always be `"hello"` and gives it the narrowest type it can, the *literal type* `"hello"`. The same goes for `n` (`42`), `b` (`true`) and `big` (`10n`). A `const` holding a primitive gets a literal type. A `let`, which can change, gets the wide type, such as `string`. The last lesson of this module is about that difference, and [[unions-and-literals]] puts literal types to work.
 
 ## Lowercase types, not the wrappers
 
-JavaScript also has capitalized globals `String`, `Number`, and `Boolean`. These are **wrapper objects**, not the primitive types, and you should almost never write them in an annotation. The type you want is the lowercase one:
+JavaScript also has the capitalized globals `String`, `Number` and `Boolean`. They are *wrapper objects*, not the primitive types, and they almost never belong in an annotation. The type you want is the lowercase one:
 
 ```console runnable
 $ cat > casing.ts <<'EOF'
@@ -125,7 +125,7 @@ $ echo "exit $?"
 exit 0
 ```
 
-Both type-check here, but `String` (capital S) means "an object created by `new String()`," which is a different, clumsier thing than the primitive `string`. The lowercase `string`, `number`, and `boolean` are the primitive types and the only ones you should use. A capitalized annotation is a beginner tell that causes real friction later, so train your fingers to lowercase now.
+Both type-check here, but `String` (capital S) is the type of an object made by `new String()`, a different and clumsier thing than the primitive `string`. The lowercase `string`, `number` and `boolean` are the primitive types and the ones to use. A capitalized annotation causes errors later, because the wrapper type is not accepted where the primitive is expected, so write the lowercase names from the start.
 
 ```quiz
 id: prim-lowercase
@@ -145,14 +145,14 @@ question: How many primitive types do JavaScript and TypeScript have?
 options:
   - Three
   - Five
-  - text: "Seven: string, number, boolean, bigint, symbol, null, and undefined"
+  - text: Seven
     correct: true
   - Unlimited
 explain: "There are seven: string, number, boolean, bigint, symbol, null, and undefined. Everything that is not one of these (arrays, functions, plain objects) is an object."
 ```
 
 ```mistakes
-- **Expecting `typeof null` to be `\"null\"`.** It is `\"object\"`, a permanent JavaScript quirk. Checking for null needs `value === null`, not `typeof`.
+- **Expecting `typeof null` to be `\"null\"`.** It is `\"object\"`, a permanent JavaScript quirk. To check for null, compare with `value === null`, not `typeof`.
 - **Writing capitalized `String`, `Number`, `Boolean` in annotations.** Those are wrapper-object types. Use lowercase `string`, `number`, `boolean`.
 - **Thinking a `const` string is typed `string`.** A `const` holding a literal gets the literal type (`\"hello\"`), not the wide type. A `let` gets the wide type. The next lessons build on this.
 - **Treating `null` and `undefined` as the same thing.** They are two distinct primitives with different meanings, covered later in this module.
@@ -208,7 +208,7 @@ solution: |
 id: prim-literal-type
 title: Catch a literal type in the declaration
 goal: |
-  Still in `~/lab/values-and-primitive-types`, write `pick.ts` with a single `const` named `color` assigned the string `"green"`, with NO type annotation.
+  Still in `~/lab/values-and-primitive-types`, write `pick.ts` with a single `const` named `color` assigned the string `"green"`, with no type annotation.
 
   Emit a declaration file and confirm the compiler inferred the literal type `"green"`, not the wide type `string`.
 setup: |
@@ -216,7 +216,7 @@ setup: |
 hints:
   - 'Leave the type off: `const color = "green"`.'
   - 'Emit with `tsc --declaration --emitDeclarationOnly pick.ts`.'
-  - 'Read `pick.d.ts`; it should say `color = "green"`, not `color: string`.'
+  - 'Read `pick.d.ts`. It should say `color = "green"`, not `color: string`.'
 checks:
   - name: The declaration shows the literal type, not the wide type
     run: cd /home/learner/lab/values-and-primitive-types && tsc --declaration --emitDeclarationOnly pick.ts && grep -q 'color = "green"' pick.d.ts && echo ok
