@@ -1,0 +1,522 @@
+id: parsing-exam
+title: "[[parsing]] exam: Parsing"
+intro: |
+  The practical part asks you to teach a lexer about comments, fix a Pratt parser's precedence table, and add two functions that walk a JSON tree.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-token-view
+    question: 'A `token` holds `start` and `len` and no copy of its text. What must the program guarantee?'
+    options:
+      - text: 'The source buffer stays alive and unchanged for as long as the tokens are used'
+        correct: true
+      - text: 'The tokens are freed before the lexer is'
+      - text: 'Every token is NUL-terminated by the lexer'
+      - text: 'The source is a string literal, never a heap buffer'
+    explain: 'A token is a view into the source: a pointer and a length. Freeing or overwriting the source leaves every token dangling, which AddressSanitizer reports as a heap-use-after-free.'
+
+  - id: e-lex-column
+    question: 'The lexer runs on the 5 bytes `ab`, a newline, a space and `c`. What are the line and column of the `c` token?'
+    options:
+      - text: '2:2'
+        correct: true
+      - text: '1:5'
+      - text: '2:3'
+      - text: '1:4'
+    explain: 'The newline moves to line 2 and resets the column to 1; the space moves it to 2, where the `c` starts. Columns are 1-based and count bytes.'
+
+  - id: e-ctype-char
+    question: 'Why does the lexer in this module compare `c >= ''0'' && c <= ''9''` instead of calling `isdigit(c)` on a plain `char`?'
+    options:
+      - text: '`isdigit` needs an `int` that is `EOF` or an `unsigned char` value, and a `char` above 127 can be negative, which is undefined behaviour'
+        correct: true
+      - text: '`isdigit` is not part of the C standard library'
+      - text: '`isdigit` allocates memory for its result'
+      - text: 'The comparison is faster on every compiler'
+    explain: 'The `<ctype.h>` functions are only defined for `EOF` and values of `unsigned char`. A plain `char` holding a byte above 127 may be negative, so passing it is undefined; two comparisons have no such trap.'
+
+  - id: e-error-token
+    question: 'The lexer returns a `TOK_ERROR` token for `@` and carries on instead of stopping. What does that allow?'
+    options:
+      - text: 'The parser can decide how to report it and keep reading, so one run can find several mistakes'
+        correct: true
+      - text: 'The lexer can skip every token that follows'
+      - text: 'The program can avoid ever calling `free`'
+      - text: 'The parser can treat the `@` as whitespace without telling anyone'
+    explain: 'An error token moves the decision to the parser, which knows the position and what it expected. A lexer that quit at the first bad byte would show only one mistake per run.'
+
+  - id: e-left-recursion
+    question: 'Which grammar rule cannot be written directly as a recursive-descent function?'
+    options:
+      - text: '`expr = expr "+" term | term`'
+        correct: true
+      - text: '`expr = term { "+" term }`'
+      - text: '`atom = NUMBER | "(" expr ")"`'
+      - text: '`unary = "-" unary | atom`'
+    explain: 'The first rule is left recursive: the function must call itself before consuming any token, so it never stops. The loop form in the second rule says the same thing and works.'
+
+  - id: e-rd-assoc
+    question: 'A parser handles `expr = term [ ("+" | "-") expr ]` by returning `term OP parse_expr()`. What does it compute for `10 - 4 - 3`?'
+    options:
+      - text: '9, because recursing on the right groups it as 10 - (4 - 3)'
+        correct: true
+      - text: '3, because subtraction is left-associative'
+      - text: 'It never terminates'
+      - text: 'A syntax error'
+    explain: 'The recursive call parses `4 - 3` first, so the operators fold from the right. A `while` loop that folds the running value is what gives 3.'
+
+  - id: e-pratt-pair
+    question: 'In a Pratt parser, which pair of (left, right) binding powers makes `a ^ b ^ c` group as `a ^ (b ^ c)`?'
+    options:
+      - text: '(8, 7)'
+        correct: true
+      - text: '(7, 8)'
+      - text: '(5, 5)'
+      - text: '(1, 2)'
+    explain: 'The next operator is taken when its left power is at least the current minimum, and the minimum is the previous operator''s right power. With (8, 7) the second `^` has 8 and is taken inside the right operand.'
+
+  - id: e-pratt-prefix
+    question: 'With `+` at (1, 2), `*` at (3, 4), `^` at (8, 7) and prefix minus at 5, what does `-2 ^ 2` evaluate to?'
+    options:
+      - text: '-4, because the operand of the minus keeps going over `^`'
+        correct: true
+      - text: '4, because the minus binds first'
+      - text: '-2, because `^` stops at the minus'
+      - text: 'A syntax error: a minus cannot start an expression'
+    explain: 'The operand of the prefix minus is parsed with minimum 5, and `^` has left power 8, so `2 ^ 2` is taken first and then negated. Moving the 5 above 8 would make it 4.'
+
+  - id: e-pow-link
+    question: '`gcc parser.c main.c -o prog` fails with `undefined reference to ''pow''`. What is wrong?'
+    options:
+      - text: 'The math library is not linked: add `-lm` after the source files'
+        correct: true
+      - text: '`pow` needs `#include <stdio.h>`'
+      - text: 'The compiler is too old to know `pow`'
+      - text: '`parser.c` has a syntax error on the line that calls `pow`'
+    explain: 'This is a linker message, so the code compiled. On Linux `pow` lives in libm, requested with `-lm` at the end of the command.'
+
+  - id: e-union-member
+    question: 'A `node` tagged `NODE_BINARY` is read as `n->num`, the member for `NODE_NUM`. What happens?'
+    options:
+      - text: 'It compiles and runs; the bytes of the binary node are read as a `double`, giving a meaningless value'
+        correct: true
+      - text: 'The compiler rejects it'
+      - text: 'The program aborts with a runtime error'
+      - text: 'It reads 0, because unused members are zeroed'
+    explain: 'A union overlays its members, and C does not check the tag. Reading another member reinterprets the same bytes, so keeping to the tag is the program''s job.'
+
+  - id: e-cascade
+    question: 'After a syntax error in the middle of a statement, the parser reports two more errors on the same statement that are not real mistakes. What fixes this?'
+    options:
+      - text: 'Skipping tokens to a synchronization point such as the next `;` before parsing again'
+        correct: true
+      - text: 'Calling `exit(1)` at the first error'
+      - text: 'Reporting the error in every function that sees the null return'
+      - text: 'Raising the limit on the number of diagnostics'
+    explain: 'The extra errors are cascades from a parser that is lost mid-rule. Panic mode discards tokens up to a safe point and restarts a statement from clean state.'
+
+  - id: e-progress
+    question: 'A recovery loop calls `parse_stmt`, and on failure calls `synchronize`. Why must `synchronize` consume at least the current token (unless it is the end of input)?'
+    options:
+      - text: 'Otherwise a failure that consumed nothing would repeat at the same token forever'
+        correct: true
+      - text: 'To free the token''s memory'
+      - text: 'Because the lexer only advances inside `synchronize`'
+      - text: 'To make the error message print its column'
+    explain: 'If neither the failed parse nor the recovery consumes a token, the loop retries the same input forever. Consuming first guarantees progress, and the input is finite.'
+
+  - id: e-json-number
+    question: 'Which of these is a valid JSON number?'
+    options:
+      - text: '-0.5e+3'
+        correct: true
+      - text: '+1'
+      - text: '01'
+      - text: '.5'
+    explain: 'JSON allows a leading minus, no leading plus, a lone zero or a non-zero digit first, and digits before a decimal point. `strtod` would accept all four, so the parser has to check the grammar itself.'
+
+  - id: e-json-surrogate
+    question: 'How many bytes does the JSON string `"\ud83d\ude00"` (a surrogate pair) hold once decoded to UTF-8?'
+    options:
+      - text: '4'
+        correct: true
+      - text: '2'
+      - text: '6'
+      - text: '12'
+    explain: 'The pair combines to the single code point U+1F600, which UTF-8 stores in 4 bytes (F0 9F 98 80). Decoded text is never longer than the escaped text.'
+
+  - id: e-json-strtod
+    question: 'Why does a JSON parser check a number against the grammar before it calls `strtod`?'
+    options:
+      - text: '`strtod` also accepts hexadecimal, `inf`, `nan`, a leading `+` and leading zeros, which JSON forbids'
+        correct: true
+      - text: '`strtod` cannot read decimals'
+      - text: '`strtod` is not thread-safe, so it must be guarded'
+      - text: '`strtod` modifies the input buffer'
+    explain: '`strtod` implements C''s number syntax, which is wider than JSON''s. Validate the span by hand, then convert it.'
+
+  - id: e-json-depth
+    question: 'A JSON parser recurses once per `[`. What does it do with an input of a million `[` if it has no depth limit, and what is the fix?'
+    options:
+      - text: 'It overflows the stack and crashes; count the nesting and fail past a limit such as 256'
+        correct: true
+      - text: 'It runs out of heap memory; call `realloc` less often'
+      - text: 'It returns an empty array; nothing needs to change'
+      - text: 'It reports a syntax error automatically'
+    explain: 'Each open bracket costs stack frames, and a few hundred kilobytes of input can exhaust the stack. A depth counter turns the crash into an ordinary "nesting too deep" error.'
+
+  - id: e-cmd-libm
+    kind: command
+    question: 'Give the linker flag that links the math library, so that `pow` resolves.'
+    accept: ['-lm']
+    pattern: '^-lm$'
+    explain: '`-lm` asks the linker for libm. It goes after the source files on the command line.'
+
+  - id: e-cmd-asan
+    kind: command
+    question: 'Give the compiler option that turns on AddressSanitizer.'
+    accept: ['-fsanitize=address']
+    pattern: '^-fsanitize=address$'
+    explain: '`-fsanitize=address` is understood by both GCC and Clang, and reports heap and stack errors, including stack overflow from runaway recursion.'
+
+  - id: e-cmd-wswitch
+    kind: command
+    question: 'Give the warning flag that reports a `switch` over an enum that misses one of its values.'
+    accept: ['-Wswitch']
+    pattern: '^-Wswitch$'
+    explain: '`-Wswitch` is part of `-Wall` in both compilers, and only fires when the switch has no `default`.'
+
+  - id: e-cmd-infrec
+    kind: command
+    question: 'Give the warning flag both GCC and Clang raise for a function whose every path calls itself.'
+    accept: ['-Winfinite-recursion']
+    pattern: '^-Winfinite-recursion$'
+    explain: '`-Winfinite-recursion` is in `-Wall` and catches a left-recursive rule written as a function.'
+
+  - id: e-cmd-stdin
+    kind: command
+    question: 'Run `./prog` with the contents of `bad.calc` as its standard input.'
+    accept: ['./prog < bad.calc', 'cat bad.calc | ./prog']
+    pattern: '^(\./prog < bad\.calc|cat bad\.calc \| \./prog)$'
+    explain: 'The statement tool reads its source from standard input, so redirect the file into it.'
+
+  - id: e-cmd-sexpr
+    kind: command
+    question: 'Type the s-expression `ast_print` writes for the expression `1 - 2 * 3`.'
+    accept: ['(- 1 (* 2 3))']
+    pattern: '^\(- 1 \(\* 2 3\)\)$'
+    explain: 'The `*` binds tighter, so it is the right child of the `-`: `(- 1 (* 2 3))`.'
+
+  - id: e-cmd-valgrind
+    kind: command
+    question: 'Run `./prog` under valgrind with full leak checking.'
+    accept: ['valgrind --leak-check=full ./prog']
+    pattern: '^valgrind( --[a-z-]+=[a-z0-9]+)* \./prog( .*)?$'
+    explain: '`valgrind --leak-check=full ./prog` runs memcheck and lists every leaked block.'
+
+  - id: e-cmd-build
+    kind: command
+    question: 'Compile `lexer.c parser.c main.c` into `prog` as C23 with `-Wall -Wextra`.'
+    accept: ['gcc -std=c23 -Wall -Wextra lexer.c parser.c main.c -o prog', 'clang -std=c23 -Wall -Wextra lexer.c parser.c main.c -o prog']
+    pattern: '^(gcc|cc|clang)(?=.* -std=c23)(?=.* -Wall)(?=.* -Wextra)(?=.* -o prog)(?=.* lexer\.c)(?=.* parser\.c)(?=.* main\.c)( \S+)+$'
+    explain: 'Either compiler takes the same flags; `-o prog` names the output.'
+
+practical:
+  tasks:
+    - id: p-lexer-comments
+      title: Skip comments in the lexer
+      goal: |
+        In `~/lab/parsing/exam/lexer-comments`, the lexer turns text into tokens but treats `#` as
+        a stray character. Make it skip a comment: from a `#` up to, but not including, the
+        end of the line (or the end of the input). The token after a comment must report the
+        right line and column, and the newline that ends the comment still counts as a line.
+
+        Build with `gcc -std=c23 -Wall -Wextra lexer.c main.c -o prog` and try
+        `./prog "1 # note"`.
+      hints:
+        - "Comments are skipped the same way whitespace is, so the change belongs in `skip_space`."
+        - "Loop until the next byte is neither whitespace nor the start of a comment; consume comment bytes with `advance` so the position stays right."
+        - "Stop at `'\\n'` or `'\\0'`, not past them."
+      folder: /home/learner/lab/parsing/exam/lexer-comments
+      setup: |
+        @include shared/exam.sh
+        prepare_exam_lex
+      checks:
+        - name: comments vanish and positions stay right
+          run: |
+            cy-test /home/learner/lab/parsing/exam/lexer-comments <<'T'
+            #include <cy/assert.h>
+            #include "lexer.h"
+            CY_TEST(comments) {
+                lexer lx;
+                lex_init(&lx, "1 # one\n2 # two");
+                token t = lex_next(&lx);
+                CY_ASSERT_EQ(t.kind, TOK_NUMBER);
+                t = lex_next(&lx);
+                CY_ASSERT_EQ(t.kind, TOK_NUMBER);
+                CY_ASSERT_EQ(t.line, 2);
+                CY_ASSERT_EQ(t.col, 1);
+                CY_ASSERT_EQ(lex_next(&lx).kind, TOK_EOF);
+                lex_init(&lx, "# only a comment");
+                CY_ASSERT_EQ(lex_next(&lx).kind, TOK_EOF);
+                lex_init(&lx, "# x\n\n  7 #\n+");
+                t = lex_next(&lx);
+                CY_ASSERT_EQ(t.kind, TOK_NUMBER);
+                CY_ASSERT_EQ(t.line, 3);
+                CY_ASSERT_EQ(t.col, 3);
+                t = lex_next(&lx);
+                CY_ASSERT_EQ(t.kind, TOK_PLUS);
+                CY_ASSERT_EQ(t.line, 4);
+            }
+            T
+          expect: ok
+        - name: the token dump shows no comment tokens
+          run: |
+            cy-run /home/learner/lab/parsing/exam/lexer-comments "1 # note"
+          expect: |
+            1:1 NUMBER "1"
+            1:9 EOF
+      solution: |
+        cd /home/learner/lab/parsing/exam/lexer-comments
+        cat > lexer.c <<'C'
+        #include <stdlib.h>
+        #include <string.h>
+        #include "lexer.h"
+
+        void lex_init(lexer *lx, const char *src) {
+            lx->cur = src;
+            lx->line = 1;
+            lx->col = 1;
+        }
+
+        const char *tok_name(tok_kind k) {
+            switch (k) {
+            case TOK_EOF:    return "EOF";
+            case TOK_NUMBER: return "NUMBER";
+            case TOK_IDENT:  return "IDENT";
+            case TOK_PLUS:   return "PLUS";
+            case TOK_MINUS:  return "MINUS";
+            case TOK_STAR:   return "STAR";
+            case TOK_SLASH:  return "SLASH";
+            case TOK_CARET:  return "CARET";
+            case TOK_LPAREN: return "LPAREN";
+            case TOK_RPAREN: return "RPAREN";
+            case TOK_SEMI:   return "SEMI";
+            case TOK_ERROR:  return "ERROR";
+            }
+            return "?";
+        }
+
+        static bool is_digit(char c) { return c >= '0' && c <= '9'; }
+        static bool is_alpha(char c) { return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_'; }
+
+        /* Consume one byte and keep the line and column in step. */
+        static char advance(lexer *lx) {
+            char c = *lx->cur++;
+            if (c == '\n') { lx->line++; lx->col = 1; }
+            else lx->col++;
+            return c;
+        }
+
+        static void skip_space(lexer *lx) {
+            for (;;) {
+                char c = *lx->cur;
+                if (c == ' ' || c == '\t' || c == '\n' || c == '\r') {
+                    advance(lx);
+                } else if (c == '#') {
+                    while (*lx->cur != '\0' && *lx->cur != '\n') advance(lx);
+                } else {
+                    break;
+                }
+            }
+        }
+
+        token lex_next(lexer *lx) {
+            skip_space(lx);
+            token t = { .kind = TOK_EOF, .start = lx->cur, .len = 0, .line = lx->line, .col = lx->col };
+            char c = *lx->cur;
+            if (c == '\0') return t;
+
+            if (is_digit(c)) {
+                while (is_digit(*lx->cur)) advance(lx);
+                if (*lx->cur == '.' && is_digit(lx->cur[1])) {
+                    advance(lx);
+                    while (is_digit(*lx->cur)) advance(lx);
+                }
+                t.kind = TOK_NUMBER;
+                t.len = (size_t)(lx->cur - t.start);
+                char buf[64];
+                if (t.len >= sizeof buf) { t.kind = TOK_ERROR; return t; }
+                memcpy(buf, t.start, t.len);
+                buf[t.len] = '\0';
+                t.number = strtod(buf, nullptr);
+                return t;
+            }
+
+            if (is_alpha(c)) {
+                while (is_alpha(*lx->cur) || is_digit(*lx->cur)) advance(lx);
+                t.kind = TOK_IDENT;
+                t.len = (size_t)(lx->cur - t.start);
+                return t;
+            }
+
+            advance(lx);
+            t.len = 1;
+            switch (c) {
+            case '+': t.kind = TOK_PLUS;   break;
+            case '-': t.kind = TOK_MINUS;  break;
+            case '*': t.kind = TOK_STAR;   break;
+            case '/': t.kind = TOK_SLASH;  break;
+            case '^': t.kind = TOK_CARET;  break;
+            case '(': t.kind = TOK_LPAREN; break;
+            case ')': t.kind = TOK_RPAREN; break;
+            case ';': t.kind = TOK_SEMI;   break;
+            default:  t.kind = TOK_ERROR;  break;
+            }
+            return t;
+        }
+        C
+        gcc -std=c23 -Wall -Wextra lexer.c main.c -o prog
+        ./prog "1 # note"
+    - id: p-calc-table
+      title: Fix the precedence table
+      goal: |
+        In `~/lab/parsing/exam/calc-table`, a Pratt calculator gets two things wrong:
+        `2 ^ 3 ^ 2` prints 64 instead of 512, and `-2 ^ 2` prints 4 instead of -4. Find the
+        two numbers in `parser.c` that cause them and fix them, without adding any code. The
+        folder's `ldflags` file already supplies `-lm`.
+
+        Build with `gcc -std=c23 -Wall -Wextra lexer.c parser.c main.c -lm -o prog`.
+      hints:
+        - "Exponentiation is right-associative: its left binding power must be higher than its right."
+        - "The prefix minus must bind looser than `^` and tighter than `*`, so its power sits between 4 and 7."
+      folder: /home/learner/lab/parsing/exam/calc-table
+      setup: |
+        @include shared/exam.sh
+        prepare_exam_calc
+      checks:
+        - name: ^ nests to the right
+          run: cy-run /home/learner/lab/parsing/exam/calc-table "2 ^ 3 ^ 2"
+          expect: "512"
+        - name: unary minus binds looser than ^
+          run: cy-run /home/learner/lab/parsing/exam/calc-table "-2 ^ 2"
+          expect: "-4"
+        - name: the rest of the table still holds
+          run: |
+            cy-test /home/learner/lab/parsing/exam/calc-table <<'T'
+            #include <cy/assert.h>
+            #include "parser.h"
+            #define OK(src, want) do { double v = 0; const char *e = nullptr; \
+                CY_ASSERT(calc(src, &v, &e)); CY_ASSERT(v == (want)); } while (0)
+            CY_TEST(table) {
+                OK("2 ^ 3 ^ 2", 512);
+                OK("-2 ^ 2", -4);
+                OK("2 * -3 ^ 2", -18);
+                OK("2 ^ -1", 0.5);
+                OK("10 - 4 - 3", 3);
+                OK("2 + 3 * 4", 14);
+                OK("-(1 + 2) * 3", -9);
+            }
+            T
+          expect: ok
+      solution: |
+        cd /home/learner/lab/parsing/exam/calc-table
+        sed -i 's/\*lbp = 7; \*rbp = 8;/*lbp = 8; *rbp = 7;/; s/#define PREFIX_BP 9/#define PREFIX_BP 5/' parser.c
+        gcc -std=c23 -Wall -Wextra lexer.c parser.c main.c -lm -o prog
+        ./prog "2 ^ 3 ^ 2"
+    - id: p-json-util
+      title: Walk a JSON tree
+      goal: |
+        In `~/lab/parsing/exam/json-util`, the JSON parser is finished and `json.h` declares two
+        more functions that `json_util.c` leaves as stubs. Write them:
+
+        - `bool json_get_number(const json *obj, const char *key, double *out)` is true only
+          when `obj` is an object with a member named `key` whose value is a number, and then
+          stores that number in `*out`;
+        - `size_t json_depth(const json *v)` is 0 for a scalar, 1 for an array or object holding
+          only scalars (or nothing), and one more for each level of arrays and objects inside.
+
+        Build with `gcc -std=c23 -Wall -Wextra arena.c json.c json_string.c json_dump.c json_util.c main.c -lm -o prog`.
+      hints:
+        - "`json_get` already finds a member by name; check its `kind` before reading `number`."
+        - "`json_depth` recurses over `v->first` and each `->next`, keeping the largest child depth."
+      folder: /home/learner/lab/parsing/exam/json-util
+      setup: |
+        @include shared/exam.sh
+        prepare_exam_json
+      checks:
+        - name: json_get_number checks the key and the type
+          run: |
+            cy-test /home/learner/lab/parsing/exam/json-util <<'T'
+            #include <cy/assert.h>
+            #include <string.h>
+            #include "json.h"
+            CY_TEST(get_number) {
+                arena a = arena_new(512);
+                json_error e;
+                const char *src = "{\"a\": 1.5, \"b\": \"x\", \"c\": [2]}";
+                json *v = json_parse(&a, src, strlen(src), &e);
+                CY_ASSERT(v);
+                double d = -1;
+                CY_ASSERT(json_get_number(v, "a", &d));
+                CY_ASSERT(d == 1.5);
+                CY_ASSERT(!json_get_number(v, "b", &d));
+                CY_ASSERT(!json_get_number(v, "c", &d));
+                CY_ASSERT(!json_get_number(v, "missing", &d));
+                json *arr = json_parse(&a, "[1]", 3, &e);
+                CY_ASSERT(!json_get_number(arr, "a", &d));
+                arena_free(&a);
+            }
+            T
+          expect: ok
+        - name: json_depth counts levels of nesting
+          run: |
+            cy-test /home/learner/lab/parsing/exam/json-util <<'T'
+            #include <cy/assert.h>
+            #include <string.h>
+            #include "json.h"
+            static size_t depth_of(const char *s) {
+                arena a = arena_new(512);
+                json_error e;
+                json *v = json_parse(&a, s, strlen(s), &e);
+                size_t d = v ? json_depth(v) : 999;
+                arena_free(&a);
+                return d;
+            }
+            CY_TEST(depth) {
+                CY_ASSERT_EQ(depth_of("7"), 0);
+                CY_ASSERT_EQ(depth_of("\"s\""), 0);
+                CY_ASSERT_EQ(depth_of("[]"), 1);
+                CY_ASSERT_EQ(depth_of("[1, 2, 3]"), 1);
+                CY_ASSERT_EQ(depth_of("{\"a\": 1}"), 1);
+                CY_ASSERT_EQ(depth_of("[[1]]"), 2);
+                CY_ASSERT_EQ(depth_of("[1, [2, [3]], {\"k\": []}]"), 3);
+            }
+            T
+          expect: ok
+      solution: |
+        cd /home/learner/lab/parsing/exam/json-util
+        cat > json_util.c <<'C'
+        #include "json.h"
+
+        bool json_get_number(const json *obj, const char *key, double *out) {
+            const json *m = json_get(obj, key);
+            if (!m || m->kind != JSON_NUMBER) return false;
+            *out = m->number;
+            return true;
+        }
+
+        size_t json_depth(const json *v) {
+            if (v->kind != JSON_ARRAY && v->kind != JSON_OBJECT) return 0;
+            size_t deepest = 0;
+            for (const json *c = v->first; c; c = c->next) {
+                size_t d = json_depth(c);
+                if (d > deepest) deepest = d;
+            }
+            return deepest + 1;
+        }
+        C
+        gcc -std=c23 -Wall -Wextra arena.c json.c json_string.c json_dump.c json_util.c main.c -lm -o prog
+        printf '[1, [2]]' | ./prog
