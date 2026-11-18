@@ -1,7 +1,7 @@
 ---
 id: logical-and-nullish
 title: Logical and nullish operators
-summary: "Three operators combine conditions: `&&`, `||` and `??`. The first two you met briefly with truthiness. They return one of their operands, chosen by whether it is truthy. The third, `??`, is the nullish coalescing operator, and it is the one to reach for when `0` and the empty string are real values you want to keep: it falls back only on `null` and `undefined`. This lesson sharpens the difference, shows the short-circuiting that makes these operators control flow and not just logic, and explains why the compiler makes you add parentheses when you mix `??` with the others."
+summary: "Three operators combine conditions: `&&`, `||` and `??`. You met the first two with truthiness, and they return one of their operands, chosen by whether it is truthy. The third, `??`, is the nullish coalescing operator. It falls back only on `null` and `undefined`, so use it when `0` and the empty string are real values you want to keep. This lesson sharpens the difference, shows how short-circuiting makes these operators a form of control flow, and explains why the compiler makes you add parentheses when you mix `??` with the others."
 minutes: 20
 objectives:
   - "Combine conditions with `&&`, `||` and `??`"
@@ -20,16 +20,16 @@ resources:
   - title: "MDN: Short-circuit evaluation"
     url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Operators#short-circuit_evaluation
     kind: docs
-    note: "Why `&&` and `||` do not always evaluate their right-hand side. The mechanism behind guard expressions and the reason a side effect on the right may never run."
+    note: "Why `&&` and `||` do not always evaluate their right-hand side. It is how guard expressions work, and why a side effect on the right may never run."
   - title: "TypeScript 3.7: Nullish coalescing"
     url: https://www.typescriptlang.org/docs/handbook/release-notes/typescript-3-7.html#nullish-coalescing
     kind: reference
-    note: "Where `??` entered the language and the exact rule that it triggers only on `null` and `undefined`. The release note that introduced the operator this lesson is built around."
+    note: "The release note that brought `??` to TypeScript, with the rule that it triggers only on `null` and `undefined`."
 ---
 
 ## && and || return an operand
 
-`&&` and `||` do not return `true` or `false`. They return **one of their operands**, chosen by truthiness, the behaviour you first met in the boolean lesson of [[values-and-primitive-types]]. `||` returns the first truthy operand; `&&` returns the first falsy one (or the last operand if none qualifies):
+`&&` and `||` do not return `true` or `false`. They return one of their operands, chosen by truthiness, as you saw in the boolean lesson of [[values-and-primitive-types]]. `||` returns the first truthy operand, and `&&` returns the first falsy one. Each returns the last operand if none qualifies:
 
 ```console runnable
 $ mkdir -p ~/lab/variables-and-operators/logic
@@ -48,11 +48,11 @@ false
 true
 ```
 
-With plain booleans the result looks like ordinary logic. The power shows with other values: `input || "anonymous"` returns `input` when it is a non-empty string and `"anonymous"` otherwise, because `||` hands back the first truthy operand. `user && user.name` returns `user.name` only when `user` is truthy. These are the everyday guard and default patterns.
+With plain booleans the result looks like ordinary logic. With other values it does more. `input || "anonymous"` returns `input` when it is a non-empty string and `"anonymous"` otherwise, because `||` returns the first truthy operand. `user && user.name` returns `user.name` only when `user` is truthy. These are the everyday default and guard patterns.
 
 ## ?? defaults only on null and undefined
 
-The trouble with `||` as a default is that it fires on **every** falsy value, including `0`, `""` and `false`, which are often legitimate. The nullish coalescing operator `??` fixes that: it falls back only when the left side is `null` or `undefined`, and keeps every other value, zero and the empty string included:
+The trouble with `||` as a default is that it fires on every falsy value, including `0`, `""` and `false`, which are often real values. The nullish coalescing operator `??` fixes that. It falls back only when the left side is `null` or `undefined`, and keeps every other value, zero and the empty string included:
 
 ```console runnable
 $ cat > nullish.ts <<'EOF'
@@ -71,9 +71,9 @@ fallback
 default
 ```
 
-Line by line: `0 || 5` is `5`, because `0` is falsy and `||` moves on, but that discards a real zero. `0 ?? 5` is `0`, because zero is neither null nor undefined, so `??` keeps it. `"" || "fallback"` is `"fallback"`; `"" ?? "fallback"` is `""` (the blank line). The empty string survives. Only `null ?? "default"` falls back, giving `"default"`.
+Line by line, `0 || 5` is `5`, because `0` is falsy and `||` moves on, which discards a real zero. `0 ?? 5` is `0`, because zero is neither null nor undefined, so `??` keeps it. `"" || "fallback"` is `"fallback"`, while `"" ?? "fallback"` is `""`, the blank line, so the empty string survives. Only `null ?? "default"` falls back, giving `"default"`.
 
-The rule: use `??` when `0`, `""` and `false` are values you want to keep, and `||` only when any falsy value should trigger the default. For a configuration value that may legitimately be `0`, `count ?? 10` is correct and `count || 10` is a bug.
+Use `??` when `0`, `""` and `false` are values you want to keep, and `||` only when any falsy value should trigger the default. For a configuration value that may be `0`, `count ?? 10` is correct and `count || 10` is a bug.
 
 ```quiz
 id: ln-nullish-zero
@@ -81,15 +81,15 @@ question: "What does `0 ?? 5` evaluate to, and why?"
 options:
   - text: "`0`: `??` falls back only on `null` or `undefined`, and `0` is neither"
     correct: true
-  - "`5`, because `0` is falsy"
-  - "`0`, because `??` never falls back"
+  - "`5`: `0` is falsy"
+  - "`0`: `??` never falls back"
   - "A type error"
-explain: "`??` keeps any value that is not null or undefined, so a real `0` is kept. `0 || 5` would be `5` because `||` fires on every falsy value, the difference that makes `??` the right default when zero is meaningful."
+explain: "`??` keeps any value that is not null or undefined, so a real `0` is kept. `0 || 5` would be `5`, because `||` fires on every falsy value. That difference makes `??` the right default when zero is meaningful."
 ```
 
 ## Short-circuiting is control flow
 
-These operators are **lazy**: they evaluate their right-hand side only when they have to. `&&` stops at the first falsy operand, and `||` stops at the first truthy one, so if the left side already decides the answer, the right side never runs. That is why a function call on the right can be skipped entirely:
+These operators are *lazy*. They evaluate their right-hand side only when they have to. `&&` stops at the first falsy operand and `||` stops at the first truthy one, so if the left side already decides the answer, the right side never runs. A function call on the right can be skipped entirely:
 
 ```console runnable
 $ cat > shortcircuit.ts <<'EOF'
@@ -106,11 +106,11 @@ false
 true
 ```
 
-Notice `"touched"` is never printed. `false && touch()` sees a falsy left side, concludes the whole thing is `false`, and never calls `touch()`. `true || touch()` sees a truthy left side, concludes `true`, and skips the call. This makes `&&` and `||` genuine control flow: `user && save(user)` runs `save` only when `user` is set, and `cache || compute()` computes only on a cache miss. The same laziness is what lets `obj && obj.prop` guard a property access, though the next lesson's `?.` does that more cleanly.
+`"touched"` is never printed. `false && touch()` sees a falsy left side, returns `false`, and never calls `touch()`. `true || touch()` sees a truthy left side, returns `true`, and skips the call. So `&&` and `||` are control flow. `user && save(user)` runs `save` only when `user` is set, and `cache || compute()` computes only on a cache miss. The same laziness lets `obj && obj.prop` guard a property access, though the next lesson's `?.` does that more cleanly.
 
 ## Mixing ?? with && or ||
 
-`??` deliberately does not have a defined precedence relative to `&&` and `||`, because the intent would be ambiguous. So the compiler, and the runtime, require you to disambiguate with parentheses:
+The language does not let `??` mix with `&&` or `||` without parentheses, because the intent would be ambiguous. Both the compiler and the JavaScript parser require you to add them:
 
 ```console runnable
 $ cat > mix.ts <<'EOF'
@@ -123,25 +123,25 @@ $ tsc --noEmit mix.ts
 mix.ts(2,15): error TS5076: '??' and '||' operations cannot be mixed without parentheses.
 ```
 
-`TS5076` is the compiler refusing to guess whether you meant `(port ?? 80) || 99` or `port ?? (80 || 99)`. Add the parentheses you intend, `(port ?? 80)` here, and the ambiguity is gone. This is a small, deliberate rough edge: the language would rather make you be explicit than silently pick an order you did not mean.
+With `TS5076`, the compiler refuses to guess whether you meant `(port ?? 80) || 99` or `port ?? (80 || 99)`. Add the parentheses you intend, `(port ?? 80)` here, and the ambiguity is gone. The rule is deliberate. The language would rather make you be explicit than pick an order you did not mean.
 
 ```quiz
 id: ln-mix-parens
 question: "Why does `a ?? b || c` fail to compile?"
 options:
-  - text: "`??` cannot be mixed with `||` without parentheses, because the precedence would be ambiguous"
+  - text: "`??` cannot be mixed with `||` without parentheses"
     correct: true
-  - "`??` is not a valid operator"
-  - "`a` must be a boolean"
+  - "`??` is not a valid operator in TypeScript"
+  - "`a` must be a boolean before it can be compared"
   - "`||` was removed in TypeScript 7"
-explain: "The language refuses to assume whether you meant `(a ?? b) || c` or `a ?? (b || c)`. Add the parentheses you intend: the compiler reports TS5076 until you do."
+explain: "The language refuses to assume whether you meant `(a ?? b) || c` or `a ?? (b || c)`. Add the parentheses you intend. The compiler reports TS5076 until you do."
 ```
 
 ```mistakes
 - **Using `||` for a default when `0` or `\"\"` is valid.** `count || 10` turns a real `0` into `10`. Use `count ?? 10` so only missing values default.
-- **Expecting `&&` or `||` to return a boolean.** They return an operand. `0 || 42` is `42`, `\"a\" && \"b\"` is `\"b\"`. That is the feature behind defaults and guards.
+- **Expecting `&&` or `||` to return a boolean.** They return an operand, so `0 || 42` is `42` and `\"a\" && \"b\"` is `\"b\"`. Defaults and guards depend on that.
 - **Forgetting the right side can be skipped.** `cond && work()` does not call `work` when `cond` is falsy. If you relied on that side effect always running, it will not.
-- **Mixing `??` with `&&`/`||` bare.** It is a compile error (TS5076). Parenthesise the part you mean.
+- **Mixing `??` with `&&` or `||` without parentheses.** It is a compile error (TS5076). Parenthesise the part you mean.
 ```
 
 ## Practice
@@ -150,7 +150,7 @@ explain: "The language refuses to assume whether you meant `(a ?? b) || c` or `a
 id: ln-config-default
 title: Default a port that may be zero
 goal: |
-  Work in `~/lab/variables-and-operators/logic`. Write `config.ts` with a function `resolvePort(given: number | null)` that returns `given` when it is a number, *including `0`*, and `8080` only when `given` is `null`. Use `??`, not `||`, so a real `0` is kept.
+  Work in `~/lab/variables-and-operators/logic`. Write `config.ts` with a function `resolvePort(given: number | null)` that returns `given` when it is a number, including `0`, and `8080` only when `given` is `null`. Use `??`, not `||`, so a real `0` is kept.
 
   Call it with `0`, then `null`, then `3000`, and print each result:
 
@@ -163,7 +163,7 @@ setup: |
   mkdir -p /home/learner/lab/variables-and-operators/logic
 hints:
   - 'The body is `return given ?? 8080`.'
-  - '`||` would wrongly turn `0` into `8080`; `??` keeps it.'
+  - '`||` would wrongly turn `0` into `8080`, but `??` keeps it.'
   - 'Print the `0` call first.'
 checks:
   - name: Zero is kept and null defaults
@@ -192,7 +192,7 @@ solution: |
 id: ln-short-circuit
 title: Guard a call with &&
 goal: |
-  Still in `~/lab/variables-and-operators/logic`, write `guard.ts` with a function `announce(name: string | null)` that, using a single `&&` expression (no `if`), calls `console.log(\`Hello, ${name}\`)` only when `name` is truthy. Call `announce(null)`, which must print nothing, then `announce("Ada")`.
+  Still in `~/lab/variables-and-operators/logic`, write `guard.ts` with a function `announce(name: string | null)` that calls ``console.log(`Hello, ${name}`)`` only when `name` is truthy, using a single `&&` expression and no `if`. Call `announce(null)`, which must print nothing, then `announce("Ada")`.
 
   The only output must be:
 
@@ -202,7 +202,7 @@ goal: |
 setup: |
   mkdir -p /home/learner/lab/variables-and-operators/logic
 hints:
-  - 'Write `name && console.log(`Hello, ${name}`)`: the call runs only when `name` is truthy.'
+  - 'Write ``name && console.log(`Hello, ${name}`)``. The call runs only when `name` is truthy.'
   - '`announce(null)` short-circuits and logs nothing.'
   - 'Use a template literal for the greeting.'
 checks:

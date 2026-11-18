@@ -1,7 +1,7 @@
 ---
 id: let-const-and-var
 title: "let, const and var"
-summary: "JavaScript has three ways to declare a variable, and modern code uses only two of them: `const` for a binding that never changes, `let` for one that must. The third, `var`, is still legal and still in old code, and it behaves differently in three ways that caused real bugs for twenty years: it is function-scoped, it hoists to the top as `undefined`, and it can be redeclared. This lesson shows why `const` is the default, when `let` earns its place, and exactly what makes `var` a trap."
+summary: "JavaScript has three ways to declare a variable, and modern code uses two of them: `const` for a binding that never changes, and `let` for one that must. The third, `var`, is still legal and still common in old code. It differs in three ways that caused real bugs for twenty years. It is function-scoped, it is hoisted to the top as `undefined`, and it can be redeclared. This lesson shows why `const` is the default, when to use `let`, and what makes `var` a trap."
 minutes: 20
 objectives:
   - "Reach for `const` first and `let` only when a value must be reassigned"
@@ -20,16 +20,16 @@ resources:
   - title: "MDN: var"
     url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Statements/var
     kind: reference
-    note: "The full behaviour of the keyword you should avoid, function scope and hoisting spelled out. Read it so you recognise the bugs in old code, not so you write new `var`."
+    note: "The full behaviour of the keyword to avoid, with function scope and hoisting spelled out. Read it so you recognise the bugs in old code, not so you write new `var`."
   - title: "MDN: Temporal dead zone"
     url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Statements/let#temporal_dead_zone_tdz
     kind: docs
-    note: "Why a `let` or `const` cannot be read before its declaration line, even though the name is already reserved in the scope. The mechanism behind the error in this lesson."
+    note: "Why a `let` or `const` cannot be read before its declaration line, even though the name is already reserved in the scope. It explains the error you will see in this lesson."
 ---
 
 ## const by default
 
-The rule is short: **declare everything with `const`, and switch to `let` only when you have to reassign.** A `const` binding cannot be pointed at a new value, and the compiler holds you to it:
+The rule is short. Declare everything with `const`, and switch to `let` only when you have to reassign. A `const` binding cannot be pointed at a new value, and the compiler holds you to it:
 
 ```console runnable
 $ mkdir -p ~/lab/variables-and-operators/declarations
@@ -45,9 +45,9 @@ $ tsc --noEmit max.ts
 max.ts(2,1): error TS2588: Cannot assign to 'max' because it is a constant.
 ```
 
-`TS2588` is the compiler refusing the reassignment. Most variables never need to change after they are set, so most variables should be `const`: it is a promise, checked by the compiler, that this name keeps pointing at the same value for its whole life. That promise makes code easier to read: when you see `const`, you know the binding will not move out from under you.
+`TS2588` is the compiler refusing the reassignment. Most variables never change after they are set, so most variables should be `const`. It is a promise, checked by the compiler, that the name points at the same value for its whole life. That makes code easier to read, because when you see `const`, you know the binding will not change under you.
 
-When a value genuinely must change, use `let`:
+When a value has to change, use `let`:
 
 ```console runnable
 $ cat > count.ts <<'EOF'
@@ -60,7 +60,7 @@ $ node count.ts
 2
 ```
 
-Prefer `const`; reach for `let` only for a counter, an accumulator, or a value you build up across a loop. If you never reassign it, it should be `const`.
+Prefer `const`, and use `let` only for a counter, an accumulator or a value you build up across a loop. If you never reassign it, it should be `const`.
 
 ```quiz
 id: lcv-default
@@ -70,13 +70,13 @@ options:
     correct: true
   - "Use `let` by default, and `const` only for numbers"
   - "Use `var` for globals and `let` for everything else"
-  - "They are interchangeable; pick whichever reads better"
-explain: "`const` is the default because most bindings never change, and a `const` says so and is enforced. `let` is for the cases that genuinely reassign, counters and accumulators."
+  - "They are interchangeable, so pick whichever reads better"
+explain: "`const` is the default because most bindings never change, and a `const` says so and is enforced. `let` is for bindings that are reassigned, such as counters and accumulators."
 ```
 
 ## const fixes the binding, not the contents
 
-A common misreading: `const` does **not** make the value immutable. It fixes the *binding*: the link between the name and the value. If the value is an object, you can still change what is inside it; you just cannot point the name at a different object:
+A common misreading is that `const` makes the value immutable. It does not. It fixes the *binding*, the link between the name and the value. If the value is an object, you can still change what is inside it. You cannot point the name at a different object:
 
 ```console runnable
 $ cat > obj.ts <<'EOF'
@@ -103,13 +103,13 @@ $ node obj2.ts
 goose
 ```
 
-So `const` guarantees the name, not the depths of the object. To make the contents read-only too, you reach for `readonly` and `as const`, which later lessons cover.
+So `const` fixes the name, not what is inside the object. To make the contents read-only too, use `readonly` and `as const`, which later lessons cover.
 
 ## Why var is avoided: scope
 
-Everything above used `const` and `let`, which are **block-scoped**: a variable belongs to the `{ }` block it is declared in and nowhere else. `var` is **function-scoped**, which ignores blocks entirely. That difference is the first reason `var` is avoided.
+Everything above used `const` and `let`, which are *block-scoped*. A variable belongs to the `{ }` block it is declared in and nowhere else. `var` is *function-scoped*, so it ignores blocks entirely. That difference is the first reason `var` is avoided.
 
-A `let` declared in a block does not exist outside it, and the compiler knows:
+A `let` declared in a block does not exist outside it, and the compiler knows it:
 
 ```console runnable
 $ cat > scope.ts <<'EOF'
@@ -123,7 +123,7 @@ $ tsc --noEmit scope.ts
 scope.ts(4,13): error TS2304: Cannot find name 'secret'.
 ```
 
-`secret` lives only inside its braces, so by line 4 the name is gone. `TS2304` means the compiler cannot find it. That is what you want: a variable that is visible exactly where it is meant to be. Now the same shape with `var`:
+`secret` lives only inside its braces, so by line 4 the name is gone, and `TS2304` means the compiler cannot find it. That is what you want, a variable visible only where it is meant to be. Now the same code with `var`:
 
 ```console runnable
 $ cat > leak.ts <<'EOF'
@@ -137,11 +137,11 @@ $ node leak.ts
 42
 ```
 
-The `var` leaked straight out of its block. Function scope means `var` ignores the braces, so a variable you meant to keep local is suddenly visible, and writable, across the whole function. This is a classic source of bugs, and block scoping is the fix.
+The `var` leaked out of its block. Function scope means `var` ignores the braces, so a variable you meant to keep local is visible, and writable, across the whole function. This is a common source of bugs, and block scoping fixes it.
 
 ## Why var is avoided: hoisting and the TDZ
 
-The second reason is **hoisting**. A `var` declaration is quietly lifted to the top of its function, so you can read the name *before* the line that declares it, and get `undefined` instead of an error:
+The second reason is *hoisting*. A `var` declaration is moved to the top of its function, so you can read the name before the line that declares it and get `undefined` instead of an error:
 
 ```console runnable
 $ cat > hoist.ts <<'EOF'
@@ -153,7 +153,7 @@ $ node hoist.ts
 undefined
 ```
 
-Reading a variable before it is set, and silently getting `undefined`, hides typos and ordering mistakes. `let` and `const` close this hole. The name is still reserved for the whole block, but the span before its declaration is the **temporal dead zone**, where reading it is an error rather than `undefined`:
+Reading a variable before it is set and silently getting `undefined` hides typos and ordering mistakes. With `strict` on, tsc reports this read as TS2454, but at runtime nothing complains. `let` and `const` close the hole at runtime too. The name is still reserved for the whole block, but the stretch before its declaration is the *temporal dead zone*, where reading it is an error rather than `undefined`:
 
 ```console runnable
 $ cat > tdz.ts <<'EOF'
@@ -166,23 +166,23 @@ tdz.ts(1,13): error TS2448: Block-scoped variable 'greeting' used before its dec
 tdz.ts(1,13): error TS2454: Variable 'greeting' is used before being assigned.
 ```
 
-The compiler catches it at your desk; run the same code and the runtime agrees, throwing `ReferenceError: Cannot access 'greeting' before initialization`. Either way you are told about the mistake instead of silently handed `undefined`. The temporal dead zone turns a hoisting bug into a clear error.
+The compiler catches it before the program runs. Run the same code anyway and the runtime agrees, throwing `ReferenceError: Cannot access 'greeting' before initialization`. Either way you hear about the mistake instead of silently getting `undefined`, so the temporal dead zone turns a hoisting bug into a clear error.
 
 ```quiz
 id: lcv-hoisting
-question: "You read a `var` before the line that declares it. What happens?"
+question: "At runtime, what do you get when you read a `var` before the line that declares it?"
 options:
-  - text: "It is `undefined`: the declaration is hoisted but the assignment is not"
+  - text: "`undefined`: the declaration is hoisted but the assignment is not"
     correct: true
-  - "A compile error, because the variable is not declared yet"
-  - "A `ReferenceError` at runtime"
+  - "A `ReferenceError`: the name does not exist yet"
+  - "`null`: the variable is declared but empty"
   - "The value it will be assigned later"
-explain: "`var` hoists the declaration to the top of the function and leaves the value `undefined` until the assignment runs. Reading it early is silent and wrong, which is exactly why `let` and `const` replaced it with the temporal dead zone."
+explain: "`var` hoists the declaration to the top of the function and leaves the value `undefined` until the assignment runs. Reading it early is silent at runtime, which is why `let` and `const` have the temporal dead zone instead. With `strict` on, tsc also reports the early read as TS2454."
 ```
 
 ## Why var is avoided: redeclaration
 
-The third reason: `var` lets you declare the same name twice in one scope without complaint, so a second `var x` silently clobbers the first. `let` and `const` forbid it:
+The third reason is redeclaration. `var` lets you declare the same name twice in one scope without complaint, so a second `var x` silently replaces the first. `let` and `const` forbid it:
 
 ```console runnable
 $ cat > redeclare.ts <<'EOF'
@@ -195,13 +195,13 @@ redeclare.ts(1,5): error TS2451: Cannot redeclare block-scoped variable 'dup'.
 redeclare.ts(2,5): error TS2451: Cannot redeclare block-scoped variable 'dup'.
 ```
 
-`TS2451` flags both declarations. In a large function, an accidental second `var` of the same name used to overwrite the first with no warning; `let` and `const` make it an error, so the mistake surfaces immediately.
+`TS2451` flags both declarations. In a large function, an accidental second `var` with the same name would overwrite the first with no warning. `let` and `const` make it an error, so the mistake shows up immediately.
 
 ```mistakes
 - **Using `let` where `const` would do.** If a binding is never reassigned, make it `const`. A `let` suggests to the reader that the value changes, which is misleading when it does not.
-- **Thinking `const` freezes an object.** `const` fixes the binding, not the contents. `const u = {}; u.x = 1` is fine. Use `readonly` and `as const` for deep immutability.
-- **Writing new `var`.** There is no reason to in modern code. Its function scope, hoisting and redeclaration are all traps that `let` and `const` fixed. Only read `var` in old code; never write it.
-- **Reading a `let` or `const` above its declaration.** That is the temporal dead zone: a `ReferenceError`, not `undefined`. Declare before you use.
+- **Thinking `const` freezes an object.** `const` fixes the binding, not the contents. `const u = { x: 0 }; u.x = 1` is fine. Use `readonly` and `as const` for deep immutability.
+- **Writing new `var`.** There is no reason to in modern code. Its function scope, hoisting and redeclaration are all traps that `let` and `const` fixed. Read `var` in old code, but never write it.
+- **Reading a `let` or `const` above its declaration.** That is the temporal dead zone, and it throws a `ReferenceError` rather than giving `undefined`. Declare before you use.
 ```
 
 ## Practice
@@ -223,7 +223,7 @@ goal: |
 setup: |
   mkdir -p /home/learner/lab/variables-and-operators/declarations
 hints:
-  - '`rate` never changes, so it is `const`; `total` is built up, so it is `let`.'
+  - '`rate` never changes, so it is `const`. `total` is built up, so it is `let`.'
   - 'Add each value with `total += n * rate`, or `total = total + n * rate`.'
   - '(10 + 20 + 30) * 2 is 120.'
 checks:

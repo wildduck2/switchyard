@@ -113,13 +113,13 @@ modules:
         objective: "Combine conditions with `&&`, `||` and `??`, and tell `??` from `||` on falsy values."
       - id: optional-chaining
         title: "Optional chaining"
-        objective: "Reach into possibly-absent values with `?.`, and read how it narrows the result type."
+        objective: "Reach into possibly-absent values with `?.`, and read how it adds `undefined` to the result type."
       - id: assignment-operators
         title: "Assignment operators"
         objective: "Use compound assignment and the logical-assignment operators `??=`, `||=` and `&&=`."
       - id: type-assertions
         title: "Type assertions"
-        objective: "Use `as` and the angle-bracket form, know `as const` and `as unknown as`, and why an assertion is a promise, not a check."
+        objective: "Use `as` and the angle-bracket form, know `as const` and `as unknown as`, and explain why an assertion is a promise, not a check."
   - id: functions
     part: "First steps"
     title: "Functions"
