@@ -730,22 +730,22 @@ modules:
     lessons:
       - id: any-and-its-blast-radius
         title: "any and its blast radius"
-        objective: "See how `any` disables checking, and contain it."
+        objective: "See how `any` turns off checking, and keep it contained."
       - id: unknown-the-safe-top
         title: "unknown, the safe top"
-        objective: "Accept anything with `unknown`, then narrow before use."
+        objective: "Accept any value with `unknown`, and narrow it before use."
       - id: never-the-bottom
         title: "never, the bottom"
-        objective: "Read `never` as no value, and see where it shows up."
+        objective: "Read `never` as the type with no values, and see where it appears."
       - id: exhaustiveness-checks
         title: "Exhaustiveness checks"
-        objective: "Assign the fallthrough to `never` to force every case to be handled."
+        objective: "Assign the value in the `default` branch to `never`, so that the compiler forces every case to be handled."
       - id: void-vs-undefined
         title: "void versus undefined"
-        objective: "Tell `void` from `undefined`, especially in callback return types."
+        objective: "Tell `void` apart from `undefined`, especially in callback return types."
       - id: empty-and-object-types
         title: "The empty and object types"
-        objective: "Distinguish `{}`, `object` and `Object`, and avoid the first two."
+        objective: "Tell `{}`, `object` and `Object` apart, and avoid `{}` and `Object`."
   - id: type-level-programming
     part: "The type system in depth"
     title: "Type-level programming"

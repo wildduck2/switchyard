@@ -1,18 +1,18 @@
 ---
 id: any-and-its-blast-radius
 title: "any and its blast radius"
-summary: "The `any` type is an escape hatch that turns the checker off for a value: every operation is allowed, and `any` is assignable both to and from every other type, so a single `any` leaks through assignments and spreads to everything you derive from it. This lesson watches `any` compile code that crashes at runtime, traces how one `any` field poisons every value read from it, meets the implicit `any` that `TS7006` catches, and lays out how to contain the escape hatch when you are forced to open it."
+summary: "The `any` type is an escape hatch that turns off type checking for a value. Every operation on it is allowed, and it is assignable to and from almost every other type, so one `any` leaks through assignments and spreads to every value derived from it. This lesson shows `any` letting through code that crashes at runtime, and traces how one `any` field turns every value read from it into `any`. It shows the implicit `any` that `TS7006` reports, and how to keep `any` contained when you have to use it."
 minutes: 24
 objectives:
-  - "Explain that `any` disables type-checking for a value and allows every operation"
-  - "See `any` compile code that crashes at runtime"
+  - "Explain that `any` turns off type checking for a value and allows every operation"
+  - "See `any` let through code that crashes at runtime"
   - "Trace how `any` spreads to every value derived from it"
-  - "Recognize the implicit `any` the compiler reports as `TS7006`"
-  - "Contain `any` by typing boundaries and reaching for `unknown` instead"
+  - "Recognize the implicit `any` that the compiler reports as `TS7006`"
+  - "Contain `any` at the boundaries of a program, and use `unknown` instead where it fits"
 sources:
   - title: "TypeScript Handbook: any"
     url: https://www.typescriptlang.org/docs/handbook/2/everyday-types.html#any
-  - title: "TypeScript Handbook: noImplicitAny"
+  - title: "TSConfig Reference: noImplicitAny"
     url: https://www.typescriptlang.org/tsconfig/#noImplicitAny
   - title: "MDN: TypeError"
     url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/TypeError
@@ -20,18 +20,18 @@ resources:
   - title: "TypeScript Handbook: Everyday Types"
     url: https://www.typescriptlang.org/docs/handbook/2/everyday-types.html
     kind: docs
-    note: "The chapter that introduces the basic types; `any` is the deliberate opt-out from all of it, and seeing it in context shows what the escape hatch gives up."
-  - title: "tsconfig reference: strict"
+    note: "The handbook chapter on the basic types. Its `any` section shows that you can call an `any`, read any property of it and assign it to a `number`, all without an error, and that `noImplicitAny` reports an implicit `any` as an error."
+  - title: "TSConfig Reference: strict"
     url: https://www.typescriptlang.org/tsconfig/#strict
     kind: reference
-    note: "The umbrella flag that turns on `noImplicitAny` along with the rest; leaving `strict` on is most of what keeps an accidental `any` from slipping in by omission."
+    note: "The `strict` flag turns on a family of checks, `noImplicitAny` among them. With `strict` on, an `any` that comes from a missing annotation is an error instead of a silent hole."
 ---
 
 ## The checker, switched off
 
-`any` is the type that means *stop checking this*. A value typed `any` accepts every operation the language has (call it, index it, read any property, pass it anywhere) and the compiler raises no objection to any of it. It is the one type that is both a supertype and a subtype of every other type at once, which is exactly what lets it slip through any annotation. That makes it the deliberate escape hatch for code the type system cannot describe, and also the single biggest hole you can open in a program's safety.
+`any` is the type that tells the compiler to stop checking a value. You can call a value typed `any`, index it, read any property of it and pass it anywhere, and the compiler reports no error for any of it. Every type is assignable to `any`, and `any` is assignable to every type except `never`, which is how it gets past almost any annotation. That makes it the escape hatch for code that the type system cannot describe, and also the largest hole that you can open in a program's type safety.
 
-Watch it wave through a plain mistake. The value is a string; the code calls a method a string does not have:
+Here it lets through a plain mistake. The value is a string, and the code calls a method that a string does not have:
 
 ```console runnable
 $ mkdir -p ~/lab/the-top-and-bottom/any
@@ -49,7 +49,7 @@ $ echo "exit $?"
 exit 0
 ```
 
-`tsc` is silent and exits `0`. Because `value` is `any`, `value.quack()` is allowed: the compiler assumes you know something it does not. You do not: run it and the method is missing.
+`tsc` prints nothing and exits with `0`. Because `value` is `any`, the compiler allows `value.quack()` and assumes that you know something that it does not. Run the file, and the method is missing:
 
 ```console runnable
 $ node blast.ts
@@ -58,11 +58,11 @@ $ node blast.ts
 TypeError: value.quack is not a function
 ```
 
-This is the whole danger of `any` in one line. The error TypeScript exists to catch (calling something that is not there) sailed past the compiler and became a runtime crash. Under a real type, `"duck".quack()` is `TS2339` at compile time and never ships.
+Node removes the type annotation and runs the code, and the call fails. Node prints the file name with line 2, the failing line with a caret under `quack`, the error line shown here and a stack trace. This one line shows the danger of `any`. Calling a method that does not exist is the kind of error that TypeScript is there to catch, and here it got past the compiler and became a runtime crash. With a real type, `"duck".quack()` is the error `TS2339` at compile time, and the bug never ships.
 
 ## The blast radius
 
-If `any` only affected the value you put it on, it would be merely risky. The reason it earns the name *blast radius* is that it spreads: read a property of an `any`, call a method on it, index into it, and the result is `any` too. One `any` quietly re-types everything downstream of it. Emit a declaration file and read what the compiler inferred:
+If `any` affected only the value that you put it on, it would be a small risk. It has a blast radius because it spreads. When you read a property of an `any`, call a method on it or index into it, the result is `any` too, so one `any` changes the type of every value derived from it. Emit a declaration file to read the types that the compiler inferred:
 
 ```console runnable
 $ cat > spread.ts <<'EOF'
@@ -81,23 +81,23 @@ export declare const label: any;
 export declare const first: any;
 ```
 
-Only `config` was annotated `any`. Yet `port` (a property of it), `label` (a method call on that), and `first` (a chain of properties that may not exist) are *all* `any`. Each step off an `any` produces another `any`, so checking is off not just for `config` but for the whole tree of values grown from it. A single `any` at the top of a module can silently disable the compiler across hundreds of lines that look perfectly typed.
+`--declaration` asks for a `.d.ts` file with the type of every export, and `--emitDeclarationOnly` skips the `.js` output, so the command prints nothing and writes `spread.d.ts`. The file uses the declaration style, with `export declare const` and a semicolon at the end of each line. Only `config` has an `any` annotation. But `port`, a property of `config`, `label`, a method call on `port`, and `first`, a chain of properties that do not exist, are all `any`. Each step from an `any` gives another `any`, so checking is off for `config` and for every value derived from it. One `any` at the top of a module can turn off checking across hundreds of lines that look fully typed.
 
 ```quiz
 id: any-spreads
-question: "`const config: any = {...}`. What type does `config.port` have?"
+question: "A file declares `const config: any = { port: \"3000\" }`. What type does `config.port` have?"
 options:
-  - text: "`any`: reading a property of an `any` yields another `any`, so checking stays off"
+  - text: "`any`, because reading a property of an `any` gives another `any`"
     correct: true
-  - "`unknown`: property access narrows to the safe top type"
-  - "`string`: the compiler infers it from the value"
-  - "A compile error: you cannot read a property of `any`"
-explain: "Every operation on an `any` (property access, a method call, indexing) produces `any`. That is why one `any` spreads to every value derived from it, disabling checking far beyond the original annotation."
+  - "`unknown`, because a property access on `any` narrows to the safe top type"
+  - "`string`, because the compiler infers it from the value"
+  - "A compile error, because you cannot read a property of `any`"
+explain: "Every operation on an `any`, such as a property access, a method call or an index, gives `any`. That is why one `any` spreads to every value derived from it and turns off checking far beyond the original annotation."
 ```
 
-## any assigns in every direction
+## `any` is assignable in both directions
 
-The leak also runs through assignments, and this is what makes `any` *unsound* rather than merely loose. A value typed `any` can be handed to a variable of any concrete type with no cast and no error, because `any` is assignable to everything:
+The leak also runs through assignments, which makes `any` unsound and not only loose. You can assign a value typed `any` to a variable of a concrete type with no assertion and no error:
 
 ```console runnable
 $ cat > leak.ts <<'EOF'
@@ -112,7 +112,7 @@ $ echo "exit $?"
 exit 0
 ```
 
-The compiler accepts `const n: number = raw` though `raw` holds a string, because `any` flows into `number` unchallenged. From that point the compiler fully believes `n` is a `number` and lets you call `n.toFixed(2)`. The belief is false:
+The compiler accepts `const n: number = raw`, though `raw` holds a string, because `any` is assignable to `number`. From that point on, the compiler treats `n` as a `number` and lets you call `n.toFixed(2)`. That is false, and Node points its caret at `toFixed` on line 3:
 
 ```console runnable
 $ node leak.ts
@@ -121,11 +121,11 @@ $ node leak.ts
 TypeError: n.toFixed is not a function
 ```
 
-This is the key difference from the safe top type you meet next. [[values-and-primitive-types]] showed assignment usually guards against exactly this kind of mismatch; `any` is the type that switches that guard off in both directions.
+This is the main difference from `unknown`, the safe top type in the unknown-the-safe-top lesson. [[values-and-primitive-types]] showed that an assignment normally guards against this kind of mismatch, and `any` turns that guard off in both directions.
 
-## The implicit any
+## The implicit `any`
 
-You do not have to type the word `any` to get one. When the compiler cannot infer a type and you did not write one, it would fall back to `any`, and under `strict` (on by default here) it refuses to do that silently. A parameter with no annotation is the usual source:
+You do not have to write `any` to get one. When the compiler cannot infer a type and you did not write one, it falls back to `any`. Under `strict`, which this course's `tsc` turns on by default, the compiler reports that fallback as an error. A parameter with no annotation is the usual source:
 
 ```console runnable
 $ cat > implicit.ts <<'EOF'
@@ -139,34 +139,34 @@ $ tsc --noEmit implicit.ts
 implicit.ts(1,16): error TS7006: Parameter 'name' implicitly has an 'any' type.
 ```
 
-`TS7006` is the compiler telling you a hidden `any` was about to appear and it would rather you decide. The fix is to annotate (`name: string`) and the error is gone. This is the `noImplicitAny` rule, and it is the reason an accidental `any` becomes a visible error instead of an invisible hole. Leaving it on is most of what keeps `any` from creeping in by omission.
+The position `(1,16)` points at the parameter `name`. `TS7006` tells you that an `any` was about to appear without you writing it, and asks you to choose the type. Annotate the parameter as `name: string`, and the error goes away. This check is the `noImplicitAny` option, which `strict` includes, and it turns an accidental `any` into a visible error instead of a hidden hole. Keeping it on stops most accidental `any` types.
 
 ```quiz
 id: any-ts7006
 question: "A function parameter is written with no type annotation, under the default strict settings. What happens?"
 options:
-  - text: "`TS7006`: the parameter would implicitly be `any`, and `noImplicitAny` makes that an error"
+  - text: "`TS7006`, because the parameter would be an implicit `any`, and `noImplicitAny` makes that an error"
     correct: true
-  - "It is inferred as `unknown`"
-  - "It compiles silently as `any`"
-  - "`TS2345`: argument type mismatch"
-explain: "An un-annotated parameter cannot be inferred, so it would fall back to `any`. The `noImplicitAny` rule (part of `strict`) turns that silent fallback into the `TS7006` error, forcing you to annotate."
+  - "It is inferred as `unknown`, because `unknown` is the safe default"
+  - "It compiles silently as `any`, because parameters are never checked"
+  - "`TS2345`, because the argument type does not match"
+explain: "The compiler cannot infer a parameter with no annotation from the function body, so it would fall back to `any`. The `noImplicitAny` option, which `strict` includes, turns that silent fallback into the error `TS7006`, so you must annotate the parameter."
 ```
 
 ## Containing the escape hatch
 
-Sometimes you genuinely need `any`: a half-typed library, a migration in progress, a value whose shape truly is not known until runtime. The goal then is not to ban it but to *contain* it, so the blast radius stays small:
+Sometimes you do need `any`, for example for a library with incomplete types, during a migration from JavaScript, or for a value whose shape is not known until runtime. Then the goal is not to ban it but to contain it, so that the blast radius stays small:
 
-- **Keep it at the boundary.** Take the `any` in at the edge, validate or narrow it immediately, and let only well-typed values past that point. An `any` that lives for one line hurts far less than one stored in a field.
-- **Prefer `unknown` when you only need "any value".** If the point is "this could be anything," `unknown` says so without turning off checking. It is the subject of the next lesson, and it is the right default wherever you reach for `any` out of habit.
-- **Leave `noImplicitAny` on.** It is the tripwire that catches the `any` you did not mean to write.
-- **Grep for it.** `any` in a diff is worth a second look the way a `// @ts-ignore` is; most of them have a real type waiting to be written.
+- Keep it at the boundary. Accept the `any` at the edge of your code, check or narrow it right away, and let only typed values past that point. An `any` that lives for one line does far less harm than one stored in a field.
+- Prefer `unknown` when you mean any value at all. `unknown` says that a value could be anything without turning off checking. The unknown-the-safe-top lesson covers it, and it is the right default in most places where people write `any` out of habit.
+- Leave `noImplicitAny` on. It catches the `any` that you did not mean to write.
+- Search for it. An `any` in a diff deserves a second look, as a `// @ts-ignore` comment does, because most of them have a real type that someone could write.
 
 ```mistakes
-- **Reaching for `any` to silence an error.** It does not fix the mismatch, it hides it, and the bug resurfaces at runtime, often far from the annotation. Find the real type.
-- **Forgetting that `any` spreads.** One `any` field re-types every value read from it as `any`. The hole is almost always bigger than the one annotation suggests.
-- **Using `any` when you mean "any value".** That is `unknown`. `any` disables checking; `unknown` keeps it and makes you narrow first.
-- **Turning off `noImplicitAny` to quiet `TS7006`.** That re-hides every accidental `any` in the codebase. Annotate the one parameter instead.
+- **Using `any` to silence an error.** It hides the mismatch without fixing it, and the bug comes back at runtime, often far from the annotation. Find the real type.
+- **Forgetting that `any` spreads.** One `any` field makes every value read from it `any`. The hole is almost always bigger than the one annotation suggests.
+- **Using `any` when you mean any value at all.** That is `unknown`. `any` turns off checking, while `unknown` keeps it and makes you narrow the value first.
+- **Turning off `noImplicitAny` to silence `TS7006`.** That hides every accidental `any` in the codebase again. Annotate the one parameter instead.
 ```
 
 ## Practice
@@ -175,15 +175,17 @@ Sometimes you genuinely need `any`: a half-typed library, a migration in progres
 id: any-watch-it-crash
 title: Watch any compile a crash
 goal: |
-  Work in `~/lab/the-top-and-bottom/any`. Write `crash.ts` that declares a value typed `any` holding the number `42`, then calls the string method `.toUpperCase()` on it and logs the result. Confirm it **compiles** cleanly with `tsc --noEmit crash.ts`, proof the `any` let a bad call through.
+  Work in `~/lab/the-top-and-bottom/any`. Write `crash.ts`, which declares a value typed `any` that holds the number `42`, calls the string method `.toUpperCase()` on it and logs the result.
+
+  The file must type-check with `tsc --noEmit crash.ts`, which shows that the `any` let a bad call through, and the check looks for the `any` annotation and `toUpperCase` in it.
 setup: |
   mkdir -p /home/learner/lab/the-top-and-bottom/any
 hints:
   - 'Start from `const v: any = 42`.'
   - 'Call `v.toUpperCase()`, a string method that a number does not have.'
-  - 'A clean `tsc --noEmit` prints nothing; add `&& echo clean` to see it passed.'
+  - 'A successful `tsc --noEmit` prints nothing. Add `&& echo clean` to see that it passed.'
 checks:
-  - name: The bad call compiles cleanly because the value is any
+  - name: The bad call compiles because the value is any
     run: cd /home/learner/lab/the-top-and-bottom/any && tsc --noEmit crash.ts && echo clean
     expect: clean
   - name: The value is typed any and calls a string method on a number
@@ -202,17 +204,17 @@ solution: |
 id: any-ts7006-fix
 title: Make the implicit any visible, then fix it
 goal: |
-  Still in `~/lab/the-top-and-bottom/any`, write `sum.ts` with a function `double(n)` that returns `n * 2`, with NO annotation on `n`. Confirm the compiler reports `TS7006`. Then add the annotation `n: number` and confirm it compiles clean.
+  Work in `~/lab/the-top-and-bottom/any`. Write `sum.ts` with a function `double(n)` that returns `n * 2`, with no annotation on `n`, and run `tsc --noEmit sum.ts` to see `TS7006`. Then add the annotation `n: number`.
 
-  First capture the error, then the clean compile.
+  The fixed file must type-check with `tsc --noEmit sum.ts`, and the check looks for the `n: number` annotation in it.
 setup: |
   mkdir -p /home/learner/lab/the-top-and-bottom/any
 hints:
   - 'With no annotation, `tsc --noEmit sum.ts` reports `TS7006` on the parameter.'
   - 'Fix it by writing `function double(n: number)`.'
-  - 'The check below expects the fixed, annotated version to compile clean.'
+  - 'The check expects the fixed version with the annotation to type-check.'
 checks:
-  - name: The fixed file annotates the parameter and compiles clean
+  - name: The fixed file annotates the parameter and type-checks
     run: cd /home/learner/lab/the-top-and-bottom/any && tsc --noEmit sum.ts && grep -qE 'n[[:space:]]*:[[:space:]]*number' sum.ts && echo ok
     expect: ok
 solution: |

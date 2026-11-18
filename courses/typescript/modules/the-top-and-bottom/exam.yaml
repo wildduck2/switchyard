@@ -1,264 +1,261 @@
 id: the-top-and-bottom-exam
 title: "Exam: [[the-top-and-bottom]]"
 intro: |
-  Six lessons on the two ends of the type hierarchy and the fuzzy types in
-  between. `any`, the escape hatch that switches checking off: it allows every
-  operation, is assignable in both directions, and spreads to every value
-  derived from it, so a single `any` compiles code that crashes at runtime,
-  while `noImplicitAny` turns an accidental one into the `TS7006` error.
-  `unknown`, the safe top: it accepts every value like `any` but forbids every
-  operation until you narrow, turning `TS18046` and `TS2322` into the guard
-  rails `any` lacks. `never`, the empty bottom: the return type of a function
-  that never returns, the member a union absorbs, and a type that flows out to
-  everything while nothing but `never` flows in. The exhaustiveness check built
-  from that last rule: a `never` assignment or an `assertNever` in a switch's
-  default that fails to compile the day a union grows a case no one handled.
-  `void` versus `undefined`: the contextual-void rule that lets a
-  value-returning function sit in a `void` callback, and the asymmetry that
-  `() => void` accepts it while `() => undefined` does not. And the three
-  near-twins `{}`, `object`, and `Object`, none of which means "an object," and
-  the `Record<string, unknown>` you reach for instead.
+  Six lessons on the two ends of the type hierarchy and the types that sit
+  near them. `any` turns checking off. It allows every operation, is
+  assignable to and from almost every type and spreads to every value
+  derived from it. One `any` can let through code that crashes at runtime,
+  and `noImplicitAny` turns an accidental `any` into the error `TS7006`.
+  `unknown` is the safe top type. It accepts every value, as `any` does, but
+  forbids every operation until you narrow it, so misuse is `TS18046` or
+  `TS2322`. `never` is the empty bottom type. It is the return type of a
+  function that never returns, it drops out of a union, and it is assignable
+  to every type while only `never` is assignable to it. The exhaustiveness
+  check builds on that last rule. A `never` assignment or an `assertNever`
+  call in the `default` branch of a `switch` stops compiling when a union
+  gains an unhandled member. `void` and `undefined` differ for callbacks,
+  because a function type that returns `void` accepts a function that
+  returns a value, while `() => undefined` does not. And `{}`, `object` and
+  `Object` do not mean an object in the way a beginner expects, so you use
+  `Record<string, unknown>`, a real interface or `unknown` instead.
 
-  The questions check that you can predict what each type allows, what a wrong
-  choice costs at runtime, and which type fits a given job. The practical gives
-  you a sandbox: build a command handler that stays exhaustive and narrows an
-  unknown input.
+  The questions ask you to predict what each type allows and what a wrong
+  choice costs at runtime. They also ask which type fits a given job. The
+  practical gives you a sandbox: you build a command handler with an
+  exhaustive `switch` and a function that narrows an `unknown` input, and
+  prove that it type-checks under `strict` and runs.
 passPercent: 80
 minutes: 25
 draw: 15
 questions:
   - id: e-tb-any-disables
-    question: "What does typing a value `any` do to type-checking on it?"
+    question: "What does typing a value `any` do to type checking on it?"
     options:
-      - text: "Switches it off: every operation is allowed, and a bad one becomes a runtime error instead of a compile error"
+      - text: "It turns checking off, so every operation is allowed, and a bad one becomes a runtime error instead of a compile error"
         correct: true
-      - "Narrows it to the most likely type"
-      - "Forces you to check it before use"
-      - "Makes it read-only"
-    explain: "`any` is the escape hatch that disables checking. Any property access or call is allowed, so a mistake the compiler would normally catch sails through and crashes at runtime."
+      - "It narrows the value to its most likely type, because the compiler infers it from usage"
+      - "It forces you to check the value before use, because `any` could be anything"
+      - "It makes the value read-only, because the compiler cannot track changes to it"
+    explain: "`any` is the escape hatch that turns off checking. Every property access and call is allowed, so a mistake that the compiler would normally catch gets through and crashes at runtime."
   - id: e-tb-any-spreads
-    question: "`const c: any = {...}`. What type does `c.port.toUpperCase()` have?"
+    question: "A file declares `const c: any = { port: \"3000\" }`. What type does `c.port.toUpperCase()` have?"
     options:
-      - text: "`any`: every operation on an `any` produces another `any`, so checking stays off downstream"
+      - text: "`any`, because every operation on an `any` gives another `any`"
         correct: true
-      - "`string`"
-      - "`unknown`"
-      - "A compile error"
-    explain: "Property access and method calls on an `any` yield `any`. That is the blast radius: one `any` re-types every value derived from it, disabling checking far beyond the original annotation."
+      - "`string`, because `toUpperCase` returns a string"
+      - "`unknown`, because the compiler cannot know the result"
+      - "A compile error, because `any` has no methods"
+    explain: "A property access or a method call on an `any` gives `any`. That is the blast radius: one `any` makes every value derived from it `any` and turns off checking far beyond the original annotation."
   - id: e-tb-any-unsound
     question: "Why can `const n: number = someAny` compile and then crash at `n.toFixed()`?"
     options:
-      - text: "`any` is assignable to every type with no check, so a string behind the `any` flows into `number` and the method is missing at runtime"
+      - text: "`any` is assignable to `number` without a check, so a string behind the `any` gets into `n`, and the method is missing at runtime"
         correct: true
-      - "`number` coerces the value automatically"
-      - "`toFixed` does not exist on numbers"
-      - "It does not compile"
-    explain: "`any` is assignable in both directions with no check. A string typed `any` flows into a `number` binding unchallenged; the compiler then trusts `n` is a number, and `n.toFixed()` throws at runtime."
+      - "Assigning to a `number` converts the value, and the conversion fails at runtime"
+      - "`toFixed` does not exist on numbers, so the call always crashes"
+      - "It does not compile, because `any` is not assignable to `number`"
+    explain: "`any` is assignable to every type except `never` without a check. A string typed `any` goes into a `number` variable, the compiler then treats `n` as a number, and `n.toFixed()` throws at runtime."
   - id: e-tb-ts7006
-    question: "A function parameter has no type annotation under the default strict settings. What happens?"
+    question: "A function parameter has no type annotation under the default `strict` settings. What happens?"
     options:
-      - text: "`TS7006`: it would be an implicit `any`, and `noImplicitAny` makes that an error"
+      - text: "`TS7006`, because the parameter would be an implicit `any`, and `noImplicitAny` makes that an error"
         correct: true
-      - "It is inferred as `unknown`"
-      - "It compiles as a silent `any`"
-      - "It is inferred as `never`"
-    explain: "An un-annotated parameter cannot be inferred and would fall back to `any`. The `noImplicitAny` rule, part of `strict`, turns that silent fallback into `TS7006`."
+      - "It is inferred as `unknown`, because `unknown` is the safe default"
+      - "It compiles as a silent `any`, because parameters are never checked"
+      - "It is inferred as `never`, because no value has been passed yet"
+    explain: "The compiler cannot infer a parameter with no annotation from the function body, so it would fall back to `any`. The `noImplicitAny` option, which `strict` includes, turns that silent fallback into `TS7006`."
   - id: e-tb-unknown-accepts
     question: "Which values are assignable to a variable of type `unknown`?"
     options:
-      - text: "Every value: `unknown` is the top type"
+      - text: "Every value, because `unknown` is a top type"
         correct: true
-      - "Only objects"
-      - "Only non-null values"
-      - "Nothing until you narrow"
-    explain: "`unknown` is a top type, so every value is assignable to it. The restriction is on the way out: you must narrow before you can operate on an `unknown`."
+      - "Only objects, because primitives need their own types"
+      - "Only values that are not `null`, because `null` has its own type"
+      - "No value until you narrow, because `unknown` forbids every operation"
+    explain: "`unknown` is a top type, so every value is assignable to it. The restriction is on the way out: you must narrow an `unknown` before you can operate on it."
   - id: e-tb-unknown-forbids
-    question: "You have `const u: unknown` and write `u.toUpperCase()`. What does the compiler say?"
+    question: "A file has `declare const u: unknown` and calls `u.toUpperCase()`. What does the compiler report?"
     options:
-      - text: "`TS18046`: `u` is of type `unknown`; narrow it first"
+      - text: "`TS18046`, because `u` is of type `unknown` and must be narrowed first"
         correct: true
-      - "Nothing: it compiles like `any`"
-      - "`TS2322`"
-      - "It infers `u` is a string"
-    explain: "`unknown` forbids every operation until you narrow. Calling a method on it is `TS18046`, the compile-time error that the same call on an `any` would not have produced."
+      - "Nothing, because `unknown` compiles like `any`"
+      - "`TS2322`, because the call assigns `u` to a string"
+      - "Nothing, because the compiler infers from the call that `u` is a string"
+    explain: "`unknown` forbids every operation until you narrow it. Calling a method on it is `TS18046`, the compile-time error that the same call on an `any` would not produce."
   - id: e-tb-unknown-out
-    question: "`const u: unknown = 42; const s: string = u`. What is the result?"
+    question: "A file has `const u: unknown = 42`, followed by `const s: string = u`. What is the result?"
     options:
-      - text: "`TS2322`: `unknown` is not assignable to a concrete type without narrowing"
+      - text: "`TS2322`, because an `unknown` is not assignable to a concrete type without narrowing"
         correct: true
-      - "It compiles; `unknown` assigns anywhere"
-      - "`TS18046`"
-      - "`s` becomes `\"42\"`"
-    explain: "`unknown` is one-way: everything assigns into it, nothing assigns out of it to a concrete type without narrowing. Assigning it to `string` is `TS2322`."
+      - "It compiles, because `unknown` is assignable to every type"
+      - "`TS18046`, because `u` is used without narrowing"
+      - "`s` becomes `\"42\"`, because the value is converted to a string"
+    explain: "Assignment with `unknown` works in one direction. Every value is assignable to it, but it is not assignable to a concrete type until you narrow it, so assigning it to a `string` is `TS2322`."
   - id: e-tb-unknown-vs-any
     question: "You want a parameter that could be any value but must be checked before use. Which type?"
     options:
-      - text: "`unknown`: it accepts anything and forces narrowing, so a mistake is a compile error at the boundary"
+      - text: "`unknown`, because it accepts any value and forces narrowing, so a mistake is a compile error at the boundary"
         correct: true
-      - "`any`: it also forces a check"
-      - "`object`"
-      - "`{}`"
+      - "`any`, because it also forces a check before use"
+      - "`object`, because it accepts every value"
+      - "`{}`, because it accepts every value and forces a check"
     explain: "`unknown` and `any` both accept any value, but only `unknown` keeps checking on and makes you narrow. `any` would let unchecked use through and risk a runtime crash."
   - id: e-tb-never-empty
     question: "What does the type `never` represent?"
     options:
-      - text: "The empty type: no value ever has it"
+      - text: "The empty type, which no value has"
         correct: true
-      - "The value `undefined`"
-      - "Any value, like `unknown`"
-      - "A nullable value"
-    explain: "`never` is the bottom type: the empty set, inhabited by no value. Reading it as 'this can never happen' explains everywhere it appears."
+      - "The value `undefined`, because a function that returns nothing gives it"
+      - "Any value, because `never` is another name for `unknown`"
+      - "A value that may be `null`, because `never` marks an optional value"
+    explain: "`never` is the bottom type, the empty set, which no value belongs to. Reading it as \"this can never happen\" explains each place where it appears."
   - id: e-tb-never-return
     question: "What is the inferred return type of `const boom = () => { throw new Error() }`?"
     options:
-      - text: "`never`: an arrow that always throws never returns a value"
+      - text: "`never`, because an arrow function that always throws never returns a value"
         correct: true
-      - "`void`"
-      - "`undefined`"
-      - "`Error`"
-    explain: "An arrow function that always throws never reaches a return, so its return type is `never`. (A `function` *declaration* that throws infers `void` for backward compatibility and needs an explicit `: never`.)"
+      - "`void`, because the function has no `return` statement"
+      - "`undefined`, because a function without a `return` gives `undefined`"
+      - "`Error`, because the function throws an `Error`"
+    explain: "An arrow function that always throws never reaches a return, so its return type is `never`. A `function` declaration that always throws is the exception. The compiler infers `void` for it, so it needs an explicit `: never`."
   - id: e-tb-never-union
     question: "What type is `string | never`?"
     options:
-      - text: "`string`: `never` is the empty set and is absorbed out of a union"
+      - text: "`string`, because `never` is the empty set and drops out of a union"
         correct: true
-      - "`string | never`, a distinct pair"
-      - "`never`"
-      - "`unknown`"
-    explain: "Adding the empty set to a union contributes nothing, so `string | never` collapses to `string`. This absorption is what lets a conditional type remove a case by returning `never`."
+      - "`string | never`, because the compiler keeps every member that you write"
+      - "`never`, because `never` absorbs the other members"
+      - "`unknown`, because the union mixes the top and bottom of the hierarchy"
+    explain: "Adding the empty set to a union adds nothing, so `string | never` is `string`. That rule lets a conditional type remove a case by giving `never`, as `Exclude` does."
   - id: e-tb-never-assign
-    question: "Which assignment fails with `TS2322`?"
+    question: "Given `someString: string` and `someNever: never`, which assignment fails with `TS2322`?"
     options:
-      - text: "`const n: never = someString`: nothing but `never` is assignable to `never`"
+      - text: "`const n: never = someString`, because only `never` is assignable to `never`"
         correct: true
-      - "`const s: string = someNever`"
-      - "`const u: unknown = someNever`"
-      - "`const n2: number = someNever`"
-    explain: "`never` is assignable to every type (an empty set is a subset of all), so a `never` flows out anywhere. But no real value is assignable *to* `never`, so putting a string into one is `TS2322`."
+      - "`const s: string = someNever`, because a `never` cannot hold a string"
+      - "`const u: unknown = someNever`, because `unknown` and `never` are opposites"
+      - "`const n2: number = someNever`, because `never` and `number` share no values"
+    explain: "`never` is the empty set, a subset of every type, so a `never` is assignable to every type. No other type is assignable to `never`, so putting a string into one is `TS2322`."
   - id: e-tb-exhaust-pattern
-    question: "In a switch over a discriminated union, what does `const _exhaustive: never = s` in the `default` branch do?"
+    question: "In a `switch` over a discriminated union, what does `const _exhaustive: never = s` in the `default` branch do?"
     options:
-      - text: "Fails to compile if any union member is unhandled, because that member reaches `default` and is not `never`"
+      - text: "It fails to compile when a union member is unhandled, because that member reaches `default` and is not `never`"
         correct: true
-      - "Throws at runtime for every input"
-      - "Handles the default case silently"
-      - "Converts `s` to `never` so the switch ends"
-    explain: "When every case is handled, `s` is narrowed to `never` in `default` and the assignment is legal. An unhandled member reaches `default` as its real type, so the assignment is `TS2322`, naming the missing case."
+      - "It throws at runtime for every input, because `never` values cannot exist"
+      - "It handles the default case silently, because the assignment does nothing"
+      - "It converts `s` to `never`, because the assignment ends the `switch`"
+    explain: "When every case is handled, `s` is narrowed to `never` in `default`, and the assignment is legal. An unhandled member reaches `default` with its real type, so the assignment is `TS2322`, and the error names the missing case."
   - id: e-tb-assertnever
     question: "What does the `never` parameter of `function assertNever(x: never): never` guarantee?"
     options:
-      - text: "You can only call it when `x` has been narrowed to `never`, so an unhandled case is a compile error at the call"
+      - text: "You can call it only when `x` has been narrowed to `never`, so an unhandled case is a compile error at the call"
         correct: true
-      - "It accepts any value, like `any`"
-      - "It runs faster than a throw"
-      - "It silently ignores unexpected values"
-    explain: "Because only `never` is assignable to `never`, `assertNever(s)` compiles only when `s` is narrowed to `never`, every case handled. A leftover member makes the argument a real type and the call fails to compile."
+      - "It accepts any value, because `never` behaves like `any` in a parameter"
+      - "It runs faster than a `throw`, because the compiler removes the call"
+      - "It silently ignores unexpected values, because `never` values are dropped"
+    explain: "Because only `never` is assignable to `never`, `assertNever(s)` compiles only when `s` has been narrowed to `never`, which means that every case is handled. A leftover member gives the argument a real type, and the call fails with `TS2345`."
   - id: e-tb-exhaust-when
     question: "When does the `never`-in-default exhaustiveness check fire?"
     options:
-      - text: "At compile time: the moment a union gains an unhandled member, before the code runs"
+      - text: "At compile time, as soon as a union gains an unhandled member and before the code runs"
         correct: true
-      - "At runtime, when the missing case is first hit"
-      - "Only in tests"
-      - "Only when `assertNever` throws"
-    explain: "The check is a compile-time proof, not a runtime test. Adding a union member makes every incomplete switch fail to compile immediately, pointing at the omission before anything runs."
+      - "At runtime, because the missing case must be hit first"
+      - "Only in tests, because tests are where cases are checked"
+      - "Only when `assertNever` throws, because the throw is the check"
+    explain: "The check is a compile-time proof, not a runtime test. Adding a union member makes every incomplete `switch` fail to compile at once, and the errors point at the omissions before anything runs."
   - id: e-tb-void-callback
     question: "Why does `[1, 2].forEach(n => arr.push(n))` type-check, when `push` returns a `number` and the callback is typed to return `void`?"
     options:
-      - text: "A function returning a value is assignable to a `void`-returning type; the value is ignored"
+      - text: "A function that returns a value is assignable to a function type that returns `void`, and the value is ignored"
         correct: true
-      - "`forEach` specially allows `push`"
-      - "`void` and `number` are the same"
-      - "It does not; the body needs braces"
-    explain: "The contextual-void rule: a `void` return means the caller ignores the result, so a value-returning function is safely assignable. This is what makes one-line callbacks to `forEach`, `then`, and event handlers work."
+      - "`forEach` makes an exception for `push`, because `push` is a built-in method"
+      - "`void` and `number` are the same type, because both can hold a number"
+      - "It does not type-check, because the body must be wrapped in braces"
+    explain: "A `void` return type means that the caller ignores the result, so a function that returns a value is safely assignable to it. This is what lets one-line callbacks to `forEach` compile."
   - id: e-tb-void-var
     question: "What can you assign to a variable of type `void`?"
     options:
-      - text: "Only `undefined`: a `void` variable carries no usable value"
+      - text: "Only `undefined`, because a `void` variable carries no usable value"
         correct: true
-      - "Any value except null"
-      - "Any object"
-      - "A number or a string"
-    explain: "A `void` variable accepts only `undefined`; `let v: void = 1` is `TS2322`. The relaxed assignability is for function return positions, not ordinary variables, so annotating a variable `void` is almost always wrong."
+      - "Any value except `null`, because `void` excludes only `null`"
+      - "Any object, because `void` is an empty object type"
+      - "A number or a string, because `void` accepts primitives"
+    explain: "A `void` variable accepts only `undefined`, and `let v: void = 1` is `TS2322`. The relaxed rule is for function types, not for ordinary variables, so a variable annotated `void` is almost always a mistake."
   - id: e-tb-void-vs-undefined
     question: "Which callback type accepts `() => 42` without error?"
     options:
-      - text: "`() => void`: it ignores the returned value"
+      - text: "`() => void`, because it ignores the returned value"
         correct: true
-      - "`() => undefined`: it also accepts any return"
-      - "Both"
-      - "Neither"
-    explain: "`() => void` accepts a function returning any value, because the result is ignored. `() => undefined` requires the return to be the value `undefined`, so `() => 42` is `TS2322` against it."
+      - "`() => undefined`, because it also accepts any return value"
+      - "Both accept it, because `void` and `undefined` mean the same thing"
+      - "Neither, because `42` must be wrapped in a function that returns nothing"
+    explain: "`() => void` accepts a function that returns any value, because the result is ignored. `() => undefined` requires the return value to be `undefined`, so `() => 42` is `TS2322` against it."
   - id: e-tb-void-result
-    question: "`function log(): void {...}`; `const r = log(); const n: number = r`. What happens on the last line?"
+    question: "A file has `function log(): void { console.log(\"hi\") }`, then `const r = log()` and `const n: number = r`. What happens on the last line?"
     options:
-      - text: "`TS2322`: a `void` result cannot be used as a value"
+      - text: "`TS2322`, because a `void` result cannot be used as a value"
         correct: true
-      - "`n` becomes `undefined`"
-      - "`n` becomes `0`"
-      - "It compiles cleanly"
-    explain: "The result of a `void` call is typed `void`, which is not assignable to `number`. Even though `r` is `undefined` at runtime, the compiler stops you from treating a 'nothing returned' as a usable value."
+      - "`n` becomes `undefined`, because that is the runtime value of `r`"
+      - "`n` becomes `0`, because `void` converts to zero"
+      - "It compiles, because `void` is assignable to every type"
+    explain: "The result of a `void` call is typed `void`, which is not assignable to `number`. `r` is `undefined` at runtime, but the compiler stops you from using a result that was meant to be ignored."
   - id: e-tb-empty-brace
     question: "What does the type `{}` accept?"
     options:
-      - text: "Any value except `null` and `undefined`: including numbers, strings, and booleans"
+      - text: "Any value except `null` and `undefined`, including numbers, strings and booleans"
         correct: true
-      - "Only an object with no properties"
-      - "Only objects and arrays"
-      - "Any value, including `null`"
-    explain: "`{}` means 'any non-nullish value', not 'an empty object'. It accepts `42`, `\"hi\"`, and `true`; only `null` and `undefined` are rejected. It is `unknown` minus null and undefined."
+      - "Only an object with no properties, because `{}` is an empty object literal"
+      - "Only objects and arrays, because `{}` is an object type"
+      - "Any value, including `null`, because `{}` is the top type"
+    explain: "`{}` means any value that is not `null` or `undefined`, not an empty object. It accepts `42`, `\"hi\"` and `true`, and only `null` and `undefined` are rejected. It is `unknown` without `null` and `undefined`."
   - id: e-tb-object-type
-    question: "Which value is NOT assignable to the lowercase type `object`?"
+    question: "Which value is not assignable to the lowercase type `object`?"
     options:
-      - text: "`42`: `object` means any non-primitive, so primitives are rejected"
+      - text: "`42`, because `object` means any non-primitive, so primitives are rejected"
         correct: true
-      - "`{ x: 1 }`"
-      - "`[1, 2, 3]`"
-      - "`() => {}`"
-    explain: "`object` is any non-primitive value: objects, arrays, and functions pass, but a primitive like `42` is `TS2322`. That makes it narrower than `{}`, which does accept primitives."
+      - "`{ x: 1 }`, because `object` means an object with no properties"
+      - "`[1, 2, 3]`, because an array is not an object"
+      - "`() => {}`, because a function is not an object"
+    explain: "`object` is any value that is not a primitive. Objects, arrays and functions pass, but a primitive such as `42` is `TS2322`. That makes it narrower than `{}`, which accepts primitives."
   - id: e-tb-empty-read
-    question: "`const v: {} = { label: \"duck\" }`. Why is `v.label` a `TS2339` error?"
+    question: "A file has `const v: {} = { label: \"duck\" }`. Why is `v.label` a `TS2339` error?"
     options:
-      - text: "`{}` guarantees no properties, so the compiler knows of no `label` even though the value has one"
+      - text: "`{}` guarantees no properties, so the compiler knows of no `label`, even though the value has one"
         correct: true
-      - "`label` must be quoted"
-      - "`{}` is read-only"
-      - "`v` is actually `null`"
-    explain: "`{}` promises only 'not null or undefined', so no property is guaranteed. Reading `.label` is `TS2339`, the dead end that makes `{}` behave like a clumsier `unknown` you cannot narrow."
+      - "`label` must be quoted, because it is read from an empty object"
+      - "`{}` is read-only, because an empty object cannot change"
+      - "`v` is `null` at runtime, because `{}` holds no value"
+    explain: "`{}` promises only that the value is not `null` or `undefined`, so no property is guaranteed. Reading `.label` is `TS2339`, and you would have to narrow the value first, as you would an `unknown`."
   - id: e-tb-record-instead
-    question: "You want 'an object used as a string-keyed dictionary whose values you will check before use.' What type fits best?"
+    question: "You want a type for an object used as a dictionary with string keys, whose values you will check before use. What fits best?"
     options:
-      - text: "`Record<string, unknown>`: accepts any object, types each value `unknown`, forces a check"
+      - text: "`Record<string, unknown>`, because it allows any string key and types each value `unknown`, so you check before use"
         correct: true
-      - "`{}`"
-      - "`object`"
-      - "`Object`"
-    explain: "`Record<string, unknown>` is the dictionary type: it lets you index the object and gives each value `unknown`, so you narrow before use. `{}`, `object`, and `Object` either accept primitives or let you read nothing."
+      - "`{}`, because it means an empty object that you can add keys to"
+      - "`object`, because it lets you read any property"
+      - "`Object`, because it is the built-in dictionary type"
+    explain: "`Record<string, unknown>` is the dictionary type. It lets you read the keys and gives each value the type `unknown`, so you narrow before use. `{}` and `Object` accept primitives and let you read no properties, and reading a property from an `object` is `TS2339`."
 practical:
   intro: |
-    Starting resets the sandbox and empties `~/lab`, so the task builds its file
-    from nothing. You will write a small command handler that combines the
-    module's tools: a discriminated union handled by an exhaustive switch with an
-    `assertNever` default, and a separate function that takes an `unknown` and
-    narrows it before use. The grader checks that it type-checks under strict and
-    prints the expected lines.
+    Starting resets the sandbox and empties `~/lab`, so the task builds its
+    file from nothing. You write one program with a discriminated union
+    handled by an exhaustive `switch` with an `assertNever` default, and a
+    function that takes an `unknown` and narrows it before use. The program
+    must type-check under `strict`, and the grader checks the `never`
+    parameter, the `unknown` parameter with its `typeof` check and the five
+    printed lines.
   tasks:
     - id: p-tb-handler
       title: An exhaustive handler that narrows unknown input
       goal: |
-        Work in `~/lab/exam-the-top-and-bottom`. Write `handler.ts` with:
+        Work in `~/lab/exam-the-top-and-bottom`. Write `handler.ts` with four parts:
 
-        - a discriminated union
-          `type Cmd = { kind: "add"; a: number; b: number } | { kind: "greet"; who: string } | { kind: "quit" }`,
-        - a helper `assertNever(x: never): never` that throws,
-        - a function `run(c: Cmd): string` with a `switch` on `c.kind` that
-          returns `"sum:" + (a + b)` for `add`, `"hi " + who` for `greet`,
-          `"bye"` for `quit`, and calls `assertNever(c)` in the `default`,
-        - a function `describe(input: unknown): string` that returns
-          `"not a string"` when `input` is not a string and `"len:" + length`
-          when it is.
+        - The discriminated union `type Cmd = { kind: "add"; a: number; b: number } | { kind: "greet"; who: string } | { kind: "quit" }`.
+        - A helper `assertNever(x: never): never` that throws.
+        - A function `run(c: Cmd): string` with a `switch` on `c.kind`. It returns `"sum:" + (a + b)` for `add`, `"hi " + who` for `greet` and `"bye"` for `quit`, and it calls `assertNever(c)` in the `default` branch.
+        - A function `describe(input: unknown): string` that returns `"not a string"` when `input` is not a string and `"len:" + length` when it is.
 
-        Call them and print each result:
+        End with these five lines:
 
         ```
         console.log(run({ kind: "add", a: 2, b: 3 }))
@@ -268,7 +265,7 @@ practical:
         console.log(describe("duck"))
         ```
 
-        The file must type-check under `strict`, and the output must be exactly:
+        `handler.ts` must type-check under `strict`, and the output must be exactly:
 
         ```
         sum:5
@@ -281,11 +278,11 @@ practical:
       setup: |
         mkdir -p /home/learner/lab/exam-the-top-and-bottom
       hints:
-        - 'The `default` branch returns `assertNever(c)`, which keeps the switch exhaustive: add a case and it compiles, drop one and it does not.'
-        - 'In `describe`, guard with `if (typeof input !== "string") return "not a string"`, then `input` is a string and `input.length` is allowed.'
-        - 'Give `assertNever` the parameter type `never` so an unhandled case is a compile error.'
+        - 'The `default` branch returns `assertNever(c)`. If someone adds a member to `Cmd` without a `case`, the call no longer compiles.'
+        - 'In `describe`, check with `if (typeof input !== "string") return "not a string"`. After that, `input` is a string, and `input.length` is allowed.'
+        - 'Give `assertNever` the parameter type `never`, so that an unhandled case is a compile error.'
       checks:
-        - name: The file type-checks cleanly under strict
+        - name: The file type-checks under strict
           run: cd /home/learner/lab/exam-the-top-and-bottom && tsc --noEmit --strict handler.ts && echo clean
           expect: clean
         - name: It keeps the switch exhaustive with an assertNever on never

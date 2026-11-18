@@ -1,41 +1,41 @@
 ---
 id: never-the-bottom
 title: "never, the bottom"
-summary: "`never` is the empty type (the type with no values at all, the bottom of the hierarchy) and reading it as \"this can never happen\" explains everywhere it turns up: the return type of a function that throws or loops forever, the thing a union collapses to when you remove its last member, and the residue of a value narrowed until no case is left. This lesson shows `never` being inferred, watches it vanish from a union, pins down its backwards assignability (it flows into every type but nothing flows into it), and uses that last rule as the seed of the exhaustiveness check in the next lesson."
+summary: "`never` is the empty type, the type with no values, at the bottom of the type hierarchy. Reading it as \"this can never happen\" explains each place where it appears: the return type of a function that throws or loops forever, a union with its last member removed and a value narrowed until no case is left. This lesson shows the compiler inferring `never` and shows `never` disappearing from a union. It also shows that `never` is assignable to every type while nothing else is assignable to `never`, the rule behind the exhaustiveness check in the exhaustiveness-checks lesson."
 minutes: 25
 objectives:
-  - "Read `never` as the empty type: no value ever has it"
-  - "See `never` inferred as the return type of a function that never returns"
-  - "Watch `never` disappear when it is a member of a union"
+  - "Read `never` as the empty type, which no value has"
+  - "See the compiler infer `never` as the return type of a function that never returns"
+  - "See `never` disappear from a union"
   - "Explain that `never` is assignable to every type, but only `never` is assignable to `never`"
-  - "Recognize `never` as the residue of a fully narrowed value"
+  - "Recognize `never` as the type of a value after narrowing has ruled out every case"
 sources:
-  - title: "TypeScript Handbook: never"
+  - title: "TypeScript Handbook: Narrowing (The never type)"
     url: https://www.typescriptlang.org/docs/handbook/2/narrowing.html#the-never-type
-  - title: "TypeScript Handbook: Functions returning never"
+  - title: "TypeScript Handbook: More on Functions (never)"
     url: https://www.typescriptlang.org/docs/handbook/2/functions.html#never
   - title: "MDN: throw"
     url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Statements/throw
 resources:
-  - title: "TypeScript Handbook: Narrowing"
-    url: https://www.typescriptlang.org/docs/handbook/2/narrowing.html
-    kind: docs
-    note: "The narrowing chapter in full. `never` is the residue it leaves when a union is taken apart until no member remains."
+  - title: "TypeScript 2.0 Release Notes: The never type"
+    url: https://www.typescriptlang.org/docs/handbook/release-notes/typescript-2-0.html#the-never-type
+    kind: reference
+    note: "The release notes that introduced `never`. They list its rules. `never` is assignable to every type, and only `never` is assignable to `never`. An arrow function or function expression whose end cannot be reached is inferred to return `never`, and a union leaves `never` out."
   - title: "TypeScript Handbook: More on Functions"
     url: https://www.typescriptlang.org/docs/handbook/2/functions.html
     kind: docs
-    note: "Where the `never` return type is set among the other function types, with the distinction from `void` that this lesson draws out."
+    note: "The handbook chapter on functions. Its section on other types covers `void`, `object`, `unknown`, `never` and `Function`, so you can read the `void` and `never` return types side by side."
 ---
 
 ## The type with no values
 
-Every type is a set of values. `string` is the set of all strings; `boolean` is the set `{ true, false }`; the literal type `"cat"` is the one-element set `{ "cat" }`. Follow that down and you reach the empty set, a type that no value belongs to at all. That is `never`, the **bottom type**. Where `unknown` sits at the top as "every value," `never` sits at the bottom as "no value."
+Every type is a set of values. `string` is the set of all strings, and `boolean` is the set `{ true, false }`. The literal type `"cat"` is the set with one element, `{ "cat" }`. Follow that down, and you reach the empty set, a type that no value belongs to. That is `never`, the *bottom type*. `unknown` sits at the top as the type of every value, and `never` sits at the bottom as the type of no value.
 
-A type that nothing inhabits sounds useless, but it is how the compiler says *this can never happen*, and that shows up in more places than you would guess. The trick to reading `never` everywhere is to keep translating it back to that one phrase.
+A type with no values sounds useless, but it is how the compiler says that something can never happen, and that shows up in more places than you might expect. To read `never` in any of them, translate it back to that phrase.
 
 ## A function that never returns
 
-If a function always throws, or loops forever, it never hands a value back to its caller. What should its return type be? Not `undefined`: it does not return `undefined`, it does not return *at all*. The honest answer is `never`. Emit a declaration file and watch the compiler infer it:
+If a function always throws or loops forever, it never gives a value back to its caller. Its return type is not `undefined`, because the function does not return `undefined`. It does not return at all, and the type for that is `never`. Emit a declaration file to see the compiler infer it:
 
 ```console runnable
 $ mkdir -p ~/lab/the-top-and-bottom/never
@@ -58,9 +58,9 @@ export declare const fail: (message: string) => never;
 export declare const forever: () => never;
 ```
 
-Both are `never`. `fail` always throws, `forever` never finishes its loop, so neither reaches the point of returning. The return type is the empty type, because the set of values they return is empty. This makes `never` genuinely useful at runtime: a helper typed to return `never` is a promise that control does not come back, which the compiler then uses to narrow code after a call to it.
+`--declaration --emitDeclarationOnly` writes `infer.d.ts` with the type of each export and no `.js` file, and `cat` prints it. Both functions return `never`. `fail` always throws and `forever` never leaves its loop, so neither reaches the point of returning. The set of values that they return is empty, so the return type is the empty type. This is useful at compile time. When a helper returns `never`, the compiler can treat the code after a call to it as unreachable and narrow types there, but only when the `never` is written out, as the end of this section shows.
 
-One wrinkle worth knowing: the inference above works because `fail` and `forever` are **arrow functions**. A `function` *declaration* that throws is inferred as `void`, not `never`, for backward compatibility, so when you write a throwing helper as `function fail() {...}` and want the `never`, you annotate it explicitly:
+The compiler infers `never` here because `fail` and `forever` are arrow functions. It infers `never` for an arrow function or a function expression whose end cannot be reached. A `function` declaration with no `return` statement is inferred as `void` instead, even when it always throws. So when you write a throwing helper as a `function` declaration, annotate `never` yourself:
 
 ```console runnable
 $ cat > annotated.ts <<'EOF'
@@ -75,23 +75,57 @@ $ cat annotated.d.ts
 export declare function fail(message: string): never;
 ```
 
-The explicit `: never` both documents the intent and lets every caller benefit from the no-return narrowing. Reach for it on any `assertNever`, `panic`, or `exit`-style helper.
+`annotated.d.ts` shows the `never` from the annotation. The annotation also changes how the compiler reads a call. It treats a call as one that never returns only when the function has an explicit `never` return type, and the inferred `never` of an arrow function does not count. Here is a function that rules out `undefined` with the inferred `fail`:
+
+```console runnable
+$ cat > size.ts <<'EOF'
+import { fail } from "./infer"
+
+function size(x: string | undefined): number {
+  if (x === undefined) fail("no value")
+  return x.length
+}
+EOF
+
+$ tsc --noEmit size.ts
+size.ts(5,10): error TS18048: 'x' is possibly 'undefined'.
+```
+
+The position `(5,10)` points at `x` in `x.length`. The `fail` from `infer.ts` returns `never` only by inference, so the compiler assumes that the call can return, and `x` can still be `undefined` on the last line. Import the annotated version instead:
+
+```console runnable
+$ cat > size.ts <<'EOF'
+import { fail } from "./annotated"
+
+function size(x: string | undefined): number {
+  if (x === undefined) fail("no value")
+  return x.length
+}
+EOF
+
+$ tsc --noEmit size.ts
+
+$ echo "exit $?"
+exit 0
+```
+
+Now `tsc` exits with `0`. The explicit `: never` tells the compiler that control does not come back from `fail`, so after the `if`, `x` is a `string`. Annotate `: never` on every helper of this kind, such as an `assertNever`, a `panic` or a wrapper around `process.exit`.
 
 ```quiz
 id: never-return
 question: "What is the return type of `const boom = () => { throw new Error() }`?"
 options:
-  - text: "`never`: the function never returns a value, so its return set is empty"
+  - text: "`never`, because the function cannot return, so the set of values that it returns is empty"
     correct: true
-  - "`void`: it returns nothing"
-  - "`undefined`"
-  - "`Error`"
-explain: "An arrow function that always throws never reaches a return, so its return type is the empty type `never`. (`void` would mean it returns, just without a useful value, different from never returning at all.)"
+  - "`void`, because the function has no `return` statement"
+  - "`undefined`, because a function without a `return` gives `undefined`"
+  - "`Error`, because the function throws an `Error`"
+explain: "An arrow function that always throws never reaches a return, so its return type is the empty type `never`. `void` would mean that the function returns without a useful value, which is different from not returning at all. A `function` declaration that always throws is the exception, and the compiler infers `void` for it."
 ```
 
-## never vanishes from a union
+## `never` disappears from a union
 
-Because `never` is the empty set, adding it to a union contributes nothing: the union of "all strings" and "no values" is just "all strings." The compiler collapses `string | never` to `string`. You can watch it happen by giving a value the wrong type and reading which type the error names:
+Because `never` is the empty set, adding it to a union adds no values. The union of all strings and no values is all strings, so the compiler reduces `string | never` to `string`. You can see it by giving a value the wrong type and reading which type the error names:
 
 ```console runnable
 $ cat > absorb.ts <<'EOF'
@@ -103,11 +137,11 @@ $ tsc --noEmit absorb.ts
 absorb.ts(2,7): error TS2322: Type 'number' is not assignable to type 'string'.
 ```
 
-`OnlyString` was written as `string | never`, yet the error says `42` is not assignable to `string`. The `never` dropped out entirely and the type *is* `string`. This absorption is quiet but it matters: it is why a conditional type that returns `never` in one branch effectively removes that case from the result, the mechanism the [[utility-types]] helpers `Exclude` and `NonNullable` are built on.
+The position `(2,7)` points at `x`. `OnlyString` was written as `string | never`, yet the error says that `number`, the widened type of `42`, is not assignable to `string`, with no mention of `never`. The `never` dropped out, and the type is `string`. This rule matters for conditional types. A conditional type that gives `never` in one branch removes that case from the result, and `Exclude` and `Extract` in the standard library are built this way. [[utility-types]] covers them.
 
-## never flows out, nothing flows in
+## `never` is assignable to every type
 
-`never` has a lopsided assignability, and it follows straight from "no values." Since `never` has no values, it is a subset of *every* type, so a `never` is assignable to anything. And since nothing is a member of `never`, no other type is assignable *to* it, only `never` itself:
+Assignment with `never` works in one direction, and the rule follows from its having no values. A type with no values is a subset of every type, so a `never` is assignable to any type. No value is a member of `never`, so no other type is assignable to it, not even `any`. Only `never` itself is:
 
 ```console runnable
 $ cat > assign.ts <<'EOF'
@@ -121,23 +155,23 @@ $ tsc --noEmit assign.ts
 assign.ts(4,7): error TS2322: Type '42' is not assignable to type 'never'.
 ```
 
-The first two assignments pass: a `never` goes into a `number` or a `string` without complaint, because an empty set fits inside any set. The last fails: `42` cannot go into `never`, because `never` holds nothing, so there is no value you could ever put there. This one-way rule (`never` out to all, nothing in but `never`) is exactly what powers the exhaustiveness check.
+The first two assignments pass. A `never` goes into a `number` or a `string` without an error, because the empty set fits inside every set. The last line fails at `(4,7)`, the variable `bad`. `42` cannot go into `never`, because `never` holds no values, so there is no value that you could put there. This one-way rule is what makes the exhaustiveness check in the exhaustiveness-checks lesson work.
 
 ```quiz
 id: never-assignability
-question: "Which assignment is a `TS2322` error?"
+question: "Given `someString: string` and `someNever: never`, which assignment is a `TS2322` error?"
 options:
-  - text: "`const n: never = someString`: nothing is assignable to `never` except `never`"
+  - text: "`const n: never = someString`, because only `never` is assignable to `never`"
     correct: true
-  - "`const s: string = someNever`: a `never` is assignable to `string`"
-  - "`const u: unknown = someNever`"
-  - "`const n2: number = someNever`"
-explain: "`never` is assignable to every type (it is the empty set, a subset of all), so assigning a `never` out always works. But no non-`never` value is assignable *to* `never`, so putting a string into a `never` is `TS2322`."
+  - "`const s: string = someNever`, because a `never` cannot hold a string"
+  - "`const u: unknown = someNever`, because `unknown` and `never` are opposites"
+  - "`const n2: number = someNever`, because `never` and `number` share no values"
+explain: "`never` is the empty set, a subset of every type, so a `never` is assignable to every type. No other type is assignable to `never`, so putting a string into a `never` is `TS2322`."
 ```
 
-## never as the residue of narrowing
+## `never` after narrowing
 
-The place you will meet `never` most is at the end of narrowing. Take a value apart with guards until every member of its type is accounted for, and what is left in the final branch is `never`, because by then the value *can never happen*. Assigning that residue to a `never`-typed binding compiles exactly when nothing is left:
+You will meet `never` most often at the end of narrowing. Rule out the members of a value's type with checks until none is left, and the value in the final branch is `never`, because by then it can never happen. Assigning that value to a variable typed `never` compiles only when no member is left:
 
 ```console runnable
 $ cat > residue.ts <<'EOF'
@@ -156,7 +190,7 @@ $ echo "exit $?"
 exit 0
 ```
 
-After the two guards, `x` has been narrowed past both `string` and `number`, so in the last line it is `never`, and `const residue: never = x` is legal. The compile is clean: the residue really is empty. But watch what happens when a member is left unhandled. Add `boolean` to the union and guard only the first two:
+After the two checks, `string` and `number` are both ruled out, so on the line `const residue: never = x`, `x` is `never`, and the assignment is legal. `tsc` exits with `0`, because nothing is left. Now leave a member unhandled. Add `boolean` to the union and keep only the first two checks:
 
 ```console runnable
 $ cat > leftover.ts <<'EOF'
@@ -172,13 +206,13 @@ $ tsc --noEmit leftover.ts
 leftover.ts(4,9): error TS2322: Type 'boolean' is not assignable to type 'never'.
 ```
 
-Now the residue is `boolean`, not `never` (a `boolean` can still reach that line because nothing handled it) and assigning it to `never` fails with `TS2322`, the error naming the exact case you forgot. That failure is not a nuisance; it is the compiler proving your handling is incomplete. Turning it into a reusable pattern is the whole of the next lesson, on exhaustiveness checks.
+Now `x` is `boolean` on that line, not `never`, because a `boolean` can still reach it. Assigning it to `never` fails with `TS2322` at `(4,9)`, the variable `residue`, and the error names the case that you forgot. The error is useful, because it shows that your handling is incomplete. The exhaustiveness-checks lesson turns it into a pattern that you can reuse.
 
 ```mistakes
-- **Confusing `never` with `void`.** `void` is a function that returns, with no useful value; `never` is one that does not return at all. A throwing helper is `never`.
-- **Expecting a throwing `function` declaration to infer `never`.** It infers `void` for backward compatibility. Annotate `: never` to get the no-return behavior.
-- **Thinking `string | never` is some special pair.** The `never` is absorbed; the type is exactly `string`. An empty set adds nothing to a union.
-- **Trying to store a value in a `never`.** Nothing is assignable to `never`. If you need that, the type is wrong: you probably want `unknown`.
+- **Confusing `never` with `void`.** A function typed `void` returns, without a useful value. A function typed `never` does not return at all, so a helper that always throws returns `never`.
+- **Expecting a throwing `function` declaration to infer `never`.** The compiler infers `void` for a `function` declaration with no `return` statement. Annotate `: never` to get the no-return behavior.
+- **Treating `string | never` as a special pair.** The union drops the `never`, so the type is `string`. An empty set adds nothing to a union.
+- **Trying to store a value in a `never`.** Nothing is assignable to `never`. If you need to store a value there, the type is wrong, and you probably want `unknown`.
 ```
 
 ## Practice
@@ -187,15 +221,17 @@ Now the residue is `boolean`, not `never` (a `boolean` can still reach that line
 id: never-assignability-task
 title: Pin down which direction never assigns
 goal: |
-  Work in `~/lab/the-top-and-bottom/never`. Write `flow.ts` that declares `declare const nothing: never`, assigns it to a `number` binding and to a `boolean` binding (both legal), and confirm the file compiles clean with `tsc --noEmit flow.ts`, proof that `never` is assignable to every type.
+  Work in `~/lab/the-top-and-bottom/never`. Write `flow.ts` with `declare const nothing: never`, and assign `nothing` to a `number` variable and to a `boolean` variable. Both assignments are legal, because `never` is assignable to every type.
+
+  `flow.ts` must type-check with `tsc --noEmit flow.ts`, and the check looks for `nothing: never` and `number = nothing` in it.
 setup: |
   mkdir -p /home/learner/lab/the-top-and-bottom/never
 hints:
-  - 'Use `declare const nothing: never` so you have a `never` value without producing one.'
-  - 'Assign it to `const a: number = nothing` and `const b: boolean = nothing`.'
-  - 'A clean `tsc --noEmit` prints nothing; add `&& echo clean`.'
+  - '`declare const nothing: never` gives you a `never` value without producing one.'
+  - 'Assign it with `const a: number = nothing` and `const b: boolean = nothing`.'
+  - 'A successful `tsc --noEmit` prints nothing. Add `&& echo clean` to see that it passed.'
 checks:
-  - name: never assigns out to any type and the file compiles clean
+  - name: A never value is assignable to other types, so the file type-checks
     run: cd /home/learner/lab/the-top-and-bottom/never && tsc --noEmit flow.ts && echo clean
     expect: clean
   - name: It assigns a never value to a concrete type
@@ -215,13 +251,15 @@ solution: |
 id: never-infer-task
 title: Infer never from a function that never returns
 goal: |
-  Still in `~/lab/the-top-and-bottom/never`, write `panic.ts` that exports an **arrow** function `panic` taking a `string` and always throwing an `Error` with it. Emit a declaration file and confirm the compiler inferred the return type `never`: the `.d.ts` must contain `=> never`.
+  Work in `~/lab/the-top-and-bottom/never`. Write `panic.ts`, which exports an arrow function `panic` that takes a `string` and always throws an `Error` with it. Emit a declaration file with `tsc --declaration --emitDeclarationOnly panic.ts`.
+
+  The check emits the declaration file, and `panic.d.ts` must contain `=> never`, the return type that the compiler inferred.
 setup: |
   mkdir -p /home/learner/lab/the-top-and-bottom/never
 hints:
   - 'Write it as an arrow: `export const panic = (m: string) => { throw new Error(m) }`.'
   - 'Emit with `tsc --declaration --emitDeclarationOnly panic.ts`.'
-  - 'Read `panic.d.ts`; an arrow that always throws infers `never`, so it shows `=> never`.'
+  - 'Read `panic.d.ts`. An arrow function that always throws is inferred to return `never`, so the file shows `=> never`.'
 checks:
   - name: The inferred return type is never
     run: cd /home/learner/lab/the-top-and-bottom/never && tsc --declaration --emitDeclarationOnly panic.ts && grep -q '=> never' panic.d.ts && echo ok

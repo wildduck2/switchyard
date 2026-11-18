@@ -159,7 +159,7 @@ $ tsx other.ts
 TypeError: names.last is not a function
 ```
 
-`tsc` exits with `0`, because `helpers.ts` is in the program, so its augmentation applies to `other.ts` too. `tsx other.ts` runs only `other.ts`. Nothing loads `helpers.ts`, so the call fails at runtime, after a stack trace that points at line 2. A global variable declared with `var` in `declare global` has the same gap. Its type says that it always exists, but it is `undefined` in any code that runs before the assignment.
+`tsc` exits with `0`, because `helpers.ts` is in the program, so its augmentation applies to `other.ts` too. `tsx other.ts` runs only `other.ts`. Nothing loads `helpers.ts`, so the call fails at runtime. `tsx` prints the file name with line 2, the failing line with a caret under `last`, the error line shown here and a stack trace. A global variable declared with `var` in `declare global` has the same gap. Its type says that it always exists, but it is `undefined` in any code that runs before the assignment.
 
 Two habits keep the reach under control. Keep the global augmentations of a project in one file with a clear name, such as `globals.ts`, so that there is one place to find them and one import that loads their implementations. Prefer a plain function or a value passed as an argument over a global, unless the convenience is worth the reach.
 
