@@ -1050,7 +1050,24 @@ modules:
   - id: choosing-a-web-server-or-proxy
     part: "nginx and the alternatives"
     title: "Choosing a web server or proxy"
-    lessons: []
+    outcome: "Choose the server or proxy for a job, and defend the choice with evidence: go through the jobs one by one (static files, a reverse proxy in front of an application, load balancing at layer 4 and layer 7, an API gateway, a caching layer, TLS with automatic certificates, Kubernetes ingress and gateways, a service-mesh data plane, and the edge in front of everything), weigh features and where they are open source, operations, ecosystem and skills, security record and the vendors and licences behind nginx, Apache httpd, HAProxy, Caddy, Traefik, Envoy, Angie, OpenResty and NGINX Plus, measure the same small job on several of them honestly on the node, read W3Techs and Netcraft for what they measure and how fast they go stale, and migrate from one to another with both running side by side behind a split_clients share."
+    sandbox: { addons: [nginx, nginx-compare] }
+    lessons:
+      - id: the-decision-by-job
+        title: "The decision by job"
+        objective: "Summarise what modules 38 to 44 found about each product, then go through nine jobs (static files, reverse proxy, layer 4 and layer 7 load balancing, API gateway, caching, TLS with automatic certificates, Kubernetes ingress and gateways, service-mesh data plane, the edge) and for each name the products that fit, what decides between them and the pick with its reasons, and run one job, a layer 4 balancer for three TCP services, on nginx's stream module and on HAProxy to see the difference that decides it."
+      - id: what-decides
+        title: "What decides"
+        objective: "Compare the products on features and on where each feature is open source (active health checks, dynamic configuration, ACME, HTTP/3, caching, layer 4, files, scripting), on how each is operated and observed, on ecosystem and the skills a team already has, on security record, and on licence and vendor (F5, HAProxy Technologies, Caddy's sponsors, Traefik Labs, the CNCF), and show the most common deciding feature on the node: a sick back end that open-source nginx keeps using and Caddy's active checks take out."
+      - id: measuring-them-here
+        title: "Measuring them here"
+        objective: "Measure the same small job, a 1 KB file and a proxied 1 KB answer from labapp, on nginx, Caddy, HAProxy and Traefik with one CPU's worth of threads each, with warm-up, interleaved rounds, the CPU quota and throttling in view and the CPU time each server used, and read the results and published benchmarks for what they can and cannot say."
+      - id: what-the-usage-numbers-say
+        title: "What the usage numbers say"
+        objective: "Read W3Techs and Netcraft for what they count (sites, active sites, top sites, domains, computers), explain the Cloudflare effect and why HAProxy and Envoy are nearly invisible to surveys, know what the Stack Overflow and CNCF surveys do and do not measure, date every figure and say how fast it goes stale, and see on the node which Server header each product sends."
+      - id: migrating-and-running-two
+        title: "Migrating and running two side by side"
+        objective: "Plan a migration from Apache httpd to nginx, from ingress-nginx to the Gateway API, and from nginx to Caddy or back, run the old and the new server side by side behind nginx with a split_clients share that keeps each user on one side, raise the share and roll it back with a reload, and finish with a decision table for every job and how the other products and the CDNs and cloud load balancers split traffic."
   - id: capstone
     part: "Capstone"
     title: "Capstone"
