@@ -1,22 +1,24 @@
 id: keyof-and-indexed-access-exam
 title: "Exam: [[keyof-and-indexed-access]]"
 intro: |
-  Six lessons on the two operators that read a type's structure. `keyof T`,
-  which gives the union of a type's keys as string literals, sorted when
-  printed, widened to `string | number` for a string index signature, and
-  kept exactly as `K` for a `Record<K, V>`. Indexed access `T[K]`, which
-  reads the type stored at a key: a literal key for one member, a union of
-  keys or `keyof T` for several, and `T[number]` for an array or tuple
-  element. The two together build a typed `get(obj, key)` whose signature is
-  `<T, K extends keyof T>(obj: T, key: K) => T[K]`, where the constraint is
-  what makes both the body and the return type legal. And the union rule:
-  `keyof (A | B)` is the shared keys, `keyof (A & B)` is all of them, the
-  same fact that governs which members a union value exposes.
+  Six lessons on the two operators that read a type's structure. The `keyof`
+  operator, which gives the union of a type's keys as string literal types,
+  sorted when printed. Indexed access `T[K]`, which reads the type stored at
+  a key, with a union of keys or `keyof T` for several members and
+  `T[number]` for the element of an array or tuple. Index signatures, where
+  a string index gives `string | number` and a `Record<K, V>` keeps exactly
+  `K`. Lookups that chain through nested types, with `[number]` to cross an
+  array. Helpers that use both operators, a typed `get(obj, key)` with the
+  signature `<T, K extends keyof T>(obj: T, key: K) => T[K]`, a `setProp`
+  and a `pluck`, where the constraint is what makes the body and the return
+  type legal. And the union rule, that `keyof (A | B)` is the shared keys
+  and `keyof (A & B)` is all of them, the same fact that decides which
+  members a union value exposes.
 
-  The questions ask you to predict a key union or a member type, read the
-  error a wrong key produces, and reason about index signatures and unions.
-  The practical gives you a sandbox: build a small typed accessor over a
-  nested config type and prove it reads the right types.
+  The questions check that you can predict a key union or a member type,
+  read the error a wrong key produces and reason about index signatures and
+  unions. The practical gives you a sandbox: build a typed accessor over a
+  nested config type and check that it reads the right types.
 passPercent: 80
 minutes: 25
 draw: 15
@@ -24,30 +26,30 @@ questions:
   - id: e-kia-keyof-basic
     question: "What is `keyof { a: number; b: string }`?"
     options:
-      - text: "`\"a\" | \"b\"`: the union of the keys as string literals"
+      - text: "`\"a\" | \"b\"`, the union of the keys as string literals"
         correct: true
-      - "`number | string`: the union of the value types"
-      - "`string[]`: an array of the key names"
-      - "`{ a: number; b: string }`: the type unchanged"
-    explain: "`keyof` produces the union of a type's keys, each a string-literal type. The value types are what indexed access `T[K]` returns, not `keyof`."
+      - "`number | string`, the union of the value types"
+      - "`string[]`, an array of the key names"
+      - "`{ a: number; b: string }`, the type unchanged"
+    explain: "`keyof` produces the union of a type's keys, each a string literal type. The value types come from an indexed access `T[K]`, not from `keyof`."
   - id: e-kia-keyof-sorted
     question: "A type is written `{ id: number; name: string; admin: boolean }`. In what order does the compiler print its `keyof`?"
     options:
-      - text: "Alphabetical: `\"admin\" | \"id\" | \"name\"`"
+      - text: "In alphabetical order, `\"admin\" | \"id\" | \"name\"`"
         correct: true
-      - "Declaration order: `\"id\" | \"name\" | \"admin\"`"
-      - "Reverse declaration order"
-      - "Unspecified and random each run"
-    explain: "The compiler sorts a union of string-literal keys alphabetically when it displays it. The written order of the properties is not preserved; `keyof` is an unordered set of names."
+      - "In the order the properties were written, `\"id\" | \"name\" | \"admin\"`"
+      - "In the reverse of the order they were written"
+      - "In a random order that changes on each run"
+    explain: "The compiler sorts a union of string literal keys alphabetically when it displays it. The written order of the properties is not kept, because `keyof` is a set of names with no order."
   - id: e-kia-keyof-any
     question: "What is `keyof any`?"
     options:
-      - text: "`string | number | symbol`: the three kinds of value usable as a property key"
+      - text: "`string | number | symbol`, the three kinds of value usable as a property key"
         correct: true
-      - "`string`: keys are always strings"
-      - "`never`: `any` has no keys"
-      - "`unknown`"
-    explain: "A JavaScript property key can be a string, a number, or a symbol, so `keyof any` is the union of all three. A specific object type narrows this to its real keys."
+      - "`string`, because keys are always strings"
+      - "`never`, because `any` has no keys"
+      - "`unknown`, because an `any` value could be anything"
+    explain: "A property key can be a string, a number or a symbol, so `keyof any` is the union of all three. A specific object type narrows this to its real keys."
   - id: e-kia-object-keys
     question: "Why is `const k: keyof User = Object.keys(user)[0]` a type error?"
     options:
@@ -60,12 +62,12 @@ questions:
   - id: e-kia-indexed-basic
     question: "Given `type User = { id: number; name: string }`, what is `User[\"name\"]`?"
     options:
-      - text: "`string`: the type stored at the `name` key"
+      - text: "`string`, the type stored at the `name` key"
         correct: true
-      - "`\"name\"`: the key as a literal"
-      - "`number`"
-      - "`keyof User`"
-    explain: "Indexed access `T[K]` returns the member type at key `K`. `User[\"name\"]` is the type of the `name` property, `string`."
+      - "`\"name\"`, the key as a literal"
+      - "`number`, the type of the first property"
+      - "`keyof User`, the type of every key"
+    explain: "An indexed access `T[K]` returns the member type at key `K`. `User[\"name\"]` is the type of the `name` property, `string`."
   - id: e-kia-indexed-allvalues
     question: "What does `T[keyof T]` give you?"
     options:
@@ -73,89 +75,89 @@ questions:
         correct: true
       - "The union of every key in `T`"
       - "The first property's type"
-      - "`never`"
-    explain: "`keyof T` is all the keys, so indexing by it collects every value type. `T[keyof T]` is the idiom for \"the type of any value in `T`.\""
+      - "`never`, because no single value type fits every key"
+    explain: "`keyof T` is all the keys, so indexing by it collects every value type. `T[keyof T]` is the type of any value in `T`."
   - id: e-kia-tuple-number
     question: "Given `type Row = [string, number, boolean]`, what is `Row[number]`?"
     options:
-      - text: "`string | number | boolean`: the union of all tuple slots"
+      - text: "`string | number | boolean`, the union of all tuple slots"
         correct: true
-      - "`string`: the first slot"
-      - "`boolean`: the last slot"
-      - "`[string, number, boolean]`"
-    explain: "Indexing a tuple by the `number` key gives the union of every slot's type, because any numeric index could reach any slot. Index by a literal (`Row[0]`) for one slot."
+      - "`string`, the type of the first slot"
+      - "`boolean`, the type of the last slot"
+      - "`[string, number, boolean]`, the tuple itself"
+    explain: "Indexing a tuple by the `number` key gives the union of every slot's type, because any numeric index could reach any slot. Index by a literal such as `Row[0]` for one slot."
   - id: e-kia-tuple-literal
     question: "For the same `type Row = [string, number, boolean]`, what is `Row[0]`?"
     options:
-      - text: "`string`: the type of the first slot exactly"
+      - text: "`string`, the type of the first slot"
         correct: true
-      - "`string | number | boolean`"
-      - "`number`"
-      - "`\"0\"`"
+      - "`string | number | boolean`, the union of all slots"
+      - "`number`, because the index is a number"
+      - "`\"0\"`, the index as a string literal"
     explain: "A literal numeric index reads one specific slot. `Row[0]` is the first element's type, `string`, while `Row[number]` is the union of all slots."
   - id: e-kia-bad-key
     question: "Given `type User = { id: number; name: string }`, what does `type X = User[\"email\"]` produce?"
     options:
-      - text: "An error: `email` is not a key of `User`, so there is no member type to read"
+      - text: "An error, because `email` is not a key of `User` and there is no member type to read"
         correct: true
-      - "`undefined`"
-      - "`never`, silently"
-      - "`any`"
-    explain: "Indexing by a literal key the type does not have is an error (`TS2339`). In a generic, constraining the key with `K extends keyof T` guarantees the key exists before `T[K]` is formed."
+      - "`undefined`, the value of a missing property"
+      - "`never`, with no error"
+      - "`any`, because the key is unknown"
+    explain: "Indexing by a literal key the type does not have is `TS2339`. In a generic, constraining the key with `K extends keyof T` guarantees the key exists before `T[K]` is formed."
   - id: e-kia-string-index-keyof
     question: "What is `keyof { [k: string]: number }`?"
     options:
-      - text: "`string | number`: a string index signature also admits numeric keys"
+      - text: "`string | number`, because a string index signature also accepts numeric keys"
         correct: true
-      - "`string`: the key type is `string`"
-      - "`number`: the value type"
-      - "`never`"
-    explain: "A numeric property access is coerced to a string at runtime, so an object with a string index signature accepts numeric keys too. `keyof` reports `string | number`."
+      - "`string`, because the key type is `string`"
+      - "`number`, the value type"
+      - "`never`, because no key is named"
+    explain: "A numeric key is converted to a string at runtime, so an object with a string index signature accepts numeric keys too. `keyof` reports `string | number`."
   - id: e-kia-why-number
     question: "Why does a string index signature's `keyof` include `number`?"
     options:
-      - text: "A numeric property access is coerced to a string at runtime, so numeric keys are allowed"
+      - text: "A numeric key is converted to a string at runtime, so numeric keys are allowed"
         correct: true
-      - "Because numbers are a subtype of strings in TypeScript"
+      - "Numbers are a subtype of strings in TypeScript"
       - "It is a compiler bug kept for compatibility"
-      - "Because arrays use numeric indices"
-    explain: "In JavaScript, `obj[0]` and `obj[\"0\"]` read the same property. Numeric keys become strings. A string index signature therefore admits numeric keys, and `keyof` is honest about it."
+      - "Arrays use numeric indexes, and any object might be an array"
+    explain: "In JavaScript, `obj[0]` and `obj[\"0\"]` read the same property, because numeric keys become strings. A string index signature therefore accepts numeric keys, and `keyof` reports them."
   - id: e-kia-number-index-keyof
     question: "What is `keyof { [k: number]: string }`?"
     options:
-      - text: "`number`: a number index signature's keys are numeric"
+      - text: "`number`, because the keys of a number index signature are numbers"
         correct: true
-      - "`string | number`"
-      - "`string`"
-      - "`never`"
-    explain: "The number and symbol index signatures are unsurprising: their `keyof` is `number` and `symbol` respectively. Only the string index signature widens to `string | number`."
+      - "`string | number`, as for a string index signature"
+      - "`string`, because every key becomes a string"
+      - "`never`, because no key is named"
+    explain: "A number index signature gives `number`, and a symbol index signature gives `symbol`. Only the string index signature widens to `string | number`."
   - id: e-kia-record-keyof
     question: "What is `keyof Record<\"a\" | \"b\", number>`?"
     options:
-      - text: "`\"a\" | \"b\"`: `Record`'s `keyof` is exactly the key type you gave it"
+      - text: "`\"a\" | \"b\"`, because the `keyof` of a `Record` is exactly the key type you gave it"
         correct: true
-      - "`string | number`"
-      - "`string`"
-      - "`number`"
+      - "`string | number`, as for a string index signature"
+      - "`string`, because record keys are strings"
+      - "`number`, the value type"
     explain: "`Record<K, V>` is a mapped type over `K`, so `keyof Record<K, V>` is `K`. A raw string index signature would widen to `string | number`, but `Record` keeps the exact keys."
   - id: e-kia-nested-chain
     question: "Given `type T = { a: { b: { c: number } } }`, what is `T[\"a\"][\"b\"][\"c\"]`?"
     options:
-      - text: "`number`: the chain reaches three levels down"
+      - text: "`number`, because the chain reaches three levels down"
         correct: true
-      - "`{ c: number }`"
-      - "`\"c\"`"
-      - "`{ b: { c: number } }`"
+      - "`{ c: number }`, the object that holds `c`"
+      - "`\"c\"`, the last key in the chain"
+      - "`{ b: { c: number } }`, the type at `a`"
     explain: "Indexed access chains left to right. `T[\"a\"]` is `{ b: { c: number } }`, `T[\"a\"][\"b\"]` is `{ c: number }`, and one more step reaches `number`."
   - id: e-kia-cross-array
     question: "Given `type Team = { members: { role: string }[] }`, how do you reach the type of `role` on each member?"
     options:
-      - text: "`Team[\"members\"][number][\"role\"]`: cross the array with `[number]`, then read `role`"
+      - text: "`Team[\"members\"][number][\"role\"]`, which crosses the array with `[number]` and then reads `role`"
         correct: true
-      - "`Team[\"members\"][\"role\"]`: index the array directly"
-      - "`Team[\"members\"][\"role\"][number]`"
-      - "`Team[\"role\"]`"
-    explain: "`members` is an array, which has no `role` key. Cross it with `[number]` to reach one element, then index `[\"role\"]`. The result is `string`."
+      - "`Team[\"members\"][\"role\"]`, which indexes the array directly"
+      - "`Team[\"members\"][\"role\"][number]`, which reads `role` before crossing the array"
+      - "`Team[\"role\"]`, which finds `role` at any depth"
+    explain: "`members` is an array, which has no `role` key. Cross it with `[number]` to reach one element, and then index `[\"role\"]`. The result is `string`."
   - id: e-kia-get-constraint
     question: "Why does `function get<T, K>(obj: T, key: K): T[K] { return obj[key] }` fail to compile?"
     options:
@@ -168,64 +170,63 @@ questions:
   - id: e-kia-get-return
     question: "With `function get<T, K extends keyof T>(obj: T, key: K): T[K]`, what is the type of `get({ age: 40 }, \"age\")`?"
     options:
-      - text: "`number`: `T[K]` resolves to the type at the `age` key for this call"
+      - text: "`number`, because `T[K]` resolves to the type at the `age` key for this call"
         correct: true
-      - "`any`"
-      - "`string | number`"
-      - "`\"age\"`"
-    explain: "The return type `T[K]` is computed per call. Here `T` is `{ age: number }` and `K` is `\"age\"`, so `T[K]` is `number`. That precision is what indexed access buys over a hand-written `any`."
+      - "`any`, because the key is known only at runtime"
+      - "`string | number`, because the key could name any property"
+      - "`\"age\"`, the key that was passed"
+    explain: "The return type `T[K]` is computed for each call. Here `T` is `{ age: number }` and `K` is `\"age\"`, so `T[K]` is `number`. That precision is what indexed access gives over a hand-written `any`."
   - id: e-kia-setter-value
     question: "In a setter `setProp<T, K extends keyof T>(obj: T, key: K, value: ?)`, what type keeps the value matched to the key?"
     options:
-      - text: "`T[K]`: the type stored at that key"
+      - text: "`T[K]`, the type stored at that key"
         correct: true
-      - "`keyof T`"
-      - "`any`"
-      - "`T[keyof T]`: the union of all value types"
-    explain: "The value must match the member type for the key passed, which is `T[K]`. Typing it `T[keyof T]` would wrongly allow any value type; `any` would allow anything at all."
+      - "`keyof T`, the type of the key"
+      - "`any`, so that any value can be written"
+      - "`T[keyof T]`, the union of all value types"
+    explain: "The value must match the member type for the key passed, which is `T[K]`. Typing it `T[keyof T]` would allow any of the value types, and `any` would allow anything at all."
   - id: e-kia-union-keyof
     question: "Given `type A = { id: number; name: string }` and `type B = { id: number; age: number }`, what is `keyof (A | B)`?"
     options:
-      - text: "`\"id\"`: the only key present on both members"
+      - text: "`\"id\"`, the only key present on both members"
         correct: true
-      - "`\"id\" | \"name\" | \"age\"`: every key"
-      - "`\"name\" | \"age\"`: the keys not shared"
-      - "`never`"
+      - "`\"id\" | \"name\" | \"age\"`, every key from both"
+      - "`\"name\" | \"age\"`, the keys that are not shared"
+      - "`never`, because the two types differ"
     explain: "`keyof` of a union is the keys shared by every member, because a union value could be any member. Only `id` is on both `A` and `B`."
   - id: e-kia-intersection-keyof
     question: "For the same `A` and `B`, what is `keyof (A & B)`?"
     options:
-      - text: "`\"age\" | \"id\" | \"name\"`: every key from both members"
+      - text: "`\"age\" | \"id\" | \"name\"`, every key from both members"
         correct: true
-      - "`\"id\"`: the shared key"
-      - "`never`"
-      - "`\"name\" | \"age\"`"
-    explain: "An `A & B` value has all the members of both, so its `keyof` is every key from either. The shared-key result belongs to the union, `keyof (A | B)`."
+      - "`\"id\"`, the shared key"
+      - "`never`, because no value can be both an `A` and a `B`"
+      - "`\"name\" | \"age\"`, the keys that are not shared"
+    explain: "An `A & B` value has all the members of both, so its `keyof` is every key from either. The shared key is the result for the union, `keyof (A | B)`."
   - id: e-kia-distribute
     question: "By the distributive rule, `keyof (A | B)` is equal to what?"
     options:
-      - text: "`keyof A & keyof B`: the intersection of the two key sets, i.e. the shared keys"
+      - text: "`keyof A & keyof B`, the intersection of the two key sets, which is the shared keys"
         correct: true
-      - "`keyof A | keyof B`: the union of the key sets"
-      - "`keyof A` only"
-      - "`never`"
-    explain: "`keyof` swaps the operator: a union of types becomes an intersection of key sets (the shared keys), and an intersection of types becomes a union of key sets (all keys)."
+      - "`keyof A | keyof B`, the union of the key sets"
+      - "`keyof A`, because the first type wins"
+      - "`never`, because the two types differ"
+    explain: "`keyof` swaps the operator: a union of types becomes an intersection of key sets, which is the shared keys, and an intersection of types becomes a union of key sets, which is all the keys."
   - id: e-kia-union-access
     question: "A value `x` is typed `A | B`, and `name` is on `A` but not `B`. What happens when you read `x.name`?"
     options:
-      - text: "A compile error: `name` is not guaranteed on every member of the union"
+      - text: "A compile error, because `name` is not on every member of the union"
         correct: true
       - "It returns `undefined` with no error"
       - "It narrows `x` to `A`"
-      - "It is allowed; unions expose all members"
-    explain: "A union value exposes only members every type shares, the same set as `keyof (A | B)`. Reading `name`, which `B` lacks, is `TS2339`. The key operator and member access always agree."
+      - "It is allowed, because a union exposes all members"
+    explain: "A union value exposes only the members every type shares, the same set as `keyof (A | B)`. Reading `name`, which `B` lacks, is `TS2339`. The `keyof` operator and member access always agree."
 practical:
   intro: |
     Starting resets the sandbox and empties `~/lab`, so the task builds its
     file from nothing. You will build a small typed accessor over a nested
-    config type, using `keyof`, indexed access, and a generic `get`. The
-    grader checks that it type-checks under strict and prints the expected
-    lines.
+    config type with `keyof`, indexed access and a generic `get`. The grader
+    checks that it type-checks under `strict` and prints the expected lines.
   tasks:
     - id: p-kia-typed-accessor
       title: A typed accessor over a nested config

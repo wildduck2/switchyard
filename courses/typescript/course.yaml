@@ -473,7 +473,7 @@ modules:
   - id: keyof-and-indexed-access
     part: "The type system in depth"
     title: "keyof and indexed access"
-    outcome: "Name the keys of a type, and look up the type of a member by its key."
+    outcome: "Name the keys of a type and look up the type of a member by its key."
     lessons:
       - id: the-keyof-operator
         title: "The keyof operator"
@@ -489,7 +489,7 @@ modules:
         objective: "Chain indexed access to reach a deep member's type."
       - id: building-helpers-with-keyof
         title: "Building helpers with keyof"
-        objective: "Write a typed `get(obj, key)` using `keyof` and indexed access."
+        objective: "Write a typed `get(obj, key)` with `keyof` and indexed access."
       - id: keyof-and-unions
         title: "keyof and unions"
         objective: "Reason about `keyof` on a union and on an intersection."

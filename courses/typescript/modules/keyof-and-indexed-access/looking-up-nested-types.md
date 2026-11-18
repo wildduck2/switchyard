@@ -1,14 +1,14 @@
 ---
 id: looking-up-nested-types
 title: "Looking up nested types"
-summary: "Indexed access chains. If `Company[\"ceo\"]` is an object type, you index it again: `Company[\"ceo\"][\"name\"]` reaches the type of a property two levels down. Mix in the `number` index and you can step through an array of objects: `Company[\"staff\"][number][\"role\"]` is the type of the `role` field on each staff member. This lesson chains indexed access to reach deep member types, combines it with `number` to cross arrays, and shows why pulling a nested type this way beats copying the type out by hand: it stays correct when the source type changes."
+summary: "Indexed access types chain. If `Company[\"ceo\"]` is an object type, you can index it again, and `Company[\"ceo\"][\"name\"]` reaches the type of a property two levels down. Add the `number` index and you can step through an array of objects, so `Company[\"staff\"][number][\"role\"]` is the type of the `role` field on each staff member. This lesson chains indexed access to reach deep member types, combines it with `number` to cross arrays and shows why reading a nested type this way is better than copying it out by hand, because it stays correct when the source type changes."
 minutes: 22
 objectives:
   - "Chain indexed access to read a member two or more levels deep"
   - "Cross an array of objects with `[number]` mid-chain"
   - "Read a deep type out of a declaration file without a deliberate error"
   - "Explain why a derived nested type tracks changes to its source"
-  - "Keep a chain valid by indexing only keys each level actually has"
+  - "Keep a chain valid by indexing only keys that each level has"
 sources:
   - title: "TypeScript Handbook: Indexed Access Types"
     url: https://www.typescriptlang.org/docs/handbook/2/indexed-access-types.html
@@ -20,16 +20,16 @@ resources:
   - title: "TypeScript Handbook: Creating Types from Types"
     url: https://www.typescriptlang.org/docs/handbook/2/types-from-types.html
     kind: docs
-    note: "The overview of the whole family of type operators (`keyof`, indexed access, conditional and mapped types), that let one type be derived from another. Nested lookup is the simplest member of that family."
+    note: "The overview of the type operators that derive one type from another, such as `keyof`, indexed access, conditional types and mapped types. A nested lookup is the simplest use of them."
   - title: "TypeScript Handbook: Everyday Types"
     url: https://www.typescriptlang.org/docs/handbook/2/everyday-types.html
     kind: reference
-    note: "Nested object and array types, the shapes a lookup chain walks through. A refresher if a `{ ... }[]` property type is unfamiliar."
+    note: "Nested object and array types, the shapes a lookup chain walks through. Read it if a `{ ... }[]` property type is unfamiliar."
 ---
 
 ## Indexing goes as deep as the type
 
-An indexed access returns a type. If that type is itself an object, you can index it again: the brackets chain, left to right, the same way `a.b.c` chains on a value. Each step reaches one level deeper. The clean way to read the result is a declaration file, because a value's inferred type resolves every link in the chain:
+An indexed access returns a type. If that type is itself an object, you can index it again. The brackets chain from left to right, the same way `a.b.c` chains on a value, and each step reaches one level deeper. A declaration file is the easiest way to read the result, because it shows each inferred type with every link of the chain resolved:
 
 ```console runnable
 $ cd ~/lab/keyof-and-indexed-access
@@ -66,23 +66,23 @@ declare const ceoAge: number;
 declare const firstRole: string;
 ```
 
-Three chains, three resolved types. `c["ceo"]["name"]` walked into the `ceo` object and read `name`, giving `string`. `c["ceo"]["age"]` gave `number`. And `c["staff"][0]["role"]` indexed the `staff` array at slot `0`, then read `role` off that element: `string`. The chain is as long as the nesting; each bracket peels one layer.
+Each chain resolved to one type. `c["ceo"]["name"]` went into the `ceo` object and read `name`, giving `string`. `c["ceo"]["age"]` gave `number`. `c["staff"][0]["role"]` indexed the `staff` array at index `0` and then read `role` off that element, giving `string`. A chain can be as long as the nesting, and each bracket goes one level down.
 
 ```quiz
 id: nest-chain
 question: "Given `type T = { a: { b: { c: number } } }`, what is `T[\"a\"][\"b\"][\"c\"]`?"
 options:
-  - text: "`number`: the chain reaches three levels down"
+  - text: "`number`, because the chain reaches three levels down"
     correct: true
-  - "`{ c: number }`"
-  - "`\"c\"`"
-  - "`{ b: { c: number } }`"
+  - "`{ c: number }`, the object that holds `c`"
+  - "`\"c\"`, the last key in the chain"
+  - "`{ b: { c: number } }`, the type at `a`"
 explain: "Each indexed access returns the type at that key, which you index again. `T[\"a\"]` is `{ b: { c: number } }`, `T[\"a\"][\"b\"]` is `{ c: number }`, and one more step reaches `number`."
 ```
 
 ## Crossing an array mid-chain
 
-The `number` index is a link like any other. Put it in the middle of a chain to step from an array of objects into the element type, then keep going. Index a *type* this time, and reveal the result with a mismatch:
+The `number` index is a link like any other. Put it in the middle of a chain to step from an array of objects into the element type, and then keep going. This time the chain indexes a type rather than a value, and a mismatch shows the result:
 
 ```console runnable
 $ cat > nest2.ts <<'EOF'
@@ -100,16 +100,16 @@ nest2.ts(6,7): error TS2322: Type 'string' is not assignable to type 'number'.
 nest2.ts(7,7): error TS2322: Type 'number' is not assignable to type 'string'.
 ```
 
-`Company["ceo"]["age"]` is `number`, so the string `"old"` is rejected. `Company["staff"][number]["role"]` is `string`: the chain went `staff` (an array), `[number]` (one element, `{ name: string; role: string }`), `["role"]` (`string`), so the number `7` is rejected. The `[number]` in the middle is what crosses the array; without it you would be trying to read `role` off the array itself, which has no such key.
+`Company["ceo"]["age"]` is `number`, so the string `"old"` is rejected. `Company["staff"][number]["role"]` is `string`, so the number `7` is rejected. That chain went from `staff`, an array, through `[number]`, one element of type `{ name: string; role: string }`, to `["role"]`, which is `string`. The `[number]` in the middle crosses the array. Without it you would be reading `role` off the array itself, which has no such key.
 
 ## Why derive instead of copy
 
-You could write `type Role = string` by hand and save yourself the chain. The reason not to: a derived type stays correct. If `Company` changes `role` to a union like `"admin" | "staff"`, then `Company["staff"][number]["role"]` becomes that union automatically, everywhere you used it. A hand-copied `string` would silently fall out of date. Deriving a nested type with indexed access is how you say "this type is *defined as* that member of that type", one source of truth, and the chain tracks it.
+You could write `type Role = string` by hand and skip the chain. The reason not to is that a derived type stays correct. If `Company` changes `role` to a union such as `"admin" | "staff"`, then `Company["staff"][number]["role"]` becomes that union everywhere you used it. A hand-copied `string` would fall out of date without any error. Deriving a nested type with indexed access defines it as that member of that type, so there is one source of truth and the chain follows it.
 
 ```mistakes
-- **Forgetting `[number]` when a link is an array.** `Company["staff"]["role"]` is an error: `staff` is an array, which has no `role` key. Cross it with `[number]` first: `Company["staff"][number]["role"]`.
+- **Forgetting `[number]` when a link is an array.** `Company["staff"]["role"]` is `TS2339`, because `staff` is an array and an array has no `role` key. Cross it with `[number]` first, as in `Company["staff"][number]["role"]`.
 - **Copying a nested type by hand.** Writing `type Role = string` duplicates a fact. Derive it with the chain so it tracks changes to the source type.
-- **Indexing a key a level does not have.** Each bracket must name a real key of the type at that point in the chain, or it is `TS2339`/`TS2538`. Check the shape at each step.
+- **Indexing a key a level does not have.** Each bracket must name a real key of the type at that point in the chain. A missing key is `TS2339`, and a type that cannot be a key at all, such as `boolean`, is `TS2538`.
 - **Reading the chain right to left.** Indexed access chains apply left to right, like property access on a value. `T["a"]["b"]` means `(T["a"])["b"]`.
 ```
 
@@ -119,7 +119,7 @@ You could write `type Role = string` by hand and save yourself the chain. The re
 id: nest-read-deep
 title: Read a type two levels down
 goal: |
-  Work in `~/lab/keyof-and-indexed-access`. Write `deep.ts` with a type `Order = { id: number; customer: { name: string; vip: boolean } }`, a `declare const o: Order`, and a `const vip = o["customer"]["vip"]`.
+  Work in `~/lab/keyof-and-indexed-access`. Write `deep.ts` with a type `Order = { id: number; customer: { name: string; vip: boolean } }`, a `declare const o: Order` and a `const vip = o["customer"]["vip"]`.
 
   Emit a declaration file and confirm the compiler reached the `vip` field two levels down and resolved it to `boolean`:
 
@@ -151,7 +151,7 @@ solution: |
 id: nest-cross-array
 title: Reach into an array of objects
 goal: |
-  Still in `~/lab/keyof-and-indexed-access`, write `cross.ts` with a type `Team = { members: { name: string; active: boolean }[] }` and a line `const who: Team["members"][number]["name"] = 42` that deliberately assigns a number to the derived `name` type.
+  Still in `~/lab/keyof-and-indexed-access`, write `cross.ts` with a type `Team = { members: { name: string; active: boolean }[] }` and a line `const who: Team["members"][number]["name"] = 42` that deliberately gives a variable of the derived `name` type a number.
 
   Run `tsc --noEmit cross.ts` and confirm the chain crossed the array and reached `string`:
 
