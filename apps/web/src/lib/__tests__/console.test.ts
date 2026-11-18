@@ -110,6 +110,80 @@ describe("a command continued over several lines", () => {
   })
 })
 
+describe("a heredoc", () => {
+  const hello = '$ cat > hello.ts <<\'EOF\'\nconst user: string = "Ada"\nconsole.log(user)\nEOF\n$ cat hello.ts\nconst user: string = "Ada"'
+
+  test("its body and its delimiter are part of the command, not output", () => {
+    expect(parseConsole(hello)).toEqual([
+      { kind: "command", prompt: "$", text: "cat > hello.ts <<'EOF'\nconst user: string = \"Ada\"\nconsole.log(user)\nEOF" },
+      { kind: "command", prompt: "$", text: "cat hello.ts" },
+      { kind: "output", text: 'const user: string = "Ada"' },
+    ])
+  })
+
+  test("the copy button hands over the whole heredoc, so pasting it writes the file", () => {
+    expect(consoleCommands(hello)).toBe("cat > hello.ts <<'EOF'\nconst user: string = \"Ada\"\nconsole.log(user)\nEOF\ncat hello.ts")
+  })
+
+  test("a body line that looks like a prompt is still body", () => {
+    expect(parseConsole("$ cat > s.txt <<EOF\n$ ls\nEOF\nout")).toEqual([
+      { kind: "command", prompt: "$", text: "cat > s.txt <<EOF\n$ ls\nEOF" },
+      { kind: "output", text: "out" },
+    ])
+  })
+
+  test("<<- ends at a delimiter indented with tabs", () => {
+    expect(parseConsole("$ cat <<-EOF\n\tx\n\tEOF\nx")).toEqual([
+      { kind: "command", prompt: "$", text: "cat <<-EOF\n\tx\n\tEOF" },
+      { kind: "output", text: "x" },
+    ])
+  })
+
+  test("two heredocs on one line take both bodies, in order", () => {
+    expect(parseConsole("$ paste <<A <<B\na\nA\nb\nB\na\tb")).toEqual([
+      { kind: "command", prompt: "$", text: "paste <<A <<B\na\nA\nb\nB" },
+      { kind: "output", text: "a\tb" },
+    ])
+  })
+
+  test("a heredoc opened on a continued line takes its body too", () => {
+    expect(parseConsole("$ sudo tee /etc/app.conf \\\n    >/dev/null <<'EOF'\nport = 80\nEOF")).toEqual([
+      { kind: "command", prompt: "$", text: "sudo tee /etc/app.conf \\\n    >/dev/null <<'EOF'\nport = 80\nEOF" },
+    ])
+  })
+
+  test("a heredoc whose delimiter never comes leaves the lines after it as output", () => {
+    // a trimmed capture should not turn the rest of the session into one command
+    expect(parseConsole("$ cat <<EOF\nline\n$ ls")).toEqual([
+      { kind: "command", prompt: "$", text: "cat <<EOF" },
+      { kind: "output", text: "line" },
+      { kind: "command", prompt: "$", text: "ls" },
+    ])
+  })
+
+  test("a session that shows the shell's > prompt on each body line is copied without it", () => {
+    // what a terminal prints while it reads a heredoc; pasted with the "> " the shell would never see EOF
+    const typed = "$ sudo tee /tmp/mini.conf >/dev/null <<'EOF'\n> events {}\n>\n> http {}\n> EOF\n$ ls"
+    expect(parseConsole(typed)).toEqual([
+      { kind: "command", prompt: "$", text: "sudo tee /tmp/mini.conf >/dev/null <<'EOF'\nevents {}\n\nhttp {}\nEOF" },
+      { kind: "command", prompt: "$", text: "ls" },
+    ])
+  })
+
+  test("a body whose first line only looks like the > prompt is read as written", () => {
+    expect(parseConsole("$ cat > q.md <<'EOF'\n> a quote\nplain\nEOF")).toEqual([
+      { kind: "command", prompt: "$", text: "cat > q.md <<'EOF'\n> a quote\nplain\nEOF" },
+    ])
+  })
+
+  test("a here-string has no body", () => {
+    expect(parseConsole("$ grep a <<< abc\nabc")).toEqual([
+      { kind: "command", prompt: "$", text: "grep a <<< abc" },
+      { kind: "output", text: "abc" },
+    ])
+  })
+})
+
 describe("consoleRuns", () => {
   test("output under a command is one block", () => {
     expect(consoleRuns("$ ls\nfoo\nbar")).toEqual([
@@ -159,7 +233,17 @@ describe("runnableCommand", () => {
     expect(runnableCommand("docker run -d \\\n    -e A=1 nginx")).toBe(true)
   })
 
-  test("a heredoc does not, as its body is in the lines after it", () => {
+  test("a heredoc with its body and delimiter runs, as the shell reads the lines the way the session shows them", () => {
+    expect(runnableCommand("cat > hello.ts <<'EOF'\nconst user: string = \"Ada\"\nEOF")).toBe(true)
+    expect(runnableCommand("cat <<-EOF\n\tx\n\tEOF")).toBe(true)
+  })
+
+  test("a heredoc's body is not shell, so a quote or a tag in it does not stop it running", () => {
+    expect(runnableCommand("cat > note.txt <<'EOF'\nit's here\nEOF")).toBe(true)
+    expect(runnableCommand("cat > index.html <<'EOF'\n<html></html>\nEOF")).toBe(true)
+  })
+
+  test("a heredoc without its body does not, as the shell would wait for the rest", () => {
     expect(runnableCommand("cat > run.sh <<'EOF'")).toBe(false)
     expect(runnableCommand('tee f <<"X"')).toBe(false)
     expect(runnableCommand("cat <<-EOF")).toBe(false)
