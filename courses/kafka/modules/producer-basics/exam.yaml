@@ -1,0 +1,324 @@
+id: producer-basics-exam
+title: "[[producer-basics]] exam: Producer basics"
+intro: |
+  The practical part asks you to build one large compressed batch with the perf test, load keyed records with compression from the console, and get a large record past both size limits.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-send-returns
+    question: 'What has happened when the Java producer''s send() returns?'
+    options:
+      - 'The leader has written the record'
+      - text: 'The record is serialized, has a partition and is in a batch in the record accumulator'
+        correct: true
+      - 'The record is on the wire'
+      - 'Every in-sync replica has the record'
+    explain: 'The sender thread sends it later; the callback or Future reports the outcome.'
+
+  - id: e-sender-thread
+    question: 'What does the producer''s sender thread do?'
+    options:
+      - 'It runs the serializers'
+      - text: 'It drains ready batches, groups them by leader broker into produce requests, and handles the replies'
+        correct: true
+      - 'It chooses partitions'
+      - 'It compresses records one by one'
+    explain: 'It is named kafka-producer-network-thread | <client.id>.'
+
+  - id: e-request-shape
+    question: 'One broker leads partitions 0 and 1 of a topic, and both have a ready batch. What does the producer send?'
+    options:
+      - 'Two requests'
+      - text: 'One produce request with one batch per partition'
+        correct: true
+      - 'One batch holding both partitions'' records'
+      - 'Nothing until both batches are full'
+    explain: 'Batches are per partition, requests per broker.'
+
+  - id: e-linger-default
+    question: 'What is linger.ms by default in Kafka 4.4, and since when?'
+    options:
+      - '0, as always'
+      - text: '5 ms, since Kafka 4.0'
+        correct: true
+      - '100 ms, since 3.0'
+      - '1000 ms, since 2.4'
+    explain: 'The docs say larger batches typically give similar or lower latency despite the linger.'
+
+  - id: e-batch-ready
+    question: 'With the defaults, when does a batch that holds 3 KB leave, if no more records arrive?'
+    options:
+      - 'When it reaches 16384 bytes'
+      - text: 'After 5 ms'
+        correct: true
+      - 'At once'
+      - 'At the next flush() only'
+    explain: 'batch.size and linger.ms are both upper bounds; the first reached wins.'
+
+  - id: e-batch-zero
+    question: 'What does batch.size=0 do?'
+    options:
+      - 'It makes batches unlimited'
+      - text: 'It disables batching: every record is its own batch'
+        correct: true
+      - 'It is invalid'
+      - 'It makes linger.ms 0'
+    explain: 'The docs: a batch size of zero will disable batching entirely.'
+
+  - id: e-big-record
+    question: 'batch.size is 16384 and a 100 KB record is sent with the default max.request.size. What happens?'
+    options:
+      - 'RecordTooLargeException'
+      - text: 'It goes in a batch of its own'
+        correct: true
+      - 'It is split over several batches'
+      - 'It waits until batch.size grows'
+    explain: 'max.request.size, 1048576, is the hard limit.'
+
+  - id: e-buffer-full
+    question: 'buffer.memory is used up because the brokers are slow. What does send() do?'
+    options:
+      - 'Drops the record'
+      - text: 'Waits up to max.block.ms for memory, then fails with BufferExhaustedException'
+        correct: true
+      - 'Spills to disk'
+      - 'Raises buffer.memory'
+    explain: 'max.block.ms defaults to 60000 ms.'
+
+  - id: e-delivery-timeout
+    question: 'delivery.timeout.ms must be at least the sum of which two settings?'
+    options:
+      - 'batch.size and buffer.memory'
+      - text: 'request.timeout.ms and linger.ms'
+        correct: true
+      - 'max.block.ms and retries'
+      - 'linger.ms and max.block.ms'
+    explain: 'With the defaults: 120000 against 30000 + 5.'
+
+  - id: e-compress-unit
+    question: 'What does the producer compress?'
+    options:
+      - 'Each record'
+      - text: 'Each batch as a whole'
+        correct: true
+      - 'Each segment'
+      - 'Each TCP packet'
+    explain: 'Records of one batch share most of their redundancy.'
+
+  - id: e-compress-path
+    question: 'A producer sends zstd batches to a topic with compression.type=producer. What happens next?'
+    options:
+      - 'The broker stores them uncompressed'
+      - text: 'They stay zstd on disk and on the way to consumers, which decompress them'
+        correct: true
+      - 'The broker recompresses them as gzip'
+      - 'Consumers receive decompressed records'
+    explain: 'End-to-end batch compression.'
+
+  - id: e-topic-codec
+    question: 'A topic has compression.type=lz4 and producers send uncompressed batches. What is stored?'
+    options:
+      - 'Uncompressed batches'
+      - text: 'lz4 batches, recompressed by the broker'
+        correct: true
+      - 'The produce request is refused'
+      - 'gzip batches'
+    explain: 'A codec on the topic is the final codec; it costs broker CPU.'
+
+  - id: e-console-codec
+    question: 'kafka-console-producer.sh is given --command-property compression.type=zstd and no other compression option. What codec do its batches use?'
+    options:
+      - 'zstd'
+      - text: 'none, because the tool sets compression.type from --compression-codec, which defaults to none'
+        correct: true
+      - 'gzip'
+      - 'lz4'
+    explain: '--compression-codec zstd is the way; with no value it means gzip.'
+
+  - id: e-key-hash
+    question: 'How does the Java producer pick the partition of a keyed record, with no explicit partition and no custom partitioner?'
+    options:
+      - 'CRC32 of the key modulo the partitions'
+      - text: 'murmur2 of the serialized key bytes, made positive, modulo the partitions'
+        correct: true
+      - 'Round robin'
+      - 'The broker picks'
+    explain: 'librdkafka''s default is CRC32; murmur2_random matches Java.'
+
+  - id: e-null-key
+    question: 'How does the built-in partitioner spread records with no key?'
+    options:
+      - 'Round robin, one record per partition'
+      - 'All to partition 0'
+      - text: 'It sticks to one partition until about batch.size bytes have gone to it, then switches, favouring faster brokers'
+        correct: true
+      - 'By a hash of the value'
+    explain: 'partitioner.adaptive.partitioning.enable is true by default.'
+
+  - id: e-partition-order
+    question: 'In what order does the Java producer decide a record''s partition?'
+    options:
+      - text: 'Explicit partition, then partitioner.class, then the key hash, then the built-in sticky choice'
+        correct: true
+      - 'Key hash, then explicit partition, then partitioner.class'
+      - 'partitioner.class, then explicit partition, then key hash'
+      - 'The broker decides from the key'
+    explain: 'partitioner.ignore.keys=true skips the key hash.'
+
+  - id: e-serializer
+    question: 'What does IntegerSerializer write for the number 42?'
+    options:
+      - 'The characters 4 and 2'
+      - text: 'Four bytes, big-endian: 00 00 00 2A'
+        correct: true
+      - 'Eight bytes'
+      - 'A varint'
+    explain: 'A matching IntegerDeserializer reads it back; LongDeserializer fails because it wants 8 bytes.'
+
+  - id: e-size-limits
+    question: 'A producer with max.request.size=3000000 sends a 2 MB uncompressed record to a topic with the defaults. Who refuses it?'
+    options:
+      - 'The producer'
+      - text: 'The broker, with MESSAGE_TOO_LARGE, because max.message.bytes defaults to 1048588'
+        correct: true
+      - 'Nobody'
+      - 'The consumer'
+    explain: 'Raise the topic''s max.message.bytes as well.'
+
+  - id: e-timestamp
+    question: 'Under message.timestamp.type=CreateTime, when does the broker reject a record for its timestamp?'
+    options:
+      - 'Never'
+      - text: 'When it is more than message.timestamp.after.max.ms (one hour by default) in the future'
+        correct: true
+      - 'When it is older than one day'
+      - 'When it differs from LogAppendTime'
+    explain: 'message.timestamp.before.max.ms, for the past, has no limit by default.'
+
+  - id: e-errors
+    question: 'Which error does the Java producer''s send() throw itself, instead of passing it to the callback?'
+    options:
+      - 'RecordTooLargeException from the size check'
+      - 'TimeoutException after max.block.ms'
+      - text: 'SerializationException from a failing serializer'
+        correct: true
+      - 'MESSAGE_TOO_LARGE from the broker'
+    explain: 'Most errors arrive in the callback and the Future.'
+
+  - id: e-others
+    question: 'Which of these leaves batching to the caller, at up to 500 records and 10 MiB per call?'
+    options:
+      - 'Pulsar'
+      - 'The RabbitMQ stream client'
+      - text: 'Kinesis Data Streams PutRecords'
+        correct: true
+      - 'Redpanda'
+    explain: 'SQS SendMessageBatch takes up to 10 messages; Pulsar and Kafka clients batch on their own.'
+
+  - id: e-cmd-sync
+    kind: command
+    question: 'Write the lines of the file `in.txt` to the topic `t` on localhost:9092 with the console producer, one record at a time, waiting for each.'
+    accept:
+      - kafka-console-producer.sh --bootstrap-server localhost:9092 --topic t --sync < in.txt
+      - kafka-console-producer.sh --bootstrap-server localhost:9092 --sync --topic t < in.txt
+    pattern: '^kafka-console-producer\.sh (--bootstrap-server localhost:9092 --topic t --sync|--bootstrap-server localhost:9092 --sync --topic t) < in\.txt$'
+    explain: '--sync waits on each send before the next.'
+
+  - id: e-cmd-topic-codec
+    kind: command
+    question: 'Set the topic `t` on localhost:9092 to store zstd, whatever its producers send.'
+    accept:
+      - kafka-configs.sh --bootstrap-server localhost:9092 --entity-type topics --entity-name t --alter --add-config compression.type=zstd
+    pattern: '^kafka-configs\.sh --bootstrap-server localhost:9092 --entity-type topics --entity-name t --alter --add-config compression\.type=zstd$'
+    explain: 'The broker then recompresses batches that are not zstd.'
+
+practical:
+  intro: |
+    Each task starts from a fresh topic. `kafka-dump-log.sh --files /var/lib/kafka/data/<topic>-<partition>/00000000000000000000.log` shows the batches a task wrote.
+  tasks:
+    - id: p-one-gzip-batch
+      title: One big gzip batch
+      goal: |
+        With `kafka-producer-perf-test.sh`, send 500 records of 100 bytes to the topic `exam-batch` (one partition) so that the log holds them in a single batch compressed with gzip.
+      hints:
+        - "500 records of about 110 bytes do not fit the default `batch.size`."
+        - "`--command-property batch.size=131072 linger.ms=1000 compression.type=gzip`"
+      setup: |
+        kafka-topics.sh --bootstrap-server localhost:9092 --delete --if-exists --topic exam-batch >/dev/null 2>&1
+        n=0; while kafka-topics.sh --bootstrap-server localhost:9092 --list 2>/dev/null | grep -qx exam-batch; do n=$((n+1)); [ "$n" -ge 30 ] && break; sleep 1; done
+        kafka-topics.sh --bootstrap-server localhost:9092 --create --if-not-exists --topic exam-batch --partitions 1 >/dev/null 2>&1
+      checks:
+        - name: one batch of 500 records, gzip
+          run: |
+            d=$(kafka-dump-log.sh --files /var/lib/kafka/data/exam-batch-0/00000000000000000000.log 2>/dev/null | grep '^baseOffset')
+            echo "$d" | grep -c .
+            echo "$d" | grep -c ' count: 500 .*compresscodec: gzip '
+          expect: |
+            1
+            1
+          within: 20
+      solution: |
+        kafka-producer-perf-test.sh --bootstrap-server localhost:9092 --topic exam-batch --num-records 500 --record-size 100 --throughput -1 --command-property batch.size=131072 linger.ms=1000 compression.type=gzip
+
+    - id: p-keyed-zstd
+      title: Keyed and compressed
+      goal: |
+        Load `~/lab/exam-producer/accounts.txt`, lines of `id:name`, into the topic `exam-accounts` (three partitions) with the console producer: keyed by the id, compressed with zstd.
+      hints:
+        - "`--reader-property parse.key=true --reader-property key.separator=:`"
+        - "The console producer compresses only with `--compression-codec`."
+      setup: |
+        mkdir -p /home/learner/lab/exam-producer
+        printf 'a1:ada\na2:grace\na3:linus\na1:ada-l\na2:grace-h\n' > /home/learner/lab/exam-producer/accounts.txt
+        kafka-topics.sh --bootstrap-server localhost:9092 --delete --if-exists --topic exam-accounts >/dev/null 2>&1
+        n=0; while kafka-topics.sh --bootstrap-server localhost:9092 --list 2>/dev/null | grep -qx exam-accounts; do n=$((n+1)); [ "$n" -ge 30 ] && break; sleep 1; done
+        kafka-topics.sh --bootstrap-server localhost:9092 --create --if-not-exists --topic exam-accounts --partitions 3 >/dev/null 2>&1
+      folder: /home/learner/lab/exam-producer
+      checks:
+        - name: five records, keyed a1 twice, a2 twice, a3 once
+          run: kcat -b localhost:9092 -C -t exam-accounts -o beginning -e -q -f '%k\n' | sort | uniq -c | awk '{print $2, $1}'
+          expect: |
+            a1 2
+            a2 2
+            a3 1
+          within: 20
+        - name: each id is in one partition
+          run: kcat -b localhost:9092 -C -t exam-accounts -o beginning -e -q -f '%k %p\n' | sort -u | awk '{print $1}' | uniq -d | wc -l | tr -d ' '
+          expect: "0"
+        - name: every batch is zstd
+          run: |
+            for p in 0 1 2; do kafka-dump-log.sh --files /var/lib/kafka/data/exam-accounts-$p/00000000000000000000.log 2>/dev/null; done | grep '^baseOffset' > /tmp/exam-accounts-batches.txt
+            grep -c 'compresscodec: zstd' /tmp/exam-accounts-batches.txt
+            grep -vc 'compresscodec: zstd' /tmp/exam-accounts-batches.txt
+          match: '[1-9][0-9]*\n0'
+      solution: |
+        kafka-console-producer.sh --bootstrap-server localhost:9092 --topic exam-accounts --reader-property parse.key=true --reader-property key.separator=: --compression-codec zstd < ~/lab/exam-producer/accounts.txt
+
+    - id: p-large
+      title: A 1.2 MB record
+      goal: |
+        Send one record of 1200000 bytes to the topic `exam-large` with `kafka-producer-perf-test.sh`. Raise both limits it meets to 1500000.
+      hints:
+        - "The topic's limit is `max.message.bytes`, set with `kafka-configs.sh --alter --add-config`."
+        - "The producer's is `max.request.size`."
+      setup: |
+        kafka-topics.sh --bootstrap-server localhost:9092 --delete --if-exists --topic exam-large >/dev/null 2>&1
+        n=0; while kafka-topics.sh --bootstrap-server localhost:9092 --list 2>/dev/null | grep -qx exam-large; do n=$((n+1)); [ "$n" -ge 30 ] && break; sleep 1; done
+        kafka-topics.sh --bootstrap-server localhost:9092 --create --if-not-exists --topic exam-large --partitions 1 >/dev/null 2>&1
+      checks:
+        - name: the topic's max.message.bytes is 1500000
+          run: kafka-configs.sh --bootstrap-server localhost:9092 --entity-type topics --entity-name exam-large --describe 2>/dev/null | grep -c '^ *max.message.bytes=1500000 '
+          expect: "1"
+        - name: exam-large holds one record of 1200000 bytes
+          run: |
+            kafka-get-offsets.sh --bootstrap-server localhost:9092 --topic exam-large
+            kcat -b localhost:9092 -C -t exam-large -o beginning -e -q -X fetch.message.max.bytes=4000000 -f '%S\n'
+          expect: |
+            exam-large:0:1
+            1200000
+          within: 20
+      solution: |
+        kafka-configs.sh --bootstrap-server localhost:9092 --entity-type topics --entity-name exam-large --alter --add-config max.message.bytes=1500000
+        kafka-producer-perf-test.sh --bootstrap-server localhost:9092 --topic exam-large --num-records 1 --record-size 1200000 --throughput -1 --command-property max.request.size=1500000

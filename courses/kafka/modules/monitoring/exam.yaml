@@ -1,0 +1,304 @@
+id: monitoring-exam
+title: "[[monitoring]] exam: Monitoring"
+intro: |
+  The theory part asks about JMX and MBeans, the broker metrics worth watching, consumer lag, client metrics and KIP-714, the exporter and alerts, and how other platforms publish their metrics. The practical part asks you to open JMX on the node and read it, find the worst lag of a group and its age, and subscribe to client metrics.
+passPercent: 80
+minutes: 25
+draw: 15
+
+questions:
+  - id: e-jmx-pull
+    question: 'How does a monitoring tool get a broker''s metrics over JMX?'
+    options:
+      - 'The broker pushes them every scrape interval'
+      - text: 'The tool connects to the JVM and reads the attributes of the MBeans it names'
+        correct: true
+      - 'The tool reads them from the __metrics topic'
+      - 'The tool parses server.log'
+    explain: 'JMX is pull-based: nothing leaves the broker until something asks.'
+
+  - id: e-jmx-port
+    question: 'Why should JMX_PORT be set for the broker''s start command only, and not exported in a shell?'
+    options:
+      - 'Exported variables do not reach Java'
+      - text: 'Every Kafka script reads it, so every later tool would try to open the same port and fail'
+        correct: true
+      - 'It turns JMX authentication off'
+      - 'The broker ignores exported variables'
+    explain: 'kafka-run-class.sh adds the JMX port options to any JVM it starts when JMX_PORT is set.'
+
+  - id: e-rmi-port
+    question: 'Why does kafka-run-class.sh set com.sun.management.jmxremote.rmi.port to JMX_PORT?'
+    options:
+      - 'To turn on TLS'
+      - text: 'Remote JMX uses a registry port and an RMI server port, and the second would otherwise be random, which breaks behind firewalls and in containers'
+        correct: true
+      - 'To make the broker listen on IPv6'
+      - 'Because the registry port is fixed at 1099'
+    explain: 'Pinning both to one known port makes JMX reachable through a single published port.'
+
+  - id: e-mbean-parts
+    question: 'In kafka.network:type=RequestMetrics,name=TotalTimeMs,request=Produce, what is request=Produce?'
+    options:
+      - 'The domain'
+      - 'The attribute'
+      - text: 'A tag that splits the metric by request type'
+        correct: true
+      - 'The metric type'
+    explain: 'Domain, then type and name, then tags; attributes such as 99thPercentile are read from the MBean.'
+
+  - id: e-meter
+    question: 'Which attribute of a broker meter such as BytesInPerSec should a monitoring system turn into a rate itself?'
+    options:
+      - 'MeanRate'
+      - 'OneMinuteRate'
+      - text: 'Count'
+        correct: true
+      - 'RateUnit'
+    explain: 'Count is cumulative; the difference over a window gives an exact rate, which is what Prometheus rate() computes.'
+
+  - id: e-typo
+    question: 'kafka-jmx.sh, given one MBean by name and --attributes Coutn, prints nothing and exits 0. Why?'
+    options:
+      - 'The MBean does not exist'
+      - text: 'A row prints only when every attribute named was found, so a misspelled one suppresses all output'
+        correct: true
+      - 'JMX is closed'
+      - '--one-time was missing'
+    explain: 'Check spellings first when kafka-jmx.sh prints nothing.'
+
+  - id: e-health
+    question: 'Which value is NOT normal on a healthy cluster?'
+    options:
+      - 'UnderReplicatedPartitions 0'
+      - 'Sum of ActiveControllerCount over controllers 1'
+      - text: 'UnderMinIsrPartitionCount 3'
+        correct: true
+      - 'OfflineLogDirectoryCount 0'
+    explain: 'Under-min-ISR partitions refuse acks=all writes right now.'
+
+  - id: e-offline-source
+    question: 'A KRaft cluster has three controllers. How should an alert combine their OfflinePartitionsCount?'
+    options:
+      - 'Sum it over the three controllers'
+      - text: 'Take the maximum over the controllers, since each counts the same partitions from its own copy of the metadata'
+        correct: true
+      - 'Read it from the leader of __consumer_offsets'
+      - 'Read it from the broker-only nodes, which are the only ones that report it'
+    explain: 'Every KRaft controller, active or standby, publishes the same count, so a sum counts each offline partition three times.'
+
+  - id: e-idle
+    question: 'RequestHandlerAvgIdlePercent''s OneMinuteRate has been 0.12 for an hour. What does it mean?'
+    options:
+      - 'The broker is 12% busy'
+      - text: 'The request handler threads are idle only 12% of the time: the broker is saturated and requests wait in the queue'
+        correct: true
+      - '12% of requests fail'
+      - 'Nothing; the value is in percent and 0.12 is tiny'
+    explain: 'It is an idle fraction; the monitoring page wants it above 0.3.'
+
+  - id: e-time-parts
+    question: 'Produce TotalTimeMs rose, and RequestQueueTimeMs is most of it. What is the bottleneck?'
+    options:
+      - 'The followers'
+      - 'The disk'
+      - text: 'The request handler threads: requests wait for a free one'
+        correct: true
+      - 'The network to the client'
+    explain: 'Queue time is waiting for a handler; local time is the disk; remote time is the followers.'
+
+  - id: e-raft-state
+    question: 'Which raft-metrics attribute tells you which node is the active controller?'
+    options:
+      - 'current-state'
+      - text: 'current-leader'
+        correct: true
+      - 'high-watermark'
+      - 'commit-latency-avg'
+    explain: 'current-leader is the quorum leader''s node id; current-state is this node''s own role.'
+
+  - id: e-no-lag-mbean
+    question: 'Where does a Prometheus setup usually get consumer group lag from?'
+    options:
+      - 'A broker MBean named ConsumerLag'
+      - text: 'An exporter such as kafka_exporter or KMinion that reads the committed and end offsets from the cluster'
+        correct: true
+      - 'The JMX exporter on the broker'
+      - 'The controller''s raft-metrics'
+    explain: 'The broker publishes no group lag metric.'
+
+  - id: e-lag-position
+    question: 'What is records-lag-max measured from?'
+    options:
+      - 'The group''s committed offset'
+      - text: 'The consumer''s current position, against the high watermark its fetches returned'
+        correct: true
+      - 'The log start offset'
+      - 'The producer''s last send'
+    explain: 'The monitoring page: "This is based on current offset and not committed offset".'
+
+  - id: e-lag-time
+    question: 'How do you find how old the oldest unread record of a group is on a partition?'
+    options:
+      - 'Divide the lag by the partition count'
+      - text: 'Read the record at the group''s committed offset and subtract its timestamp from now'
+        correct: true
+      - 'Read records-lead-min'
+      - 'Read the segment file''s modification time'
+    explain: 'The record at the committed offset is the next one the group would read.'
+
+  - id: e-burrow
+    question: 'In Burrow, a partition whose committed offset does not move over the window while lag stays or grows is:'
+    options:
+      - 'OK'
+      - 'WARNING'
+      - text: 'ERROR, STALLED'
+        correct: true
+      - 'ERROR, STOPPED'
+    explain: 'STOPPED is no commits at all; WARNING is moving but falling behind.'
+
+  - id: e-kip714
+    question: 'What must be true before a Java producer or consumer pushes its metrics under KIP-714?'
+    options:
+      - 'The application calls a push method'
+      - text: 'The broker has a telemetry exporter plugin on metric.reporters and a subscription matches the client'
+        correct: true
+      - 'The client sets enable.metrics.push=true, which is off by default'
+      - 'JMX_PORT is set on the client'
+    explain: 'It is opt-in on the broker and opt-out on the client.'
+
+  - id: e-telemetry-name
+    question: 'What is the telemetry name of record-retry-rate in producer-metrics?'
+    options:
+      - text: 'org.apache.kafka.producer.record.retry.rate'
+        correct: true
+      - 'org.apache.kafka.producer-metrics.record-retry-rate'
+      - 'kafka.producer.record.retry.rate'
+      - 'producer.metrics.record.retry.rate'
+    explain: 'Prefix org.apache.kafka., the group without -metrics, dashes to dots.'
+
+  - id: e-exporter-path
+    question: 'Which statement about the Prometheus JMX exporter''s HTTP path is right?'
+    options:
+      - 'It serves metrics on / in every version'
+      - text: 'Since 1.0.1 it serves them on /metrics, and since 1.6 httpServer.metrics.path can change that'
+        correct: true
+      - 'It serves them on /jmx'
+      - 'The path is set by JMX_PORT'
+    explain: 'Old scrape URLs on / stopped working in 1.0.1.'
+
+  - id: e-client-metrics-cmd
+    kind: command
+    question: 'Delete the client metrics subscription named `producers` on localhost:9092.'
+    accept:
+      - kafka-client-metrics.sh --bootstrap-server localhost:9092 --delete --name producers
+      - kafka-client-metrics.sh --delete --name producers --bootstrap-server localhost:9092
+    pattern: '^kafka-client-metrics\.sh (?=.*--bootstrap-server localhost:9092)(?=.*--delete)(?=.*--name producers(?: |$))(?:--bootstrap-server localhost:9092|--delete|--name producers| )+$'
+    placeholder: kafka-client-metrics.sh …
+
+  - id: e-jmx-pattern-cmd
+    kind: command
+    question: 'Read the Count of every BytesRejectedPerSec meter once, all topics and the total, as properties, over JMX at service:jmx:rmi:///jndi/rmi://localhost:9999/jmxrmi.'
+    accept:
+      - "kafka-jmx.sh --jmx-url service:jmx:rmi:///jndi/rmi://localhost:9999/jmxrmi --object-name 'kafka.server:type=BrokerTopicMetrics,name=BytesRejectedPerSec,*' --attributes Count --one-time true --report-format properties"
+    pattern: '^kafka-jmx\.sh (?=.*--jmx-url service:jmx:rmi:///jndi/rmi://localhost:9999/jmxrmi)(?=.*--object-name ''kafka\.server:type=BrokerTopicMetrics,name=BytesRejectedPerSec,\*'')(?=.*--attributes Count)(?=.*--one-time)(?=.*--report-format properties)(?:--jmx-url service:jmx:rmi:///jndi/rmi://localhost:9999/jmxrmi|--object-name ''kafka\.server:type=BrokerTopicMetrics,name=BytesRejectedPerSec,\*''|--attributes Count|--one-time true|--one-time|--report-format properties| )+$'
+    placeholder: kafka-jmx.sh …
+
+  - id: e-compare
+    question: 'Which platform''s broker can compute consumer group lag itself and publish it on its metrics endpoint?'
+    options:
+      - 'Apache Kafka'
+      - text: 'Redpanda, with enable_consumer_group_metrics including consumer_lag'
+        correct: true
+      - 'NATS, in /varz'
+      - 'RabbitMQ, in the management UI only'
+    explain: 'Redpanda publishes redpanda_kafka_consumer_group_lag_max and _sum on /public_metrics when enabled.'
+
+practical:
+  intro: |
+    Three tasks on the lab's single node. Starting the practical part builds a topic with a lagging group and removes any old subscription. The node starts without remote JMX.
+  setup: |
+    @include shared/monitoring.sh
+    mkdir -p /home/learner/lab/exam-monitoring
+    rm -f /home/learner/lab/exam-monitoring/brokers.txt /home/learner/lab/exam-monitoring/worst.txt /home/learner/lab/exam-monitoring/oldest.txt
+    drop_group p-ledger
+    fresh_topic exam-payments 3
+    seq 1 10 | sed 's/^/a/' | kcat -b localhost:9092 -P -t exam-payments -p 0
+    seq 1 10 | sed 's/^/b/' | kcat -b localhost:9092 -P -t exam-payments -p 1
+    seq 1 10 | sed 's/^/c/' | kcat -b localhost:9092 -P -t exam-payments -p 2
+    $kbin/kafka-consumer-groups.sh --bootstrap-server localhost:9092 --group p-ledger --reset-offsets --topic exam-payments:0 --to-offset 10 --execute >/dev/null 2>&1
+    $kbin/kafka-consumer-groups.sh --bootstrap-server localhost:9092 --group p-ledger --reset-offsets --topic exam-payments:1 --to-offset 3 --execute >/dev/null 2>&1
+    $kbin/kafka-consumer-groups.sh --bootstrap-server localhost:9092 --group p-ledger --reset-offsets --topic exam-payments:2 --to-offset 8 --execute >/dev/null 2>&1
+    $kbin/kafka-client-metrics.sh --bootstrap-server localhost:9092 --delete --name p-consumers >/dev/null 2>&1 || true
+  tasks:
+    - id: p-jmx
+      title: Open JMX and count the brokers
+      goal: |
+        Restart the node with remote JMX on port 9999, then write the active controller's count of active brokers, the `Value` of `kafka.controller:type=KafkaController,name=ActiveBrokerCount`, as a bare number to `~/lab/exam-monitoring/brokers.txt`.
+      folder: /home/learner/lab/exam-monitoring
+      hints:
+        - "`env LOG_DIR=/var/log/kafka KAFKA_HEAP_OPTS='-Xmx256m -Xms256m' JMX_PORT=9999 kafka-server-start.sh -daemon /etc/kafka/server.properties` after stopping the node, then wait until it answers."
+      checks:
+        - name: The node runs with remote JMX on 9999
+          run: ps -o args= -p "$(pgrep -f 'kafka[.]Kafka /etc/kafka/server.properties' | head -1)" | tr ' ' '\n' | grep -c 'jmxremote[.]port=9999'
+          expect: "1"
+        - name: JMX answers on 9999
+          run: kafka-jmx.sh --jmx-url service:jmx:rmi:///jndi/rmi://localhost:9999/jmxrmi --object-name kafka.controller:type=KafkaController,name=ActiveBrokerCount --attributes Value --one-time true 2>/dev/null | tail -1 | cut -d, -f2
+          expect: "1"
+          within: 30
+        - name: brokers.txt holds the count
+          run: cat /home/learner/lab/exam-monitoring/brokers.txt
+          expect: "1"
+      solution: |
+        pkill -f 'kafka\.Kafka /etc/kafka/server.properties'
+        i=0; while pgrep -f 'kafka[.]Kafka /etc/kafka/server.properties' >/dev/null && [ $i -lt 60 ]; do i=$((i+1)); sleep 1; done
+        env LOG_DIR=/var/log/kafka KAFKA_HEAP_OPTS='-Xmx256m -Xms256m' JMX_PORT=9999 kafka-server-start.sh -daemon /etc/kafka/server.properties
+        i=0; until kafka-topics.sh --bootstrap-server localhost:9092 --list >/dev/null 2>&1 || [ $i -ge 60 ]; do i=$((i+1)); sleep 1; done
+        kafka-jmx.sh --jmx-url service:jmx:rmi:///jndi/rmi://localhost:9999/jmxrmi --object-name kafka.controller:type=KafkaController,name=ActiveBrokerCount --attributes Value --one-time true 2>/dev/null | tail -1 | cut -d, -f2 > ~/lab/exam-monitoring/brokers.txt
+
+    - id: p-lag
+      title: The worst partition and its age
+      goal: |
+        The group `p-ledger` reads `exam-payments` and is behind. Find the partition where it lags most, and write that partition's number and its lag, separated by one space, to `~/lab/exam-monitoring/worst.txt` (for example `2 5`). Then write the timestamp, in milliseconds as stored in the record, of the oldest record the group has not read on that partition to `~/lab/exam-monitoring/oldest.txt`. Do not read as the group.
+      folder: /home/learner/lab/exam-monitoring
+      hints:
+        - "`kafka-consumer-groups.sh --describe --group p-ledger 2>/dev/null | awk '$1==\"p-ledger\" {print $3, $6}' | sort -k2 -n | tail -1`"
+        - "`kcat -b localhost:9092 -C -t exam-payments -p P -o OFFSET -c 1 -e -f '%T'`, with the partition's CURRENT-OFFSET."
+      checks:
+        - name: worst.txt names the partition and its lag
+          run: cat /home/learner/lab/exam-monitoring/worst.txt
+          expect: "1 7"
+        - name: oldest.txt holds the timestamp of the record at the committed offset
+          run: |
+            t=$(kcat -b localhost:9092 -C -t exam-payments -p 1 -o 3 -c 1 -e -f '%T' 2>/dev/null)
+            [ -n "$t" ] && [ "$t" = "$(tr -d '[:space:]' < /home/learner/lab/exam-monitoring/oldest.txt 2>/dev/null)" ] && echo same
+          expect: same
+        - name: p-ledger has not moved
+          run: kafka-consumer-groups.sh --bootstrap-server localhost:9092 --describe --group p-ledger 2>/dev/null | awk '$1=="p-ledger" {print $3, $4}' | sort
+          expect: |
+            0 10
+            1 3
+            2 8
+      solution: |
+        kafka-consumer-groups.sh --bootstrap-server localhost:9092 --describe --group p-ledger 2>/dev/null | awk '$1=="p-ledger" {print $3, $6}' | sort -k2 -n | tail -1 > ~/lab/exam-monitoring/worst.txt
+        off=$(kafka-consumer-groups.sh --bootstrap-server localhost:9092 --describe --group p-ledger 2>/dev/null | awk '$1=="p-ledger" && $3==1 {print $4}')
+        kcat -b localhost:9092 -C -t exam-payments -p 1 -o "$off" -c 1 -e -f '%T' 2>/dev/null > ~/lab/exam-monitoring/oldest.txt
+
+    - id: p-subscription
+      title: Collect the consumers' rebalance and fetch metrics
+      goal: |
+        Create a client metrics subscription named `p-consumers` that collects two prefixes, `org.apache.kafka.consumer.coordinator.` and `org.apache.kafka.consumer.fetch.manager.`, every 30 seconds, only from Java clients: those whose `client_software_name` is `apache-kafka-java`.
+      hints:
+        - "`--metrics` takes both prefixes separated by a comma; `--match 'client_software_name=apache-kafka-java'`."
+      checks:
+        - name: p-consumers collects both prefixes
+          run: kafka-client-metrics.sh --bootstrap-server localhost:9092 --describe --name p-consumers | sed 's/^ *//' | grep '^metrics='
+          match: 'metrics=(org\.apache\.kafka\.consumer\.coordinator\.,org\.apache\.kafka\.consumer\.fetch\.manager\.|org\.apache\.kafka\.consumer\.fetch\.manager\.,org\.apache\.kafka\.consumer\.coordinator\.)'
+        - name: every 30 seconds
+          run: kafka-client-metrics.sh --bootstrap-server localhost:9092 --describe --name p-consumers | sed 's/^ *//' | grep '^interval.ms='
+          expect: interval.ms=30000
+        - name: only Java clients
+          run: kafka-client-metrics.sh --bootstrap-server localhost:9092 --describe --name p-consumers | sed 's/^ *//' | grep '^match='
+          match: 'match=client_software_name=\^?apache-kafka-java\$?'
+      solution: |
+        kafka-client-metrics.sh --bootstrap-server localhost:9092 --alter --name p-consumers --metrics org.apache.kafka.consumer.coordinator.,org.apache.kafka.consumer.fetch.manager. --interval 30000 --match 'client_software_name=apache-kafka-java'

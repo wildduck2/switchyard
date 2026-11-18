@@ -1,0 +1,436 @@
+id: stream-processing-landscape-exam
+title: "[[stream-processing-landscape]] exam: The stream processing landscape"
+intro: |
+  The theory part asks how Kafka Streams, Flink, Spark Structured Streaming, ksqlDB and the managed services keep their progress, state and time, what their guarantees cover, and which fits a job. The practical part rebuilds three of the module's mechanisms with Kafka's tools: a reader with its own checkpoint, a transactional sink seen through read_committed, and the table a CREATE TABLE AS SELECT keeps.
+passPercent: 80
+minutes: 25
+draw: 15
+
+questions:
+  - id: e-library
+    question: 'Which of these runs as a library inside your own program, with no cluster or server of its own?'
+    options:
+      - text: 'Kafka Streams'
+        correct: true
+      - 'Apache Flink'
+      - 'Spark Structured Streaming'
+      - 'ksqlDB'
+    explain: 'Flink and Spark run submitted jobs on a cluster; ksqlDB servers run Kafka Streams applications for your SQL.'
+
+  - id: e-ksql-engine
+    question: 'What does a ksqlDB persistent query run on?'
+    options:
+      - 'A Flink job'
+      - 'The brokers'
+      - text: 'A Kafka Streams topology inside the ksqlDB server'
+        correct: true
+      - 'A Connect task'
+    explain: '"ksqlDB is built on Kafka Streams": each statement is planned into a Kafka Streams topology.'
+
+  - id: e-flink-progress
+    question: 'Where does a Flink job recovering from a failure get its Kafka read positions?'
+    options:
+      - 'From the consumer group it commits to'
+      - text: 'From its last completed checkpoint'
+        correct: true
+      - 'From the latest offsets'
+      - 'From __transaction_state'
+    explain: 'The Kafka source commits offsets on completed checkpoints only for monitoring; it does not rely on them for fault tolerance.'
+
+  - id: e-spark-progress
+    question: 'Why do Kafka''s group tools show no useful lag for a Spark Structured Streaming query?'
+    options:
+      - text: 'Its Kafka source commits no offsets and uses a generated group id per query'
+        correct: true
+      - 'Spark reads through a proxy'
+      - 'Spark deletes its group after each batch'
+      - 'Lag is only shown for KIP-848 groups'
+    explain: 'Progress is in the offset and commit logs of the query''s checkpointLocation.'
+
+  - id: e-spark-rerun
+    question: 'A Spark batch is in the offset log but not in the commit log when the query restarts. What happens?'
+    options:
+      - 'The batch is skipped'
+      - text: 'The batch is run again over the same offsets'
+        correct: true
+      - 'The query fails until the logs are repaired'
+      - 'The query starts from latest'
+    explain: 'Whether the rerun produces duplicates depends on the sink; the Kafka sink is at-least-once.'
+
+  - id: e-watermark-min
+    question: 'A Flink job reads 6 Kafka partitions; one stays silent. With a plain bounded-out-of-orderness watermark, what happens to event-time windows downstream?'
+    options:
+      - 'Only windows for keys on that partition wait'
+      - text: 'All of them wait, because the watermark is the minimum over the inputs'
+        correct: true
+      - 'Flink switches to processing time'
+      - 'The silent partition is dropped'
+    explain: 'withIdleness(...) marks the input idle. Kafka Streams keeps stream time per task, so there only that partition''s windows wait.'
+
+  - id: e-grace-watermark
+    question: 'Which Kafka Streams setting corresponds to the out-of-orderness bound of a Flink watermark or the delay of a Spark watermark?'
+    options:
+      - 'commit.interval.ms'
+      - text: 'The window''s grace period'
+        correct: true
+      - 'statestore.cache.max.bytes'
+      - 'max.poll.interval.ms'
+    explain: 'All three say how late a record may arrive and still count in its window.'
+
+  - id: e-flink-late
+    question: 'What does Flink do by default with a record that arrives after the watermark has passed its window''s end?'
+    options:
+      - text: 'Drops it'
+        correct: true
+      - 'Fires the window again'
+      - 'Holds it for the next window'
+      - 'Writes it to a dead-letter topic'
+    explain: 'Allowed lateness defaults to 0; sideOutputLateData(...) collects dropped records.'
+
+  - id: e-savepoint
+    question: 'Which statements about Flink savepoints are true? Choose all that apply.'
+    options:
+      - text: 'They are created, owned and deleted by the user'
+        correct: true
+      - text: 'They are meant for planned changes such as upgrades'
+        correct: true
+      - 'Flink deletes them when the job is cancelled'
+      - 'They are always incremental'
+    explain: 'Checkpoints are Flink''s own, for automatic recovery, and deleted on cancel unless retained.'
+
+  - id: e-backend
+    question: 'Which Flink state backend keeps state on the Java heap, and is the default?'
+    options:
+      - text: 'hashmap'
+        correct: true
+      - 'rocksdb'
+      - 'forst'
+      - 'filesystem'
+    explain: 'rocksdb keeps state on local disk with incremental checkpoints; forst on remote storage, still experimental.'
+
+  - id: e-sink-default
+    question: 'What delivery guarantee does Flink''s DataStream KafkaSink have when none is set?'
+    options:
+      - 'EXACTLY_ONCE'
+      - 'AT_LEAST_ONCE'
+      - text: 'NONE'
+        correct: true
+      - 'It cannot be built without one'
+    explain: 'NONE may lose records on a broker problem. The SQL connector defaults to at-least-once.'
+
+  - id: e-eos-readers
+    question: 'A Flink job writes with EXACTLY_ONCE. What must its downstream consumers set to see each record once after a job restart?'
+    options:
+      - 'enable.auto.commit=false'
+      - text: 'isolation.level=read_committed'
+        correct: true
+      - 'acks=all'
+      - 'auto.offset.reset=earliest'
+    explain: 'The default read_uncommitted also returns the records of aborted transactions.'
+
+  - id: e-txn-offsets
+    question: 'A transactional producer commits 2 records, aborts 1, then commits 1, all on one partition. What is the partition''s end offset?'
+    options:
+      - '3'
+      - '4'
+      - text: '7'
+        correct: true
+      - '6'
+    explain: 'Four data records plus three control records: two commit markers and one abort marker.'
+
+  - id: e-spark-default-start
+    question: 'Where does a new Spark streaming query with no checkpoint and no startingOffsets start reading?'
+    options:
+      - 'At the earliest offset'
+      - text: 'At the latest offset'
+        correct: true
+      - 'At the committed offsets of spark-kafka-source'
+      - 'It refuses to start'
+    explain: 'Streaming queries default to latest and batch queries to earliest; Flink''s KafkaSource defaults to earliest.'
+
+  - id: e-spark-sink
+    question: 'What does Spark''s documentation say about writing to Kafka?'
+    options:
+      - text: 'It is at-least-once, so some records may be duplicated'
+        correct: true
+      - 'It is exactly-once with Kafka transactions'
+      - 'It is at-most-once'
+      - 'It needs a schema registry'
+    explain: 'Key the output so duplicates are harmless, deduplicate downstream, or write to an idempotent table sink.'
+
+  - id: e-append
+    question: 'In Spark''s append output mode, when is a windowed aggregation with a watermark written?'
+    options:
+      - 'Every batch, with each change'
+      - text: 'Once per window, after the watermark passes it'
+        correct: true
+      - 'Every batch, the whole result table'
+      - 'When the query stops'
+    explain: 'It matches Kafka Streams'' suppress(untilWindowCloses(...)) and ksqlDB''s EMIT FINAL.'
+
+  - id: e-pull
+    question: 'Which ksqlDB query answers "what is alice''s total right now" and then ends?'
+    options:
+      - 'A persistent query'
+      - 'A push query with EMIT CHANGES'
+      - text: 'A pull query with WHERE customer = ''alice'' on a CREATE TABLE AS SELECT table'
+        correct: true
+      - 'A CREATE STREAM statement'
+    explain: 'Pull queries look up a materialized table''s store, by key by default.'
+
+  - id: e-ccl
+    question: 'What does the Confluent Community License, which ksqlDB uses, forbid?'
+    options:
+      - 'Modifying the code'
+      - 'Running it in production'
+      - text: 'Offering it as a SaaS or PaaS that competes with Confluent''s'
+        correct: true
+      - 'Using it with Apache Kafka'
+    explain: 'Confluent calls it source-available and not OSI-approved.'
+
+  - id: e-eos-v2
+    question: 'Which of these does processing.guarantee=exactly_once_v2 change in a Kafka Streams application? Choose all that apply.'
+    options:
+      - text: 'Stream threads write through transactional producers'
+        correct: true
+      - text: 'Its consumers read with read_committed'
+        correct: true
+      - text: 'commit.interval.ms defaults to 100'
+        correct: true
+      - 'Calls the application makes to other services become exactly-once'
+    explain: 'Exactly-once covers offsets, state stores and output topics, not side effects.'
+
+  - id: e-choose-spark
+    question: 'A data team on Databricks wants clickstream counts in a Delta table every minute. Which engine fits best?'
+    options:
+      - 'Kafka Streams'
+      - text: 'Spark Structured Streaming'
+        correct: true
+      - 'Redpanda data transforms'
+      - 'A consumer loop in Node.js'
+    explain: 'Same code as their batch jobs, a table sink that commits each batch once, and a minute of latency is fine.'
+
+  - id: e-transforms
+    question: 'What can a Redpanda data transform or a Pulsar Function do that fits it best?'
+    options:
+      - 'A 30-day sliding window over terabytes of state'
+      - text: 'A stateless step per record, close to the data'
+        correct: true
+      - 'A stream-stream join'
+      - 'Exactly-once writes into Kafka'
+    explain: 'Redpanda transforms are single-record and at-least-once; windows, joins and large state belong to an engine.'
+
+  - id: e-ts-cmd
+    kind: command
+    question: 'Print, for every partition of the topic `ex-events` on localhost:9092, the first offset whose timestamp is at or after 1794672000000.'
+    accept:
+      - kafka-get-offsets.sh --bootstrap-server localhost:9092 --topic ex-events --time 1794672000000
+    pattern: '^kafka-get-offsets\.sh --bootstrap-server localhost:9092 --topic ex-events --time 1794672000000$'
+    placeholder: kafka-get-offsets.sh …
+
+  - id: e-txn-cmd
+    kind: command
+    question: 'Show the state of the transactional id `lab-sink` on localhost:9092.'
+    accept:
+      - kafka-transactions.sh --bootstrap-server localhost:9092 describe --transactional-id lab-sink
+    pattern: '^kafka-transactions\.sh --bootstrap-server localhost:9092 describe --transactional-id lab-sink$'
+    placeholder: kafka-transactions.sh …
+
+practical:
+  intro: |
+    Each task's setup creates its topics. Java programs go in `~/lab/streams`, compiled with `javac -cp '/opt/kafka/libs/*' -d ~/lab/streams/out` and run with `java -Xmx128m -cp "/opt/kafka/libs/*:$HOME/lab/streams/out" <Class>`; a Streams program runs in the background with its `state.dir` under `~/lab/streams/state` and is stopped with `pkill -f 'streams/out <Class>'` once it has processed its input.
+  tasks:
+    - id: p-ckpt
+      title: A reader with its own checkpoint
+      goal: |
+        The topic `ex-ledger` has one partition. Send `l1`, `l2`, `l3`, run one batch of a reader that keeps its files in `~/lab/ex-ckpt` (the batch range in `batch`, the next offset in `offset`, the values appended to `out.txt`), then send `l4` and `l5` and run a second batch. The reader assigns the partition with kcat and uses no consumer group; each value must be in `out.txt` once.
+      folder: /home/learner/lab/ex-ckpt
+      setup: |
+        @include shared/streams.sh
+        fresh_topic ex-ledger 1
+        rm -rf /home/learner/lab/ex-ckpt
+      hints:
+        - "Read the start from `offset` (0 if missing), the end with `kafka-get-offsets.sh --partitions 0 | cut -d: -f3`, and write `batch` before reading."
+        - "`kcat -b localhost:9092 -C -t ex-ledger -p 0 -o \"$start\" -e -q -f '%o %s\\n' | awk -v end=\"$end\" '$1 < end {sub(/^[0-9]+ /, \"\"); print}' >> ~/lab/ex-ckpt/out.txt`, then write `offset` last."
+      checks:
+        - name: out.txt holds l1 to l5 once each, in order
+          run: cat /home/learner/lab/ex-ckpt/out.txt
+          expect: |
+            l1
+            l2
+            l3
+            l4
+            l5
+        - name: the checkpoint's next offset is 5
+          run: cat /home/learner/lab/ex-ckpt/offset
+          expect: "5"
+        - name: the last batch covered offsets 3 to 5
+          run: cat /home/learner/lab/ex-ckpt/batch
+          expect: "3 5"
+      solution: |
+        mkdir -p ~/lab/ex-ckpt
+        printf 'l1\nl2\nl3\n' | kafka-console-producer.sh --bootstrap-server localhost:9092 --topic ex-ledger
+        start=$(cat ~/lab/ex-ckpt/offset 2>/dev/null || echo 0)
+        end=$(kafka-get-offsets.sh --bootstrap-server localhost:9092 --topic ex-ledger --partitions 0 | cut -d: -f3)
+        echo "$start $end" > ~/lab/ex-ckpt/batch
+        kcat -b localhost:9092 -C -t ex-ledger -p 0 -o "$start" -e -q -f '%o %s\n' | awk -v end="$end" '$1 < end {sub(/^[0-9]+ /, ""); print}' >> ~/lab/ex-ckpt/out.txt
+        echo "$end" > ~/lab/ex-ckpt/offset
+        printf 'l4\nl5\n' | kafka-console-producer.sh --bootstrap-server localhost:9092 --topic ex-ledger
+        start=$(cat ~/lab/ex-ckpt/offset 2>/dev/null || echo 0)
+        end=$(kafka-get-offsets.sh --bootstrap-server localhost:9092 --topic ex-ledger --partitions 0 | cut -d: -f3)
+        echo "$start $end" > ~/lab/ex-ckpt/batch
+        kcat -b localhost:9092 -C -t ex-ledger -p 0 -o "$start" -e -q -f '%o %s\n' | awk -v end="$end" '$1 < end {sub(/^[0-9]+ /, ""); print}' >> ~/lab/ex-ckpt/out.txt
+        echo "$end" > ~/lab/ex-ckpt/offset
+
+    - id: p-txn
+      title: A sink that fails once
+      goal: |
+        Write and run `~/lab/streams/ExSink.java`, a producer with the transactional id `exam-sink` writing to `ex-sink`: it commits `x1` and `x2`; writes `x3`, flushes and aborts; then writes `x3` again and commits. A read_committed reader must then see `x1`, `x2`, `x3` once each, and a read_uncommitted reader four records.
+      folder: /home/learner/lab/streams
+      setup: |
+        @include shared/streams.sh
+        fresh_topic ex-sink 1
+        mkdir -p /home/learner/lab/streams
+      hints:
+        - "`initTransactions()` once, then `beginTransaction()`, the sends, and `commitTransaction()` or `flush()` and `abortTransaction()` for each of the three."
+        - "The program ends on its own when its `try (...)` block closes the producer."
+      checks:
+        - name: a read_committed reader sees x1, x2, x3
+          run: kcat -b localhost:9092 -C -t ex-sink -o beginning -e -q -X isolation.level=read_committed -f '%s\n' 2>/dev/null
+          expect: |
+            x1
+            x2
+            x3
+          within: 30
+        - name: a read_uncommitted reader sees four records
+          run: kcat -b localhost:9092 -C -t ex-sink -o beginning -e -q -X isolation.level=read_uncommitted -f '%s\n' 2>/dev/null | wc -l
+          expect: "4"
+        - name: exam-sink's last transaction was committed
+          run: kafka-transactions.sh --bootstrap-server localhost:9092 describe --transactional-id exam-sink 2>/dev/null
+          match: '[\s\S]*exam-sink[\s\S]*CompleteCommit[\s\S]*'
+          within: 30
+      solution: |
+        mkdir -p ~/lab/streams
+        cat > ~/lab/streams/ExSink.java <<'EOF'
+        import org.apache.kafka.clients.producer.KafkaProducer;
+        import org.apache.kafka.clients.producer.ProducerConfig;
+        import org.apache.kafka.clients.producer.ProducerRecord;
+        import org.apache.kafka.common.serialization.StringSerializer;
+
+        import java.util.Properties;
+
+        public class ExSink {
+            public static void main(String[] args) {
+                Properties props = new Properties();
+                props.put(ProducerConfig.BOOTSTRAP_SERVERS_CONFIG, "localhost:9092");
+                props.put(ProducerConfig.TRANSACTIONAL_ID_CONFIG, "exam-sink");
+                props.put(ProducerConfig.KEY_SERIALIZER_CLASS_CONFIG, StringSerializer.class);
+                props.put(ProducerConfig.VALUE_SERIALIZER_CLASS_CONFIG, StringSerializer.class);
+
+                try (KafkaProducer<String, String> producer = new KafkaProducer<>(props)) {
+                    producer.initTransactions();
+
+                    producer.beginTransaction();
+                    producer.send(new ProducerRecord<>("ex-sink", "x1"));
+                    producer.send(new ProducerRecord<>("ex-sink", "x2"));
+                    producer.commitTransaction();
+
+                    producer.beginTransaction();
+                    producer.send(new ProducerRecord<>("ex-sink", "x3"));
+                    producer.flush();
+                    producer.abortTransaction();
+
+                    producer.beginTransaction();
+                    producer.send(new ProducerRecord<>("ex-sink", "x3"));
+                    producer.commitTransaction();
+                }
+            }
+        }
+        EOF
+        javac -cp '/opt/kafka/libs/*' -d ~/lab/streams/out ~/lab/streams/ExSink.java
+        java -Xmx64m -cp "/opt/kafka/libs/*:$HOME/lab/streams/out" ExSink
+
+    - id: p-table
+      title: The table behind a CREATE TABLE AS SELECT
+      goal: |
+        Write and run the Kafka Streams program behind `CREATE TABLE balances AS SELECT account, SUM(amount) FROM payments GROUP BY account EMIT CHANGES`: `~/lab/streams/Balances.java`, `application.id` `exam-balances`, reading `ex-payments` (keyed by account, the amount as text), summing per account into a store named `balances-store`, and writing every total as text to `ex-balances`.
+
+        Send `acc1:40`, `acc2:15`, `acc1:-10`, `acc3:5`, `acc2:20` to `ex-payments` with the account as key, wait until all five are processed, and stop the program.
+      folder: /home/learner/lab/streams
+      setup: |
+        @include shared/streams.sh
+        stop_app Balances
+        drop_app exam-balances
+        fresh_topic ex-payments 1
+        fresh_topic ex-balances 1 --config cleanup.policy=compact
+        mkdir -p /home/learner/lab/streams
+      hints:
+        - "`mapValues(a -> Long.parseLong(a.trim()))`, `groupByKey(Grouped.with(Serdes.String(), Serdes.Long()))`, then `reduce((a, b) -> a + b, Materialized.<String, Long, KeyValueStore<Bytes, byte[]>>as(\"balances-store\").withKeySerde(Serdes.String()).withValueSerde(Serdes.Long()))`."
+        - "Send with the console producer and `--reader-property parse.key=true --reader-property key.separator=:`; `-10` is a value like any other."
+        - "Wait until the group `exam-balances` has committed offset 5 on `ex-payments` before stopping it."
+      checks:
+        - name: the latest balances are acc1 30, acc2 35, acc3 5
+          run: kcat -b localhost:9092 -C -t ex-balances -o beginning -e -q -f '%k %s\n' 2>/dev/null | awk '{b[$1] = $2} END {for (k in b) print k, b[k]}' | sort
+          expect: |
+            acc1 30
+            acc2 35
+            acc3 5
+          within: 60
+        - name: the store balances-store has its changelog topic
+          run: kafka-topics.sh --bootstrap-server localhost:9092 --list 2>/dev/null | grep -x 'exam-balances-balances-store-changelog'
+          expect: "exam-balances-balances-store-changelog"
+        - name: the group exam-balances committed all five payments
+          run: kafka-consumer-groups.sh --bootstrap-server localhost:9092 --describe --group exam-balances 2>/dev/null | awk '$2 == "ex-payments" {print $4}'
+          expect: "5"
+          within: 60
+      solution: |
+        mkdir -p ~/lab/streams
+        cat > ~/lab/streams/Balances.java <<'EOF'
+        import org.apache.kafka.common.serialization.Serdes;
+        import org.apache.kafka.common.utils.Bytes;
+        import org.apache.kafka.streams.KafkaStreams;
+        import org.apache.kafka.streams.StreamsBuilder;
+        import org.apache.kafka.streams.StreamsConfig;
+        import org.apache.kafka.streams.kstream.Consumed;
+        import org.apache.kafka.streams.kstream.Grouped;
+        import org.apache.kafka.streams.kstream.Materialized;
+        import org.apache.kafka.streams.kstream.Produced;
+        import org.apache.kafka.streams.state.KeyValueStore;
+
+        import java.util.Properties;
+
+        public class Balances {
+            public static void main(String[] args) {
+                Properties props = new Properties();
+                props.put(StreamsConfig.APPLICATION_ID_CONFIG, "exam-balances");
+                props.put(StreamsConfig.BOOTSTRAP_SERVERS_CONFIG, "localhost:9092");
+                props.put(StreamsConfig.DEFAULT_KEY_SERDE_CLASS_CONFIG, Serdes.StringSerde.class);
+                props.put(StreamsConfig.DEFAULT_VALUE_SERDE_CLASS_CONFIG, Serdes.StringSerde.class);
+                props.put(StreamsConfig.STATE_DIR_CONFIG, System.getProperty("user.home") + "/lab/streams/state");
+                props.put(StreamsConfig.COMMIT_INTERVAL_MS_CONFIG, 1000);
+                props.put(StreamsConfig.STATESTORE_CACHE_MAX_BYTES_CONFIG, 0);
+
+                StreamsBuilder builder = new StreamsBuilder();
+                builder.stream("ex-payments", Consumed.with(Serdes.String(), Serdes.String()))
+                    .mapValues(a -> Long.parseLong(a.trim()))
+                    .groupByKey(Grouped.with(Serdes.String(), Serdes.Long()))
+                    .reduce((a, b) -> a + b,
+                        Materialized.<String, Long, KeyValueStore<Bytes, byte[]>>as("balances-store")
+                            .withKeySerde(Serdes.String())
+                            .withValueSerde(Serdes.Long()))
+                    .toStream()
+                    .mapValues(total -> Long.toString(total))
+                    .to("ex-balances", Produced.with(Serdes.String(), Serdes.String()));
+
+                KafkaStreams streams = new KafkaStreams(builder.build(), props);
+                Runtime.getRuntime().addShutdownHook(new Thread(streams::close));
+                streams.start();
+            }
+        }
+        EOF
+        javac -cp '/opt/kafka/libs/*' -d ~/lab/streams/out ~/lab/streams/Balances.java
+        java -Xmx128m -cp "/opt/kafka/libs/*:$HOME/lab/streams/out" Balances > ~/lab/streams/balances.log 2>&1 &
+        printf 'acc1:40\nacc2:15\nacc1:-10\nacc3:5\nacc2:20\n' | kafka-console-producer.sh --bootstrap-server localhost:9092 --topic ex-payments --reader-property parse.key=true --reader-property key.separator=:
+        i=0; until kafka-consumer-groups.sh --bootstrap-server localhost:9092 --describe --group exam-balances 2>/dev/null | awk '$2 == "ex-payments" {print $4}' | grep -qx 5 || [ $i -ge 60 ]; do i=$((i+1)); sleep 1; done
+        pkill -f 'streams/out Balances'
+        i=0; while pgrep -f 'streams/out Balances' >/dev/null && [ $i -lt 30 ]; do i=$((i+1)); sleep 1; done

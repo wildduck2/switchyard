@@ -1,0 +1,299 @@
+id: node-clients-exam
+title: "[[node-clients]] exam: Node clients"
+intro: |
+  The practical part asks you to write a producer whose keys land where the Java client puts them, a consumer that commits by hand, and an admin program that creates and deletes topics.
+passPercent: 80
+minutes: 25
+draw: 15
+
+questions:
+  - id: e-which-client
+    question: 'Which Node client does this course recommend for a new project?'
+    options:
+      - 'KafkaJS'
+      - 'node-rdkafka'
+      - text: '`@confluentinc/kafka-javascript`, with its promisified API'
+        correct: true
+      - 'The Java client through a bridge'
+    explain: 'It is maintained, built on librdkafka, and current with the protocol; KafkaJS has had no release since 2023.'
+
+  - id: e-librdkafka
+    question: 'What is librdkafka?'
+    options:
+      - 'A JavaScript reimplementation of the Java client'
+      - text: 'The C client library under the Confluent clients for Node, Python, Go and .NET, and under kcat'
+        correct: true
+      - 'A broker plugin'
+      - 'The Kafka wire protocol specification'
+    explain: 'It runs its own threads for brokers, batching, retries and the group protocol.'
+
+  - id: e-two-apis
+    question: 'Which two APIs does `@confluentinc/kafka-javascript` offer?'
+    options:
+      - text: 'A promisified, KafkaJS-compatible API under `.KafkaJS`, and the callback-based node-rdkafka API'
+        correct: true
+      - 'A REST API and a gRPC API'
+      - 'A Java API and a C API'
+      - 'Only a stream API'
+    explain: 'The promisified API is the one to start new code with.'
+
+  - id: e-kafkajs-block
+    question: 'What does putting a `kafkaJS` block in a producer''s configuration change, besides the property names?'
+    options:
+      - 'Nothing'
+      - text: 'Defaults: the partitioner becomes `murmur2_random`, retries 5, the socket timeout 30 seconds'
+        correct: true
+      - 'It turns off librdkafka'
+      - 'It enables transactions'
+    explain: 'The block switches to KafkaJS''s defaults; without it librdkafka''s apply.'
+
+  - id: e-default-partitioner
+    question: 'Which partitioner does librdkafka use when nothing sets one?'
+    options:
+      - 'murmur2_random'
+      - text: 'consistent_random, a CRC32 hash of the key'
+        correct: true
+      - 'round robin'
+      - 'sticky'
+    explain: 'Set `partitioner: ''murmur2_random''` to agree with Java producers.'
+
+  - id: e-java-name
+    question: 'A producer is configured with `''max.request.size'': 2097152`. What happens?'
+    options:
+      - 'Requests are capped at 2 MiB'
+      - text: '`connect()` fails: librdkafka has no property of that name'
+        correct: true
+      - 'It is silently ignored'
+      - 'The broker refuses the first request'
+    explain: 'That is a Java client setting; librdkafka refuses names it does not know.'
+
+  - id: e-reports
+    question: 'One `send()` writes four records to partition 1 and one to partition 2. What does it resolve with?'
+    options:
+      - 'Five reports'
+      - text: 'Two reports, one per partition, each with the first offset written there'
+        correct: true
+      - 'One report'
+      - 'Nothing; reports are events'
+    explain: '`baseOffset` is the lowest offset the call wrote to that partition.'
+
+  - id: e-await-loop
+    question: 'Why is `for (...) await producer.send(...)` slow?'
+    options:
+      - text: 'Each record waits for its own batch, paying `linger.ms` and a round trip'
+        correct: true
+      - 'It reconnects for each send'
+      - 'It disables idempotence'
+      - 'It sends with acks=0'
+    explain: 'Start the sends together and await them with Promise.all, or flush.'
+
+  - id: e-idem-acks
+    question: 'A producer sets `enable.idempotence: true` and `acks: 1`. What happens?'
+    options:
+      - 'It runs with acks=1'
+      - 'It runs with acks=all'
+      - text: '`connect()` fails: acks must be all when idempotence is on'
+        correct: true
+      - 'The broker rejects every batch'
+    explain: 'librdkafka checks such combinations when it creates the client.'
+
+  - id: e-send-options
+    question: 'Where does this client take `acks` and `compression`?'
+    options:
+      - 'On each `send()` call, as in KafkaJS'
+      - text: 'In the producer''s configuration; passing them to `send()` throws'
+        correct: true
+      - 'In the topic''s configuration only'
+      - 'On `connect()`'
+    explain: 'Use `acks` and `compression.codec` in the producer config.'
+
+  - id: e-join
+    question: 'When does a consumer join its group?'
+    options:
+      - 'On connect()'
+      - 'On subscribe()'
+      - text: 'On run()'
+        correct: true
+      - 'On the first commit'
+    explain: 'run() joins the group and starts the loop.'
+
+  - id: e-throw
+    question: '`eachMessage` throws for a record. What happens to it?'
+    options:
+      - 'It is skipped and committed'
+      - text: 'It is not marked processed, and `eachMessage` is called with it again'
+        correct: true
+      - 'The consumer leaves the group'
+      - 'It goes to a dead-letter topic'
+    explain: 'A record that always fails stops its partition; catch it and handle it.'
+
+  - id: e-isolation
+    question: 'What is librdkafka''s default `isolation.level`?'
+    options:
+      - text: 'read_committed'
+        correct: true
+      - 'read_uncommitted, as in Java'
+      - 'none'
+      - 'transactional'
+    explain: 'The Java consumer defaults to read_uncommitted.'
+
+  - id: e-commit-offset
+    question: 'Having processed offset 9 of a partition, which offset does a manual commit send?'
+    options:
+      - "'9'"
+      - text: "'10'"
+        correct: true
+      - "'8'"
+      - "'-1'"
+    explain: 'The committed offset is the next one to read.'
+
+  - id: e-crash-window
+    question: 'A worker with manual commits charges a card and crashes before committing. What does it need so the card is not charged twice?'
+    options:
+      - 'enable.idempotence on the producer'
+      - 'A shorter session timeout'
+      - text: 'A record of what it has charged, keyed by an id in the event, checked before charging'
+        correct: true
+      - 'Automatic commits'
+    explain: 'Delivery is at least once; the effect has to be idempotent.'
+
+  - id: e-sigterm
+    question: 'What does handling SIGTERM with `await consumer.disconnect()` give a consumer service?'
+    options:
+      - text: 'It commits and leaves the group at once, so its partitions move without waiting for the session timeout'
+        correct: true
+      - 'Exactly-once processing'
+      - 'Faster fetching'
+      - 'Nothing; Node already does this'
+    explain: 'A killed member keeps its partitions until session.timeout.ms passes.'
+
+  - id: e-static
+    question: 'What does `group.instance.id` do for a worker that is restarted?'
+    options:
+      - 'Nothing; it is a label'
+      - text: 'The worker gets its partitions back at once, without a rebalance'
+        correct: true
+      - 'It commits on its behalf while it is down'
+      - 'It lets two processes share the id'
+    explain: 'That is static membership.'
+
+  - id: e-codes
+    question: 'An error has `code` -195. What does the sign tell you?'
+    options:
+      - text: 'It is a local librdkafka error (here ERR__TRANSPORT), not one the broker returned'
+        correct: true
+      - 'It is a broker error'
+      - 'It is fatal'
+      - 'It is retriable'
+    explain: 'Negative codes are librdkafka''s own; positive ones come from the broker.'
+
+  - id: e-cmd-debug
+    kind: command
+    question: 'Write the value of the `debug` property librdkafka suggests first for a producer that is not delivering.'
+    accept: ['broker,topic,msg']
+    pattern: '^broker,topic,msg$'
+    placeholder: …
+
+  - id: e-cmd-protocol
+    kind: command
+    question: 'Write the `group.protocol` value that makes a librdkafka consumer use the KIP-848 protocol.'
+    accept: [consumer]
+    pattern: '^consumer$'
+    placeholder: …
+
+practical:
+  intro: |
+    The programs of this module are in `/home/learner/lab/clients`, with the topics and groups each task names. Write your own programs in the same folder, with `.mts` names, and run them with `node`.
+  setup: |
+    @include shared/kafka.sh
+    @include shared/producers.sh
+    @include shared/consumers.sh
+    stop_programs
+    fresh_topic exam-users-java 3
+    fresh_topic exam-users 3
+    printf 'u1:joined\nu2:joined\nu3:joined\nu4:joined\nu5:joined\n' | kafka-console-producer.sh --bootstrap-server localhost:9092 --topic exam-users-java --reader-property parse.key=true --reader-property key.separator=: >/dev/null 2>&1
+    drop_group exam-ledger-app
+    fresh_topic exam-ledger 1
+    rm -f /home/learner/lab/clients/processed.txt
+    printf 'l1\nl2\nl3\nl4\nl5\n' | kcat -b localhost:9092 -P -t exam-ledger
+    delete_topic exam-stock
+    fresh_topic exam-old 1
+  tasks:
+    - id: p-users
+      title: Keys where Java puts them
+      goal: |
+        Write and run `/home/learner/lab/clients/users.mts`, a producer that sends the keys `u1` to `u5`, each with the value `joined` and the header `origin` set to `exam`, to the topic `exam-users`, so that every key lands in the same partition as in `exam-users-java`, which the Java console producer wrote.
+      folder: /home/learner/lab/clients
+      hints:
+        - "The Java producer hashes keys with murmur2: set `partitioner` to `murmur2_random`."
+        - "Headers are an object on each message: `headers: { origin: 'exam' }`."
+      checks:
+        - name: exam-users holds u1 to u5, each with origin=exam
+          run: kcat -b localhost:9092 -C -t exam-users -o beginning -e -q -f '%k %h\n' | sort | tr '\n' ' '
+          expect: "u1 origin=exam u2 origin=exam u3 origin=exam u4 origin=exam u5 origin=exam"
+          within: 20
+        - name: every key is in the same partition as in exam-users-java
+          run: a=$(kcat -b localhost:9092 -C -t exam-users -o beginning -e -q -f '%k %p\n' | sort); b=$(kcat -b localhost:9092 -C -t exam-users-java -o beginning -e -q -f '%k %p\n' | sort); [ -n "$a" ] && [ "$a" = "$b" ] && echo same
+          expect: same
+      solution: |
+        cat > ~/lab/clients/users.mts <<'EOF'
+        import kafka from '@confluentinc/kafka-javascript';
+
+        const { Kafka } = kafka.KafkaJS;
+
+        const producer = new Kafka().producer({ 'bootstrap.servers': 'localhost:9092', 'partitioner': 'murmur2_random', 'log_level': 4 });
+        await producer.connect();
+        const messages = ['u1', 'u2', 'u3', 'u4', 'u5'].map((key) => ({ key, value: 'joined', headers: { origin: 'exam' } }));
+        await producer.send({ topic: 'exam-users', messages });
+        await producer.disconnect();
+        EOF
+        node ~/lab/clients/users.mts
+
+    - id: p-ledger
+      title: Commit three by hand
+      goal: |
+        The topic `exam-ledger` holds five records, `l1` to `l5`. Process exactly the first three in the group `exam-ledger-app` with manual commits, so that the group's committed offset is 3. `~/lab/clients/careful.mts` from the fourth lesson does it, or write your own.
+      folder: /home/learner/lab/clients
+      hints:
+        - "`careful.mts TOPIC GROUP COUNT` commits after each record and stops after COUNT records."
+      checks:
+        - name: exam-ledger-app committed offset 3, with 2 records left
+          run: kafka-consumer-groups.sh --bootstrap-server localhost:9092 --describe --group exam-ledger-app 2>/dev/null | awk '$1=="exam-ledger-app" {print $4, $6}'
+          expect: "3 2"
+          within: 30
+      solution: |
+        node ~/lab/clients/careful.mts exam-ledger exam-ledger-app 3
+
+    - id: p-stock
+      title: Topics from code
+      goal: |
+        Write and run `/home/learner/lab/clients/stock.mts`, which uses the admin client to create the topic `exam-stock` with 6 partitions, replication factor 1 and `retention.ms` set to `3600000`, and to delete the topic `exam-old`.
+      folder: /home/learner/lab/clients
+      hints:
+        - "`createTopics({ topics: [{ topic, numPartitions, replicationFactor, configEntries: [{ name, value }] }] })`"
+        - "`deleteTopics({ topics: ['exam-old'] })`"
+      checks:
+        - name: exam-stock has 6 partitions and a one-hour retention
+          run: |
+            kafka-topics.sh --bootstrap-server localhost:9092 --describe --topic exam-stock 2>/dev/null | head -1 | grep -o 'PartitionCount: [0-9]*\|retention.ms=[0-9]*' | tr '\n' ' '
+          expect: "PartitionCount: 6 retention.ms=3600000"
+          within: 20
+        - name: exam-old is gone
+          run: kafka-topics.sh --bootstrap-server localhost:9092 --list | grep -cx exam-old
+          expect: "0"
+          within: 30
+      solution: |
+        cat > ~/lab/clients/stock.mts <<'EOF'
+        import kafka from '@confluentinc/kafka-javascript';
+
+        const { Kafka } = kafka.KafkaJS;
+
+        const admin = new Kafka().admin({ 'bootstrap.servers': 'localhost:9092', 'log_level': 4 });
+        await admin.connect();
+        await admin.createTopics({
+          topics: [{ topic: 'exam-stock', numPartitions: 6, replicationFactor: 1, configEntries: [{ name: 'retention.ms', value: '3600000' }] }],
+        });
+        await admin.deleteTopics({ topics: ['exam-old'] });
+        await admin.disconnect();
+        EOF
+        node ~/lab/clients/stock.mts

@@ -1,0 +1,296 @@
+id: rebalancing-exam
+title: "[[rebalancing]] exam: Rebalancing"
+intro: |
+  The theory part asks about what triggers a rebalance, the classic protocol and its assignors, cooperative rebalancing, the KIP-848 consumer protocol and the migration to it, static membership, and how other systems move work between consumers. The practical part asks you to remove a crashed member quickly, run a consumer-protocol group with a chosen assignor, and restart a static member without a rebalance.
+passPercent: 80
+minutes: 25
+draw: 15
+
+questions:
+  - id: e-what
+    question: 'What does a rebalance of a consumer group decide?'
+    options:
+      - 'Which broker leads each partition'
+      - text: 'Which member owns each partition of the topics the group subscribes to'
+        correct: true
+      - 'Which offsets the group commits'
+      - 'How many partitions a topic has'
+    explain: 'Leaders are the controller''s business; the assignment is the group''s.'
+
+  - id: e-crash
+    question: 'A member is killed with kill -9. Under the classic protocol with default settings, how long are its partitions unread?'
+    options:
+      - 'Not at all; the coordinator sees the connection drop'
+      - text: 'Until session.timeout.ms (45 s) passes without a heartbeat and the coordinator removes it'
+        correct: true
+      - 'Until max.poll.interval.ms (5 minutes)'
+      - 'Until the member is restarted'
+    explain: 'A killed process sends no LeaveGroup.'
+
+  - id: e-two-timeouts
+    question: 'Why does a classic consumer have both session.timeout.ms and max.poll.interval.ms?'
+    options:
+      - 'One is for producers and one for consumers'
+      - text: 'Heartbeats from a background thread prove the process is alive; max.poll.interval.ms proves the application is still calling poll()'
+        correct: true
+      - 'One applies to static members only'
+      - 'They are the same setting under two names'
+    explain: 'A stuck poll loop keeps heartbeating; only the poll deadline catches it.'
+
+  - id: e-heartbeat
+    question: 'session.timeout.ms is 45000. What is a sensible heartbeat.interval.ms?'
+    options:
+      - text: '15000 or less'
+        correct: true
+      - '45000'
+      - '90000'
+      - '0, to heartbeat continuously'
+    explain: 'The docs ask for no more than a third of the session timeout.'
+
+  - id: e-partitions
+    question: 'Under the classic protocol, a topic a group reads gets two more partitions. When are they read?'
+    options:
+      - 'At once; the broker starts a rebalance'
+      - text: 'After a member''s metadata refresh sees them (up to metadata.max.age.ms) and it asks to rejoin'
+        correct: true
+      - 'Only after every member restarts'
+      - 'Never; groups keep their original partitions'
+    explain: 'Under the consumer protocol the broker notices the change itself and bumps the group epoch.'
+
+  - id: e-leader
+    question: 'In the classic protocol, who computes the assignment?'
+    options:
+      - 'The coordinator broker'
+      - 'The controller'
+      - text: 'The group leader, a member, using the assignor the group agreed on'
+        correct: true
+      - 'Every member computes its own share'
+    explain: 'The coordinator passes the subscriptions and the result as opaque bytes.'
+
+  - id: e-states
+    question: 'Which of these is a state of a classic group but not of a consumer-protocol group?'
+    options:
+      - 'Stable'
+      - 'Empty'
+      - text: 'CompletingRebalance'
+        correct: true
+      - 'Dead'
+    explain: 'Consumer-protocol groups use Assigning and Reconciling instead of PreparingRebalance and CompletingRebalance.'
+
+  - id: e-eager
+    question: 'What makes an eager rebalance "stop the world"?'
+    options:
+      - 'The coordinator stops the brokers'
+      - text: 'Every member revokes all of its partitions before rejoining, and reads nothing until SyncGroup returns'
+        correct: true
+      - 'Producers are blocked during a rebalance'
+      - 'Offsets are reset to earliest'
+    explain: 'Even partitions that will stay with the same member are given up.'
+
+  - id: e-default-strategy
+    question: 'What is the default partition.assignment.strategy, and which rebalance protocol does it give?'
+    options:
+      - 'CooperativeStickyAssignor alone; cooperative'
+      - text: 'RangeAssignor then CooperativeStickyAssignor; eager, because range supports only eager'
+        correct: true
+      - 'RoundRobinAssignor; eager'
+      - 'uniform; incremental'
+    explain: 'The default list is the first step of the move to cooperative.'
+
+  - id: e-range
+    question: 'Two members read four topics of 3 partitions each with RangeAssignor. How are the 12 partitions shared?'
+    options:
+      - '6 and 6'
+      - text: '8 and 4'
+        correct: true
+      - '12 and 0'
+      - '3 and 9'
+    explain: 'Range splits each topic 2 and 1 and gives the 2 to the same member every time.'
+
+  - id: e-cooperative
+    question: 'With CooperativeStickyAssignor, a third member joins a group of two that own 6 partitions. What do the first two do?'
+    options:
+      - 'Revoke all their partitions'
+      - text: 'Keep the partitions they will keep, revoke only those moving to the newcomer, and a follow-up rebalance assigns them'
+        correct: true
+      - 'Nothing; the newcomer waits for a member to leave'
+      - 'Hand over half their partitions without a rebalance'
+    explain: 'A moved partition takes two rebalances: revoke, then assign.'
+
+  - id: e-migrate-coop
+    question: 'A group uses only RangeAssignor. Why does moving to CooperativeStickyAssignor take two rolling restarts?'
+    options:
+      - 'The coordinator only accepts one change per restart'
+      - text: 'Members must always share an assignor, and a member is eager while range is in its list; so first add cooperative-sticky beside range, then remove range'
+        correct: true
+      - 'The first restart deletes the old offsets'
+      - 'It does not; one restart is enough'
+    explain: 'Members with no assignor in common cannot be in one group.'
+
+  - id: e-lost
+    question: 'When is onPartitionsLost called instead of onPartitionsRevoked?'
+    options:
+      - 'On every clean close'
+      - text: 'When the consumer finds its partitions were taken without a clean revocation, as after its session expired'
+        correct: true
+      - 'When a partition is deleted'
+      - 'Only under the consumer protocol'
+    explain: 'The partitions may already belong to another member, so committing there may fail.'
+
+  - id: e-848-barrier
+    question: 'What does KIP-848''s consumer protocol remove?'
+    options:
+      - 'Committed offsets'
+      - 'The group coordinator'
+      - text: 'The global synchronization barrier, so each member moves to its target assignment on its own'
+        correct: true
+      - 'Heartbeats'
+    explain: 'A member whose assignment does not change is not disturbed.'
+
+  - id: e-epochs
+    question: 'Under the consumer protocol, what is the member epoch?'
+    options:
+      - 'The number of times the member restarted'
+      - text: 'The assignment epoch of the assignment the member is currently using'
+        correct: true
+      - 'The leader epoch of its partitions'
+      - 'The generation of the classic group'
+    explain: 'A member at the group''s latest assignment epoch has caught up; a stale epoch is fenced.'
+
+  - id: e-848-session
+    question: 'A consumer runs with group.protocol=consumer. Where does its session timeout come from?'
+    options:
+      - 'Its session.timeout.ms'
+      - text: 'The broker''s group.consumer.session.timeout.ms, or the group''s consumer.session.timeout.ms override'
+        correct: true
+      - 'Its max.poll.interval.ms'
+      - 'Its heartbeat.interval.ms times three'
+    explain: 'session.timeout.ms, heartbeat.interval.ms and partition.assignment.strategy are no longer usable with this protocol; a consumer that sets one refuses to start with a ConfigException.'
+
+  - id: e-upgrade
+    question: 'With default broker settings, what happens when the first consumer-protocol member joins a running classic group?'
+    options:
+      - 'It is refused until the group is empty'
+      - text: 'The group converts to a consumer group, and the classic members keep working through translation'
+        correct: true
+      - 'All classic members are fenced'
+      - 'A second group with the same name is created'
+    explain: 'group.consumer.migration.policy is bidirectional by default; the group converts back when the last new-protocol member leaves.'
+
+  - id: e-static
+    question: 'A static member closes cleanly and comes back with the same group.instance.id 20 seconds later; the session timeout is 45 s. What happens?'
+    options:
+      - 'Two rebalances, one for the leave and one for the join'
+      - 'One rebalance, for the join'
+      - text: 'No rebalance; the coordinator gives it back its cached assignment'
+        correct: true
+      - 'It is fenced as a duplicate'
+    explain: 'A static member sends no LeaveGroup on close, and its partitions wait for it.'
+
+  - id: e-cmd-protocol
+    kind: command
+    question: 'Start a console consumer on the topic t in the group g with the consumer protocol, ending 10 seconds after its last record.'
+    accept:
+      - 'kafka-console-consumer.sh --bootstrap-server localhost:9092 --topic t --group g --command-property group.protocol=consumer --timeout-ms 10000'
+    pattern: '^kafka-console-consumer\.sh( --bootstrap-server localhost:9092| --topic t| --group g| --command-property group\.protocol=consumer| --timeout-ms 10000)+$'
+
+  - id: e-cmd-static
+    kind: command
+    question: 'Start a console consumer on the topic t in the group g as the static member web-1, ending 10 seconds after its last record.'
+    accept:
+      - 'kafka-console-consumer.sh --bootstrap-server localhost:9092 --topic t --group g --command-property group.instance.id=web-1 --timeout-ms 10000'
+    pattern: '^kafka-console-consumer\.sh( --bootstrap-server localhost:9092| --topic t| --group g| --command-property group\.instance\.id=web-1| --timeout-ms 10000)+$'
+
+  - id: e-others
+    question: 'Which of these has no partition assignment to rebalance when a consumer joins or leaves?'
+    options:
+      - 'Kinesis with the KCL'
+      - 'Pulsar failover subscriptions'
+      - text: 'A RabbitMQ queue with several consumers'
+        correct: true
+      - 'Azure Event Hubs event processors'
+    explain: 'RabbitMQ hands each message to some attached consumer; the others give whole partitions or shards to one reader each.'
+
+practical:
+  intro: |
+    Three tasks on the lab's single node. Starting the practical part makes their topics.
+  setup: |
+    @include shared/reset.sh
+    stop_consumers
+    drop_group p-crash
+    drop_group p-range
+    drop_group p-static
+    mkdir -p /home/learner/lab/exam-rebalancing
+    rm -f /home/learner/lab/exam-rebalancing/crash.txt /home/learner/lab/exam-rebalancing/range-state.txt /home/learner/lab/exam-rebalancing/static.txt
+    fresh_topic exam-crash 3
+    fresh_topic exam-range 4
+    fresh_topic exam-static 2
+  tasks:
+    - id: p-crash
+      title: Take over from a crashed member
+      goal: |
+        Start two console consumers in the group `p-crash` on `exam-crash`, in the background and bounded with `--timeout-ms`, with a session timeout of 8 seconds. Once both are members, kill one with `kill -9`. When the survivor owns all 3 partitions, save `kafka-consumer-groups.sh --describe --group p-crash --members` to `/home/learner/lab/exam-rebalancing/crash.txt`.
+      folder: /home/learner/lab/exam-rebalancing
+      hints:
+        - "`--command-property session.timeout.ms=8000`; the broker's minimum is 6000."
+        - "Keep the second one's process id with `p=$!`, wait for `Stable +2$`, then `kill -9 $p` and wait for `Stable +1$`."
+      checks:
+        - name: crash.txt shows one member with 3 partitions
+          run: awk '$1=="p-crash" {print $NF}' /home/learner/lab/exam-rebalancing/crash.txt
+          expect: "3"
+        - name: the coordinator removed a failed member of p-crash
+          run: cat /var/log/kafka/server.log* 2>/dev/null | grep -q 'in group p-crash has failed, removing it from the group' && echo yes || echo no
+          expect: "yes"
+      solution: |
+        kafka-console-consumer.sh --bootstrap-server localhost:9092 --topic exam-crash --group p-crash --command-property session.timeout.ms=8000 --timeout-ms 90000 > /dev/null 2>&1 &
+        kafka-console-consumer.sh --bootstrap-server localhost:9092 --topic exam-crash --group p-crash --command-property session.timeout.ms=8000 --timeout-ms 90000 > /dev/null 2>&1 &
+        p=$!
+        w=0; until kafka-consumer-groups.sh --bootstrap-server localhost:9092 --describe --group p-crash --state 2>/dev/null | grep -Eq 'Stable +2$' || [ $w -ge 60 ]; do w=$((w+1)); sleep 1; done
+        kill -9 $p
+        w=0; until kafka-consumer-groups.sh --bootstrap-server localhost:9092 --describe --group p-crash --state 2>/dev/null | grep -Eq 'Stable +1$' || [ $w -ge 60 ]; do w=$((w+1)); sleep 1; done
+        kafka-consumer-groups.sh --bootstrap-server localhost:9092 --describe --group p-crash --members > /home/learner/lab/exam-rebalancing/crash.txt
+
+    - id: p-range
+      title: A consumer-protocol group with range
+      goal: |
+        Run two console consumers in the group `p-range` on `exam-range`, both with the consumer protocol and the server-side `range` assignor, in the background and bounded with `--timeout-ms`. Once the group is `Stable` with 2 members, save `kafka-consumer-groups.sh --describe --group p-range --state --verbose` to `/home/learner/lab/exam-rebalancing/range-state.txt`.
+      folder: /home/learner/lab/exam-rebalancing
+      hints:
+        - "`--command-property group.protocol=consumer --command-property group.remote.assignor=range`"
+      checks:
+        - name: range-state.txt shows range, Stable, and a caught-up target
+          run: awk '$1=="p-range" {c = "behind"; if ($6 == $7) c = "caught-up"; print $4, $5, c, $8}' /home/learner/lab/exam-rebalancing/range-state.txt
+          expect: range Stable caught-up 2
+        - name: p-range is a consumer-protocol group
+          run: kafka-consumer-groups.sh --bootstrap-server localhost:9092 --list --type 2>/dev/null | awk '$1=="p-range" {print $2}'
+          expect: Consumer
+      solution: |
+        for i in 1 2; do kafka-console-consumer.sh --bootstrap-server localhost:9092 --topic exam-range --group p-range --command-property group.protocol=consumer --command-property group.remote.assignor=range --timeout-ms 30000 > /dev/null 2>&1 & done
+        w=0; until kafka-consumer-groups.sh --bootstrap-server localhost:9092 --describe --group p-range --state 2>/dev/null | grep -Eq 'Stable +2$' || [ $w -ge 60 ]; do w=$((w+1)); sleep 1; done
+        kafka-consumer-groups.sh --bootstrap-server localhost:9092 --describe --group p-range --state --verbose > /home/learner/lab/exam-rebalancing/range-state.txt
+
+    - id: p-static
+      title: Restart a static member
+      goal: |
+        Start two static members of the group `p-static` on `exam-static`, with instance ids `node-a` and `node-b`, in the background and bounded with `--timeout-ms`. Once the group is `Stable` with 2 members, stop `node-a` cleanly and start it again with the same id, so that the group does not rebalance. Once the broker has taken it back, save `kafka-consumer-groups.sh --describe --group p-static --members` to `/home/learner/lab/exam-rebalancing/static.txt`.
+      folder: /home/learner/lab/exam-rebalancing
+      hints:
+        - "`--command-property group.instance.id=node-a`; keep its process id with `a=$!`, and stop it with `kill $a; wait $a`."
+        - "The broker logs `Static member with groupInstanceId=node-a and unknown member id joins group p-static in Stable state` when it takes it back."
+      checks:
+        - name: static.txt lists node-a and node-b, one partition each
+          run: awk '$1=="p-static" {print $NF}' /home/learner/lab/exam-rebalancing/static.txt | tr '\n' ' '; grep -o 'node-[ab] ' /home/learner/lab/exam-rebalancing/static.txt | sort -u | tr -d ' ' | tr '\n' ' '
+          expect: "1 1 node-a node-b"
+        - name: node-a came back after the last rebalance, and none followed
+          run: cat /var/log/kafka/server.log.* /var/log/kafka/server.log 2>/dev/null | awk '/Stabilized group p-static generation/ {s=NR} /groupInstanceId=node-a and unknown member id joins group p-static in Stable state/ {r=NR} END {if (s > 0 && r > s) print "no rebalance"; else print "rebalanced"}'
+          expect: no rebalance
+      solution: |
+        kafka-console-consumer.sh --bootstrap-server localhost:9092 --topic exam-static --group p-static --command-property group.instance.id=node-a --timeout-ms 120000 > /dev/null 2>&1 &
+        a=$!
+        kafka-console-consumer.sh --bootstrap-server localhost:9092 --topic exam-static --group p-static --command-property group.instance.id=node-b --timeout-ms 120000 > /dev/null 2>&1 &
+        w=0; until kafka-consumer-groups.sh --bootstrap-server localhost:9092 --describe --group p-static --state 2>/dev/null | grep -Eq 'Stable +2$' || [ $w -ge 60 ]; do w=$((w+1)); sleep 1; done
+        n=$(cat /var/log/kafka/server.log* 2>/dev/null | grep -c 'groupInstanceId=node-a and unknown member id joins group p-static in Stable state')
+        kill $a; wait $a
+        kafka-console-consumer.sh --bootstrap-server localhost:9092 --topic exam-static --group p-static --command-property group.instance.id=node-a --timeout-ms 120000 > /dev/null 2>&1 &
+        w=0; until [ "$(cat /var/log/kafka/server.log* 2>/dev/null | grep -c 'groupInstanceId=node-a and unknown member id joins group p-static in Stable state')" -gt "$n" ] || [ $w -ge 60 ]; do w=$((w+1)); sleep 1; done
+        kafka-consumer-groups.sh --bootstrap-server localhost:9092 --describe --group p-static --members > /home/learner/lab/exam-rebalancing/static.txt

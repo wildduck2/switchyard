@@ -1,0 +1,373 @@
+id: retention-and-tiered-storage-exam
+title: "[[retention-and-tiered-storage]] exam: Retention and tiered storage"
+intro: |
+  The theory part asks about where retention values come from, deleting records, and how tiered storage is built, configured, switched off and watched. The practical part asks you to set a cluster default with a topic override, cut two partitions with kafka-delete-records.sh, and tier a topic, see its oldest segment leave the broker's disk, and freeze its remote tier.
+passPercent: 80
+minutes: 25
+draw: 15
+
+questions:
+  - id: e-broker-name
+    question: 'Which broker setting is the default for the topic config `retention.bytes`?'
+    options:
+      - '`retention.bytes`'
+      - text: '`log.retention.bytes`'
+        correct: true
+      - '`log.segment.bytes`'
+      - '`log.local.retention.bytes`'
+    explain: 'Broker defaults for topic configs usually carry the `log.` prefix.'
+
+  - id: e-time-order
+    question: 'Nothing sets `log.retention.ms` or `log.retention.minutes`. Which setting gives a fresh broker its seven days?'
+    options:
+      - text: '`log.retention.hours=168`'
+        correct: true
+      - '`retention.ms=604800000` in the broker file'
+      - '`log.retention.check.interval.ms`'
+      - '`offsets.retention.minutes`'
+    explain: 'ms first, then minutes, then hours; only hours has a default. Describe shows `synonyms={}` for it, since it lists the chain only when `log.retention.ms` has a value.'
+
+  - id: e-first-synonym
+    question: '`synonyms={DYNAMIC_TOPIC_CONFIG:retention.ms=3600000, DYNAMIC_DEFAULT_BROKER_CONFIG:log.retention.ms=86400000, DEFAULT_CONFIG:log.retention.hours=168}`. What applies to the topic?'
+    options:
+      - text: 'One hour'
+        correct: true
+      - 'One day'
+      - 'Seven days'
+      - 'The shortest, always'
+    explain: 'The first synonym wins; here it is the topic override.'
+
+  - id: e-default-command
+    kind: command
+    question: 'Set the cluster-wide default `log.retention.ms` to 259200000 for every broker, on `localhost:9092`.'
+    accept:
+      - 'kafka-configs.sh --bootstrap-server localhost:9092 --entity-type brokers --entity-default --alter --add-config log.retention.ms=259200000'
+      - 'kafka-configs.sh --bootstrap-server localhost:9092 --alter --entity-type brokers --entity-default --add-config log.retention.ms=259200000'
+    pattern: '^kafka-configs\.sh (?=.*--bootstrap-server localhost:9092)(?=.*--entity-type brokers)(?=.*--entity-default)(?=.*--alter)(?=.*--add-config log\.retention\.ms=259200000).*$'
+    placeholder: 'kafka-configs.sh …'
+
+  - id: e-lower
+    question: 'An operator lowers a busy topic from 30 days to one day. What happens to the 29 days of closed segments?'
+    options:
+      - 'They are kept until they would have expired under the old value'
+      - text: 'They are deleted at the next retention check'
+        correct: true
+      - 'They move to the remote tier'
+      - 'Nothing until the broker restarts'
+    explain: 'The new value applies to segments already on disk.'
+
+  - id: e-forever
+    question: 'Which settings keep every record of a topic for ever?'
+    options:
+      - text: '`retention.ms=-1` and `retention.bytes=-1`'
+        correct: true
+      - '`retention.ms=0`'
+      - '`cleanup.policy=compact`'
+      - '`local.retention.ms=-2`'
+    explain: '-1 switches each limit off; compaction still drops older values per key.'
+
+  - id: e-local-plain
+    question: 'On a topic without tiered storage, what does `local.retention.ms=60000` do?'
+    options:
+      - 'Deletes segments after a minute'
+      - 'The broker refuses it'
+      - text: 'Nothing; retention.ms applies'
+        correct: true
+      - 'Moves segments to a local archive after a minute'
+    explain: 'Local retention is used only when the topic is tiered.'
+
+  - id: e-delete-json
+    question: 'An offsets JSON gives `"offset": 250` for partition 0. Which offsets does `kafka-delete-records.sh` delete?'
+    options:
+      - '250 only'
+      - text: '0 to 249'
+        correct: true
+      - '250 and later'
+      - '0 to 250'
+    explain: 'The offset is the new log start offset, the first one kept.'
+
+  - id: e-delete-command
+    kind: command
+    question: 'Run the deletion described in `~/lab/cut.json` against `localhost:9092`.'
+    accept:
+      - 'kafka-delete-records.sh --bootstrap-server localhost:9092 --offset-json-file ~/lab/cut.json'
+      - 'kafka-delete-records.sh --offset-json-file ~/lab/cut.json --bootstrap-server localhost:9092'
+    pattern: '^kafka-delete-records\.sh (--bootstrap-server localhost:9092 --offset-json-file ~/lab/cut\.json|--offset-json-file ~/lab/cut\.json --bootstrap-server localhost:9092)$'
+    placeholder: 'kafka-delete-records.sh …'
+
+  - id: e-delete-disk
+    question: 'Right after `kafka-delete-records.sh` reports `low_watermark: 1500`, what has happened on disk?'
+    options:
+      - 'Records 0 to 1499 have been removed from their segments'
+      - text: 'Nothing yet; segments wholly below 1500 go at the next retention check'
+        correct: true
+      - 'A new segment starting at 1500 has been written'
+      - 'Every segment has been rewritten'
+    explain: 'The tool moves the log start offset; the retention check removes whole segments.'
+
+  - id: e-delete-kept
+    question: 'Segments start at 0, 1024 and 2048. Records before 1500 are deleted. Which statement is true after the next retention check?'
+    options:
+      - 'Records 1024 to 1499 are gone from the disk'
+      - text: 'Records 1024 to 1499 are still in segment 1024 on disk, and no client can read them'
+        correct: true
+      - 'Segment 2048 is deleted'
+      - 'Consumers can still read record 1024'
+    explain: 'A segment goes only when the next one starts at or below the new log start offset.'
+
+  - id: e-delete-compact
+    question: 'Why does `kafka-delete-records.sh` fail on a topic with `cleanup.policy=compact`?'
+    options:
+      - 'Compacted topics have no offsets'
+      - text: 'The broker refuses to delete records from a topic that compacts without also deleting'
+        correct: true
+      - 'The tool needs `--command-config` for compacted topics'
+      - 'It does not fail'
+    explain: 'compact,delete is allowed; compact alone is a table.'
+
+  - id: e-delete-group
+    question: 'A group committed offset 100; records before 400 are deleted; it restarts with `auto.offset.reset=earliest`. Where does it read?'
+    options:
+      - '100'
+      - text: '400'
+        correct: true
+      - 'The end of the partition'
+      - 'It stops with an error'
+    explain: 'Its offset is out of range, and earliest is the new log start offset.'
+
+  - id: e-erase
+    question: 'Which tool removes one key''s earlier values from a topic, rather than a prefix of a partition?'
+    options:
+      - '`kafka-delete-records.sh`'
+      - text: 'A tombstone on a compacted topic'
+        correct: true
+      - '`retention.bytes`'
+      - '`kafka-topics.sh --delete`'
+    explain: 'The cleaner drops older records of that key; the tombstone itself goes after delete.retention.ms.'
+
+  - id: e-rsm
+    question: 'What is the RemoteStorageManager?'
+    options:
+      - 'The broker component that schedules uploads'
+      - text: 'The plugin interface that copies, fetches and deletes segments in the remote store'
+        correct: true
+      - 'The internal topic that lists remote segments'
+      - 'A Kafka Connect sink'
+    explain: 'The RemoteLogManager schedules; the RemoteLogMetadataManager lists.'
+
+  - id: e-local-tiered-storage
+    question: 'What is `org.apache.kafka.server.log.remote.storage.LocalTieredStorage`?'
+    options:
+      - 'The RemoteStorageManager Kafka ships for production use on local SSDs'
+      - text: 'A RemoteStorageManager from Kafka''s test fixtures that keeps the remote tier in a local folder, for tests and demos only'
+        correct: true
+      - 'The default RemoteLogMetadataManager'
+      - 'A broker setting that disables tiered storage'
+    explain: 'It ships in kafka-storage-<version>-test-fixtures.jar, outside libs/; it frees no disk and is lost with the machine.'
+
+  - id: e-metadata-topic
+    question: 'With the default metadata manager, where is the list of a partition''s remote segments kept?'
+    options:
+      - text: 'In `__remote_log_metadata`'
+        correct: true
+      - 'In the object store''s bucket listing'
+      - 'In `__consumer_offsets`'
+      - 'In the partition''s `partition.metadata` file'
+    explain: 'An internal topic, 50 partitions and replication factor 3 by default, which the metadata manager creates itself.'
+
+  - id: e-copy-events
+    question: 'Which pair of events in `__remote_log_metadata` marks one successful upload?'
+    options:
+      - text: '`COPY_SEGMENT_STARTED`, then `COPY_SEGMENT_FINISHED`'
+        correct: true
+      - '`DELETE_SEGMENT_STARTED`, then `DELETE_SEGMENT_FINISHED`'
+      - '`COPY_SEGMENT_FINISHED` alone'
+      - '`SEGMENT_UPLOADED`, then `SEGMENT_COMMITTED`'
+    explain: 'The leader writes STARTED before calling the plugin and FINISHED after it returns; only then may the local copy go.'
+
+  - id: e-earliest-local
+    question: 'On a tiered topic, what does `kafka-get-offsets.sh --time earliest-local` give?'
+    options:
+      - 'The first offset any consumer can read'
+      - text: 'The first offset still on the broker''s disk'
+        correct: true
+      - 'The last offset uploaded'
+      - 'The first offset not yet uploaded'
+    explain: 'earliest is the log start offset; latest-tiered and earliest-pending-upload are the others.'
+
+  - id: e-log-dirs
+    question: '`kafka-log-dirs.sh` reports a tiered partition at a size of 0, while the topic holds 4 MB and offset 0 is readable. Why?'
+    options:
+      - 'The records were compressed to nothing'
+      - text: 'It reports the local tier only; every closed segment is in the remote tier and gone from the broker''s disk'
+        correct: true
+      - 'The partition is offline'
+      - 'The tool cannot read tiered topics'
+    explain: 'The remote tier''s size is in the RemoteLogSizeBytes metric instead.'
+
+  - id: e-compact-tiered
+    question: 'Which topics can be tiered in Kafka 4.4?'
+    options:
+      - 'Any topic'
+      - text: 'Topics with cleanup.policy=delete or an empty policy'
+        correct: true
+      - 'Compacted topics only'
+      - 'Topics with one partition'
+    explain: 'Compacted topics are not supported.'
+
+  - id: e-disable
+    question: 'You set only `remote.storage.enable=false` on a tiered topic. What does the broker do?'
+    options:
+      - 'Deletes the remote data'
+      - 'Keeps the remote data read-only'
+      - text: 'Refuses it: add `remote.log.delete.on.disable=true`, or use `remote.log.copy.disable=true` instead'
+        correct: true
+      - 'Restarts the partition'
+    explain: 'KIP-950 makes the choice explicit.'
+
+  - id: e-readonly-retention
+    question: 'A tiered topic has `retention.ms=86400000` and `local.retention.ms=1000`. Which change makes it read-only and is accepted?'
+    options:
+      - '`remote.log.copy.disable=true`'
+      - text: '`remote.log.copy.disable=true,local.retention.ms=-2`'
+        correct: true
+      - '`remote.storage.enable=false`'
+      - '`remote.log.copy.disable=true,local.retention.ms=1000`'
+    explain: 'With uploads off, local retention must equal retention.ms, or be -2, which means the same.'
+
+  - id: e-delete-mode
+    question: 'After `remote.storage.enable=false,remote.log.delete.on.disable=true` and its deletes, where does the topic start?'
+    options:
+      - 'At offset 0, served from the remote tier'
+      - text: 'At the old local log start offset; the remote offsets are gone'
+        correct: true
+      - 'At the log end offset, empty'
+      - 'Nowhere; the topic is deleted'
+    explain: 'KIP-950: the log start offset is updated to the local log start offset.'
+
+  - id: e-quota
+    question: 'Which setting caps how fast each broker uploads segments to the remote tier?'
+    options:
+      - '`remote.log.reader.threads`'
+      - text: '`remote.log.manager.copy.max.bytes.per.second`'
+        correct: true
+      - '`remote.fetch.max.wait.ms`'
+      - '`replica.fetch.max.bytes`'
+    explain: 'KIP-956; it is cluster-wide and dynamic.'
+
+  - id: e-copy-lag
+    question: 'Which metric warns first that a store outage is filling the brokers'' disks?'
+    options:
+      - '`RemoteFetchRequestsPerSec`'
+      - text: '`RemoteCopyLagBytes`'
+        correct: true
+      - '`RemoteLogSizeBytes`'
+      - '`RemoteDeleteLagBytes`'
+    explain: 'Segments that cannot upload cannot be deleted locally; copy lag grows with them.'
+
+practical:
+  intro: |
+    Three tasks on the lab's node. The last one turns tiered storage on with Kafka's LocalTieredStorage in its setup.
+  tasks:
+    - id: p-defaults
+      title: A week for most, a quarter for invoices
+      goal: |
+        Give every topic in the cluster without an override a retention of one week in milliseconds (`log.retention.ms` = 604800000), set as the cluster-wide default. Then make the existing topic `invoices` keep 90 days (`retention.ms` = 7776000000) on the topic itself. The existing topic `metrics` must get its retention from the cluster default.
+      setup: |
+        kafka-configs.sh --bootstrap-server localhost:9092 --entity-type brokers --entity-default --alter --delete-config log.retention.ms >/dev/null 2>&1 || true
+        t=invoices
+        opts="--partitions 1"
+        @include shared/fresh-topic.sh
+        t=metrics
+        opts="--partitions 1"
+        @include shared/fresh-topic.sh
+      hints:
+        - '`kafka-configs.sh --bootstrap-server localhost:9092 --entity-type brokers --entity-default --alter --add-config log.retention.ms=604800000`'
+        - '`kafka-configs.sh --bootstrap-server localhost:9092 --entity-type topics --entity-name invoices --alter --add-config retention.ms=7776000000`'
+      checks:
+        - name: the cluster default is one week
+          run: kafka-configs.sh --bootstrap-server localhost:9092 --entity-type brokers --entity-default --describe 2>/dev/null | grep -o 'DYNAMIC_DEFAULT_BROKER_CONFIG:log\.retention\.ms=[0-9-]*'
+          expect: "DYNAMIC_DEFAULT_BROKER_CONFIG:log.retention.ms=604800000"
+        - name: metrics takes the cluster default
+          run: kafka-configs.sh --bootstrap-server localhost:9092 --entity-type topics --entity-name metrics --describe --all 2>/dev/null | grep -E '^ *retention\.ms=' | grep -o 'synonyms={[A-Z_]*:[a-z.]*=[0-9-]*'
+          expect: "synonyms={DYNAMIC_DEFAULT_BROKER_CONFIG:log.retention.ms=604800000"
+        - name: invoices keeps 90 days on the topic
+          run: kafka-configs.sh --bootstrap-server localhost:9092 --entity-type topics --entity-name invoices --describe 2>/dev/null | grep -o 'DYNAMIC_TOPIC_CONFIG:retention\.ms=[0-9-]*'
+          expect: "DYNAMIC_TOPIC_CONFIG:retention.ms=7776000000"
+      solution: |
+        kafka-configs.sh --bootstrap-server localhost:9092 --entity-type brokers --entity-default --alter --add-config log.retention.ms=604800000
+        kafka-configs.sh --bootstrap-server localhost:9092 --entity-type topics --entity-name invoices --alter --add-config retention.ms=7776000000
+
+    - id: p-cut
+      title: Drop a bad start and a test partition
+      goal: |
+        The topic `shipments` has 12 records in partition 0 and 5 in partition 1. Delete the first 7 records of partition 0 (offsets 0 to 6) and every record of partition 1, in one run of `kafka-delete-records.sh` with an offsets JSON at `/home/learner/lab/retention-exam/cut.json`.
+      folder: /home/learner/lab/retention-exam
+      setup: |
+        mkdir -p /home/learner/lab/retention-exam
+        rm -f /home/learner/lab/retention-exam/cut.json
+        t=shipments
+        opts="--partitions 2"
+        @include shared/fresh-topic.sh
+        seq 1 12 | kcat -b localhost:9092 -P -t shipments -p 0
+        seq 1 5 | kcat -b localhost:9092 -P -t shipments -p 1
+      hints:
+        - 'The offset in the JSON is the first record kept.'
+        - '`-1` deletes up to the high watermark.'
+      checks:
+        - name: cut.json names both partitions
+          run: grep -o '"partition"' /home/learner/lab/retention-exam/cut.json | wc -l | tr -d ' '
+          expect: "2"
+        - name: partition 0 starts at 7 and partition 1 is empty
+          run: kafka-get-offsets.sh --bootstrap-server localhost:9092 --topic shipments --time earliest 2>/dev/null | sort
+          expect: |
+            shipments:0:7
+            shipments:1:5
+        - name: the ends did not move
+          run: kafka-get-offsets.sh --bootstrap-server localhost:9092 --topic shipments --time latest 2>/dev/null | sort
+          expect: |
+            shipments:0:12
+            shipments:1:5
+      solution: |
+        printf '{"version":1,"partitions":[{"topic":"shipments","partition":0,"offset":7},{"topic":"shipments","partition":1,"offset":-1}]}\n' > /home/learner/lab/retention-exam/cut.json
+        kafka-delete-records.sh --bootstrap-server localhost:9092 --offset-json-file /home/learner/lab/retention-exam/cut.json
+
+    - id: p-tier
+      title: Tier a ledger, then freeze it
+      goal: |
+        The setup has turned tiered storage on for the lab's node. Create the topic `exam-ledger` with one partition, tiered, 1 MiB segments (`segment.bytes=1048576`) and one second of local retention (`local.retention.ms=1000`). Write the record `genesis` first, then 3000 records of 1000 bytes with `kafka-producer-perf-test.sh`. Once its first offset on the broker's disk is above 0, make the topic read-only: no more uploads, its remote data still readable, and its local retention set so the broker accepts the change.
+      setup: |
+        @include shared/tiered-on.sh
+        kafka-topics.sh --bootstrap-server localhost:9092 --delete --if-exists --topic exam-ledger >/dev/null 2>&1
+        w=0; until ! kafka-topics.sh --bootstrap-server localhost:9092 --list 2>/dev/null | grep -qx exam-ledger || [ $w -ge 60 ]; do w=$((w+1)); sleep 1; done
+      hints:
+        - '`kafka-topics.sh --bootstrap-server localhost:9092 --create --topic exam-ledger --partitions 1 --config remote.storage.enable=true --config local.retention.ms=1000 --config segment.bytes=1048576`, then `kcat` and the perf test.'
+        - 'Watch `kafka-get-offsets.sh --bootstrap-server localhost:9092 --topic exam-ledger --time earliest-local`; then `--alter --add-config remote.log.copy.disable=true,local.retention.ms=-2`.'
+      checks:
+        - name: segment 0 of exam-ledger is in the remote tier
+          run: |
+            id=$(kafka-topics.sh --bootstrap-server localhost:9092 --describe --topic exam-ledger 2>/dev/null | head -1 | sed 's/.*TopicId: \([^[:space:]]*\).*/\1/')
+            find /var/lib/klab/remote/kafka-tiered-storage -path "*/exam-ledger-0-$id/00000000000000000000-*.log" 2>/dev/null | grep -q . && echo uploaded || echo "no remote segment 0 for topic id ${id:-unknown}"
+          expect: uploaded
+          within: 90
+        - name: the broker's disk no longer starts at offset 0
+          run: |
+            e=$(kafka-get-offsets.sh --bootstrap-server localhost:9092 --topic exam-ledger --time earliest-local 2>/dev/null | cut -d: -f3)
+            [ "${e:-0}" -gt 0 ] && echo "local copy gone" || echo "earliest-local is ${e:-unknown}"
+          expect: local copy gone
+          within: 90
+        - name: offset 0 is read back from the remote tier
+          run: kafka-console-consumer.sh --bootstrap-server localhost:9092 --topic exam-ledger --partition 0 --offset 0 --max-messages 1 --timeout-ms 8000 --command-property allow.auto.create.topics=false 2>/dev/null
+          expect: genesis
+        - name: uploads are off
+          run: kafka-configs.sh --bootstrap-server localhost:9092 --entity-type topics --entity-name exam-ledger --describe 2>/dev/null | grep -o 'DYNAMIC_TOPIC_CONFIG:remote\.log\.copy\.disable=[a-z]*'
+          expect: "DYNAMIC_TOPIC_CONFIG:remote.log.copy.disable=true"
+        - name: the topic is still tiered, with local retention the broker accepts
+          run: kafka-configs.sh --bootstrap-server localhost:9092 --entity-type topics --entity-name exam-ledger --describe --all 2>/dev/null | grep -E '^ *(remote\.storage\.enable|local\.retention\.ms)=' | awk '{print $1}' | sort
+          match: 'local\.retention\.ms=(-2|604800000)\nremote\.storage\.enable=true'
+      solution: |
+        kafka-topics.sh --bootstrap-server localhost:9092 --create --topic exam-ledger --partitions 1 --config remote.storage.enable=true --config local.retention.ms=1000 --config segment.bytes=1048576
+        echo 'genesis' | kcat -b localhost:9092 -P -t exam-ledger
+        kafka-producer-perf-test.sh --bootstrap-server localhost:9092 --topic exam-ledger --num-records 3000 --record-size 1000 --throughput -1
+        w=0; until kafka-get-offsets.sh --bootstrap-server localhost:9092 --topic exam-ledger --time earliest-local | grep -qv ':0$' || [ $w -ge 60 ]; do w=$((w+1)); sleep 1; done
+        kafka-configs.sh --bootstrap-server localhost:9092 --entity-type topics --entity-name exam-ledger --alter --add-config remote.log.copy.disable=true,local.retention.ms=-2

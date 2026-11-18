@@ -1,0 +1,55 @@
+name: kafka-cdc
+title: Change data capture for Kafka
+description: >-
+  What the Kafka course's change-data-capture lessons add: PostgreSQL 18 on localhost:5432 with
+  logical decoding turned on, a database shop owned by the learner (who may also replicate), and
+  the Debezium 3.7.1 PostgreSQL connector (Apache 2.0) under /opt/kafka-plugins, where klab's
+  Connect worker finds it. Every lesson starts with an empty shop database and no replication
+  slots. About 60 MB on disk.
+files: files/
+install: |
+  # The SQL add-on keeps its own copy of the one PostgreSQL 18 cluster and puts it back at every
+  # reset, which takes away this add-on's settings, role and database; both courses also make a
+  # database called shop. The two cannot share the cluster, so one goes on only when the other is off
+  if [ -d /usr/local/share/sandbox/sql ]; then
+    echo "Change data capture for Kafka cannot go on while SQL databases is on: both use the same PostgreSQL 18 cluster. Turn SQL databases off, then start the lesson again." >&2
+    exit 1
+  fi
+  echo "Installing PostgreSQL 18"
+  packages install postgresql-18
+  pg_ctlcluster 18 main stop --force 2>/dev/null || true
+  # logical decoding, which Debezium reads the changes from, and room for a few slots
+  c=/etc/postgresql/18/main/conf.d/kafka-cdc.conf
+  printf '%s\n' '# the Kafka course: logical decoding for Debezium' 'wal_level = logical' \
+    'max_replication_slots = 4' 'max_wal_senders = 4' >$c
+  # psql pages a result taller than the terminal through less, which waits for a key: a lesson's
+  # command or a typed solution would hang there. \setenv in the system-wide psqlrc changes nothing
+  # psql prints, unlike \pset pager off, which announces itself on every start
+  printf '%s\n' '-- the Kafka course: results go straight to the terminal, never through a pager that waits' \
+    '\setenv PSQL_PAGER cat' >/etc/postgresql-common/psqlrc
+  /usr/local/lib/sandbox/start.d/kafka-cdc
+  runuser -u postgres -- psql -q -c "create role learner login replication password 'learner'" 2>/dev/null ||
+    runuser -u postgres -- psql -q -c "alter role learner login replication password 'learner'"
+  runuser -u postgres -- psql -q -c "create database shop owner learner" 2>/dev/null || true
+  echo "Unpacking the Debezium 3.7.1 PostgreSQL connector into /opt/kafka-plugins"
+  rm -rf /opt/kafka-plugins/debezium-connector-postgres
+  mkdir -p /opt/kafka-plugins
+  tar -xzf "$(get https://repo1.maven.org/maven2/io/debezium/debezium-connector-postgres/3.7.1.Final/debezium-connector-postgres-3.7.1.Final-plugin.tar.gz 0b2ec2bb5b84dacf4501773aca754bba05c299ca2ae278985f1af260460af955 debezium-connector-postgres-3.7.1.tgz)" -C /opt/kafka-plugins
+remove: |
+  pg_ctlcluster 18 main stop --force 2>/dev/null || true
+  rm -rf /opt/kafka-plugins/debezium-connector-postgres
+  rmdir /opt/kafka-plugins 2>/dev/null || true
+  rm -f /etc/postgresql/18/main/conf.d/kafka-cdc.conf
+  rm -f /etc/postgresql-common/psqlrc
+  packages remove postgresql-18
+ready: { run: "runuser -u learner -- psql -d shop -Atc 'show wal_level' | grep -qx logical && ls /opt/kafka-plugins/debezium-connector-postgres/debezium-connector-postgres-3.7.1.Final.jar >/dev/null && echo 3.7.1", timeout: 120 }
+reset: |
+  # a lesson's tables, slots and publications live in the database, outside ~/lab. klab's Connect
+  # worker has stopped by now (the kafka add-on's reset runs first), so no slot is in use
+  /usr/local/lib/sandbox/start.d/kafka-cdc
+  # a walsender can outlive its Connect worker by a moment, and DROP DATABASE refuses an active slot
+  runuser -u postgres -- psql -Atq -c "select pg_terminate_backend(active_pid) from pg_replication_slots where active" >/dev/null 2>&1 || true
+  i=0
+  until [ "$(runuser -u postgres -- psql -Atqc 'select count(*) from pg_replication_slots where active' 2>/dev/null)" = 0 ] || [ $i -ge 50 ]; do i=$((i + 1)); sleep 0.2; done
+  runuser -u postgres -- psql -Atq -c "select pg_drop_replication_slot(slot_name) from pg_replication_slots where not active" >/dev/null 2>&1 || true
+  runuser -u postgres -- psql -q -c "drop database if exists shop with (force)" -c "create database shop owner learner" >/dev/null

@@ -15,6 +15,7 @@ const ICONS = {
   code: true,
   docker: true,
   git: true,
+  kafka: true,
   kubernetes: true,
   linux: true,
   nginx: true,

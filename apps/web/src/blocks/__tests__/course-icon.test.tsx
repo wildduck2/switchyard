@@ -15,6 +15,7 @@ describe("CourseIcon", () => {
       "code",
       "docker",
       "git",
+      "kafka",
       "kubernetes",
       "linux",
       "nginx",
@@ -40,6 +41,7 @@ describe("CourseIcon", () => {
     expect(renderToStaticMarkup(<CourseIcon icon="linux" brand />)).toContain('style="color:#FCC624"')
     expect(renderToStaticMarkup(<CourseIcon icon="git" brand />)).toContain('style="color:#F03C2E"')
     expect(renderToStaticMarkup(<CourseIcon icon="redis" brand />)).toContain('style="color:#FF4438"')
+    expect(renderToStaticMarkup(<CourseIcon icon="kafka" brand />)).toContain('style="color:#7B8CA6"')
     expect(renderToStaticMarkup(<CourseIcon icon="rust" />)).not.toContain("style=")
   })
 

@@ -1,0 +1,173 @@
+#!/bin/sh
+# klab: the Kafka course's lab topologies, as plain processes on this machine. Each command waits
+# until what it started answers, and prints what it started.
+#
+#   klab cluster              stop the default node, start three combined nodes: brokers
+#                             localhost:9092, 9192, 9292, controllers 9093, 9193, 9293, ids 1-3
+#   klab kill N | klab start N   stop or start one cluster node
+#   klab second               a second single-node cluster on localhost:9392 (controller 9393)
+#   klab connect standalone|distributed   Kafka Connect, REST on localhost:8083
+#   klab registry             a schema registry on localhost:8081
+#   klab status               what klab runs now
+#   klab stop                 stop everything klab started and bring the default node back
+set -u
+K=/opt/kafka
+L=/var/lib/klab
+HEAP="-Xmx192m -Xms192m"
+
+say() { printf '%s\n' "$*"; }
+die() { printf 'klab: %s\n' "$*" >&2; exit 1; }
+
+# wait_for WHAT TEST [ARGS]: up to 120 s, then say what was seen
+wait_for() {
+  what=$1; shift
+  i=0
+  until "$@"; do
+    i=$((i + 1))
+    [ $i -ge 240 ] && die "$what did not come up in 120 s"
+    sleep 0.5
+  done
+}
+# how many "started" lines a node's logs hold, counted over server.log and the files Kafka rolls it
+# into every hour, so a start that crosses the hour is still seen
+starts() { cat "$1" "$1".* 2>/dev/null | grep -c 'Kafka Server started'; }
+# the node has logged a start since it held N of them
+started() { [ "$(starts "$1")" -gt "$2" ]; }
+running() { pgrep -f "$1" >/dev/null; }
+gone() { ! pgrep -f "$1" >/dev/null; }
+
+default_props=/etc/kafka/server.properties
+stop_default() {
+  running "kafka\.Kafka $default_props" || return 0
+  pkill -f "kafka\.Kafka $default_props"
+  wait_for "the default node stopping" gone "kafka\.Kafka $default_props"
+}
+start_default() {
+  running "kafka\.Kafka $default_props" && return 0
+  /usr/local/lib/sandbox/start.d/kafka
+}
+
+# node_props DIR ID PORT CPORT QUORUM-LINE RF
+node_props() {
+  mkdir -p "$1/data" "$1/logs"
+  cat >"$1/server.properties" <<EOF
+process.roles=broker,controller
+node.id=$2
+$5
+listeners=PLAINTEXT://localhost:$3,CONTROLLER://localhost:$4
+advertised.listeners=PLAINTEXT://localhost:$3
+controller.listener.names=CONTROLLER
+listener.security.protocol.map=CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
+inter.broker.listener.name=PLAINTEXT
+log.dirs=$1/data
+num.partitions=1
+offsets.topic.replication.factor=$6
+transaction.state.log.replication.factor=$6
+transaction.state.log.min.isr=1
+share.coordinator.state.topic.replication.factor=$6
+share.coordinator.state.topic.min.isr=1
+EOF
+}
+start_node() {
+  d=$1
+  n0=$(starts "$d/logs/server.log")
+  LOG_DIR="$d/logs" KAFKA_HEAP_OPTS="$HEAP" "$K/bin/kafka-server-start.sh" -daemon "$d/server.properties"
+  wait_for "the node in $d" started "$d/logs/server.log" "$n0"
+}
+
+cmd=${1:-}
+[ $# -gt 0 ] && shift
+case $cmd in
+  cluster)
+    running "$L/n1/server.properties" && die "a cluster is already running (klab status)"
+    stop_default
+    rm -rf "$L/n1" "$L/n2" "$L/n3"
+    q="controller.quorum.voters=1@localhost:9093,2@localhost:9193,3@localhost:9293"
+    node_props "$L/n1" 1 9092 9093 "$q" 3
+    node_props "$L/n2" 2 9192 9193 "$q" 3
+    node_props "$L/n3" 3 9292 9293 "$q" 3
+    id=$("$K/bin/kafka-storage.sh" random-uuid)
+    for n in 1 2 3; do "$K/bin/kafka-storage.sh" format -t "$id" -c "$L/n$n/server.properties" >/dev/null || die "format failed"; done
+    # all three at once: each controller waits for a majority of the quorum
+    for n in 1 2 3; do
+      LOG_DIR="$L/n$n/logs" KAFKA_HEAP_OPTS="$HEAP" "$K/bin/kafka-server-start.sh" -daemon "$L/n$n/server.properties"
+    done
+    for n in 1 2 3; do wait_for "node $n" started "$L/n$n/logs/server.log" 0; done
+    say "cluster up: brokers localhost:9092,localhost:9192,localhost:9292 (nodes 1-3)"
+    ;;
+  kill)
+    n=${1:-}; [ -f "$L/n$n/server.properties" ] || die "no cluster node $n"
+    pkill -f "kafka\.Kafka $L/n$n/server.properties" || die "node $n is not running"
+    wait_for "node $n stopping" gone "kafka\.Kafka $L/n$n/server.properties"
+    say "node $n stopped"
+    ;;
+  start)
+    n=${1:-}; [ -f "$L/n$n/server.properties" ] || die "no cluster node $n"
+    running "kafka\.Kafka $L/n$n/server.properties" && die "node $n is already running"
+    start_node "$L/n$n"
+    say "node $n started"
+    ;;
+  second)
+    running "$L/second/server.properties" && die "the second cluster is already running"
+    rm -rf "$L/second"
+    node_props "$L/second" 1 9392 9393 "controller.quorum.bootstrap.servers=localhost:9393" 1
+    "$K/bin/kafka-storage.sh" format --standalone -t "$("$K/bin/kafka-storage.sh" random-uuid)" -c "$L/second/server.properties" >/dev/null || die "format failed"
+    start_node "$L/second"
+    say "second cluster up: localhost:9392"
+    ;;
+  connect)
+    mode=${1:-standalone}
+    running "Connect.*$L/connect" && die "Connect is already running"
+    d=$L/connect; rm -rf "$d"; mkdir -p "$d/logs"
+    plugins=$K/libs/connect-file-4.4.0.jar
+    [ -d /opt/kafka-plugins ] && plugins="$plugins,/opt/kafka-plugins"
+    common="bootstrap.servers=localhost:9092
+key.converter=org.apache.kafka.connect.json.JsonConverter
+value.converter=org.apache.kafka.connect.json.JsonConverter
+listeners=http://localhost:8083
+plugin.path=$plugins"
+    case $mode in
+      standalone)
+        printf '%s\noffset.storage.file.filename=%s\n' "$common" "$d/offsets" >"$d/worker.properties"
+        LOG_DIR="$d/logs" KAFKA_HEAP_OPTS="$HEAP" "$K/bin/connect-standalone.sh" -daemon "$d/worker.properties" ;;
+      distributed)
+        rf=1; running "$L/n1/server.properties" && rf=3
+        printf '%s\ngroup.id=klab-connect\nconfig.storage.topic=connect-configs\noffset.storage.topic=connect-offsets\nstatus.storage.topic=connect-status\nconfig.storage.replication.factor=%s\noffset.storage.replication.factor=%s\nstatus.storage.replication.factor=%s\n' \
+          "$common" $rf $rf $rf >"$d/worker.properties"
+        LOG_DIR="$d/logs" KAFKA_HEAP_OPTS="$HEAP" "$K/bin/connect-distributed.sh" -daemon "$d/worker.properties" ;;
+      *) die "connect standalone|distributed" ;;
+    esac
+    wait_for "Connect's REST API" curl -fs -o /dev/null http://localhost:8083/connectors
+    say "Connect ($mode) up: http://localhost:8083"
+    ;;
+  registry)
+    [ -x /usr/local/lib/klab/registry ] || die "no schema registry in this lab"
+    /usr/local/lib/klab/registry start
+    ;;
+  status)
+    found=0
+    running "kafka\.Kafka $default_props" && { say "default node: localhost:9092"; found=1; }
+    for n in 1 2 3; do
+      running "kafka\.Kafka $L/n$n/server.properties" && { say "cluster node $n: localhost:$((9092 + (n - 1) * 100))"; found=1; }
+    done
+    running "kafka\.Kafka $L/second/server.properties" && { say "second cluster: localhost:9392"; found=1; }
+    running "Connect.*$L/connect" && { say "Connect: http://localhost:8083"; found=1; }
+    [ -x /usr/local/lib/klab/registry ] && /usr/local/lib/klab/registry status && found=1
+    [ $found = 1 ] || say "nothing is running"
+    ;;
+  stop)
+    pkill -f "Connect.*$L/connect" 2>/dev/null || true
+    [ -x /usr/local/lib/klab/registry ] && /usr/local/lib/klab/registry stop
+    pkill -f "kafka\.Kafka $L/" 2>/dev/null || true
+    # only what klab itself starts: a lesson's own node may log under /var/lib/klab and is not klab's to stop
+    wait_for "klab's processes stopping" gone "kafka\.Kafka $L/|Connect.*$L/connect"
+    rm -rf "$L/n1" "$L/n2" "$L/n3" "$L/second" "$L/connect"
+    # --all: the reset, which starts the default node itself afterwards
+    [ "${1:-}" = --all ] || start_default
+    say "stopped"
+    ;;
+  *)
+    sed -n '2,14p' "$0" | sed 's/^# \{0,1\}//'
+    [ -n "$cmd" ] && exit 1
+    ;;
+esac

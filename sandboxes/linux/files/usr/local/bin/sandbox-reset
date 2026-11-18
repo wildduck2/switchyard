@@ -9,14 +9,17 @@ set -u
 sandbox-editor stop
 # every process but PID 1, the entrypoint's tree (the editor's supervisor, and dockerd and
 # containerd while the Docker add-on is on), the exec roots `docker exec` starts with no parent
-# here (the terminals, and the shell that runs this reset), and this script with what it runs.
-# Without the entrypoint's pid nothing matches it, so nothing is killed
+# here (the terminals), and this script with what runs it and what it runs. Without the
+# entrypoint's pid nothing matches it, so nothing is killed
 ep=$(cat /run/sandbox-dockerd.pid 2>/dev/null)
 ps -e -o pid=,ppid= | awk -v ep="${ep:-0}" -v self="$$" '
   { up[$1] = $2 }
   END {
+    # the runner starts this as timeout -s KILL N sh -c sandbox-reset: killing that sh ends the
+    # exec with 137, and the next lesson starts while this script is still restarting services
+    for (q = self; (q in up) && q != 0 && n < 64; n++) { mine[q] = 1; q = up[q] }
     for (p in up) {
-      if (p == 1 || p == self || up[p] == 0 || up[p] == self) continue
+      if (p == 1 || (p in mine) || up[p] == 0 || up[p] == self) continue
       q = p
       for (i = 0; i < 64 && (q in up) && q != ep; i++) q = up[q]
       if (q != ep) print p

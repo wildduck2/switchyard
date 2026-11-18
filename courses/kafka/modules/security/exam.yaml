@@ -1,0 +1,345 @@
+id: security-exam
+title: "[[security]] exam: Security"
+intro: |
+  The practical part asks you to use a TLS listener through a client config, create a SCRAM user and grant it a topic, and log in with a delegation token.
+passPercent: 80
+minutes: 25
+draw: 15
+
+questions:
+  - id: e-listener-form
+    question: 'Which value is a valid entry in `listeners`?'
+    options:
+      - 'localhost:9092'
+      - text: 'CLIENT://0.0.0.0:9092'
+        correct: true
+      - 'SSL:localhost:9092'
+      - '9092/SSL'
+    explain: 'NAME://host:port; the name maps to a protocol in listener.security.protocol.map.'
+
+  - id: e-advertised
+    question: 'What does `advertised.listeners` decide?'
+    options:
+      - 'Which interfaces the broker binds'
+      - text: 'The addresses the metadata tells clients to connect to, per listener name'
+        correct: true
+      - 'Which listener brokers replicate over'
+      - 'Which listeners need TLS'
+    explain: 'After bootstrapping, a client uses the advertised address of the listener it came in on.'
+
+  - id: e-controller-listener
+    question: 'Which statement about the controller listener is true?'
+    options:
+      - 'It must be the same as the inter-broker listener'
+      - 'Clients bootstrap through it'
+      - text: 'It is named by controller.listener.names, is never advertised to clients, and should not be reachable from client networks'
+        correct: true
+      - 'It always uses SASL_SSL'
+    explain: 'Tools reach it only with --bootstrap-controller.'
+
+  - id: e-protocols
+    question: 'Which protocol authenticates the client but sends records unencrypted?'
+    options:
+      - 'PLAINTEXT'
+      - 'SSL'
+      - text: 'SASL_PLAINTEXT'
+        correct: true
+      - 'SASL_SSL'
+    explain: 'SASL_SSL is the same exchange inside TLS.'
+
+  - id: e-anonymous
+    question: 'Which clients get the principal User:ANONYMOUS?'
+    options:
+      - 'Clients with an expired certificate'
+      - text: 'Clients on PLAINTEXT listeners and on SSL listeners that do not ask for a client certificate'
+        correct: true
+      - 'Clients logged in with a delegation token'
+      - 'Clients whose SCRAM user was deleted'
+    explain: 'Neither carries an identity.'
+
+  - id: e-truststore
+    question: 'What must a client trust to connect to a broker on an SSL listener?'
+    options:
+      - 'The broker''s private key'
+      - text: 'The CA that signed the broker''s certificate, in its truststore'
+        correct: true
+      - 'Its own certificate'
+      - 'The broker''s keystore password'
+    explain: 'Without it the handshake fails with PKIX path building failed.'
+
+  - id: e-hostname
+    question: 'A client dials 127.0.0.1:9094 and the broker''s certificate has only DNS:localhost. What happens by default?'
+    options:
+      - text: 'The handshake fails hostname verification'
+        correct: true
+      - 'It connects, as 127.0.0.1 is localhost'
+      - 'It falls back to PLAINTEXT'
+      - 'The broker sends a second certificate'
+    explain: 'ssl.endpoint.identification.algorithm=https is the default; add IP:127.0.0.1 to the SANs.'
+
+  - id: e-copy-ext
+    question: 'Why does `openssl x509 -req` need `-copy_extensions copy` when signing the broker''s request?'
+    options:
+      - 'To make the certificate a CA'
+      - text: 'Otherwise the SAN from the request is dropped, and clients refuse the certificate'
+        correct: true
+      - 'To encrypt the key'
+      - 'To set the validity'
+    explain: 'Clients check the host name against the SANs.'
+
+  - id: e-keystore-type
+    question: 'The broker''s keystore is a PKCS12 file. What else must its config say?'
+    options:
+      - 'Nothing; Kafka detects the format'
+      - text: '`ssl.keystore.type=PKCS12`, as the default is JKS'
+        correct: true
+      - '`ssl.protocol=PKCS12`'
+      - '`ssl.client.auth=pkcs12`'
+    explain: 'The same goes for ssl.truststore.type.'
+
+  - id: e-scram-store
+    question: 'Where are SCRAM credentials stored in Kafka 4.4?'
+    options:
+      - 'In each broker''s JAAS file'
+      - text: 'In the cluster metadata log'
+        correct: true
+      - 'In a ZooKeeper node'
+      - 'In the client keystore'
+    explain: 'Created with kafka-configs.sh or kafka-storage.sh format --add-scram.'
+
+  - id: e-scram-iter
+    question: 'What is the default and minimum iteration count of a SCRAM credential?'
+    options:
+      - '1000'
+      - text: '4096'
+        correct: true
+      - '8192'
+      - '65536'
+    explain: 'More iterations are slower to check and to crack.'
+
+  - id: e-jaas-key
+    question: 'Which broker setting holds the JAAS line for SCRAM-SHA-512 on the listener SASL_PLAINTEXT?'
+    options:
+      - '`sasl.jaas.config`'
+      - text: '`listener.name.sasl_plaintext.scram-sha-512.sasl.jaas.config`'
+        correct: true
+      - '`listener.name.SASL_PLAINTEXT.sasl.jaas.config`'
+      - '`scram.jaas.config`'
+    explain: 'listener.name.{listenerName}.{saslMechanism}.sasl.jaas.config, both in lower case.'
+
+  - id: e-mechanisms-default
+    question: 'A SASL listener is opened without setting `sasl.enabled.mechanisms`. What does the broker offer?'
+    options:
+      - 'Every mechanism'
+      - 'SCRAM-SHA-512'
+      - text: 'GSSAPI (Kerberos), the default'
+        correct: true
+      - 'PLAIN'
+    explain: 'Set it to the mechanisms you mean to offer.'
+
+  - id: e-plain
+    question: 'Why should PLAIN run only on SASL_SSL?'
+    options:
+      - text: 'It sends the password as it is'
+        correct: true
+      - 'It needs a client certificate'
+      - 'It only works with Kerberos'
+      - 'It is not supported on SASL_PLAINTEXT'
+    explain: 'SCRAM never sends the password, but SASL_PLAINTEXT still exposes the data.'
+
+  - id: e-super
+    question: 'How are several super users written?'
+    options:
+      - '`super.users=User:alice,User:bob`'
+      - text: '`super.users=User:alice;User:bob`'
+        correct: true
+      - '`super.users=alice bob`'
+      - '`super.users=[alice,bob]`'
+    explain: 'Semicolons, because certificate names contain commas.'
+
+  - id: e-default-deny
+    question: 'The StandardAuthorizer is on, with allow.everyone.if.no.acl.found at its default. Who may write to a topic with no ACLs?'
+    options:
+      - 'Everyone'
+      - 'Every authenticated user'
+      - text: 'Super users only'
+        correct: true
+      - 'The topic''s creator'
+    explain: 'No matching ACL means deny.'
+
+  - id: e-consumer-acl
+    question: 'A consumer in group `g` reads topic `t` and fails with GroupAuthorizationException. What is missing?'
+    options:
+      - 'WRITE on t'
+      - text: 'READ on the group g'
+        correct: true
+      - 'DESCRIBE on the cluster'
+      - 'CREATE on t'
+    explain: 'Joining and committing need READ on the group.'
+
+  - id: e-deny
+    question: 'A principal has both an ALLOW and a DENY ACL for READ on a topic. What happens?'
+    options:
+      - 'The older ACL wins'
+      - 'The ALLOW wins'
+      - text: 'The read is denied'
+        correct: true
+      - 'The authorizer refuses to start'
+    explain: 'DENY always wins.'
+
+  - id: e-authorizer-log
+    question: 'Where does a denied request show up on the lab''s node?'
+    options:
+      - 'Only in the client''s error'
+      - text: 'In kafka-authorizer.log, from the logger kafka.authorizer.logger at INFO'
+        correct: true
+      - 'In controller.log'
+      - 'In the __consumer_offsets topic'
+    explain: 'Allowed requests are logged only at DEBUG.'
+
+  - id: e-dn
+    question: 'With mutual TLS and no mapping rules, what principal does a certificate for CN=svc1,OU=apps,O=Lab produce?'
+    options:
+      - 'User:svc1'
+      - text: 'User:CN=svc1,OU=apps,O=Lab'
+        correct: true
+      - 'User:ANONYMOUS'
+      - 'User:apps'
+    explain: 'ssl.principal.mapping.rules can map it to svc1.'
+
+  - id: e-requested
+    question: 'What does `ssl.client.auth=requested` do with a client that has no certificate?'
+    options:
+      - 'Refuses it'
+      - text: 'Lets it connect, as ANONYMOUS'
+        correct: true
+      - 'Asks for a SCRAM login'
+      - 'Logs it as the broker'
+    explain: 'The docs call it a false sense of security.'
+
+  - id: e-token-channels
+    question: 'Over which connection may a client create a delegation token?'
+    options:
+      - 'PLAINTEXT'
+      - 'One-way TLS'
+      - 'A connection authenticated with a token'
+      - text: 'A SASL-authenticated connection, such as SCRAM'
+        correct: true
+    explain: 'The others are refused with DELEGATION_TOKEN_REQUEST_NOT_ALLOWED.'
+
+  - id: e-token-login
+    question: 'How does a client log in with a delegation token?'
+    options:
+      - 'With sasl.mechanism=TOKEN'
+      - text: 'With the SCRAM login module, the token id as username, the HMAC as password and tokenauth="true"'
+        correct: true
+      - 'With a client certificate made from the token'
+      - 'With OAUTHBEARER'
+    explain: 'Tokens ride on SCRAM.'
+
+  - id: e-connect-rest
+    question: 'What does the Connect security model say about its REST API?'
+    options:
+      - 'It requires TLS client certificates'
+      - text: 'It is unauthenticated by default'
+        correct: true
+      - 'It uses the workers'' SCRAM users'
+      - 'It is read-only'
+    explain: 'Keep it on a management network or behind a proxy.'
+
+  - id: e-cmd-scram
+    kind: command
+    question: 'Give the user `erin` a SCRAM-SHA-512 credential with the password `erin-pw`, through the broker on localhost:9092.'
+    accept:
+      - kafka-configs.sh --bootstrap-server localhost:9092 --alter --add-config 'SCRAM-SHA-512=[password=erin-pw]' --entity-type users --entity-name erin
+    pattern: '^kafka-configs\.sh (?=.*--bootstrap-server localhost:9092)(?=.*--alter)(?=.*--add-config (''SCRAM-SHA-512=\[password=erin-pw\]''|"SCRAM-SHA-512=\[password=erin-pw\]"))(?=.*--entity-type users)(?=.*--entity-name erin).*$'
+    explain: 'The brackets, quoted for the shell, hold the password.'
+
+  - id: e-cmd-acl
+    kind: command
+    question: 'Let `User:frank` consume the topic `logs` in the group `ops`, with the consumer shortcut, through localhost:9092.'
+    accept:
+      - kafka-acls.sh --bootstrap-server localhost:9092 --add --allow-principal User:frank --consumer --topic logs --group ops
+    pattern: '^kafka-acls\.sh (?=.*--bootstrap-server localhost:9092)(?=.*--add)(?=.*--allow-principal User:frank)(?=.*--consumer)(?=.*--topic logs)(?=.*--group ops).*$'
+    explain: '--consumer adds READ and DESCRIBE on the topic and READ on the group.'
+
+practical:
+  intro: |
+    The node runs with an SSL listener on 9094 (the lab CA and stores are in `~/lab/security`, with the lab password `changeit`), a SCRAM-SHA-512 listener on 9095 with the user `alice` (`~/lab/security/alice.properties`), the StandardAuthorizer with `User:ANONYMOUS` as the super user on 9092, and delegation tokens on.
+  setup: |
+    @include shared/security.sh
+    lab_tls
+    lab_node ssl sasl acl tokens
+    lab_user alice
+    kafka-configs.sh --bootstrap-server localhost:9092 --alter --delete-config SCRAM-SHA-512 --entity-type users --entity-name dave >/dev/null 2>&1 || true
+    kafka-acls.sh --bootstrap-server localhost:9092 --remove --force --topic exam.events >/dev/null 2>&1 || true
+    kafka-topics.sh --bootstrap-server localhost:9092 --delete --if-exists --topic exam.tls >/dev/null 2>&1 || true
+    ctopic exam.events
+    rm -f $D/exam-ssl.properties $D/dave.properties $D/alice-token.properties
+  tasks:
+    - id: p-tls
+      title: A topic over TLS
+      goal: |
+        Write a client config `/home/learner/lab/security/exam-ssl.properties` for the SSL listener on 9094 that trusts the lab CA, and with it, over port 9094, create the topic `exam.tls` with 4 partitions.
+      folder: /home/learner/lab/security
+      hints:
+        - "`security.protocol=SSL` and the three `ssl.truststore.*` settings for `truststore.p12` (type PKCS12)."
+      checks:
+        - name: the config works over 9094
+          run: timeout 25 kafka-topics.sh --bootstrap-server localhost:9094 --command-config /home/learner/lab/security/exam-ssl.properties --list 2>/dev/null | grep -x exam.tls
+          expect: exam.tls
+          within: 30
+        - name: exam.tls has 4 partitions
+          run: |
+            kafka-topics.sh --bootstrap-server localhost:9092 --describe --topic exam.tls 2>/dev/null | grep -o 'PartitionCount: [0-9]*'
+          expect: "PartitionCount: 4"
+      solution: |
+        printf '%s\n' security.protocol=SSL ssl.truststore.type=PKCS12 ssl.truststore.location=/home/learner/lab/security/truststore.p12 ssl.truststore.password=changeit > ~/lab/security/exam-ssl.properties
+        kafka-topics.sh --bootstrap-server localhost:9094 --command-config ~/lab/security/exam-ssl.properties --create --topic exam.tls --partitions 4
+
+    - id: p-dave
+      title: A producer called dave
+      goal: |
+        Create the SCRAM-SHA-512 user `dave` with the lab password `dave-secret`, write his client config to `/home/learner/lab/security/dave.properties`, let `User:dave` produce to the topic `exam.events` (but not read it), and as dave, over port 9095, write the three records `e-1`, `e-2` and `e-3` to `exam.events`.
+      folder: /home/learner/lab/security
+      hints:
+        - "`kafka-configs.sh ... --add-config 'SCRAM-SHA-512=[password=dave-secret]' --entity-type users --entity-name dave`"
+        - "`kafka-acls.sh --bootstrap-server localhost:9092 --add --allow-principal User:dave --producer --topic exam.events`"
+        - "`printf 'e-1\\ne-2\\ne-3\\n' | kafka-console-producer.sh --bootstrap-server localhost:9095 --command-config ~/lab/security/dave.properties --topic exam.events`"
+      checks:
+        - name: dave has a SCRAM-SHA-512 credential
+          run: kafka-configs.sh --bootstrap-server localhost:9092 --describe --entity-type users --entity-name dave 2>/dev/null | grep -o 'SCRAM-SHA-512=iterations=[0-9]*'
+          match: 'SCRAM-SHA-512=iterations=[0-9]+'
+        - name: dave may write to exam.events and not read it
+          run: kafka-acls.sh --bootstrap-server localhost:9092 --list --topic exam.events 2>/dev/null | grep -o 'principal=User:dave, host=[^,]*, operation=\(WRITE\|READ\|ALL\), permissionType=ALLOW' | sed 's/host=[^,]*, //'
+          expect: "principal=User:dave, operation=WRITE, permissionType=ALLOW"
+        - name: exam.events holds three records
+          run: kafka-get-offsets.sh --bootstrap-server localhost:9092 --topic exam.events 2>/dev/null
+          expect: "exam.events:0:3"
+          within: 20
+      solution: |
+        kafka-configs.sh --bootstrap-server localhost:9092 --alter --add-config 'SCRAM-SHA-512=[password=dave-secret]' --entity-type users --entity-name dave
+        printf '%s\n' security.protocol=SASL_PLAINTEXT sasl.mechanism=SCRAM-SHA-512 'sasl.jaas.config=org.apache.kafka.common.security.scram.ScramLoginModule required username="dave" password="dave-secret";' > ~/lab/security/dave.properties
+        kafka-acls.sh --bootstrap-server localhost:9092 --add --allow-principal User:dave --producer --topic exam.events
+        printf 'e-1\ne-2\ne-3\n' | kafka-console-producer.sh --bootstrap-server localhost:9095 --command-config ~/lab/security/dave.properties --topic exam.events
+
+    - id: p-token
+      title: Log in with a token
+      goal: |
+        As `alice`, create a delegation token, then write a client config `/home/learner/lab/security/alice-token.properties` that logs in on 9095 with that token.
+      folder: /home/learner/lab/security
+      hints:
+        - "`kafka-delegation-tokens.sh --bootstrap-server localhost:9095 --command-config ~/lab/security/alice.properties --create --max-life-time-period -1`"
+        - "The table's last row holds the token id and the HMAC (the tool prints an empty line before it). Use the SCRAM login module with the id as `username`, the HMAC as `password`, and `tokenauth=\"true\"`."
+      checks:
+        - name: the config is a token login
+          run: grep -c 'tokenauth="true"' /home/learner/lab/security/alice-token.properties
+          expect: "1"
+        - name: it logs in on 9095
+          run: timeout 25 kafka-topics.sh --bootstrap-server localhost:9095 --command-config /home/learner/lab/security/alice-token.properties --list >/dev/null 2>&1 && echo ok
+          expect: ok
+          within: 30
+      solution: |
+        kafka-delegation-tokens.sh --bootstrap-server localhost:9095 --command-config ~/lab/security/alice.properties --create --max-life-time-period -1 > ~/lab/security/alice-token.txt
+        id=$(awk '/^TOKENID/ {h=1; next} h && NF {print $1; exit}' ~/lab/security/alice-token.txt); hmac=$(awk '/^TOKENID/ {h=1; next} h && NF {print $2; exit}' ~/lab/security/alice-token.txt)
+        printf '%s\n' security.protocol=SASL_PLAINTEXT sasl.mechanism=SCRAM-SHA-512 "sasl.jaas.config=org.apache.kafka.common.security.scram.ScramLoginModule required username=\"$id\" password=\"$hmac\" tokenauth=\"true\";" > ~/lab/security/alice-token.properties

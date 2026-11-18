@@ -1,0 +1,81 @@
+name: kafka
+title: Apache Kafka
+description: >-
+  What the Kafka course runs on: Apache Kafka 4.4.0 from the official binary release, checked by
+  its hash, on OpenJDK 25, with kcat beside it. One combined node (broker and controller, KRaft)
+  starts with the machine on localhost:9092 with its controller on 9093, and every lesson starts
+  from that same empty node. `klab` starts the three-node cluster, the second cluster, Kafka Connect
+  and the schema registry that later modules use, as plain processes on this machine, each with a
+  small heap. About 350 MB on disk with Java.
+files: files/
+install: |
+  echo "Installing OpenJDK 25 and kcat"
+  packages install openjdk-25-jre-headless kcat
+  # the official binary release, the same file for every architecture since Kafka is pure JVM
+  v=4.4.0
+  t=kafka_2.13-$v.tgz
+  echo "Unpacking Apache Kafka $v into /opt/kafka_2.13-$v"
+  rm -rf /opt/kafka_2.13-$v
+  tar -xzf "$(get https://downloads.apache.org/kafka/$v/$t 5d46df16e8dbd228fed83c3e6fc4306916cf3d9156184a7fc2462e9ad9711a7d $t)" -C /opt
+  ln -sfn /opt/kafka_2.13-$v /opt/kafka
+  # Kafka's own LocalTieredStorage, a RemoteStorageManager that keeps "remote" segments in a local
+  # folder, ships only in a test jar; the tiered storage lessons point remote.log.storage.manager.class.path at it
+  echo "Adding Kafka's LocalTieredStorage test jar"
+  install -d /opt/kafka_2.13-$v/libs-test
+  cp "$(get https://repo1.maven.org/maven2/org/apache/kafka/kafka-storage/$v/kafka-storage-$v-test-fixtures.jar ab62d0acf3ca64ba5cce7941c21c338d0399954b2c66c25efbf24a57241ff991 kafka-storage-$v-test-fixtures.jar)" /opt/kafka_2.13-$v/libs-test/
+  # every script in bin/ on the PATH of every shell, a check's sh -c too. A symlink would not do:
+  # kafka-run-class.sh finds its jars from the directory it was started from
+  for f in /opt/kafka/bin/*.sh; do
+    n=${f##*/}
+    printf '#!/bin/sh\nexec /opt/kafka/bin/%s "$@"\n' "$n" >/usr/local/bin/$n
+    chmod 755 /usr/local/bin/$n
+  done
+  # the course's node: one combined broker and controller, as the quickstart runs it, with the
+  # data, configuration and logs where the lessons point. It runs as the learner, so the lessons
+  # that stop and start it need no sudo; the reset puts it back however a lesson left it
+  install -d -o learner -g learner -m 755 /etc/kafka /var/lib/kafka /var/log/kafka /var/lib/klab
+  # kafka-run-class.sh makes $base_dir/logs whenever KAFKA_LOG4J_OPTS is set, so a lesson that
+  # sets it would print "mkdir: cannot create directory" without this
+  install -d -o learner -g learner -m 755 /opt/kafka_2.13-$v/logs
+  install -o learner -g learner -m 644 /usr/local/share/kafka-lab/server.properties /etc/kafka/server.properties
+  rm -rf /var/lib/kafka/data
+  # a fixed cluster id, so every lesson and every capture shows the same one
+  runuser -u learner -- /opt/kafka/bin/kafka-storage.sh format --standalone -t wZqzTJE7VMObpSxohC4XlA \
+    -c /etc/kafka/server.properties >/dev/null
+  # the fresh state, kept for the reset between lessons: the configuration and the formatted,
+  # never-started data directory
+  k=/usr/local/share/sandbox/kafka
+  rm -rf $k
+  mkdir -p $k
+  cp -a /etc/kafka $k/etc
+  cp -a /var/lib/kafka/data $k/data
+  /usr/local/lib/sandbox/start.d/kafka
+remove: |
+  # klab is gone by now (the runner deletes the add-on's files first), so the JVMs end by name
+  pkill -f '[k]afka\.Kafka|[C]onnectStandalone|[C]onnectDistributed|[M]irrorMaker' 2>/dev/null || true
+  i=0
+  while pgrep -f '[k]afka\.Kafka' >/dev/null && [ $i -lt 100 ]; do i=$((i + 1)); sleep 0.1; done
+  pkill -9 -f '[k]afka\.Kafka|[C]onnectStandalone|[C]onnectDistributed|[M]irrorMaker' 2>/dev/null || true
+  for f in /opt/kafka/bin/*.sh; do rm -f "/usr/local/bin/${f##*/}"; done
+  rmdir /usr/local/lib/sandbox/start.d 2>/dev/null || true
+  packages remove openjdk-25-jre-headless kcat
+  rm -rf /opt/kafka /opt/kafka_2.13-4.4.0 /etc/kafka /var/lib/kafka /var/log/kafka /var/lib/klab /usr/local/share/sandbox/kafka
+ready: { run: "kafka-topics.sh --bootstrap-server localhost:9092 --list >/dev/null && kafka-topics.sh --version | cut -d' ' -f1", timeout: 120 }
+reset: |
+  # A lesson's topics, groups, ACLs, SCRAM users, quotas and feature levels all live in the node's
+  # data directory, outside ~/lab, so the base's reset does not reach them. Everything klab started
+  # stops, then the course's node, and its configuration and data go back to the copy the install
+  # kept. It is not started here: the base's reset runs after this one and starts start.d
+  klab stop --all 2>/dev/null || true
+  pkill -f '[k]afka\.Kafka|[C]onnectStandalone|[C]onnectDistributed|[M]irrorMaker|[k]afka-console|[k]afka-share' 2>/dev/null || true
+  i=0
+  while pgrep -f '[k]afka\.Kafka' >/dev/null && [ $i -lt 200 ]; do i=$((i + 1)); sleep 0.1; done
+  pkill -9 -f '[k]afka\.Kafka|[C]onnectStandalone|[C]onnectDistributed|[M]irrorMaker' 2>/dev/null || true
+  k=/usr/local/share/sandbox/kafka
+  if [ -d $k/data ]; then
+    rm -rf /etc/kafka /var/lib/kafka/data
+    cp -a $k/etc /etc/kafka
+    cp -a $k/data /var/lib/kafka/data
+  fi
+  find /var/lib/klab -mindepth 1 -delete 2>/dev/null || true
+  find /var/log/kafka -mindepth 1 -delete 2>/dev/null || true

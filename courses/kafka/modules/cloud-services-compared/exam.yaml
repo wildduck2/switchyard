@@ -1,0 +1,332 @@
+id: cloud-services-compared-exam
+title: "[[cloud-services-compared]] exam: Cloud services compared"
+intro: |
+  The theory part asks about the cloud services' models and limits, and how each maps onto Kafka. The practical part does three of their jobs on the Kafka node: an SQS queue with a redrive policy, a Pub/Sub seek to a time, and one Kinesis shard's limits.
+passPercent: 80
+minutes: 25
+draw: 15
+
+questions:
+  - id: e-shapes
+    question: 'Which of these keep messages after a reader has processed them, so another reader can read them too?'
+    options:
+      - text: 'Amazon Kinesis Data Streams'
+        correct: true
+      - text: 'Azure Event Hubs'
+        correct: true
+      - 'Amazon SQS'
+      - 'Azure Service Bus queues'
+    explain: 'Logs keep records for their retention; queues delete a message when it is completed.'
+
+  - id: e-kcl
+    question: 'Where does a Kinesis Client Library application store its checkpoints?'
+    options:
+      - 'In the stream'
+      - text: 'In a lease table in Amazon DynamoDB'
+        correct: true
+      - 'In an S3 bucket'
+      - 'In __consumer_offsets'
+    explain: 'One lease row per shard: leaseKey, checkpoint, leaseOwner, leaseCounter and more.'
+
+  - id: e-shard-write
+    question: 'In provisioned mode, what is one Kinesis shard''s write limit?'
+    options:
+      - text: '1 MB a second or 1,000 records a second'
+        correct: true
+      - '2 MB a second or 2,000 records a second'
+      - '10 MB a second'
+      - '5 transactions a second'
+    explain: '2 MB or 2,000 records a second is the read side; 5 is the number of read transactions a second.'
+
+  - id: e-efo
+    question: 'What does enhanced fan-out give a Kinesis consumer?'
+    options:
+      - 'More shards'
+      - text: 'Its own read throughput of up to 2 MB a second per shard, pushed over HTTP/2'
+        correct: true
+      - 'Exactly-once delivery'
+      - 'Longer retention'
+    explain: 'Shared-throughput consumers split the shard''s 2 MB a second between them.'
+
+  - id: e-kinesis-retention
+    question: 'What are the default and the maximum retention of a Kinesis data stream?'
+    options:
+      - '7 days and unlimited'
+      - text: '24 hours and 8760 hours (365 days)'
+        correct: true
+      - '4 days and 14 days'
+      - '1 hour and 90 days'
+    explain: '7 days is Kafka''s default, 4 and 14 days SQS''s, 1 hour and 90 days Event Hubs Premium''s.'
+
+  - id: e-throttle
+    question: 'How does a Kafka broker treat a client that goes over its byte-rate quota?'
+    options:
+      - 'It refuses the request with an error, as Kinesis does'
+      - text: 'It delays the response and mutes the connection for the throttle time; nothing fails'
+        correct: true
+      - 'It drops the records'
+      - 'It closes the connection'
+    explain: 'Kinesis answers over-limit calls with ProvisionedThroughputExceededException, which the client retries.'
+
+  - id: e-eh-tiers
+    question: 'On which Event Hubs tiers does the Kafka endpoint work?'
+    options:
+      - 'All of them'
+      - text: 'Standard, Premium and Dedicated'
+        correct: true
+      - 'Premium and Dedicated only'
+      - 'Dedicated only'
+    explain: 'Basic has no Kafka endpoint; Kafka compression needs Premium or Dedicated.'
+
+  - id: e-eh-codec
+    question: 'Which compression codec does the Event Hubs Kafka endpoint accept?'
+    options:
+      - 'Any codec Kafka supports'
+      - text: 'gzip only, on Premium and Dedicated'
+        correct: true
+      - 'lz4 only'
+      - 'zstd and gzip'
+    explain: 'Other codecs fail with a message-format version error. On the console producer, choose the codec with --compression-codec, which overrides compression.type.'
+
+  - id: e-eh-groups
+    question: 'Why should two applications not share one Kafka group name on an Event Hubs namespace?'
+    options:
+      - 'Group names are limited to 8 characters'
+      - text: 'Kafka groups span the namespace, so one application''s rebalance rebalances the other'
+        correct: true
+      - 'Event Hubs deletes shared groups'
+      - 'Offsets are not stored'
+    explain: 'Microsoft''s FAQ warns about it.'
+
+  - id: e-visibility
+    question: 'Which pair has the same default of 30 seconds?'
+    options:
+      - text: 'SQS''s visibility timeout and a share group''s share.record.lock.duration.ms'
+        correct: true
+      - 'Pub/Sub''s ack deadline and Service Bus''s lock duration'
+      - 'SQS''s retention and Kafka''s retention.ms'
+      - 'Service Bus''s lock duration and SQS''s visibility timeout'
+    explain: 'Pub/Sub''s ack deadline is 10 seconds by default, Service Bus''s lock 1 minute.'
+
+  - id: e-redrive
+    question: 'Which share-group setting is the counterpart of maxReceiveCount in an SQS redrive policy?'
+    options:
+      - 'share.record.lock.duration.ms'
+      - text: 'share.delivery.count.limit'
+        correct: true
+      - 'share.auto.offset.reset'
+      - 'errors.deadletterqueue.group.enable'
+    explain: 'errors.deadletterqueue.group.enable plays the role of the DLQ''s redrive allow policy.'
+
+  - id: e-fifo-group
+    question: 'What does an SQS FIFO queue do while a message of a message group is in flight?'
+    options:
+      - 'It delivers the group''s next message to another consumer'
+      - text: 'It returns no more messages of that group until the message is deleted or becomes visible again'
+        correct: true
+      - 'It blocks every group in the queue'
+      - 'It moves the message to the DLQ'
+    explain: 'Other groups go on, which is finer than a Kafka partition, where one slow record blocks every key in it.'
+
+  - id: e-sns
+    question: 'In Kafka, what plays the part of three SQS queues subscribed to one SNS topic?'
+    options:
+      - 'Three topics'
+      - 'One share group with three members'
+      - text: 'One topic read by three share groups'
+        correct: true
+      - 'Three partitions'
+    explain: 'Each group gets every record and has its own locks, delivery counts and DLQ.'
+
+  - id: e-sb-lock
+    question: 'What are the default and the maximum lock duration of an Azure Service Bus queue?'
+    options:
+      - '30 seconds and 12 hours'
+      - text: '1 minute and 5 minutes'
+        correct: true
+      - '10 seconds and 600 seconds'
+      - '15 seconds and 60 seconds'
+    explain: 'A receiver renews the lock to hold a message longer.'
+
+  - id: e-sb-session
+    question: 'What gives the same ordering as a Service Bus session in Kafka?'
+    options:
+      - 'A share group'
+      - text: 'The session id as the record key, read by a consumer group'
+        correct: true
+      - 'A compacted topic'
+      - 'The idempotent producer'
+    explain: 'Session state, the other half of a session, maps onto a compacted topic or a state store.'
+
+  - id: e-pubsub-eod
+    question: 'Which of these is true of Pub/Sub''s exactly-once delivery?'
+    options:
+      - text: 'Only pull subscriptions support it, within one region'
+        correct: true
+      - 'It also removes duplicates caused by publisher retries'
+      - 'Push subscriptions support it'
+      - 'It is the same as Kafka transactions'
+    explain: 'A subscription can still receive copies from publisher retries.'
+
+  - id: e-pubsub-retention
+    question: 'How long can a Pub/Sub subscription keep messages?'
+    options:
+      - 'Up to 14 days'
+      - text: '10 minutes to 31 days, 7 days by default'
+        correct: true
+      - 'Up to 365 days'
+      - 'With no time limit'
+    explain: 'Topic retention also goes up to 31 days.'
+
+  - id: e-seek-cmd
+    kind: command
+    question: 'Move the inactive consumer group `replayer`, on the topic `ledger`, to the first record at or after 2026-11-14T09:00:00.000 UTC, and apply it. Use `--bootstrap-server localhost:9092`.'
+    accept:
+      - 'kafka-consumer-groups.sh --bootstrap-server localhost:9092 --reset-offsets --group replayer --topic ledger --to-datetime 2026-11-14T09:00:00.000 --execute'
+    pattern: '^kafka-consumer-groups\.sh (?=.*--bootstrap-server localhost:9092)(?=.*--reset-offsets)(?=.*--group replayer)(?=.*--topic ledger)(?=.*--to-datetime 2026-11-14T09:00:00\.000)(?=.*--execute).*$'
+    placeholder: 'kafka-consumer-groups.sh …'
+
+  - id: e-eb-replay
+    question: 'Which of these is true of replaying an EventBridge archive on a Classic bus?'
+    options:
+      - text: 'Events are not necessarily replayed in their original order'
+        correct: true
+      - text: 'Events can only be replayed to the source event bus'
+        correct: true
+      - 'Replayed events are removed from the archive'
+      - 'A replay can start the moment an event arrives'
+    explain: 'The docs advise waiting 10 minutes; replays do not remove events.'
+
+  - id: e-eb-custom
+    question: 'What does EventBridge''s Custom Event Bus add over the Classic bus?'
+    options:
+      - text: 'Retention of 1 to 365 days and a starting position for each subscriber'
+        correct: true
+      - text: 'FIFO delivery within an event group, per subscriber'
+        correct: true
+      - 'The Kafka protocol'
+      - 'Up to five targets per subscriber'
+    explain: 'Each subscriber has exactly one target; a Classic rule has up to five.'
+
+  - id: e-msk-express
+    question: 'By AWS''s pages, which of these do MSK Express brokers not support yet?'
+    options:
+      - text: 'KIP-932, queues for Kafka'
+        correct: true
+      - 'The Kafka producer API'
+      - 'KRaft mode'
+      - 'Three Availability Zones'
+    explain: 'They also do not yet fully support the Kafka Streams API.'
+
+  - id: e-serverless
+    question: 'Which of these are MSK Serverless limits per cluster?'
+    options:
+      - text: '200 MBps ingress and 400 MBps egress'
+        correct: true
+      - text: 'Messages up to 8 MiB'
+        correct: true
+      - 'Retention up to 24 hours'
+      - 'Kafka ACLs only, no IAM'
+    explain: 'Retention is unlimited, and IAM access control is required; ACLs are not supported.'
+
+  - id: e-pick
+    question: 'A team runs Kafka 4.4 share groups with dead-letter queues and must keep years of events on its own hardware. Which fits?'
+    options:
+      - 'Amazon SQS'
+      - 'MSK Express on 4.2'
+      - text: 'Self-run Apache Kafka 4.4'
+        correct: true
+      - 'Pub/Sub'
+    explain: 'SQS and Pub/Sub cannot keep years; MSK Express has no KIP-932 and no 4.4.'
+
+practical:
+  intro: |
+    Three cloud jobs, done on the Kafka node. Each task's setup creates its topics.
+  tasks:
+    - id: p-redrive
+      title: A queue with a redrive policy
+      goal: |
+        The topic `refunds` (1 partition) holds 3 records. Make it an SQS-style queue with `maxReceiveCount` 3 and the dead-letter queue `dlq.refunds`: create `dlq.refunds` (1 partition) so share groups may use it, configure the share group `refunders` to start at the earliest record, give up after 3 deliveries and dead-letter to `dlq.refunds`, then run a `refunders` worker that releases every record until all three reach the DLQ.
+      setup: |
+        @include shared/cloud.sh
+        stop_clients
+        drop_share_group refunders share.auto.offset.reset share.delivery.count.limit errors.deadletterqueue.topic.name
+        drop_topic dlq.refunds
+        fresh_topic refunds 1
+        printf 'r-1\nr-2\nr-3\n' | kcat -b localhost:9092 -P -t refunds 2>/dev/null
+      hints:
+        - "The DLQ topic needs `--config errors.deadletterqueue.group.enable=true`."
+        - "Group configs: `share.auto.offset.reset=earliest,share.delivery.count.limit=3,errors.deadletterqueue.topic.name=dlq.refunds`."
+        - "`kafka-console-share-consumer.sh ... --group refunders --release --timeout-ms 15000`"
+      checks:
+        - name: refunders gives up after 3 deliveries
+          run: |
+            kafka-configs.sh --bootstrap-server localhost:9092 --entity-type groups --entity-name refunders --describe | grep -o 'share.delivery.count.limit=[0-9]*' | head -n 1
+          expect: share.delivery.count.limit=3
+        - name: all three refunds reached the DLQ after 3 deliveries
+          run: |
+            kcat -b localhost:9092 -C -t dlq.refunds -e -q -f '%h\n' 2>/dev/null | grep '__dlq.errors.group=refunders' | grep -c '__dlq.errors.delivery.count=3'
+          expect: "3"
+          within: 60
+      solution: |
+        kafka-topics.sh --bootstrap-server localhost:9092 --create --topic dlq.refunds --partitions 1 --config errors.deadletterqueue.group.enable=true
+        kafka-configs.sh --bootstrap-server localhost:9092 --entity-type groups --entity-name refunders --alter --add-config share.auto.offset.reset=earliest,share.delivery.count.limit=3,errors.deadletterqueue.topic.name=dlq.refunds
+        kafka-console-share-consumer.sh --bootstrap-server localhost:9092 --topic refunds --group refunders --release --timeout-ms 15000
+
+    - id: p-seek
+      title: A Pub/Sub seek
+      goal: |
+        The topic `clicks` (1 partition) holds 2 older records (offsets 0 and 1) and, written in a later second, 3 newer ones (offsets 2 to 4). The consumer group `analytics` has read all 5. Seek it, as Pub/Sub would seek to a time, to the timestamp of offset 2 with `--to-datetime`, so that its committed offset is 2.
+      setup: |
+        @include shared/cloud.sh
+        stop_clients
+        drop_group analytics
+        fresh_topic clicks 1
+        printf 'c-0\nc-1\n' | kcat -b localhost:9092 -P -t clicks 2>/dev/null
+        t=$(date +%s); w=0; until [ "$(date +%s)" -gt "$t" ] || [ $w -ge 60 ]; do w=$((w+1)); sleep 0.2; done
+        printf 'c-2\nc-3\nc-4\n' | kcat -b localhost:9092 -P -t clicks 2>/dev/null
+        /opt/kafka/bin/kafka-consumer-groups.sh --bootstrap-server localhost:9092 --reset-offsets --group analytics --topic clicks --to-latest --execute >/dev/null 2>&1
+      hints:
+        - "`kcat -b localhost:9092 -C -t clicks -o 2 -c 1 -e -q -f '%T'` prints offset 2's timestamp in milliseconds."
+        - "`--to-datetime` takes `YYYY-MM-DDThh:mm:ss.sss` in UTC."
+      checks:
+        - name: analytics' committed offset is 2
+          run: |
+            kafka-consumer-groups.sh --bootstrap-server localhost:9092 --describe --group analytics 2>/dev/null | awk '$1=="analytics" && $2=="clicks" && $3=="0" {print $4}'
+          expect: "2"
+      solution: |
+        ts=$(kcat -b localhost:9092 -C -t clicks -o 2 -c 1 -e -q -f '%T' 2>/dev/null)
+        dt=$(date -u -d @$((ts / 1000)) +%Y-%m-%dT%H:%M:%S).$(printf '%03d' $((ts % 1000)))
+        kafka-consumer-groups.sh --bootstrap-server localhost:9092 --reset-offsets --group analytics --topic clicks --to-datetime "$dt" --execute
+
+    - id: p-shard
+      title: Two shards' worth
+      goal: |
+        Emulate a Kinesis stream of two provisioned shards for the client-id `orders-app`: a produce quota of 2 MiB a second (2097152 bytes) and a fetch quota of 4 MiB a second (4194304 bytes). Then create the topic `orders-stream` with 2 partitions and Kinesis's maximum retention, 365 days, as `retention.ms`.
+      setup: |
+        @include shared/cloud.sh
+        drop_client_quota orders-app
+        drop_topic orders-stream
+      hints:
+        - "Two shards write 2 × 1 MiB and read 2 × 2 MiB a second."
+        - "365 days is 31536000000 ms."
+      checks:
+        - name: orders-app has a produce quota of 2 MiB a second
+          run: |
+            kafka-configs.sh --bootstrap-server localhost:9092 --entity-type clients --entity-name orders-app --describe | grep -o 'producer_byte_rate=[0-9.]*'
+          expect: producer_byte_rate=2097152.0
+        - name: orders-app has a fetch quota of 4 MiB a second
+          run: |
+            kafka-configs.sh --bootstrap-server localhost:9092 --entity-type clients --entity-name orders-app --describe | grep -o 'consumer_byte_rate=[0-9.]*'
+          expect: consumer_byte_rate=4194304.0
+        - name: orders-stream has 2 partitions
+          run: |
+            kafka-get-offsets.sh --bootstrap-server localhost:9092 --topic orders-stream 2>/dev/null | grep -c '^orders-stream:'
+          expect: "2"
+        - name: orders-stream keeps records for 365 days
+          run: |
+            kafka-configs.sh --bootstrap-server localhost:9092 --entity-type topics --entity-name orders-stream --describe | grep -o 'retention.ms=[0-9]*' | head -n 1
+          expect: retention.ms=31536000000
+      solution: |
+        kafka-configs.sh --bootstrap-server localhost:9092 --entity-type clients --entity-name orders-app --alter --add-config producer_byte_rate=2097152,consumer_byte_rate=4194304
+        kafka-topics.sh --bootstrap-server localhost:9092 --create --topic orders-stream --partitions 2 --config retention.ms=31536000000

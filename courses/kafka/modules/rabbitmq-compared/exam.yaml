@@ -1,0 +1,322 @@
+id: rabbitmq-compared-exam
+title: "[[rabbitmq-compared]] exam: RabbitMQ compared"
+intro: |
+  The theory part asks about RabbitMQ's model beside Kafka's, exchanges and routing, work queues and acknowledgements, quorum queues, confirms and dead letters, streams, and when to pick each broker. The practical part asks you to route by pattern, dead-letter a poison message from a quorum queue, and replay a stream and a topic from an offset.
+passPercent: 80
+minutes: 25
+draw: 15
+
+questions:
+  - id: e-ack-delete
+    question: 'What happens to a message in a RabbitMQ classic queue when a consumer acknowledges it?'
+    options:
+      - 'It stays until retention removes it'
+      - text: 'It is deleted; no other consumer of that queue can read it'
+        correct: true
+      - 'It moves to the back of the queue'
+      - 'It is copied to every other queue'
+    explain: 'Delete on acknowledge is the queue model; a Kafka record stays until retention, whoever has read it.'
+
+  - id: e-exchange
+    question: 'What does a RabbitMQ exchange keep?'
+    options:
+      - 'Every message until a binding matches'
+      - text: 'Nothing; it routes each message to the matching queues and keeps no copy'
+        correct: true
+      - 'The last message per routing key'
+      - 'The consumers'' offsets'
+    explain: 'Queues and streams hold messages; exchanges route.'
+
+  - id: e-default
+    question: 'You publish to the default exchange with routing key `audit`. Where does the message go?'
+    options:
+      - 'To every queue'
+      - text: 'To the queue named `audit`, which is bound to the default exchange by its name'
+        correct: true
+      - 'Nowhere, the default exchange has no bindings'
+      - 'To the exchange named `audit`'
+    explain: 'Every queue gets an automatic binding to the default exchange, a direct exchange named "".'
+
+  - id: e-topic-star
+    question: 'Which routing key matches the topic binding `orders.*.eu`?'
+    options:
+      - text: '`orders.created.eu`'
+        correct: true
+      - '`orders.eu`'
+      - '`orders.refund.issued.eu`'
+      - '`orders.created.us`'
+    explain: '* is exactly one word; orders.#.eu would also match the four-word key.'
+
+  - id: e-unroutable
+    question: 'A message matches no binding; the publisher did not set mandatory and the exchange has no alternate exchange. What happens?'
+    options:
+      - 'The publisher gets an error'
+      - 'The message waits for a binding'
+      - text: 'It is dropped silently'
+        correct: true
+      - 'It goes to a dead-letter exchange'
+    explain: 'mandatory gets a basic.return; an alternate exchange catches it.'
+
+  - id: e-headers
+    question: 'What does `x-match: all` on a headers binding mean?'
+    options:
+      - 'The routing key must match all words'
+      - text: 'Every header in the binding must have the same value in the message'
+        correct: true
+      - 'All messages are routed'
+      - 'Headers starting with x- are compared too'
+    explain: 'any needs one match; all-with-x and any-with-x also compare x- headers.'
+
+  - id: e-kafka-fanout
+    question: 'How does Kafka give five services every price update, including one that starts next month and needs the history?'
+    options:
+      - 'Five topics'
+      - text: 'One topic read by five consumer groups; the late one starts at the earliest offset'
+        correct: true
+      - 'One consumer group with five members'
+      - 'A fanout exchange'
+    explain: 'One stored copy, one offset per group. A RabbitMQ fanout stores a copy per queue and gives a new queue nothing from before.'
+
+  - id: e-prefetch
+    question: 'A slow consumer with prefetch 500 subscribes to a queue holding 100 messages, then a fast consumer subscribes. What does the fast one get?'
+    options:
+      - 'Half the messages'
+      - text: 'Nothing until the slow consumer answers or disconnects; all 100 were pushed to it'
+        correct: true
+      - 'All the messages, because it is faster'
+      - 'Every second message'
+    explain: 'A small prefetch spreads slow work fairly.'
+
+  - id: e-redelivered
+    question: 'What does `redelivered=true` on a RabbitMQ delivery tell the consumer?'
+    options:
+      - 'That the message was processed before'
+      - text: 'That it was delivered before and came back, so it may have been processed'
+        correct: true
+      - 'How many times it was delivered'
+      - 'That it came from a dead-letter exchange'
+    explain: 'Only quorum queues count, in x-delivery-count.'
+
+  - id: e-crash
+    question: 'A consumer with prefetch 3 holds three unacknowledged messages and its process is killed. What happens to them?'
+    options:
+      - 'They are lost'
+      - text: 'The broker requeues all three when the connection drops, marked redelivered'
+        correct: true
+      - 'They wait for consumer_timeout'
+      - 'They are acknowledged automatically'
+    explain: 'consumer_timeout is for consumers that stay connected and never answer.'
+
+  - id: e-group-vs-share
+    question: 'Two workers must split the jobs of a one-partition Kafka topic. Which works?'
+    options:
+      - 'A consumer group with two members'
+      - text: 'A share group with two members'
+        correct: true
+      - 'Two consumer groups'
+      - 'A compacted topic'
+    explain: 'A consumer group gives the partition to one member; a share group lets both read it.'
+
+  - id: e-release
+    question: 'Which share-group acknowledgement matches basic.reject with requeue=true?'
+    options:
+      - 'ACCEPT'
+      - text: 'RELEASE'
+        correct: true
+      - 'REJECT'
+      - 'RENEW'
+    explain: 'REJECT matches requeue=false.'
+
+  - id: e-majority
+    question: 'How many members must a quorum queue have to keep working after two nodes fail?'
+    options:
+      - '3'
+      - '4'
+      - text: '5'
+        correct: true
+      - '2'
+    explain: 'Raft needs a majority: 2f + 1 members survive f failures. A Kafka ISR needs f + 1 copies.'
+
+  - id: e-confirm
+    question: 'When does a quorum queue confirm a publish?'
+    options:
+      - 'When the exchange has routed it'
+      - text: 'When a majority of its members have written and flushed it to disk'
+        correct: true
+      - 'When a consumer acknowledges it'
+      - 'Immediately'
+    explain: 'Streams confirm after a quorum has it, without fsync, like Kafka.'
+
+  - id: e-reject-publish
+    question: 'A full quorum queue with x-overflow reject-publish receives a publish on a channel in confirm mode. What does the publisher get?'
+    options:
+      - 'basic.ack, and the oldest message is dropped'
+      - text: 'basic.nack'
+        correct: true
+      - 'basic.return'
+      - 'Nothing'
+    explain: 'drop-head, the default, would accept it and drop the oldest.'
+
+  - id: e-limit
+    question: 'What is the default delivery limit of a quorum queue in RabbitMQ 4.0?'
+    options:
+      - 'No limit'
+      - '5'
+      - '10'
+      - text: '20'
+        correct: true
+    explain: 'Past it the message is dropped, or dead-lettered if the queue has a DLX; -1 turns it off.'
+
+  - id: e-alo
+    question: 'Which overflow setting does at-least-once dead-lettering need?'
+    options:
+      - 'drop-head'
+      - text: 'reject-publish'
+        correct: true
+      - 'reject-publish-dlx'
+      - 'none'
+    explain: 'With drop-head it falls back to at most once; quorum queues do not support reject-publish-dlx.'
+
+  - id: e-stream-get
+    question: 'How is a RabbitMQ stream read?'
+    options:
+      - 'With basic.get'
+      - text: 'With basic.consume, a prefetch, manual acks and an x-stream-offset argument'
+        correct: true
+      - 'Only over the stream protocol on port 5552'
+      - 'With rabbitmqadmin get'
+    explain: 'Streams do not support basic.get; the plugin adds a second protocol, not the only one.'
+
+  - id: e-stream-plugin
+    question: 'Which of these works on RabbitMQ 4.0 without the stream plugin?'
+    options:
+      - 'Super streams'
+      - 'Offsets stored on the broker'
+      - text: 'Declaring a stream and reading it from an offset or a time over AMQP 0-9-1'
+        correct: true
+      - 'Publishing deduplication'
+    explain: 'The other three need the stream protocol.'
+
+  - id: e-pick
+    question: 'Which job fits Kafka better than RabbitMQ?'
+    options:
+      - 'Per-message delayed retries with routing rules that change weekly'
+      - text: 'Events read by many services, some months later, in order per customer, with history rebuilt on demand'
+        correct: true
+      - 'RPC with reply-to queues'
+      - 'Many small task queues for independent jobs'
+    explain: 'Replay, many readers and per-key order are the log''s strengths; the others are RabbitMQ''s.'
+
+  - id: e-cmd-declare
+    kind: command
+    question: 'With rabbitmqadmin, declare a quorum queue named payments.'
+    accept:
+      - rabbitmqadmin declare queue name=payments queue_type=quorum
+    pattern: '^rabbitmqadmin declare queue (name=payments queue_type=quorum|queue_type=quorum name=payments)$'
+    placeholder: rabbitmqadmin …
+
+  - id: e-cmd-bind
+    kind: command
+    question: 'With rabbitmqadmin, bind the queue eu to the exchange events with the binding key orders.*.eu (quote the key).'
+    accept:
+      - rabbitmqadmin declare binding source=events destination=eu routing_key='orders.*.eu'
+    pattern: '^rabbitmqadmin declare binding source=events destination=eu routing_key=(''orders\.\*\.eu''|"orders\.\*\.eu")$'
+    placeholder: rabbitmqadmin declare binding …
+
+practical:
+  intro: |
+    Three tasks on the lab's Kafka node and RabbitMQ. Starting the practical part builds `~/lab/rabbitmq/amqp.py`, empties the queues and exchanges the tasks use, and fills the Kafka topic `exam-log`.
+  setup: |
+    @include shared/rmq.sh
+    stop_consumers
+    install_amqp
+    rm -f /home/learner/lab/rabbitmq/exam-replay.txt
+    drop_queues exam-eu exam-all exam-jobs exam-dead exam-log
+    drop_exchanges exam-events exam-dlx
+    drop_group exam-replayer
+    fresh_topic exam-log 1
+    printf 'l-0\nl-1\nl-2\nl-3\nl-4\n' | kcat -b localhost:9092 -P -t exam-log
+  tasks:
+    - id: p-route
+      title: Route by pattern
+      goal: |
+        Declare a **topic** exchange `exam-events`, a queue `exam-eu` bound to it with `orders.*.eu` and a queue `exam-all` bound with `orders.#`. Publish four messages to `exam-events` with the routing keys `orders.created.eu`, `orders.created.us`, `orders.refund.issued.eu` and `payments.failed.eu`.
+      hints:
+        - "Quote the binding keys in the shell."
+        - "`orders.refund.issued.eu` has four words; `*` stands for one."
+      checks:
+        - name: exam-events is a topic exchange
+          run: rabbitmqadmin -q -f tsv list exchanges name type | awk -F'\t' '$1=="exam-events" {print $2}'
+          expect: topic
+        - name: the bindings are as asked
+          run: rabbitmqadmin -q -f tsv list bindings source destination routing_key | awk -F'\t' '$1=="exam-events" {print $2, $3}' | sort
+          expect: |
+            exam-all orders.#
+            exam-eu orders.*.eu
+        - name: exam-eu holds 1 message and exam-all 3
+          run: sudo rabbitmqctl -q list_queues --no-table-headers name messages_ready | awk '$1=="exam-eu" || $1=="exam-all" {print $1, $2}' | sort
+          expect: |
+            exam-all 3
+            exam-eu 1
+          within: 20
+      solution: |
+        rabbitmqadmin declare exchange name=exam-events type=topic
+        rabbitmqadmin declare queue name=exam-eu
+        rabbitmqadmin declare queue name=exam-all
+        rabbitmqadmin declare binding source=exam-events destination=exam-eu routing_key='orders.*.eu'
+        rabbitmqadmin declare binding source=exam-events destination=exam-all routing_key='orders.#'
+        for k in orders.created.eu orders.created.us orders.refund.issued.eu payments.failed.eu; do rabbitmqadmin publish exchange=exam-events routing_key=$k payload=$k; done
+    - id: p-dead
+      title: Dead-letter two poison jobs
+      goal: |
+        Declare a fanout exchange `exam-dlx` bound to a classic queue `exam-dead`, and a **quorum** queue `exam-jobs` with a delivery limit of **2** and `exam-dlx` as its dead-letter exchange. Publish `job-a` and `job-b` to `exam-jobs` **with publisher confirms**, using `~/lab/rabbitmq/amqp.py`, then consume `exam-jobs` requeueing every delivery until both have been dead-lettered. Both must end in `exam-dead` with the reason `delivery_limit`.
+      hints:
+        - "`arguments='{\"x-delivery-limit\": 2, \"x-dead-letter-exchange\": \"exam-dlx\"}'` with `queue_type=quorum`."
+        - "`python3 ~/lab/rabbitmq/amqp.py publish amq.default exam-jobs job-a job-b --confirm`"
+        - "`python3 ~/lab/rabbitmq/amqp.py consume exam-jobs --prefetch 1 --ack requeue --idle 3`"
+      checks:
+        - name: exam-jobs is a quorum queue with limit 2 and the DLX
+          run: curl -s http://guest:guest@localhost:15672/api/queues/%2F/exam-jobs | python3 -c 'import json,sys; q=json.load(sys.stdin); a=q["arguments"]; print(q["type"], a.get("x-delivery-limit"), a.get("x-dead-letter-exchange"))'
+          expect: quorum 2 exam-dlx
+        - name: exam-jobs is empty
+          run: sudo rabbitmqctl -q list_queues --no-table-headers name messages | awk '$1=="exam-jobs" {print $2}'
+          expect: "0"
+          within: 20
+        - name: both jobs are in exam-dead, by the delivery limit
+          run: |
+            curl -s -u guest:guest -H 'content-type: application/json' -d '{"count":5,"ackmode":"ack_requeue_true","encoding":"auto"}' http://localhost:15672/api/queues/%2F/exam-dead/get | python3 -c 'import json,sys; print(" ".join(sorted(m["payload"] + ":" + m["properties"]["headers"]["x-death"][0]["reason"] for m in json.load(sys.stdin))))'
+          expect: "job-a:delivery_limit job-b:delivery_limit"
+          within: 20
+      solution: |
+        rabbitmqadmin declare exchange name=exam-dlx type=fanout
+        rabbitmqadmin declare queue name=exam-dead
+        rabbitmqadmin declare binding source=exam-dlx destination=exam-dead
+        rabbitmqadmin declare queue name=exam-jobs queue_type=quorum arguments='{"x-delivery-limit": 2, "x-dead-letter-exchange": "exam-dlx"}'
+        python3 ~/lab/rabbitmq/amqp.py publish amq.default exam-jobs job-a job-b --confirm
+        python3 ~/lab/rabbitmq/amqp.py consume exam-jobs --prefetch 1 --ack requeue --idle 3
+    - id: p-replay
+      title: Replay a stream and a topic
+      goal: |
+        In RabbitMQ, declare a **stream** `exam-log` with `x-max-age` `2D`, publish `l-0` to `l-4` to it with confirms, and write what a consumer reads from **offset 3** to `~/lab/rabbitmq/exam-replay.txt`.
+
+        In Kafka, the topic `exam-log` (one partition) holds `l-0` to `l-4`. Set the consumer group `exam-replayer` so that its committed offset on partition 0 is **3**, without consuming anything.
+      hints:
+        - "`rabbitmqadmin declare queue name=exam-log queue_type=stream arguments='{\"x-max-age\": \"2D\"}'`"
+        - "`python3 ~/lab/rabbitmq/amqp.py consume exam-log --offset 3 --idle 3 > ~/lab/rabbitmq/exam-replay.txt`"
+        - "`kafka-consumer-groups.sh --bootstrap-server localhost:9092 --group exam-replayer --topic exam-log --reset-offsets --to-offset 3 --execute`"
+      checks:
+        - name: exam-log is a stream with a two-day retention
+          run: curl -s http://guest:guest@localhost:15672/api/queues/%2F/exam-log | python3 -c 'import json,sys; q=json.load(sys.stdin); print(q["type"], q["arguments"].get("x-max-age"))'
+          expect: stream 2D
+        - name: exam-replay.txt holds l-3 and l-4 at offsets 3 and 4
+          run: grep -o 'offset=[0-9]* body=l-[0-9]' /home/learner/lab/rabbitmq/exam-replay.txt | tr '\n' ' '
+          expect: offset=3 body=l-3 offset=4 body=l-4
+        - name: exam-replayer is at offset 3 on exam-log
+          run: kafka-consumer-groups.sh --bootstrap-server localhost:9092 --describe --group exam-replayer 2>/dev/null | awk '$2=="exam-log" && $3==0 {print $4}'
+          expect: "3"
+          within: 20
+      solution: |
+        rabbitmqadmin declare queue name=exam-log queue_type=stream arguments='{"x-max-age": "2D"}'
+        python3 ~/lab/rabbitmq/amqp.py publish amq.default exam-log l-0 l-1 l-2 l-3 l-4 --confirm
+        python3 ~/lab/rabbitmq/amqp.py consume exam-log --offset 3 --idle 3 > ~/lab/rabbitmq/exam-replay.txt
+        kafka-consumer-groups.sh --bootstrap-server localhost:9092 --group exam-replayer --topic exam-log --reset-offsets --to-offset 3 --execute

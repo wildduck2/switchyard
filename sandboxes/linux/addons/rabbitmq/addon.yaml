@@ -1,0 +1,47 @@
+name: rabbitmq
+title: RabbitMQ
+description: >-
+  RabbitMQ for the Kafka course's comparisons: RabbitMQ 4.0.5 and Erlang 27 from Ubuntu 26.04, with
+  the management plugin and rabbitmqadmin, AMQP on localhost:5672 and the management API on 15672.
+  Its quorum-queue log and memory limits are lowered to fit beside a Kafka node, and every lesson
+  starts it empty. About 60 MB.
+files: files/
+install: |
+  # the package's maintainer scripts would start a server through systemd, which this machine
+  # does not run; the course's start script runs it instead
+  echo "Installing RabbitMQ"
+  packages install rabbitmq-server
+  pkill -u rabbitmq 2>/dev/null || true
+  rabbitmq-plugins --offline enable rabbitmq_management >/dev/null
+  /usr/local/lib/sandbox/start.d/rabbitmq
+  # rabbitmqadmin, served by the management plugin itself, so its version matches the server's
+  i=0
+  until curl -fsS -o /usr/local/bin/rabbitmqadmin http://localhost:15672/cli/rabbitmqadmin || [ $i -ge 60 ]; do i=$((i + 1)); sleep 1; done
+  chmod 755 /usr/local/bin/rabbitmqadmin
+  # the clean store, kept for the reset
+  rabbitmqctl -q stop >/dev/null 2>&1 || true
+  i=0
+  while pgrep -u rabbitmq beam >/dev/null && [ $i -lt 100 ]; do i=$((i + 1)); sleep 0.2; done
+  k=/usr/local/share/sandbox/rabbitmq
+  rm -rf $k && mkdir -p $k && cp -a /var/lib/rabbitmq $k/lib
+  /usr/local/lib/sandbox/start.d/rabbitmq
+remove: |
+  rabbitmqctl -q stop >/dev/null 2>&1 || true
+  pkill -u rabbitmq 2>/dev/null || true
+  i=0
+  while pgrep -u rabbitmq >/dev/null && [ $i -lt 100 ]; do i=$((i + 1)); sleep 0.2; done
+  pkill -9 -u rabbitmq 2>/dev/null || true
+  rm -f /usr/local/bin/rabbitmqadmin
+  packages remove rabbitmq-server
+  rm -rf /var/lib/rabbitmq /var/log/rabbitmq /usr/local/share/sandbox/rabbitmq
+ready: { run: "rabbitmq-diagnostics -q check_port_connectivity >/dev/null && rabbitmqctl -q version", timeout: 120 }
+reset: |
+  # a lesson's queues, exchanges, users and policies live in the server's store, outside ~/lab
+  rabbitmqctl -q stop >/dev/null 2>&1 || true
+  pkill -u rabbitmq 2>/dev/null || true
+  i=0
+  while pgrep -u rabbitmq >/dev/null && [ $i -lt 100 ]; do i=$((i + 1)); sleep 0.2; done
+  pkill -9 -u rabbitmq 2>/dev/null || true
+  k=/usr/local/share/sandbox/rabbitmq
+  if [ -d $k/lib ]; then rm -rf /var/lib/rabbitmq && cp -a $k/lib /var/lib/rabbitmq; fi
+  find /var/log/rabbitmq -mindepth 1 -delete 2>/dev/null || true

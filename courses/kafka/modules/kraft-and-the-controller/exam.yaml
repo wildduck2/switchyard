@@ -1,0 +1,351 @@
+id: kraft-and-the-controller-exam
+title: "[[kraft-and-the-controller]] exam: KRaft and the controller"
+intro: |
+  The practical part asks you to read a partition out of a metadata snapshot with the metadata shell, to take a controller out of the lab's quorum and out of the cluster, and to fail over the active controller of the three-node cluster.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-active
+    question: 'A KRaft cluster has three controllers. How many of them write to the metadata log at a time?'
+    options:
+      - 'All three'
+      - text: 'One, the active controller, which is the quorum''s leader; the other two are hot standbys'
+        correct: true
+      - 'Two, a majority'
+      - 'None; brokers write it'
+    explain: 'The standbys copy every record and keep the metadata in memory, so failover needs no reload.'
+
+  - id: e-jobs
+    question: 'Which of these does the active controller decide? Choose all that apply.'
+    options:
+      - text: 'The leader of a partition after its leader''s broker is fenced'
+        correct: true
+      - text: 'Which brokers hold the replicas of a new topic''s partitions'
+        correct: true
+      - 'The offset of each record a producer appends'
+      - 'Which consumer in a group reads which partition'
+    explain: 'Offsets are the partition leader''s; assignment is the group coordinator''s.'
+
+  - id: e-fence
+    question: 'What makes the controller fence a broker?'
+    options:
+      - 'A full disk'
+      - text: 'No heartbeat from it for broker.session.timeout.ms, 9 seconds by default'
+        correct: true
+      - 'A consumer lagging on it'
+      - 'A failed produce request'
+    explain: 'Brokers heartbeat every broker.heartbeat.interval.ms, 2 seconds by default.'
+
+  - id: e-alterpartition
+    question: 'How does a partition leader shrink the ISR when a follower falls behind?'
+    options:
+      - 'It edits the ISR in its own copy of the metadata'
+      - text: 'It sends an AlterPartition request to the controller, which writes a PARTITION_CHANGE_RECORD'
+        correct: true
+      - 'It writes to ZooKeeper'
+      - 'It asks the follower to leave'
+    explain: 'Every broker learns the new ISR from the metadata log.'
+
+  - id: e-forward
+    question: 'An admin tool sends CreateTopics to a broker. What does the broker do?'
+    options:
+      - 'Creates the topic itself'
+      - text: 'Forwards it to the active controller and replies once the records are committed'
+        correct: true
+      - 'Refuses it; only controllers take CreateTopics'
+      - 'Writes it to every broker'
+    explain: 'Brokers forward every request that needs a controller decision.'
+
+  - id: e-noop
+    question: 'Why does an idle cluster''s metadata log keep growing by about two records a second?'
+    options:
+      - 'Broker heartbeats are logged'
+      - text: 'The active controller appends a NoOp record every metadata.max.idle.interval.ms, 500 ms by default'
+        correct: true
+      - 'Snapshots are appended'
+      - 'Consumer offsets are written there'
+    explain: 'Followers and brokers can then tell an idle leader from a dead one.'
+
+  - id: e-control
+    question: 'Which of these is a Raft control record rather than a metadata record?'
+    options:
+      - 'TOPIC_RECORD'
+      - 'REGISTER_BROKER_RECORD'
+      - text: 'LeaderChange'
+        correct: true
+      - 'CONFIG_RECORD'
+    explain: 'Control records are the quorum''s own: LeaderChange, KRaftVersion, KRaftVoters, SnapshotHeader and SnapshotFooter.'
+
+  - id: e-snapshot
+    question: 'What does a metadata snapshot contain?'
+    options:
+      - 'The last 20 MiB of the log'
+      - text: 'The whole metadata state at one offset, one record per thing, with no history'
+        correct: true
+      - 'Only the records since the last snapshot'
+      - 'The bootstrap records only'
+    explain: 'A node loads its newest snapshot and replays only the records after it.'
+
+  - id: e-snapshot-when
+    question: 'Which two settings decide when a node writes a metadata snapshot? Choose all that apply.'
+    options:
+      - text: 'metadata.log.max.record.bytes.between.snapshots'
+        correct: true
+      - text: 'metadata.log.max.snapshot.interval.ms'
+        correct: true
+      - 'log.segment.bytes'
+      - 'metadata.max.retention.ms'
+    explain: '20 MiB or one hour by default, whichever comes first. metadata.max.retention.ms decides when old ones are deleted.'
+
+  - id: e-zero
+    question: 'Why is the zero checkpoint, 00000000000000000000-0000000000.checkpoint, no use for reading a cluster''s metadata with kafka-metadata-shell.sh?'
+    options:
+      - 'It is encrypted'
+      - text: 'It holds only the bootstrap records, the feature levels and the quorum''s voters, so the shell shows no topics, brokers or configs'
+        correct: true
+      - 'It is a log segment'
+      - 'It belongs to ZooKeeper'
+    explain: 'The shell opens it, but the docs warn it "does not contain cluster metadata". Use a later snapshot or a log segment.'
+
+  - id: e-shell-cmd
+    kind: command
+    question: 'Print the metadata version stored in the snapshot `~/lab/meta/snap.checkpoint` with the metadata shell, as one command that exits on its own.'
+    accept:
+      - kafka-metadata-shell.sh --snapshot ~/lab/meta/snap.checkpoint cat /image/features/metadataVersion
+      - kafka-metadata-shell.sh -s ~/lab/meta/snap.checkpoint cat /image/features/metadataVersion
+    pattern: '^(timeout [0-9]+ )?kafka-metadata-shell\.sh (--snapshot|-s) ~/lab/meta/snap\.checkpoint cat /image/features/metadataVersion$'
+    placeholder: kafka-metadata-shell.sh …
+
+  - id: e-hw
+    question: 'What is the high watermark of the metadata quorum?'
+    options:
+      - 'The leader''s log end offset'
+      - text: 'The largest offset replicated to a majority of the voters'
+        correct: true
+      - 'The offset every voter has'
+      - 'The newest snapshot''s offset'
+    explain: 'Records up to it are committed.'
+
+  - id: e-epoch
+    question: 'What happens to the leader epoch in an election?'
+    options:
+      - 'It resets to 0'
+      - text: 'The candidate raises it by one; requests from an older epoch are then refused'
+        correct: true
+      - 'It stays the same'
+      - 'Each voter keeps its own'
+    explain: 'That fences a deposed leader that has not noticed yet.'
+
+  - id: e-prevote
+    question: 'What does a prospective candidate do under Pre-Vote (KIP-996)?'
+    options:
+      - 'Raises its epoch and asks for votes'
+      - text: 'Asks whether the others would vote for it, without raising its epoch, and goes on only with a majority of yeses'
+        correct: true
+      - 'Waits for the old leader to return'
+      - 'Becomes an observer'
+    explain: 'A controller cut off from the rest no longer disrupts the quorum when it reconnects.'
+
+  - id: e-pull
+    question: 'How do KRaft followers replicate the metadata log?'
+    options:
+      - 'The leader pushes AppendEntries to them'
+      - text: 'They send Fetch requests to the leader; a follower with no successful fetch for controller.quorum.fetch.timeout.ms starts an election'
+        correct: true
+      - 'They read it from a shared disk'
+      - 'Brokers relay it'
+    explain: 'Pull-based, like Kafka partitions; the default timeout is 2 seconds.'
+
+  - id: e-even
+    question: 'Why is a quorum of four controllers no better than three?'
+    options:
+      - 'Four cannot elect a leader'
+      - text: 'A majority of four is three, so it survives one failure, the same as three'
+        correct: true
+      - 'Kafka limits quorums to three'
+      - 'It is better; it survives two'
+    explain: 'Use 2N + 1 controllers to survive N failures.'
+
+  - id: e-dynamic
+    question: 'Which describes a dynamic quorum?'
+    options:
+      - text: 'controller.quorum.bootstrap.servers set, controller.quorum.voters not set, kraft.version 1, voters stored in the metadata log'
+        correct: true
+      - 'controller.quorum.voters listing every controller, kraft.version 0'
+      - 'Any quorum with more than one controller'
+      - 'A quorum whose leader changes often'
+    explain: 'Controllers can then be added and removed while the cluster runs.'
+
+  - id: e-pair
+    question: 'In a dynamic quorum, what identifies a voter?'
+    options:
+      - 'Its node id'
+      - 'Its host and port'
+      - text: 'The pair of its node id and the directory ID of its metadata log directory'
+        correct: true
+      - 'Its broker epoch'
+    explain: 'A controller reformatted on a new disk is a new replica until it is added.'
+
+  - id: e-retire
+    kind: command
+    question: 'Remove controller 3, whose directory ID is `Yx0bG3rUQ8iKp7Ld2nE5vw`, from the voters, through the controller at localhost:9093.'
+    accept:
+      - kafka-metadata-quorum.sh --bootstrap-controller localhost:9093 remove-controller --controller-id 3 --controller-directory-id Yx0bG3rUQ8iKp7Ld2nE5vw
+      - kafka-metadata-quorum.sh --bootstrap-controller localhost:9093 remove-controller -i 3 -d Yx0bG3rUQ8iKp7Ld2nE5vw
+    pattern: '^kafka-metadata-quorum\.sh --bootstrap-controller localhost:9093 remove-controller (--controller-id|-i) 3 (--controller-directory-id|-d) Yx0bG3rUQ8iKp7Ld2nE5vw$'
+    placeholder: kafka-metadata-quorum.sh …
+
+  - id: e-unregister
+    question: 'After remove-controller, when does kafka-cluster.sh unregister-controller work?'
+    options:
+      - 'At any time'
+      - text: 'Once the controller is stopped; a running controller registers itself again'
+        correct: true
+      - 'Only before remove-controller'
+      - 'Only on a static quorum'
+    explain: 'Leaving the voters and leaving the cluster are two steps.'
+
+  - id: e-static
+    question: 'Since which release can a static quorum be upgraded to a dynamic one, and how?'
+    options:
+      - 'Never'
+      - text: '4.1: raise kraft.version to 1 with kafka-features.sh, then replace controller.quorum.voters with controller.quorum.bootstrap.servers on every node'
+        correct: true
+      - '3.9: reformat the controllers'
+      - '4.0: it happens on upgrade'
+    explain: 'The 4.4 KRaft page describes both steps.'
+
+  - id: e-combined
+    question: 'Why are combined nodes discouraged in critical deployments?'
+    options:
+      - 'They cannot hold topics'
+      - text: 'The controller is less isolated, and the controllers cannot be rolled or scaled apart from the brokers'
+        correct: true
+      - 'They need ZooKeeper'
+      - 'They cannot vote'
+    explain: 'Fine for development, as the lab uses them.'
+
+  - id: e-zk
+    question: 'In a ZooKeeper-based cluster, what was /brokers/ids/<id>?'
+    options:
+      - 'The broker''s config'
+      - text: 'An ephemeral znode per live broker, with its endpoints, gone when its session expired'
+        correct: true
+      - 'The broker''s partitions'
+      - 'The controller''s id'
+    explain: 'The controller watched these to notice brokers dying.'
+
+  - id: e-bridge
+    question: 'What is the last bridge release for migrating from ZooKeeper to KRaft?'
+    options:
+      - '3.3'
+      - '3.6'
+      - text: '3.9'
+        correct: true
+      - '4.0'
+    explain: '4.x cannot read ZooKeeper; migrate on 3.9 first.'
+
+practical:
+  intro: |
+    The first two tasks use the lab's node on 9092. The last starts the three-node cluster; check it before you run `klab stop`.
+  tasks:
+    - id: p-shell
+      title: A partition from a snapshot
+      goal: |
+        The lab's node takes a snapshot every ten seconds, and the topic `exam-ledger` (3 partitions) is in its newest snapshot. Copy that snapshot into `/home/learner/lab/exam-meta/`, and with the metadata shell, one command at a time, save the registration of partition 2 of `exam-ledger` to `/home/learner/lab/exam-meta/ledger-2.txt` and the list of topics by name to `/home/learner/lab/exam-meta/topics.txt`.
+      setup: |
+        @include shared/snapshots-on.sh
+        kafka-topics.sh --bootstrap-server localhost:9092 --create --if-not-exists --topic exam-ledger --partitions 3 >/dev/null 2>&1 || true
+        wait_snapshot exam-ledger
+        rm -rf /home/learner/lab/exam-meta
+        mkdir -p /home/learner/lab/exam-meta
+      folder: /home/learner/lab/exam-meta
+      hints:
+        - "The running node holds the lock on its data directory, so the shell reads a copy."
+        - "`kafka-metadata-shell.sh --snapshot FILE cat /image/topics/byName/exam-ledger/2`"
+        - "`ls /image/topics/byName`"
+      checks:
+        - name: ledger-2.txt holds a partition registration
+          run: cat /home/learner/lab/exam-meta/ledger-2.txt
+          match: 'PartitionRegistration\(replicas=\[1\].*leader=1,.*\)'
+        - name: topics.txt lists exam-ledger
+          run: grep -x exam-ledger /home/learner/lab/exam-meta/topics.txt
+          expect: exam-ledger
+      solution: |
+        S=$(ls /var/lib/kafka/data/__cluster_metadata-0/ | grep -E '^[0-9]{20}-[0-9]{10}[.]checkpoint$' | tail -1)
+        cp -f /var/lib/kafka/data/__cluster_metadata-0/$S ~/lab/exam-meta/
+        timeout 60 kafka-metadata-shell.sh --snapshot ~/lab/exam-meta/$S cat /image/topics/byName/exam-ledger/2 > ~/lab/exam-meta/ledger-2.txt
+        timeout 60 kafka-metadata-shell.sh --snapshot ~/lab/exam-meta/$S ls /image/topics/byName > ~/lab/exam-meta/topics.txt
+
+    - id: p-retire
+      title: Retire a controller
+      goal: |
+        Node 2, a controller-only node configured in `/home/learner/lab/c2/controller.properties`, is a voter of the lab's quorum next to node 1. Retire it the safe way: take it out of the voters, stop it, and unregister it from the cluster.
+      setup: |
+        @include shared/c2.sh
+        c2_voter
+      folder: /home/learner/lab/c2
+      hints:
+        - "Its directory ID is in `~/lab/c2/data/meta.properties`."
+        - "`kafka-metadata-quorum.sh --bootstrap-controller localhost:9093 remove-controller ...` first, while it still runs."
+        - "`kafka-server-stop.sh --node-id=2`, wait until it is gone, then `kafka-cluster.sh unregister-controller --bootstrap-controller localhost:9093 --id 2`."
+      checks:
+        - name: node 1 is the only voter
+          run: |
+            kafka-metadata-quorum.sh --bootstrap-controller localhost:9093 describe --status 2>/dev/null | grep '^CurrentVoters:' | grep -o '"id": [0-9]*'
+          expect: '"id": 1'
+        - name: node 2 is stopped
+          run: pgrep -f 'lab/[c]2/controller.properties' >/dev/null && echo running || echo stopped
+          expect: stopped
+          within: 60
+        - name: node 2 is no longer registered
+          run: kafka-cluster.sh list-endpoints --bootstrap-controller localhost:9093 2>/dev/null | awk 'NR > 1 {print $1}'
+          expect: "1"
+          within: 30
+        - name: the metadata log has the unregistration
+          run: kafka-dump-log.sh --cluster-metadata-decoder --files /var/lib/kafka/data/__cluster_metadata-0/00000000000000000000.log 2>/dev/null | grep -q '"type":"UNREGISTER_CONTROLLER_RECORD"' && echo found
+          expect: found
+      solution: |
+        kafka-metadata-quorum.sh --bootstrap-controller localhost:9093 remove-controller --controller-id 2 --controller-directory-id $(sed -n 's/^directory.id=//p' ~/lab/c2/data/meta.properties)
+        kafka-server-stop.sh --node-id=2
+        timeout 60 sh -c 'while pgrep -f "lab/[c]2/controller.properties" >/dev/null; do sleep 1; done'
+        kafka-cluster.sh unregister-controller --bootstrap-controller localhost:9093 --id 2
+
+    - id: p-failover
+      title: Fail over the active controller
+      goal: |
+        Start the three-node cluster with `klab cluster`. Stop the node that is the quorum's leader, wait until another node leads, and write the old leader's id and then the new leader's id, one per line, to `/home/learner/lab/failover.txt`. Leave the old leader stopped.
+      setup: |
+        mkdir -p /home/learner/lab
+        rm -f /home/learner/lab/failover.txt
+        pkill -f 'lab/[c]2/controller.properties' 2>/dev/null || true
+        timeout 60 sh -c 'while pgrep -f "lab/[c]2/controller.properties" >/dev/null; do sleep 1; done' || true
+      hints:
+        - "`kafka-metadata-quorum.sh --bootstrap-controller localhost:9093,localhost:9193,localhost:9293 describe --status`"
+        - "`klab kill N`; then ask the quorum again until `LeaderId` changes."
+      checks:
+        - name: two of the three nodes run
+          run: klab status | grep -c '^cluster node'
+          expect: "2"
+        - name: the first line is the stopped node
+          run: |
+            o=$(sed -n 1p /home/learner/lab/failover.txt 2>/dev/null)
+            [ -n "$o" ] && ! klab status | grep -q "^cluster node $o:" && echo "node $o is stopped" || echo "first line: $o"
+          match: 'node [123] is stopped'
+        - name: the second line is the current leader
+          run: |
+            @include shared/cluster.sh
+            n=$(sed -n 2p /home/learner/lab/failover.txt 2>/dev/null); b=$(leader)
+            [ -n "$n" ] && [ "$n" = "$b" ] && echo same || echo "file: $n, quorum: $b"
+          expect: same
+          within: 30
+      solution: |
+        klab cluster
+        Q=localhost:9093,localhost:9193,localhost:9293
+        L=$(kafka-metadata-quorum.sh --bootstrap-controller $Q describe --status 2>/dev/null | awk '/^LeaderId:/ {print $2}')
+        klab kill $L
+        timeout 60 sh -c "until kafka-metadata-quorum.sh --bootstrap-controller $Q describe --status 2>/dev/null | awk '/^LeaderId:/ {print \$2}' | grep -qvx -e $L -e -1; do sleep 1; done"
+        echo $L > ~/lab/failover.txt
+        kafka-metadata-quorum.sh --bootstrap-controller $Q describe --status 2>/dev/null | awk '/^LeaderId:/ {print $2}' >> ~/lab/failover.txt

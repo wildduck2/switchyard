@@ -1,0 +1,362 @@
+id: troubleshooting-exam
+title: "[[troubleshooting]] exam: Troubleshooting"
+intro: |
+  The theory part asks about working an incident, under-replicated and offline partitions, stuck consumers, producer errors, failed and full log directories, the metadata quorum, and how other platforms report the same failures. The practical part asks you to unstick a consumer group held up by a poison record, bring a failed log directory back, and make a wrongly rebuilt cluster node join.
+passPercent: 80
+minutes: 25
+draw: 15
+
+questions:
+  - id: e-method
+    question: 'Why collect evidence before restarting anything during an incident?'
+    options:
+      - 'Restarts are slow'
+      - text: 'A restart can clear the state that explains the failure, and logs roll'
+        correct: true
+      - 'Kafka refuses restarts during an incident'
+      - 'Evidence is only kept for an hour'
+    explain: 'Note the time, run the filters and read the logs first.'
+
+  - id: e-worst-filter
+    question: 'Which describe filter lists the partitions nobody can read or write?'
+    options:
+      - '--under-replicated-partitions'
+      - '--under-min-isr-partitions'
+      - text: '--unavailable-partitions'
+        correct: true
+      - '--at-min-isr-partitions'
+    explain: 'Unavailable partitions have no live leader.'
+
+  - id: e-rf1
+    question: 'A broker crashes. Three topics become under-replicated and one goes offline. What explains the offline one?'
+    options:
+      - 'Its min.insync.replicas is too high'
+      - text: 'It has a replication factor of 1, with its only replica on that broker'
+        correct: true
+      - 'Its leader election is slower'
+      - 'It is compacted'
+    explain: 'With no other copy there is nobody to elect.'
+
+  - id: e-fencing
+    question: 'Where do you find the line saying the controller fenced a crashed broker?'
+    options:
+      - 'In the crashed broker''s server.log'
+      - text: 'In controller.log of the active controller, the quorum leader'
+        correct: true
+      - 'In every broker''s state-change.log'
+      - 'In kafka-request.log'
+    explain: 'Only the active controller decides; find it with describe --status.'
+
+  - id: e-crash-log
+    question: 'The dead broker''s server.log ends on an ordinary INFO line with no shutdown message. What does it suggest?'
+    options:
+      - 'It was stopped with kafka-server-stop.sh'
+      - text: 'It was killed from outside, by SIGKILL, the OOM killer or a lost host'
+        correct: true
+      - 'It is still running'
+      - 'Its log directory is full'
+    explain: 'A clean stop logs its shutdown; look at kafkaServer.out and the kernel log next.'
+
+  - id: e-preferred
+    question: 'A broker came back and leads nothing, though it is in every ISR. What restores its leaderships?'
+    options:
+      - 'Restarting it again'
+      - text: 'A preferred leader election, by kafka-leader-election.sh or the controller''s automatic one every 300 seconds'
+        correct: true
+      - 'An unclean leader election'
+      - 'A reassignment'
+    explain: 'auto.leader.rebalance.enable is true by default.'
+
+  - id: e-frozen
+    question: 'A member is listed with all its partitions, its committed offsets do not move, and its process is suspended. What removes it from the group?'
+    options:
+      - 'max.poll.interval.ms'
+      - text: 'session.timeout.ms, since a suspended process sends no heartbeats'
+        correct: true
+      - 'The broker''s replica.lag.time.max.ms'
+      - 'Nothing'
+    explain: 'The coordinator removes it on heartbeat expiration.'
+
+  - id: e-poll-timeout
+    question: 'A consumer process runs, the group has 0 members, and the client log says "consumer poll timeout has expired". What happened?'
+    options:
+      - 'The broker evicted it for a slow fetch'
+      - text: 'Its code did not call poll() within max.poll.interval.ms, so the client left the group'
+        correct: true
+      - 'Its session timed out'
+      - 'The group was deleted'
+    explain: 'The heartbeat thread notices the stalled poll loop and sends LeaveGroup.'
+
+  - id: e-loop
+    question: 'Every member of a group takes longer per batch than max.poll.interval.ms. What does the group do?'
+    options:
+      - 'It runs normally with high lag'
+      - text: 'It rebalances over and over, as each member leaves and rejoins'
+        correct: true
+      - 'It switches to the consumer protocol'
+      - 'It stops committing but keeps its members'
+    explain: 'Lower max.poll.records, add timeouts to slow calls, or raise max.poll.interval.ms.'
+
+  - id: e-poison
+    question: 'One partition''s committed offset is the same on every look, the worker fails each run, and members join normally. What is the safe fix?'
+    options:
+      - 'Delete the partition'
+      - text: 'Copy the record at that offset to a dead-letter topic, then move the group past it with --reset-offsets'
+        correct: true
+      - 'Raise session.timeout.ms'
+      - 'Restart the broker'
+    explain: 'Keep the record, then skip it; the lasting fix is a consumer that does this itself.'
+
+  - id: e-reset-live
+    question: 'Why does kafka-consumer-groups.sh --reset-offsets refuse a group with running members?'
+    options:
+      - 'Offsets are read-only'
+      - text: 'A running member would overwrite the new offset with its own commit'
+        correct: true
+      - 'It needs the controller'
+      - 'It only works for share groups'
+    explain: 'Stop the consumers first.'
+
+  - id: e-ner
+    question: 'A producer''s log shows WARN lines with "Error: NOT_ENOUGH_REPLICAS" and then a TimeoutException. What is the cause?'
+    options:
+      - 'The network is slow'
+      - text: 'The ISR is below min.insync.replicas, and the producer retried until delivery.timeout.ms ran out'
+        correct: true
+      - 'The record is too large'
+      - 'The topic does not exist'
+    explain: 'The final error says retries ran out; the WARN lines say why.'
+
+  - id: e-acks1
+    question: 'Why is switching the producer to acks=1 not a fix for NOT_ENOUGH_REPLICAS?'
+    options:
+      - 'acks=1 is not allowed with idempotence'
+      - text: 'Writes then succeed without the durability min.insync.replicas was set to guarantee'
+        correct: true
+      - 'acks=1 is slower'
+      - 'It still fails'
+    explain: 'The error means fewer replicas in sync than the minimum; bring the missing replicas back into the ISR.'
+
+  - id: e-too-large
+    question: 'RecordTooLargeException names max.request.size. Which side refused the record?'
+    options:
+      - 'The broker'
+      - 'The topic'
+      - text: 'The producer, before sending'
+        correct: true
+      - 'The consumer'
+    explain: 'The broker''s refusal says "the server will accept" instead.'
+
+  - id: e-advertised
+    question: 'From outside the cluster''s network, `kcat -L` fails with `kafka-1.internal:9092/1: Failed to resolve ''kafka-1.internal:9092''`, though the bootstrap address answers. What is wrong?'
+    options:
+      - 'bootstrap.servers'
+      - text: 'advertised.listeners names an address those clients cannot reach'
+        correct: true
+      - 'The topic has no leader'
+      - 'The clients'' DNS cache'
+    explain: 'kcat learned kafka-1.internal from the broker''s first answer; after first contact, clients use the advertised address of every broker.'
+
+  - id: e-active-segment
+    question: 'A topic with retention.ms of one hour keeps receiving records and still keeps a week of data. What is the usual reason?'
+    options:
+      - 'Retention runs weekly'
+      - text: 'The data is all in the active segment, whose newest record is never an hour old while records keep arriving'
+        correct: true
+      - 'The broker ignores topic retention'
+      - 'The consumers have not read it'
+    explain: 'A segment goes only when its newest record has passed retention.ms; lower segment.ms or segment.bytes so segments close.'
+
+  - id: e-dir-fail
+    question: 'One of a broker''s three data directories fails; the metadata log is in another one. What does the broker do?'
+    options:
+      - 'Shuts down'
+      - text: 'Keeps running; the replicas in the failed directory go offline on it and lead elsewhere'
+        correct: true
+      - 'Copies them to the other directories'
+      - 'Waits for the disk to come back'
+    explain: 'Only the metadata directory, or every directory, failing stops it.'
+
+  - id: e-full-disk
+    question: 'A data disk is 97% full. Which action must you not take?'
+    options:
+      - 'Lower the biggest topics'' retention'
+      - 'Run kafka-delete-records.sh on a partition'
+      - 'Move replicas with kafka-reassign-partitions.sh'
+      - text: 'Delete old .log segment files by hand'
+        correct: true
+    explain: 'The broker''s view of the log must change through the broker.'
+
+  - id: e-cluster-id
+    question: 'A rebuilt node runs, never logs "Kafka Server started", and its log repeats INCONSISTENT_CLUSTER_ID. What is wrong?'
+    options:
+      - 'Its controller.quorum.voters has a typo'
+      - text: 'Its directory was formatted with a cluster ID that is not the cluster''s'
+        correct: true
+      - 'It lost the quorum majority'
+      - 'It is fenced for missed heartbeats'
+    explain: 'Compare meta.properties on every node; format with the cluster''s ID.'
+
+  - id: e-majority
+    question: 'Two of three controllers are down. What can no longer happen?'
+    options:
+      - 'Reads from existing leaders'
+      - 'Writes to existing leaders'
+      - text: 'Any metadata change: topic creation, config changes, leader elections, fencing'
+        correct: true
+      - 'Consumers committing offsets'
+    explain: 'A metadata change needs a committed record, which needs a majority of voters.'
+
+  - id: e-rabbit
+    question: 'What does RabbitMQ do when a node crosses its memory or disk limit?'
+    options:
+      - 'Deletes the oldest messages'
+      - text: 'Blocks publishing connections across the cluster while consumers keep receiving'
+        correct: true
+      - 'Shuts the node down'
+      - 'Moves queues to other nodes'
+    explain: 'Its resource alarms throttle publishers before the node runs out.'
+
+  - id: e-redpanda
+    question: 'Which single command reports whether a Redpanda cluster is healthy, with exit code 10 when it is not?'
+    options:
+      - 'rpk debug bundle'
+      - text: 'rpk cluster health'
+        correct: true
+      - 'rpk topic describe'
+      - 'rpk cluster info'
+    explain: 'Healthy means all nodes responding, all partitions led, a controller present (vendor documentation).'
+
+  - id: e-cmd-unavailable
+    kind: command
+    question: 'List the partitions without a live leader, of every topic but the internal ones, on localhost:9092.'
+    accept:
+      - kafka-topics.sh --bootstrap-server localhost:9092 --describe --exclude-internal --unavailable-partitions
+    pattern: '^kafka-topics\.sh (?=.*--bootstrap-server localhost:9092)(?=.*--describe)(?=.*--unavailable-partitions)(?:--bootstrap-server localhost:9092|--describe|--exclude-internal|--unavailable-partitions| )+$'
+    explain: 'The worst of the four filters.'
+
+  - id: e-cmd-logdirs
+    kind: command
+    question: 'Describe every log directory of the brokers reachable at localhost:9092, with their partitions, sizes and errors.'
+    accept:
+      - kafka-log-dirs.sh --bootstrap-server localhost:9092 --describe
+    pattern: '^kafka-log-dirs\.sh (?=.*--bootstrap-server localhost:9092)(?=.*--describe)(?:--bootstrap-server localhost:9092|--describe| )+$'
+    explain: 'A failed directory shows a non-null error.'
+
+practical:
+  intro: |
+    Three incidents. The first two run on the lab's single node, the third on the three-node cluster; each task's setup prepares its own.
+  tasks:
+    - id: p-poison
+      title: Unstick the meters
+      goal: |
+        The worker `~/lab/exam-troubleshooting/worker`, run as `~/lab/exam-troubleshooting/worker exam-meters meters`, has stopped making progress on the topic `exam-meters`. Keep the record it cannot handle in the topic `exam-meters.dlt`, move the group `meters` past it, and run the worker until `meters` has no lag on `exam-meters`.
+      setup: |
+        @include shared/node.sh
+        @include shared/worker.sh
+        default_node
+        install_worker /home/learner/lab/exam-troubleshooting
+        kafka-topics.sh --bootstrap-server localhost:9092 --delete --if-exists --topic exam-meters.dlt >/dev/null 2>&1 || true
+        drop_group meters
+        fresh_topic exam-meters 1
+        printf '5\n6\nn/a\n8\n9\n' | kcat -b localhost:9092 -P -t exam-meters
+        /home/learner/lab/exam-troubleshooting/worker exam-meters meters >/dev/null 2>&1 || true
+      folder: /home/learner/lab/exam-troubleshooting
+      hints:
+        - "The worker's error names the offset; `kcat -o N -c 1` reads that record."
+      checks:
+        - name: exam-meters.dlt holds the poison value
+          run: timeout 20 kcat -b localhost:9092 -C -t exam-meters.dlt -e -q | sort -u
+          expect: n/a
+        - name: meters has no lag on exam-meters
+          run: kafka-consumer-groups.sh --bootstrap-server localhost:9092 --describe --group meters 2>/dev/null | awk '$1=="meters" && $2=="exam-meters" {print $3, $6}'
+          expect: "0 0"
+          within: 30
+        - name: every good value was handled once
+          run: sort -n /home/learner/lab/exam-troubleshooting/handled.txt | tr '\n' ' '
+          expect: "5 6 8 9"
+      solution: |
+        kcat -b localhost:9092 -C -t exam-meters -p 0 -o 2 -c 1 -e -q | kcat -b localhost:9092 -P -t exam-meters.dlt
+        kafka-consumer-groups.sh --bootstrap-server localhost:9092 --reset-offsets --group meters --topic exam-meters:0 --to-offset 3 --execute
+        ~/lab/exam-troubleshooting/worker exam-meters meters
+
+    - id: p-offline-dir
+      title: Bring a log directory back
+      goal: |
+        The node keeps its data in `/var/lib/kafka/data` and `/var/lib/klab/disk/data2`, and partitions of the topic `exam-scans` are offline. Repair the failed log directory and bring it back into service, so that both directories are healthy, no partition is unavailable, and all 20 records of `exam-scans` can be read.
+      setup: |
+        @include shared/node.sh
+        @include shared/disk.sh
+        default_node
+        two_dirs
+        fresh_topic exam-scans 2
+        for p in 0 1; do seq 1 10 | kcat -b localhost:9092 -P -t exam-scans -p $p; done
+        chmod 555 "$D2"
+        i=0
+        until kafka-log-dirs.sh --bootstrap-server localhost:9092 --describe 2>/dev/null | grep '^{' | grep -q 'KafkaStorage' || [ "$i" -ge 60 ]; do i=$((i + 1)); sleep 1; done
+      hints:
+        - "`kafka-log-dirs.sh --describe` names the failed directory; `server.log` says why."
+        - "A failed directory comes back only when the broker restarts."
+      checks:
+        - name: both log directories are healthy
+          run: kafka-log-dirs.sh --bootstrap-server localhost:9092 --describe 2>/dev/null | grep '^{' | grep -o '"error":[^,]*' | sort | uniq -c | awk '{print $1, $2}'
+          expect: '2 "error":null'
+          within: 60
+        - name: no partition is unavailable
+          run: kafka-topics.sh --bootstrap-server localhost:9092 --describe --unavailable-partitions 2>/dev/null | grep -c Partition
+          expect: "0"
+          within: 30
+        - name: all 20 records of exam-scans can be read
+          run: timeout 20 kcat -b localhost:9092 -C -t exam-scans -e -q | wc -l
+          expect: "20"
+      solution: |
+        chmod 755 /var/lib/klab/disk/data2
+        kafka-server-stop.sh --node-id=1
+        i=0; while pgrep -f 'kafka[.]Kafka /etc/kafka/server.properties' >/dev/null && [ $i -lt 60 ]; do i=$((i+1)); sleep 1; done
+        /usr/local/lib/sandbox/start.d/kafka
+
+    - id: p-rejoin
+      title: A node that will not join
+      goal: |
+        Node 3 of the three-node cluster was rebuilt and has not joined since; the topic `exam-orders` is under-replicated. Make it join, with its data in `/var/lib/klab/n3/data`, so that nothing is under-replicated, and write the cluster's ID to `~/lab/exam-troubleshooting/cluster-id.txt`.
+      setup: |
+        @include shared/cluster.sh
+        # a node left with another cluster's ID by an earlier run would make the topic below fail
+        # to create: start again from a fresh cluster then
+        a=$(sed -n 's/^cluster.id=//p' /var/lib/klab/n1/data/meta.properties 2>/dev/null)
+        b=$(sed -n 's/^cluster.id=//p' /var/lib/klab/n3/data/meta.properties 2>/dev/null)
+        [ -n "$a" ] && [ "$a" != "$b" ] && klab stop >/dev/null 2>&1; true
+        cluster_up
+        labdir exam-troubleshooting
+        rm -f /home/learner/lab/exam-troubleshooting/cluster-id.txt
+        ctopic exam-orders --partitions 3 --replication-factor 3
+        klab kill 3 >/dev/null 2>&1 || true
+        pkill -9 -f 'kafka[.]Kafka /var/lib/klab/n3/server.properties' 2>/dev/null || true
+        rm -rf /var/lib/klab/n3/data
+        kafka-storage.sh format -t "$(kafka-storage.sh random-uuid)" -c /var/lib/klab/n3/server.properties >/dev/null 2>&1
+        LOG_DIR=/var/lib/klab/n3/logs KAFKA_HEAP_OPTS="-Xmx192m -Xms192m" kafka-server-start.sh -daemon /var/lib/klab/n3/server.properties
+        i=0
+        until pgrep -f 'kafka[.]Kafka /var/lib/klab/n3/server.properties' >/dev/null || [ "$i" -ge 30 ]; do i=$((i + 1)); sleep 1; done
+      folder: /home/learner/lab/exam-troubleshooting
+      hints:
+        - "Compare `cluster.id` in each node's `meta.properties` with the `ClusterId` of `kafka-metadata-quorum.sh describe --status`."
+      checks:
+        - name: cluster-id.txt holds the cluster's ID
+          run: '[ "$(cat /home/learner/lab/exam-troubleshooting/cluster-id.txt)" = "$(sed -n "s/^cluster.id=//p" /var/lib/klab/n1/data/meta.properties)" ] && echo same'
+          expect: same
+        - name: node 3 has the cluster's ID
+          run: '[ "$(sed -n "s/^cluster.id=//p" /var/lib/klab/n3/data/meta.properties)" = "$(sed -n "s/^cluster.id=//p" /var/lib/klab/n1/data/meta.properties)" ] && echo same'
+          expect: same
+        - name: nothing is under-replicated
+          run: kafka-topics.sh --bootstrap-server localhost:9092,localhost:9192,localhost:9292 --describe --topic exam-orders 2>/dev/null | grep -c 'Partition:'; kafka-topics.sh --bootstrap-server localhost:9092,localhost:9192,localhost:9292 --describe --topic exam-orders --under-replicated-partitions 2>/dev/null | grep -c Partition
+          expect: |
+            3
+            0
+          within: 90
+      solution: |
+        sed -n 's/^cluster.id=//p' /var/lib/klab/n1/data/meta.properties > ~/lab/exam-troubleshooting/cluster-id.txt
+        klab kill 3
+        rm -rf /var/lib/klab/n3/data
+        kafka-storage.sh format -t "$(cat ~/lab/exam-troubleshooting/cluster-id.txt)" -c /var/lib/klab/n3/server.properties
+        klab start 3
+        i=0; while kafka-topics.sh --bootstrap-server localhost:9092 --describe --topic exam-orders --under-replicated-partitions | grep -q . && [ $i -lt 60 ]; do i=$((i+1)); sleep 1; done

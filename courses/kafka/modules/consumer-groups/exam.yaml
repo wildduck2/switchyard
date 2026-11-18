@@ -1,0 +1,322 @@
+id: consumer-groups-exam
+title: "[[consumer-groups]] exam: Consumer groups"
+intro: |
+  The theory part asks about the poll loop, groups and assignment, commits, lag and offset resets, and how other systems share work among consumers. The practical part asks you to fan one topic out to two groups, move a group to chosen offsets, and split a topic between two members.
+passPercent: 80
+minutes: 25
+draw: 15
+
+questions:
+  - id: e-pull
+    question: 'How does a Kafka consumer get records?'
+    options:
+      - 'The broker pushes them as they arrive'
+      - text: 'It sends fetch requests to the partition leaders, giving its offset, and gets the log from there'
+        correct: true
+      - 'The controller sends them in batches'
+      - 'It reads the segment files directly'
+    explain: 'Kafka consumers pull, which lets a slow consumer fall behind and catch up.'
+
+  - id: e-long-poll
+    question: 'What do fetch.min.bytes and fetch.max.wait.ms control together?'
+    options:
+      - 'How many records poll() returns'
+      - text: 'How long the broker holds a fetch waiting for enough data before answering'
+        correct: true
+      - 'How often offsets are committed'
+      - 'The size of the producer''s batches'
+    explain: 'The broker answers when fetch.min.bytes are ready or fetch.max.wait.ms has passed.'
+
+  - id: e-max-poll-records
+    question: 'What does max.poll.records limit?'
+    options:
+      - 'The bytes fetched from each partition'
+      - text: 'The records one call to poll() returns; fetching is unchanged'
+        correct: true
+      - 'The records a group may have in flight'
+      - 'The records committed at once'
+    explain: 'The consumer buffers fetched records and hands them out in pieces.'
+
+  - id: e-interval
+    question: 'A consumer takes longer than max.poll.interval.ms between two calls to poll(). What happens?'
+    options:
+      - 'Nothing, as long as heartbeats continue'
+      - text: 'It is considered failed, the group reassigns its partitions, and its next commit fails'
+        correct: true
+      - 'The broker deletes the unread records'
+      - 'poll() returns an empty batch'
+    explain: 'Heartbeats prove the process is alive; poll() proves the loop is making progress.'
+
+  - id: e-position
+    question: 'What is the difference between a consumer''s position and its committed offset?'
+    options:
+      - 'They are two names for the same number'
+      - text: 'The position is the next record poll() will return, in memory; the committed offset is what is stored in Kafka and survives a restart'
+        correct: true
+      - 'The position is stored in Kafka; the committed offset is in memory'
+      - 'The committed offset is always ahead of the position'
+    explain: 'The gap between them is what a crash reads again.'
+
+  - id: e-next
+    question: 'A consumer has handled the record at offset 41. Which offset should it commit?'
+    options:
+      - '41'
+      - text: '42'
+        correct: true
+      - '40'
+      - 'Any; the broker corrects it'
+    explain: 'The committed offset is the next record to read.'
+
+  - id: e-group-rule
+    question: 'Within one consumer group, how many members read a given partition at a time?'
+    options:
+      - 'All of them'
+      - text: 'At most one'
+        correct: true
+      - 'Two, for redundancy'
+      - 'As many as the replication factor'
+    explain: 'That is what keeps per-partition order within a group.'
+
+  - id: e-idle
+    question: 'A topic has 4 partitions and a group has 6 members. What do two of the members do?'
+    options:
+      - 'They share partitions with the others'
+      - text: 'They own no partitions and wait'
+        correct: true
+      - 'They are refused by the coordinator'
+      - 'They read the replicas'
+    explain: 'More members than partitions adds no throughput.'
+
+  - id: e-fanout
+    question: 'Two services must each process every record of a topic. How?'
+    options:
+      - 'Give both the same group.id'
+      - text: 'Give each its own group.id'
+        correct: true
+      - 'Double the partitions'
+      - 'Use one consumer that forwards records'
+    explain: 'Each group gets every record; members of one group split them.'
+
+  - id: e-classic-assign
+    question: 'Under group.protocol=classic, who computes the assignment?'
+    options:
+      - 'The coordinator broker'
+      - text: 'The group leader, one of the members, with an assignor from partition.assignment.strategy'
+        correct: true
+      - 'The controller'
+      - 'Every member computes its own'
+    explain: 'Under group.protocol=consumer the coordinator computes it with a server-side assignor such as uniform.'
+
+  - id: e-848
+    question: 'Which is true of the consumer protocol (group.protocol=consumer, KIP-848)?'
+    options:
+      - 'It is the default in Kafka 4.4'
+      - text: 'The broker assigns partitions with a server-side assignor and sets the session timeout'
+        correct: true
+      - 'It removes consumer groups'
+      - 'It needs ZooKeeper'
+    explain: 'The client default is still classic; session.timeout.ms is not supported with the new protocol.'
+
+  - id: e-where-stored
+    question: 'Where are committed offsets stored?'
+    options:
+      - 'In each partition''s index'
+      - text: 'In the compacted internal topic __consumer_offsets, by the group''s coordinator'
+        correct: true
+      - 'In the consumer''s local disk'
+      - 'In the controller''s metadata log'
+    explain: 'The coordinator is the leader of the __consumer_offsets partition the group id maps to.'
+
+  - id: e-auto-commit
+    question: 'With the default enable.auto.commit=true, when does the consumer commit?'
+    options:
+      - 'After every record'
+      - text: 'At most every auto.commit.interval.ms (5 s), during poll(), and on close()'
+        correct: true
+      - 'Only when the program calls commitSync()'
+      - 'When the broker asks it to'
+    explain: 'A crash loses up to an interval of commits, and those records are read again.'
+
+  - id: e-semantics
+    question: 'A consumer processes records and then commits. A crash between the two gives which result?'
+    options:
+      - 'The records are lost'
+      - text: 'The records are processed again: at-least-once'
+        correct: true
+      - 'Exactly-once'
+      - 'The group is deleted'
+    explain: 'Commit first and process second is at-most-once.'
+
+  - id: e-reset
+    question: 'A new group starts on a topic with the default auto.offset.reset. What does it read?'
+    options:
+      - 'Everything the topic holds'
+      - text: 'Only records written after it starts'
+        correct: true
+      - 'Nothing; it throws an exception'
+      - 'The last record of each partition'
+    explain: 'The default is latest; earliest reads everything, none throws.'
+
+  - id: e-retention
+    question: 'A group has had no members for ten days. With the broker defaults, what has happened to its committed offsets?'
+    options:
+      - 'Nothing; they are kept for ever'
+      - text: 'They expired after offsets.retention.minutes (7 days), so it restarts from auto.offset.reset'
+        correct: true
+      - 'They moved to the earliest offsets'
+      - 'They were copied to a new group'
+    explain: 'Retention counts from when the group became empty.'
+
+  - id: e-lag
+    question: 'In kafka-consumer-groups.sh --describe, what is LAG?'
+    options:
+      - 'The time since the last commit'
+      - text: 'LOG-END-OFFSET minus CURRENT-OFFSET, the records not yet committed as read'
+        correct: true
+      - 'The records the producer has not sent'
+      - 'The replication delay'
+    explain: 'It is counted from the committed offset, so a running group shows a little.'
+
+  - id: e-stuck
+    question: 'Which pattern in --describe points at a stuck consumer?'
+    options:
+      - 'Lag of a few hundred that rises and falls'
+      - text: 'A CURRENT-OFFSET that does not move between looks while LOG-END-OFFSET grows'
+        correct: true
+      - 'A row with - in CONSUMER-ID'
+      - 'LAG 0 on every partition'
+    explain: 'Alert on lag that only grows.'
+
+  - id: e-reset-active
+    question: 'kafka-consumer-groups.sh --reset-offsets refuses with "can only be reset if the group is inactive". What do you do?'
+    options:
+      - 'Add --force'
+      - text: 'Stop every instance of the consumer, check the group is Empty, then reset'
+        correct: true
+      - 'Delete the topic'
+      - 'Run it with --dry-run'
+    explain: 'Running members would overwrite the new offsets with their next commit.'
+
+  - id: e-others
+    question: 'Which system shares work per message, so adding a consumer always adds capacity, but cannot replay what was acknowledged?'
+    options:
+      - 'Kafka consumer groups'
+      - 'Kinesis with the KCL'
+      - text: 'A RabbitMQ classic queue with competing consumers'
+        correct: true
+      - 'Pulsar with a failover subscription'
+    explain: 'Kafka, Kinesis and Pulsar failover give each partition or shard to one reader and keep a position to rewind.'
+
+  - id: e-cmd-describe
+    kind: command
+    question: 'Show the committed offsets and lag of the group billing on localhost:9092.'
+    accept:
+      - kafka-consumer-groups.sh --bootstrap-server localhost:9092 --describe --group billing
+      - kafka-consumer-groups.sh --bootstrap-server localhost:9092 --group billing --describe
+      - kafka-consumer-groups.sh --describe --group billing --bootstrap-server localhost:9092
+    pattern: '^kafka-consumer-groups\.sh( --bootstrap-server localhost:9092| --describe| --group billing| --offsets)+$'
+    placeholder: kafka-consumer-groups.sh …
+
+  - id: e-cmd-shift
+    kind: command
+    question: 'Move the inactive group billing back by 100 records on every partition of the topic orders, on localhost:9092, and apply it.'
+    accept:
+      - kafka-consumer-groups.sh --bootstrap-server localhost:9092 --reset-offsets --group billing --topic orders --shift-by -100 --execute
+      - kafka-consumer-groups.sh --bootstrap-server localhost:9092 --group billing --reset-offsets --topic orders --shift-by -100 --execute
+    pattern: '^kafka-consumer-groups\.sh( --bootstrap-server localhost:9092| --reset-offsets| --group billing| --topic orders| --shift-by -100| --execute)+$'
+    placeholder: kafka-consumer-groups.sh …
+
+practical:
+  intro: |
+    Three tasks on the lab's single node. Starting the practical part builds their topics and the group `p-billing`.
+  setup: |
+    @include shared/reset.sh
+    stop_consumers
+    drop_group p-mail
+    drop_group p-stats
+    drop_group p-billing
+    drop_group p-workers
+    mkdir -p /home/learner/lab/exam-groups
+    rm -f /home/learner/lab/exam-groups/members.txt
+    fresh_topic exam-signups 2
+    printf 'u1\nu2\nu3\n' | kcat -b localhost:9092 -P -t exam-signups -p 0
+    printf 'u4\nu5\nu6\n' | kcat -b localhost:9092 -P -t exam-signups -p 1
+    fresh_topic exam-bills 2
+    seq 1 8 | sed 's/^/bill-/' | kcat -b localhost:9092 -P -t exam-bills -p 0
+    seq 1 8 | sed 's/^/bill-/' | kcat -b localhost:9092 -P -t exam-bills -p 1
+    /opt/kafka/bin/kafka-consumer-groups.sh --bootstrap-server localhost:9092 --group p-billing --reset-offsets --topic exam-bills --to-latest --execute >/dev/null 2>&1
+    fresh_topic exam-tasks 4
+    seq 1 4 | kcat -b localhost:9092 -P -t exam-tasks -p 0
+    seq 1 4 | kcat -b localhost:9092 -P -t exam-tasks -p 1
+    seq 1 4 | kcat -b localhost:9092 -P -t exam-tasks -p 2
+    seq 1 4 | kcat -b localhost:9092 -P -t exam-tasks -p 3
+  tasks:
+    - id: p-fanout
+      title: One topic, two readers
+      goal: |
+        Two services, `p-mail` and `p-stats`, must each process every record of `exam-signups`. Read the topic once as each group, so that both groups end with no lag on either partition. Every consumer must stop by itself.
+      folder: /home/learner/lab/exam-groups
+      hints:
+        - "Two runs, one with `--group p-mail` and one with `--group p-stats`, both with `--from-beginning --timeout-ms 10000`."
+      checks:
+        - name: p-mail has read both partitions to the end
+          run: kafka-consumer-groups.sh --bootstrap-server localhost:9092 --describe --group p-mail 2>/dev/null | awk '$1=="p-mail" {print $3, $4, $6}' | sort
+          expect: |
+            0 3 0
+            1 3 0
+          within: 30
+        - name: p-stats has read both partitions to the end
+          run: kafka-consumer-groups.sh --bootstrap-server localhost:9092 --describe --group p-stats 2>/dev/null | awk '$1=="p-stats" {print $3, $4, $6}' | sort
+          expect: |
+            0 3 0
+            1 3 0
+          within: 30
+      solution: |
+        kafka-console-consumer.sh --bootstrap-server localhost:9092 --topic exam-signups --group p-mail --from-beginning --timeout-ms 10000 2>/dev/null
+        kafka-console-consumer.sh --bootstrap-server localhost:9092 --topic exam-signups --group p-stats --from-beginning --timeout-ms 10000 2>/dev/null
+
+    - id: p-move
+      title: Move a group to chosen offsets
+      goal: |
+        The group `p-billing` has read all of `exam-bills` (two partitions, 8 records each) and has no members. Records from offset 3 of partition 0 and from offset 6 of partition 1 must be processed again. Set its committed offsets to 3 on partition 0 and 6 on partition 1, without running a consumer.
+      folder: /home/learner/lab/exam-groups
+      hints:
+        - "`--reset-offsets --group p-billing --topic exam-bills:0 --to-offset 3 --execute`, and the same for partition 1."
+        - "Or write `exam-bills,0,3` and `exam-bills,1,6` to a CSV file and use `--from-file`."
+      checks:
+        - name: p-billing is at 3 and 6
+          run: kafka-consumer-groups.sh --bootstrap-server localhost:9092 --describe --group p-billing 2>/dev/null | awk '$1=="p-billing" {print $3, $4}' | sort
+          expect: |
+            0 3
+            1 6
+      solution: |
+        kafka-consumer-groups.sh --bootstrap-server localhost:9092 --reset-offsets --group p-billing --topic exam-bills:0 --to-offset 3 --execute
+        kafka-consumer-groups.sh --bootstrap-server localhost:9092 --reset-offsets --group p-billing --topic exam-bills:1 --to-offset 6 --execute
+
+    - id: p-split
+      title: Split a topic between two members
+      goal: |
+        Read the 4-partition topic `exam-tasks` from the beginning with two console consumers in the group `p-workers`, both running at the same time in the background and bounded with `--timeout-ms`. While both are members, save the output of `kafka-consumer-groups.sh --describe --group p-workers --members` to `/home/learner/lab/exam-groups/members.txt`.
+      folder: /home/learner/lab/exam-groups
+      hints:
+        - "Start both with `&` in one line: `for i in 1 2; do ... & done`."
+        - "Wait for the group to show `Stable` with 2 members in `--describe --state` before saving the members."
+      checks:
+        - name: members.txt shows two members with 2 partitions each
+          run: awk '$1=="p-workers" {print $NF}' /home/learner/lab/exam-groups/members.txt
+          expect: |
+            2
+            2
+        - name: p-workers has read every partition to the end
+          run: kafka-consumer-groups.sh --bootstrap-server localhost:9092 --describe --group p-workers 2>/dev/null | awk '$1=="p-workers" {print $3, $6}' | sort
+          expect: |
+            0 0
+            1 0
+            2 0
+            3 0
+          within: 60
+      solution: |
+        for i in 1 2; do kafka-console-consumer.sh --bootstrap-server localhost:9092 --topic exam-tasks --group p-workers --from-beginning --timeout-ms 20000 > /dev/null 2>&1 & done
+        w=0; until kafka-consumer-groups.sh --bootstrap-server localhost:9092 --describe --group p-workers --state 2>/dev/null | grep -Eq 'Stable +2$' || [ $w -ge 60 ]; do w=$((w+1)); sleep 1; done
+        kafka-consumer-groups.sh --bootstrap-server localhost:9092 --describe --group p-workers --members > /home/learner/lab/exam-groups/members.txt
+        wait

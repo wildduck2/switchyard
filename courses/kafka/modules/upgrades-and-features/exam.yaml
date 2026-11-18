@@ -1,0 +1,344 @@
+id: upgrades-and-features-exam
+title: "[[upgrades-and-features]] exam: Upgrades and features"
+intro: |
+  The theory part asks about software versions, metadata.version and feature levels, kafka-features.sh, the upgrade procedure and its rollback window, rolling restarts, release planning and how other systems upgrade. The practical part asks the lab's node for a downgrade it must refuse, builds a scratch node at an older release and raises one feature on it, and rolls the three-node cluster with the quorum leader last.
+passPercent: 80
+minutes: 25
+draw: 16
+
+questions:
+  - id: e-three-kinds
+    question: 'Which of these is stored in the metadata log and is the same for the whole cluster?'
+    options:
+      - 'The software version each node runs'
+      - text: 'The finalized metadata.version and feature levels'
+        correct: true
+      - 'Each node''s supported range'
+      - 'The Java version'
+    explain: 'The software and the supported ranges are per node; finalized levels are cluster-wide records.'
+
+  - id: e-level-name
+    question: 'What is `4.4-IV2`?'
+    options:
+      - 'A patch release of 4.4'
+      - text: 'A metadata version: release 4.4, internal version 2, feature level 33'
+        correct: true
+      - 'The version of the formatting tool'
+      - 'A client protocol version'
+    explain: 'An internal version is one step in a release''s development.'
+
+  - id: e-bare-release
+    question: 'Which level does `--release-version 4.0` stand for?'
+    options:
+      - '22, 4.0-IV0'
+      - text: '25, 4.0-IV3, the last internal version of 4.0'
+        correct: true
+      - '23, the first 4.0 step that changed metadata'
+      - 'Whatever the cluster runs now'
+    explain: 'version-mapping prints metadata.version=25 (4.0).'
+
+  - id: e-gate
+    question: 'A cluster of 4.4 nodes has `group.version` finalized at 0. What does a consumer with `group.protocol=consumer` get?'
+    options:
+      - 'The new protocol, because the brokers run 4.4'
+      - text: 'An UnsupportedVersionException; the classic protocol still works'
+        correct: true
+      - 'A silent fallback to classic'
+      - 'A rebalance every second'
+    explain: 'The finalized level, not the software, opens the gate.'
+
+  - id: e-register
+    question: 'What does the controller do with a broker whose software cannot support the finalized metadata.version?'
+    options:
+      - 'Lowers the cluster''s level'
+      - text: 'Refuses its registration, so it stays fenced'
+        correct: true
+      - 'Lets it serve read-only'
+      - 'Reformats it'
+    explain: 'KIP-778: nodes must support the finalized features to join.'
+
+  - id: e-dependency
+    question: 'On a cluster at metadata.version 21, `upgrade --feature eligible.leader.replicas.version=1` fails. What works?'
+    options:
+      - 'Adding --unsafe'
+      - text: 'Raising metadata.version to 23 or more in the same request or before'
+        correct: true
+      - 'Restarting the controller'
+      - 'Setting the feature in server.properties'
+    explain: 'ELR level 1 depends on metadata.version 23 (4.0-IV1); dependencies are checked against the levels the request would leave.'
+
+  - id: e-dry-run
+    question: 'What does `--dry-run` change?'
+    options:
+      - 'The level, until the next restart'
+      - text: 'Nothing; the controller validates the request, including every node''s support, and writes no record'
+        correct: true
+      - 'Only the node it is sent to'
+      - 'The supported range'
+    explain: 'The tool prints "can be upgraded" instead of "was upgraded".'
+
+  - id: e-combine
+    question: 'What does `kafka-features.sh ... upgrade --release-version 4.4 --feature share.version=1` do?'
+    options:
+      - 'Upgrades to 4.4 and then sets share.version to 1'
+      - text: 'Nothing: the tool refuses to combine --release-version with other feature flags'
+        correct: true
+      - 'Upgrades share.version only'
+      - 'Upgrades everything except share.version'
+    explain: '"Can not specify `release-version` with other feature flags."'
+
+  - id: e-safe-downgrade
+    question: 'A cluster is at 4.2-IV1 (29). Can it be downgraded to 4.0 (25)?'
+    options:
+      - text: 'Yes: no metadata version step from 26 to 29 changed the metadata records'
+        correct: true
+      - 'No: metadata.version can never go down'
+      - 'Only with --unsafe'
+      - 'Only after a restart'
+    explain: 'The 4.2 notes say metadata downgrade is supported because 4.2 has no metadata changes.'
+
+  - id: e-unsafe
+    question: 'A cluster is at 4.4-IV2. `downgrade --feature metadata.version=29 --unsafe` is sent. What happens?'
+    options:
+      - 'The downgrade runs and drops the newer fields'
+      - text: 'It is refused: unsafe metadata downgrade is not supported in this version'
+        correct: true
+      - 'It runs after every node restarts'
+      - 'It downgrades to 4.4-IV0 instead'
+    explain: 'KIP-778 designed lossy downgrades, but 4.4 does not implement them.'
+
+  - id: e-disable-kraft
+    question: 'Which of these does the controller accept?'
+    options:
+      - '`disable --feature kraft.version`'
+      - '`disable --feature metadata.version`'
+      - text: '`disable --feature share.version`'
+        correct: true
+      - '`downgrade --feature kraft.version=0`'
+    explain: 'kraft.version cannot be lowered, and metadata.version has no level 0.'
+
+  - id: e-path
+    question: 'A ZooKeeper-mode cluster runs 3.7. What is its path to 4.4?'
+    options:
+      - 'Straight to 4.4; it migrates on start'
+      - text: 'To 3.9, migrate to KRaft there and finalize, then to 4.4'
+        correct: true
+      - 'To 4.0, then migrate'
+      - 'Format a 4.4 cluster with --release-version 3.7'
+    explain: '3.9 is the last bridge release; 4.x cannot read ZooKeeper.'
+
+  - id: e-window
+    question: 'Where is the rollback window of a 4.0-to-4.4 upgrade?'
+    options:
+      - 'After finalizing, for 24 hours'
+      - text: 'Between the last node''s restart onto 4.4 and running kafka-features.sh upgrade'
+        correct: true
+      - 'There is none'
+      - 'During the first node''s restart only'
+    explain: 'After finalizing past 4.3-IV0, 4.4-IV1 and 4.4-IV2, which changed records, the controller refuses the downgrade.'
+
+  - id: e-1170
+    question: 'Which rule did KIP-1170 add in 4.4?'
+    options:
+      - text: 'A broker must be the same version as, or newer than, the kafka-storage tool that formatted its directory'
+        correct: true
+      - 'Every node must be reformatted on upgrade'
+      - 'Formatting needs --release-version'
+      - 'bootstrap.checkpoint must be copied to new nodes'
+    explain: 'The bootstrap records moved into the zero checkpoint, which older brokers do not read.'
+
+  - id: e-clients
+    question: 'Which clients cannot connect to a 4.x broker?'
+    options:
+      - '3.x clients'
+      - text: '0.x, 1.x and 2.0 clients'
+        correct: true
+      - 'librdkafka clients'
+      - 'Any client older than the broker'
+    explain: 'KIP-896 removed the oldest protocol versions in 4.0; 2.1 to 2.8 are partly compatible.'
+
+  - id: e-started
+    question: 'In a rolling restart, a node has logged "Kafka Server started". What do you check before stopping the next?'
+    options:
+      - 'Nothing more'
+      - text: 'No under-replicated or unavailable partitions, every broker unfenced, the quorum caught up'
+        correct: true
+      - 'That five minutes have passed'
+      - 'That the node leads partitions again'
+    explain: 'The start line comes before the node has caught up.'
+
+  - id: e-leader-last
+    question: 'Why does the drill restart the KRaft quorum''s leader last?'
+    options:
+      - 'Followers need it to start'
+      - text: 'So the quorum elects once, instead of possibly electing a node about to be restarted'
+        correct: true
+      - 'Its data must be copied first'
+      - 'Brokers cannot stop while it runs'
+    explain: 'NATS gives the same advice for its JetStream meta-leader.'
+
+  - id: e-cadence
+    question: 'Which is true of Kafka''s release plan?'
+    options:
+      - 'One release a year, supported for three years'
+      - text: 'About three releases a year, with patch releases for the last three lines'
+        correct: true
+      - 'Monthly releases'
+      - 'Patch releases only for the newest line'
+    explain: 'Rolling upgrades are tested from the last three releases.'
+
+  - id: e-redpanda
+    question: 'Which describes Redpanda''s upgrades, by its own docs?'
+    options:
+      - 'An operator finalizes each feature by hand, as in Kafka'
+      - text: 'One feature release at a time, brokers in maintenance mode, new features on once every broker runs the new version'
+        correct: true
+      - 'Downgrades across feature releases are supported'
+      - 'All brokers stop together'
+    explain: 'Deferred finalization is an Enterprise option from 26.2.'
+
+  - id: e-rabbit
+    question: 'Which RabbitMQ upgrade strategy keeps a rollback possible after applications switch over?'
+    options:
+      - 'Rolling upgrade with feature flags enabled'
+      - text: 'Blue-green: a new cluster beside the old, messages moved with federation or Shovel'
+        correct: true
+      - 'Grow-then-shrink'
+      - 'Disabling the feature flags afterwards'
+    explain: 'Feature flags cannot be disabled once enabled.'
+
+  - id: e-cmd-describe
+    kind: command
+    question: 'Show the supported and finalized feature levels of the cluster whose controller listens on localhost:9493, asking the controller directly.'
+    accept:
+      - kafka-features.sh --bootstrap-controller localhost:9493 describe
+    pattern: '^kafka-features\.sh --bootstrap-controller localhost:9493 describe$'
+    placeholder: kafka-features.sh …
+
+  - id: e-cmd-finalize
+    kind: command
+    question: 'Finalize an upgrade to 4.4 on the cluster at localhost:9092: raise metadata.version and every feature to 4.4''s levels.'
+    accept:
+      - kafka-features.sh --bootstrap-server localhost:9092 upgrade --release-version 4.4
+    pattern: '^kafka-features\.sh --bootstrap-server localhost:9092 upgrade --release-version 4\.4$'
+    placeholder: kafka-features.sh …
+
+practical:
+  intro: |
+    The first task asks the lab's node, the second uses the module's scratch node `old` (config `~/lab/old/server.properties`, broker `localhost:9492`, controller `localhost:9493`, node id 8, data in `/var/lib/klab/old/data`), and the third the three-node cluster. Each task's setup prepares what it needs.
+  setup: |
+    mkdir -p /home/learner/lab/exam
+  tasks:
+    - id: p-refused
+      title: A downgrade the controller refuses
+      goal: |
+        The lab's node runs at 4.4-IV2. Ask it, as a dry run only, to downgrade every feature to release 4.3's levels, and save everything the tool prints, stdout and stderr, to `/home/learner/lab/exam/downgrade.txt`. The node must stay at 4.4-IV2.
+      setup: |
+        @include shared/old.sh
+        old_stop
+        if klab status | grep -q '^cluster node'; then klab stop >/dev/null; fi
+        mkdir -p /home/learner/lab/exam
+        rm -f /home/learner/lab/exam/downgrade.txt
+      hints:
+        - "`kafka-features.sh --bootstrap-server localhost:9092 downgrade --release-version 4.3 --dry-run`"
+        - "`> ~/lab/exam/downgrade.txt 2>&1`"
+      checks:
+        - name: downgrade.txt holds the controller's refusal
+          run: grep -c 'Refusing to perform the requested downgrade' /home/learner/lab/exam/downgrade.txt
+          match: '[1-9][0-9]*'
+        - name: the node is still at 4.4-IV2
+          run: kafka-features.sh --bootstrap-server localhost:9092 describe 2>/dev/null | awk '$2 == "metadata.version" {print $8}'
+          expect: 4.4-IV2
+      solution: |
+        kafka-features.sh --bootstrap-server localhost:9092 downgrade --release-version 4.3 --dry-run > ~/lab/exam/downgrade.txt 2>&1
+        cat ~/lab/exam/downgrade.txt
+
+    - id: p-dlq-only
+      title: Dead-letter queues on a 4.2 cluster
+      goal: |
+        Format the scratch node `old` (its config is written) as a standalone controller at release 4.2, start it with a 192 MB heap and its logs in `~/lab/old/logs`, and wait until it has started. Turn on share-group dead-letter queues (`share.version` 2) **without** raising `metadata.version`. Then stop the node with `kafka-server-stop.sh --node-id=8` and wait until it is gone. The checks read its metadata from disk.
+      setup: |
+        @include shared/old.sh
+        if klab status | grep -q '^cluster node'; then klab stop >/dev/null; fi
+        old_reset
+        old_config
+      hints:
+        - "`kafka-storage.sh format --standalone --release-version 4.2 -t $(kafka-storage.sh random-uuid) -c ~/lab/old/server.properties`"
+        - "`KAFKA_HEAP_OPTS=\"-Xmx192m -Xms192m\" LOG_DIR=$HOME/lab/old/logs kafka-server-start.sh -daemon ~/lab/old/server.properties`, then a bounded loop on `grep -q 'Kafka Server started' ~/lab/old/logs/server.log*`."
+        - "`feature-dependencies --feature share.version=2` says whether it needs a newer metadata version."
+      checks:
+        - name: the node is stopped
+          run: pgrep -f 'lab/[o]ld/server.properties' >/dev/null && echo running || echo stopped
+          expect: stopped
+          within: 60
+        - name: it ran, with its logs in ~/lab/old/logs
+          run: cat /home/learner/lab/old/logs/server.log* 2>/dev/null | grep -c 'Kafka Server started'
+          match: '[1-9][0-9]*'
+        - name: share.version is 2
+          run: |
+            @include shared/old.sh
+            old_level share.version
+          expect: "2"
+        - name: metadata.version is still 29 (4.2-IV1)
+          run: |
+            @include shared/old.sh
+            old_level metadata.version
+          expect: "29"
+      solution: |
+        kafka-storage.sh format --standalone --release-version 4.2 -t $(kafka-storage.sh random-uuid) -c ~/lab/old/server.properties
+        KAFKA_HEAP_OPTS="-Xmx192m -Xms192m" LOG_DIR=$HOME/lab/old/logs kafka-server-start.sh -daemon ~/lab/old/server.properties
+        i=0; until grep -q 'Kafka Server started' ~/lab/old/logs/server.log* 2>/dev/null || [ $i -ge 90 ]; do i=$((i + 1)); sleep 1; done
+        kafka-features.sh --bootstrap-server localhost:9492 upgrade --feature share.version=2 --dry-run
+        kafka-features.sh --bootstrap-server localhost:9492 upgrade --feature share.version=2
+        kafka-server-stop.sh --node-id=8
+        i=0; while pgrep -f 'lab/[o]ld/server.properties' >/dev/null && [ $i -lt 60 ]; do i=$((i + 1)); sleep 1; done
+
+    - id: p-roll
+      title: A gated roll, leader last
+      goal: |
+        A three-node cluster runs with a topic `exam-roll` (6 partitions, 3 replicas, `min.insync.replicas=2`). Restart all three nodes one at a time with `klab kill N` and `klab start N`, the KRaft quorum's leader last, waiting before each next node until nothing is under-replicated and all three brokers are unfenced. Then put every partition's leadership back on its preferred replica. Leave all three running.
+      setup: |
+        @include shared/old.sh
+        @include shared/cluster.sh
+        fresh_cluster
+        ctopic exam-roll --partitions 6 --replication-factor 3 --config min.insync.replicas=2
+        mkdir -p /home/learner/lab/exam
+        i=0; until [ -n "$(qleader)" ] || [ $i -ge 30 ]; do i=$((i + 1)); sleep 1; done
+        qleader > /home/learner/lab/exam/.leader
+      hints:
+        - "`kafka-metadata-quorum.sh --bootstrap-controller localhost:9093,localhost:9193,localhost:9293 describe --status` names the leader on the `LeaderId` line."
+        - "`kafka-leader-election.sh --bootstrap-server localhost:9092,localhost:9192,localhost:9292 --election-type preferred --all-topic-partitions`"
+      checks:
+        - name: every node has started twice
+          run: for n in 1 2 3; do cat /var/lib/klab/n$n/logs/server.log* 2>/dev/null | grep -c 'Kafka Server started'; done
+          match: '[2-9]\n[2-9]\n[2-9]'
+        - name: the quorum's leader was restarted last
+          run: |
+            L=$(cat /home/learner/lab/exam/.leader)
+            [ -n "$L" ] || { echo "no leader recorded"; exit 0; }
+            t() { cat /var/lib/klab/n$1/logs/server.log* 2>/dev/null | grep 'Kafka Server started' | sort | tail -1 | cut -c2-24; }
+            tl=$(t $L)
+            for n in 1 2 3; do
+              [ "$n" = "$L" ] && continue
+              awk -v a="$(t $n)" -v b="$tl" 'BEGIN { exit !(a < b) }' || { echo "node $n started after the leader, node $L"; exit 0; }
+            done
+            echo "leader last"
+          expect: leader last
+        - name: all three run and nothing is under-replicated
+          run: |
+            klab status | grep -c '^cluster node'
+            kafka-topics.sh --bootstrap-server localhost:9092,localhost:9192,localhost:9292 --describe --under-replicated-partitions 2>/dev/null | grep -c Partition:
+          expect: |
+            3
+            0
+          within: 60
+        - name: every partition of exam-roll is led by its preferred replica
+          run: kafka-topics.sh --bootstrap-server localhost:9092,localhost:9192,localhost:9292 --describe --topic exam-roll 2>/dev/null | awk '/Partition:/ {n++; split($8, r, ","); if ($6 != r[1]) bad++} END {print n + 0, bad + 0}'
+          expect: "6 0"
+          within: 60
+      solution: |
+        B=localhost:9092,localhost:9192,localhost:9292; Q=localhost:9093,localhost:9193,localhost:9293
+        L=$(kafka-metadata-quorum.sh --bootstrap-controller $Q describe --status | awk '/^LeaderId:/ {print $2}')
+        ORDER="$(for n in 1 2 3; do [ $n = $L ] || printf '%s ' $n; done)$L"
+        for n in $ORDER; do klab kill $n; klab start $n; i=0; until [ -z "$(kafka-topics.sh --bootstrap-server $B --describe --under-replicated-partitions)" ] && [ "$(kafka-cluster.sh list-endpoints --bootstrap-server $B | grep -c ' unfenced ')" = 3 ] || [ $i -ge 60 ]; do i=$((i + 1)); sleep 2; done; done
+        kafka-leader-election.sh --bootstrap-server $B --election-type preferred --all-topic-partitions

@@ -1,0 +1,10 @@
+#!/bin/sh
+# NATS for the comparison lessons: one server with JetStream, its store in /var/lib/nats, run as the
+# learner. Already running is not a failure: a reset runs this again.
+set -u
+as_learner() { if [ "$(id -u)" = 0 ]; then runuser -u learner -- "$@"; else "$@"; fi; }
+if ! pgrep -x nats-server >/dev/null; then
+  as_learner sh -c 'nohup nats-server -js -sd /var/lib/nats -a 127.0.0.1 -p 4222 -l /var/log/nats/nats-server.log >/dev/null 2>&1 &'
+fi
+i=0
+until nats --server localhost:4222 server check jetstream >/dev/null 2>&1 || [ $i -ge 100 ]; do i=$((i + 1)); sleep 0.2; done

@@ -1,0 +1,291 @@
+id: transactions-and-exactly-once-exam
+title: "[[transactions-and-exactly-once]] exam: Transactions and exactly-once"
+intro: |
+  The practical part asks you to copy a topic exactly once with Kafka's transactional copier, commit a transaction with a timeout of your choosing, and find the transactional.id that holds a transaction open.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-idem-scope
+    question: 'What does the idempotent producer, without a transactional.id, protect against?'
+    options:
+      - 'Duplicates from a restarted application sending the same record again'
+      - text: 'Duplicates from its own retries, per partition, within one producer session'
+        correct: true
+      - 'Partial writes across several partitions'
+      - 'Consumers reading aborted records'
+    explain: 'A new session gets a new producer ID and fresh sequence numbers.'
+
+  - id: e-what-atomic
+    question: 'Which writes can one Kafka transaction make atomic? Choose all that apply.'
+    options:
+      - text: 'Records to several partitions of several topics'
+        correct: true
+      - text: 'A consumer group''s offsets in __consumer_offsets'
+        correct: true
+      - 'A row in an external database'
+      - 'A file written by the application'
+    explain: 'Only writes to Kafka are in a transaction.'
+
+  - id: e-only-producer
+    question: 'The design docs say Kafka transactions differ from other messaging systems'' transactions. How?'
+    options:
+      - 'The consumer and the producer share one transaction coordinator session'
+      - text: 'Only the producer is transactional; it also writes the consumer''s offsets into the transaction'
+        correct: true
+      - 'The broker buffers a transaction''s records until commit'
+      - 'Transactions lock the partitions they write to'
+    explain: 'Records go into the log at once; markers decide them later.'
+
+  - id: e-init
+    question: 'Which call bumps the producer epoch and finishes a transaction left open by an earlier instance with the same transactional.id?'
+    options:
+      - 'beginTransaction()'
+      - text: 'initTransactions()'
+        correct: true
+      - 'commitTransaction()'
+      - 'sendOffsetsToTransaction()'
+    explain: 'It is called once per producer, before the first transaction.'
+
+  - id: e-send-offsets
+    question: 'In a consume-transform-produce loop, how should the consumer''s position be committed?'
+    options:
+      - 'consumer.commitSync() after commitTransaction()'
+      - 'With enable.auto.commit=true'
+      - text: 'producer.sendOffsetsToTransaction(offsets, consumer.groupMetadata()) before commitTransaction()'
+        correct: true
+      - 'consumer.commitAsync() inside the transaction'
+    explain: 'Then the offsets commit or abort with the output.'
+
+  - id: e-coordinator
+    question: 'How is the transaction coordinator for a transactional.id chosen?'
+    options:
+      - 'The controller assigns one at random'
+      - text: 'It is the leader of the __transaction_state partition the ID hashes to'
+        correct: true
+      - 'It is the broker the producer bootstrapped from'
+      - 'It is the leader of the first output partition'
+    explain: 'abs(hashCode(id)) % transaction.state.log.num.partitions, 50 by default.'
+
+  - id: e-end-offset
+    question: 'A transaction writes 2 records to an empty partition and aborts. What is the partition''s end offset, and what does a read_committed consumer return?'
+    options:
+      - '0, and nothing'
+      - '2, and both records'
+      - text: '3, and nothing'
+        correct: true
+      - '3, and both records'
+    explain: 'The aborted records stay in the log, and the ABORT marker takes the third offset.'
+
+  - id: e-control
+    question: 'In a kafka-dump-log.sh dump, what marks a transaction''s COMMIT marker?'
+    options:
+      - 'A batch with producerId -1'
+      - text: 'A batch with isControl: true whose record shows endTxnMarker: COMMIT'
+        correct: true
+      - 'A record with the header txn=commit'
+      - 'An entry in the .timeindex file'
+    explain: 'The partition leader writes it on the coordinator''s WriteTxnMarkers request.'
+
+  - id: e-prepare
+    question: 'The coordinator has logged PrepareCommit and the producer crashes. What happens?'
+    options:
+      - 'The transaction is aborted at transaction.timeout.ms'
+      - text: 'The coordinator writes the COMMIT markers anyway; the transaction commits'
+        correct: true
+      - 'Some partitions commit and others abort'
+      - 'An operator must run kafka-transactions.sh abort'
+    explain: 'Once the outcome is logged, the coordinator completes it.'
+
+  - id: e-zombie
+    question: 'A paused instance wakes up after its replacement, with the same transactional.id, has started. What happens when it tries to commit?'
+    options:
+      - 'It commits, and the replacement''s transaction aborts'
+      - text: 'It is refused with ProducerFencedException, because its epoch is older'
+        correct: true
+      - 'Both commit, and the consumers deduplicate'
+      - 'The coordinator waits for transaction.timeout.ms'
+    explain: 'The replacement''s initTransactions() bumped the epoch.'
+
+  - id: e-447
+    question: 'Since KIP-447, what lets an application use one transactional.id per consumer instance rather than per input partition?'
+    options:
+      - 'The transaction coordinator tracks input partitions'
+      - text: 'The group coordinator fences offsets sent with stale consumer group metadata'
+        correct: true
+      - 'Static group membership'
+      - 'The cooperative rebalance protocol'
+    explain: 'consumer.groupMetadata() carries the generation and member ID.'
+
+  - id: e-890
+    question: 'What does KIP-890, on by default since Kafka 4.0 with 4.x clients, change?'
+    options:
+      - 'Transactions are buffered by the broker until commit'
+      - text: 'The producer epoch is bumped at the end of every transaction, and partitions are added to the transaction on the first produce'
+        correct: true
+      - 'read_committed becomes the default isolation level'
+      - 'Transactions can span clusters'
+    explain: 'Each transaction becomes a unique producer ID and epoch, so a late request from an earlier one is refused.'
+
+  - id: e-txn-version
+    question: 'Which cluster feature controls the KIP-890 transaction protocol?'
+    options:
+      - 'metadata.version'
+      - 'group.version'
+      - text: 'transaction.version, level 2'
+        correct: true
+      - 'kraft.version'
+    explain: 'kafka-features.sh describe shows its finalized level.'
+
+  - id: e-default-iso
+    question: 'Which client returns aborted transactional records with its default settings?'
+    options:
+      - text: 'The Java consumer'
+        correct: true
+      - 'kcat'
+      - 'confluent-kafka-python'
+      - '@confluentinc/kafka-javascript'
+    explain: 'Java defaults to read_uncommitted; librdkafka-based clients default to read_committed.'
+
+  - id: e-lso
+    question: 'A partition has an open transaction starting at offset 40 and a plain record at offset 45. What does a read_committed consumer return beyond offset 39?'
+    options:
+      - 'Offset 45 only'
+      - text: 'Nothing until the transaction ends'
+        correct: true
+      - 'Offsets 40 to 45'
+      - 'An error'
+    explain: 'It reads up to the last stable offset, 40, in offset order.'
+
+  - id: e-hanging
+    question: 'What is a hanging transaction?'
+    options:
+      - 'Any transaction open longer than a minute'
+      - text: 'An open transaction on a partition that its coordinator has no record of, so no marker will ever be written'
+        correct: true
+      - 'A transaction whose producer was fenced'
+      - 'A transaction with more than one partition'
+    explain: 'find-hanging looks for exactly this; only an operator''s abort releases it.'
+
+  - id: e-max-timeout
+    question: 'What does the broker setting transaction.max.timeout.ms protect against?'
+    options:
+      - 'Producers holding too many partitions'
+      - text: 'A producer asking for a transaction timeout so long that a crash stalls read_committed consumers for that long'
+        correct: true
+      - 'Transactional IDs piling up in __transaction_state'
+      - 'Markers being compacted too early'
+    explain: 'initTransactions() fails above it; the default is 15 minutes.'
+
+  - id: e-scope
+    question: 'Which of these is outside Kafka''s exactly-once guarantee?'
+    options:
+      - 'A Kafka Streams application with exactly_once_v2'
+      - 'A transactional consume-transform-produce loop read downstream with read_committed'
+      - text: 'A consumer that charges a card through a payment API for each record'
+        correct: true
+      - 'A transactional producer writing to two topics atomically'
+    explain: 'External side effects run once per attempt; make that consumer idempotent.'
+
+  - id: e-cmd-list
+    kind: command
+    question: 'List every transaction the coordinators on localhost:9092 know.'
+    accept:
+      - kafka-transactions.sh --bootstrap-server localhost:9092 list
+    pattern: '^kafka-transactions\.sh --bootstrap-server localhost:9092 list$'
+    explain: 'One row per transactional.id with its coordinator, producer ID and state.'
+
+  - id: e-cmd-iso
+    kind: command
+    question: 'Read the topic `t` on localhost:9092 from the beginning with the console consumer, showing only committed transactional records, and exit after 5 seconds without a record.'
+    accept:
+      - kafka-console-consumer.sh --bootstrap-server localhost:9092 --topic t --from-beginning --isolation-level read_committed --timeout-ms 5000
+    pattern: '^kafka-console-consumer\.sh --bootstrap-server localhost:9092 --topic t --from-beginning --isolation-level read_committed --timeout-ms 5000$'
+    explain: '--isolation-level sets the consumer''s isolation.level.'
+
+practical:
+  intro: |
+    Three tasks on the lab node. Each one prepares its own topics when you start it.
+  tasks:
+    - id: p-copy
+      title: Copy exactly once
+      goal: |
+        The topic `exam-in` holds 40 records. Copy them into `exam-out` with Kafka's `TransactionalMessageCopier`, in transactions of 8, with the transactional.id `exam-copier` and the consumer group `exam-copier`, passing the consumer's group metadata. When it is done, the group's committed offset on `exam-in` must be 40, and a `read_committed` reader of `exam-out` must see each record once.
+      setup: |
+        for t in exam-in exam-out; do
+          kafka-topics.sh --bootstrap-server localhost:9092 --delete --if-exists --topic $t >/dev/null 2>&1
+          n=0; while kafka-topics.sh --bootstrap-server localhost:9092 --list 2>/dev/null | grep -qx $t; do n=$((n+1)); [ "$n" -ge 30 ] && break; sleep 1; done
+          kafka-topics.sh --bootstrap-server localhost:9092 --create --if-not-exists --topic $t --partitions 1 >/dev/null 2>&1
+        done
+        kafka-consumer-groups.sh --bootstrap-server localhost:9092 --delete --group exam-copier >/dev/null 2>&1 || true
+        seq 1 40 | sed 's/^/rec-/' | kafka-console-producer.sh --bootstrap-server localhost:9092 --topic exam-in
+      hints:
+        - "`kafka-run-class.sh org.apache.kafka.tools.TransactionalMessageCopier --broker-list localhost:9092 ...`"
+        - "`--input-partition 0 --transaction-size 8 --use-group-metadata`"
+      checks:
+        - name: exam-copier committed offset 40 on exam-in
+          run: kafka-consumer-groups.sh --bootstrap-server localhost:9092 --describe --group exam-copier 2>/dev/null | awk '$2 == "exam-in" {print $4}'
+          expect: "40"
+          within: 30
+        - name: a read_committed reader sees 40 records in exam-out, each once
+          run: kafka-console-consumer.sh --command-property allow.auto.create.topics=false --bootstrap-server localhost:9092 --topic exam-out --from-beginning --isolation-level read_committed --timeout-ms 8000 2>/dev/null | sort | uniq -c | awk '{print $1}' | sort | uniq -c | awk '{print $2 "x" $1}'
+          expect: "1x40"
+        - name: exam-out was written in transactions
+          run: |
+            kafka-dump-log.sh --files /var/lib/kafka/data/exam-out-0/00000000000000000000.log --print-data-log 2>/dev/null | grep -c 'endTxnMarker: COMMIT'
+          match: '[1-9][0-9]*'
+      solution: |
+        kafka-run-class.sh org.apache.kafka.tools.TransactionalMessageCopier --broker-list localhost:9092 --input-topic exam-in --input-partition 0 --output-topic exam-out --transactional-id exam-copier --consumer-group exam-copier --transaction-size 8 --use-group-metadata 2>/dev/null | tail -n 1
+
+    - id: p-timeout
+      title: A transaction with a short timeout
+      goal: |
+        With kcat and the transactional.id `exam-app`, write `t1`, `t2` and `t3` to the topic `exam-txn` in one committed transaction, with a transaction timeout of 30 seconds.
+      setup: |
+        kafka-topics.sh --bootstrap-server localhost:9092 --delete --if-exists --topic exam-txn >/dev/null 2>&1
+        n=0; while kafka-topics.sh --bootstrap-server localhost:9092 --list 2>/dev/null | grep -qx exam-txn; do n=$((n+1)); [ "$n" -ge 30 ] && break; sleep 1; done
+        kafka-topics.sh --bootstrap-server localhost:9092 --create --if-not-exists --topic exam-txn --partitions 1 >/dev/null 2>&1
+      hints:
+        - "kcat passes librdkafka settings with `-X`: `-X transactional.id=... -X transaction.timeout.ms=...`"
+      checks:
+        - name: the coordinator shows exam-app committed, with a 30000 ms timeout
+          run: kafka-transactions.sh --bootstrap-server localhost:9092 describe --transactional-id exam-app 2>/dev/null | awk 'NR == 2 {print $5, $6}'
+          expect: CompleteCommit 30000
+          within: 30
+        - name: a read_committed reader sees t1, t2, t3
+          run: kafka-console-consumer.sh --command-property allow.auto.create.topics=false --bootstrap-server localhost:9092 --topic exam-txn --from-beginning --isolation-level read_committed --timeout-ms 8000 2>/dev/null
+          expect: |
+            t1
+            t2
+            t3
+        - name: the log ends with a COMMIT marker
+          run: |
+            kafka-dump-log.sh --files /var/lib/kafka/data/exam-txn-0/00000000000000000000.log --print-data-log 2>/dev/null | grep -o 'endTxnMarker: [A-Z]*' | tail -n 1
+          expect: "endTxnMarker: COMMIT"
+      solution: |
+        printf 't1\nt2\nt3\n' | kcat -b localhost:9092 -P -t exam-txn -X transactional.id=exam-app -X transaction.timeout.ms=30000
+
+    - id: p-find-open
+      title: Who is holding the partition?
+      goal: |
+        A `read_committed` reader of `exam-orders` is stuck. Several producers have written transactions to it, and one of them crashed with its transaction open. Write that producer's transactional.id, and nothing else, to `~/lab/exam-txn/open-id.txt`.
+      setup: |
+        @include shared/txn.sh
+        mkdir -p /home/learner/lab/exam-txn
+        rm -f /home/learner/lab/exam-txn/open-id.txt
+        end_txn billing-42
+        fresh_topic exam-orders --partitions 1
+        printf 'b1\n' | kcat -b localhost:9092 -P -t exam-orders -X transactional.id=billing-41 >/dev/null 2>&1
+        printf 'b2\n' | kcat -b localhost:9092 -P -t exam-orders -X transactional.id=billing-43 >/dev/null 2>&1
+        open_txn exam-orders billing-42 b3
+      folder: /home/learner/lab/exam-txn
+      hints:
+        - "`kafka-transactions.sh --bootstrap-server localhost:9092 list` shows each transactional.id and its state."
+        - "Keep the rows whose state is `Ongoing` with `awk '$4 == \"Ongoing\" {print $1}'`."
+      checks:
+        - name: open-id.txt names billing-42
+          run: cat /home/learner/lab/exam-txn/open-id.txt
+          expect: billing-42
+      solution: |
+        kafka-transactions.sh --bootstrap-server localhost:9092 list | awk '$4 == "Ongoing" {print $1}' > ~/lab/exam-txn/open-id.txt

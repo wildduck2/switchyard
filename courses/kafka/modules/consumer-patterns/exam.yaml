@@ -1,0 +1,330 @@
+id: consumer-patterns-exam
+title: "[[consumer-patterns]] exam: Consumer patterns"
+intro: |
+  The theory part asks about where the commit goes, idempotent consumers, retrying in place, retry and dead-letter topics, poison messages, and how other systems count deliveries and dead-letter. The practical part asks you to commit by hand after processing, route failures by kind with headers, and save and skip a poison message on one partition.
+passPercent: 80
+minutes: 25
+draw: 15
+
+questions:
+  - id: e-after
+    question: 'A consumer processes a batch and then commits. It crashes between the two. What does the next owner of the partition do?'
+    options:
+      - 'Skips the batch'
+      - text: 'Processes the batch again, from the last commit'
+        correct: true
+      - 'Waits for the broker to redeliver the unacknowledged records one by one'
+      - 'Fails with NoOffsetForPartitionException'
+    explain: 'Process then commit is at-least-once: the gap is read again.'
+
+  - id: e-before
+    question: 'Which order of steps gives at-most-once processing?'
+    options:
+      - 'Read, process, commit'
+      - text: 'Read, commit, process'
+        correct: true
+      - 'Commit, read, process, commit'
+      - 'Process, read, commit'
+    explain: 'A crash after the commit and before processing leaves those records behind for good.'
+
+  - id: e-window
+    question: 'With enable.auto.commit=true and auto.commit.interval.ms=5000, what bounds the records a crash makes a consumer process twice?'
+    options:
+      - 'max.poll.interval.ms'
+      - text: 'Roughly what it processed since the last automatic commit, up to about five seconds of work'
+        correct: true
+      - 'session.timeout.ms'
+      - 'Nothing; there are no duplicates with automatic commits'
+    explain: 'The window of duplicates is the time since the last commit.'
+
+  - id: e-revoked
+    question: 'Where does a consumer commit to keep a rebalance from handing processed but uncommitted records to another member?'
+    options:
+      - 'In onPartitionsAssigned'
+      - text: 'In the rebalance listener''s onPartitionsRevoked callback'
+        correct: true
+      - 'After close()'
+      - 'In the producer''s callback'
+    explain: 'It runs before the partitions are reassigned.'
+
+  - id: e-set-add
+    question: 'A topic carries "add 10 to account a" events and some arrive twice. Which redesign makes the consumer idempotent by nature?'
+    options:
+      - 'Committing after every record'
+      - text: 'Publishing the account''s new balance, applied as an upsert by account'
+        correct: true
+      - 'Raising the replication factor'
+      - 'Using read_committed'
+    explain: 'A set or upsert leaves the same state however many times it is applied; an add does not.'
+
+  - id: e-event-id
+    question: 'Why does deduplicating by offset miss duplicates that a producer''s resend created?'
+    options:
+      - 'Offsets are reused after compaction'
+      - text: 'The resend is a new record at a new offset; only an event id kept across resends identifies it'
+        correct: true
+      - 'The idempotent producer hides the offsets'
+      - 'Consumers cannot read offsets'
+    explain: 'Carry an event id in the value or a header; the key is usually shared by many events.'
+
+  - id: e-one-write
+    question: 'An idempotent consumer keeps the ids of applied events. What must be true of the write that records an id?'
+    options:
+      - 'It happens before the record is fetched'
+      - text: 'It is part of the same transaction as the effect, so neither can happen without the other'
+        correct: true
+      - 'It is written to __consumer_offsets'
+      - 'It is asynchronous'
+    explain: 'Two separate writes leave a gap in which a crash applies twice or never.'
+
+  - id: e-offset-with-output
+    question: 'The design page''s simpler and more general way to get exactly-once effects in an external store is to...'
+    options:
+      - 'commit to Kafka after every record'
+      - text: 'store the consumer''s offset in the same place as its output, written together'
+        correct: true
+      - 'use acks=all on the consumer'
+      - 'disable automatic commits'
+    explain: '"Letting the consumer store its offset in the same place as its output." On restart it seeks to the stored offset.'
+
+  - id: e-transient
+    question: 'Which failure is a candidate for retrying?'
+    options:
+      - 'A value missing a required field'
+      - text: 'A timeout from the inventory service'
+        correct: true
+      - 'A reference to a customer that does not exist'
+      - 'A value the deserializer cannot read'
+    explain: 'Transient failures go away; the others fail the same way every time.'
+
+  - id: e-hol
+    question: 'A consumer retries a failing record in place. What happens to the records behind it in the same partition?'
+    options:
+      - 'They are processed by another member meanwhile'
+      - text: 'They wait, even the ones that would succeed: head-of-line blocking'
+        correct: true
+      - 'They are skipped'
+      - 'They move to another partition'
+    explain: 'Order is kept, and the partition''s lag grows.'
+
+  - id: e-poll-interval
+    question: 'A consumer sleeps between retries inside its poll loop and does not call poll() for six minutes. With the defaults, what happens?'
+    options:
+      - 'Nothing'
+      - text: 'It exceeds max.poll.interval.ms (5 minutes), is considered failed, and the group rebalances its partitions'
+        correct: true
+      - 'Its offsets are deleted'
+      - 'The broker pauses the partition for it'
+    explain: 'Pause the partition and keep polling instead.'
+
+  - id: e-pause
+    question: 'Which calls let a Java consumer retry a record later without blocking its poll loop?'
+    options:
+      - 'commitAsync() and close()'
+      - text: 'pause() on the partition, seek() back to the record, and resume() when the backoff is over'
+        correct: true
+      - 'wakeup() and poll()'
+      - 'unsubscribe() and subscribe()'
+    explain: 'poll() keeps running, other partitions keep flowing, and the paused partition returns nothing.'
+
+  - id: e-retry-backoff
+    question: 'What does the consumer setting retry.backoff.ms control?'
+    options:
+      - 'The delay between attempts to process a failed record'
+      - text: 'The wait before retrying a failed request to a topic partition, inside the client'
+        correct: true
+      - 'The delay of the first retry topic'
+      - 'How long a paused partition stays paused'
+    explain: 'Processing retries are application code; the client''s settings are for its own requests.'
+
+  - id: e-tiers
+    question: 'Why does non-blocking retry use one topic per delay, such as orders.retry-1 and orders.retry-2?'
+    options:
+      - 'Topics cannot hold records older than their delay'
+      - text: 'Records of one delay become due in the order they were written, so a consumer only waits for the head of the partition'
+        correct: true
+      - 'Each consumer group may read only one topic'
+      - 'Headers differ per topic'
+    explain: 'Mixed delays would put short-delay records behind long-delay ones.'
+
+  - id: e-order-lost
+    question: 'What does moving a failing record to a retry topic give up?'
+    options:
+      - 'Durability'
+      - text: 'Order for its key: later records of the same key can be processed before it'
+        correct: true
+      - 'Replication'
+      - 'The record''s key'
+    explain: 'Spring''s docs: "By using this strategy you lose Kafka''s ordering guarantees for that topic."'
+
+  - id: e-replay
+    question: 'You replay a dead-letter topic onto the main topic after a fix. What keeps the next replay from sending the same records again?'
+    options:
+      - 'Deleting the dead-letter topic'
+      - text: 'Committing a group of its own on the dead-letter topic past the records replayed'
+        correct: true
+      - 'Turning off automatic topic creation'
+      - 'Nothing; replays are idempotent'
+    explain: 'A DLT is a topic like any other; a group records how far it has been replayed.'
+
+  - id: e-connect
+    question: 'Which Kafka Connect setting makes a sink connector continue past records that fail to convert, instead of failing the task?'
+    options:
+      - 'errors.retry.timeout=-1'
+      - text: 'errors.tolerance=all'
+        correct: true
+      - 'errors.log.enable=true'
+      - 'errors.deadletterqueue.context.headers.enable=true'
+    explain: 'The default, none, fails the task on any error; a DLQ topic name then says where the records go.'
+
+  - id: e-share-dlq
+    question: 'What is new about dead-letter queues in Kafka 4.4?'
+    options:
+      - 'Consumer groups dead-letter records automatically'
+      - text: 'Share groups can have the broker write undeliverable records to a DLQ topic, with __dlq.errors.* headers'
+        correct: true
+      - 'Kafka Connect gained a DLQ'
+      - 'The console consumer writes skipped records to a DLQ'
+    explain: 'KIP-1191, behind share.version=2; consumer groups still leave it to the application.'
+
+  - id: e-deser-java
+    question: 'A Java consumer gets RecordDeserializationException from poll(). What must it do to move on?'
+    options:
+      - 'Call poll() again'
+      - text: 'Save the record (keyBuffer, valueBuffer) if it wants it, then seek(topicPartition, offset + 1)'
+        correct: true
+      - 'Restart the consumer'
+      - 'Delete the partition'
+    explain: 'The position stays on the bad record until the application seeks past it.'
+
+  - id: e-others
+    question: 'Which system has no built-in dead-letter queue and instead publishes an advisory when a message reaches its delivery limit?'
+    options:
+      - 'Amazon SQS'
+      - 'Azure Service Bus'
+      - text: 'NATS JetStream'
+        correct: true
+      - 'Google Pub/Sub'
+    explain: 'JetStream publishes $JS.EVENT.ADVISORY.CONSUMER.MAX_DELIVERIES.<stream>.<consumer>; a DLQ is built by subscribing to it.'
+
+  - id: e-rabbit-limit
+    question: 'In RabbitMQ 4.0 and later, what happens by default to a message redelivered more than 20 times from a quorum queue?'
+    options:
+      - 'It is redelivered for ever'
+      - text: 'It is dropped, or dead-lettered if a dead letter exchange is configured'
+        correct: true
+      - 'It is moved to a stream'
+      - 'The queue is deleted'
+    explain: 'Quorum queues default to a delivery limit of 20 and track x-delivery-count.'
+
+  - id: e-cmd-commit
+    kind: command
+    question: 'The group ledger has no members. Commit offset 7 for it on partition 0 of payments, applying the change.'
+    accept:
+      - kafka-consumer-groups.sh --bootstrap-server localhost:9092 --reset-offsets --group ledger --topic payments:0 --to-offset 7 --execute
+    pattern: '^kafka-consumer-groups\.sh (?=.*--bootstrap-server localhost:9092)(?=.*--reset-offsets)(?=.*--group ledger)(?=.*--topic payments:0)(?=.*--to-offset 7)(?=.*--execute)(?:(?:--bootstrap-server localhost:9092|--reset-offsets|--group ledger|--topic payments:0|--to-offset 7|--execute) ?){6}$'
+    placeholder: kafka-consumer-groups.sh …
+
+  - id: e-cmd-inspect
+    kind: command
+    question: 'With kcat, print the offset, key and value of only the record at offset 41 of partition 3 of orders, and exit.'
+    accept:
+      - "kcat -b localhost:9092 -C -t orders -p 3 -o 41 -c 1 -e -f '%o %k %s\\n'"
+      - "kcat -b localhost:9092 -C -t orders -p 3 -o 41 -c 1 -e -q -f '%o %k %s\\n'"
+    pattern: '^kcat -b localhost:9092 -C -t orders -p 3 -o 41 -c 1 -e( -q)? -f ''%o %k %s\\n''$'
+    placeholder: kcat -b localhost:9092 -C …
+
+practical:
+  intro: |
+    Three tasks on the lab's single node. Starting the practical part builds their topics and groups, and installs `~/lab/patterns/handle` and `~/lab/patterns/pass` from the lessons.
+  setup: |
+    @include shared/reset.sh
+    @include shared/programs.sh
+    install_programs
+    clean_lab exam-orders.txt batch.txt err.txt
+    drop_group p-orders
+    drop_group p-pay
+    drop_group p-meter
+    fresh_topic exam-orders 1
+    seq 1 6 | sed 's/^/o/' | kcat -b localhost:9092 -P -t exam-orders -p 0
+    set_offset p-orders exam-orders:0 2
+    fresh_topic exam-pay 1
+    fresh_topic exam-pay.retry-1 1
+    fresh_topic exam-pay.dlt 1
+    printf 'a1:x1\na2:TEMP-x2\na3:x3\na4:BAD-x4\n' | kcat -b localhost:9092 -P -t exam-pay -p 0 -K:
+    set_offset p-pay exam-pay:0 0
+    fresh_topic exam-meter 2
+    fresh_topic exam-meter.dlt 1
+    printf 'm1:10\nm2:11\nm3:12\nm4:13\n' | kcat -b localhost:9092 -P -t exam-meter -p 0 -K:
+    printf 'm5:20\nm6:21\nm7:22\nm8:BAD-23\nm9:24\n' | kcat -b localhost:9092 -P -t exam-meter -p 1 -K:
+    set_offset p-meter exam-meter:0 4
+    set_offset p-meter exam-meter:1 3
+  tasks:
+    - id: p-commit
+      title: Process, then commit
+      goal: |
+        The group `p-orders` has committed offset 2 on `exam-orders` (one partition, six records) and has no members. Act as its consumer: read every record from the committed offset to the end with kcat (bounded), append the values, one per line, to `~/lab/patterns/exam-orders.txt`, and then commit the offset after the last one.
+      folder: /home/learner/lab/patterns
+      hints:
+        - "`kcat -b localhost:9092 -C -t exam-orders -p 0 -o 2 -e -q -f '%s\\n' >> ~/lab/patterns/exam-orders.txt`"
+        - "Then `--reset-offsets --group p-orders --topic exam-orders:0 --to-offset 6 --execute`."
+      checks:
+        - name: exam-orders.txt holds o3 to o6
+          run: tr '\n' ' ' < /home/learner/lab/patterns/exam-orders.txt
+          expect: "o3 o4 o5 o6"
+        - name: p-orders has committed 6
+          run: kafka-consumer-groups.sh --bootstrap-server localhost:9092 --describe --group p-orders 2>/dev/null | awk '$1=="p-orders" {print $4, $6}'
+          expect: "6 0"
+          within: 30
+      solution: |
+        kcat -b localhost:9092 -C -t exam-orders -p 0 -o 2 -e -q -f '%s\n' >> ~/lab/patterns/exam-orders.txt
+        kafka-consumer-groups.sh --bootstrap-server localhost:9092 --reset-offsets --group p-orders --topic exam-orders:0 --to-offset 6 --execute
+
+    - id: p-route
+      title: Route failures by kind
+      goal: |
+        Act as the group `p-pay` on `exam-pay` (one partition, committed 0). Give each value to `~/lab/patterns/handle`. Send a record that fails with exit 75 to `exam-pay.retry-1` and any other failure to `exam-pay.dlt`, with its key and value and the headers `orig-topic=exam-pay`, `orig-partition=0`, `orig-offset=<its offset>` and `attempt=1`. Then commit `p-pay` past the last record.
+      folder: /home/learner/lab/patterns
+      hints:
+        - "`~/lab/patterns/pass exam-pay p-pay exam-pay.retry-1 1 0 exam-pay.dlt` is the module's program for exactly this."
+      checks:
+        - name: x1 and x3 were handled
+          run: tr '\n' ' ' < /home/learner/lab/patterns/handled.txt
+          expect: "x1 x3"
+        - name: exam-pay.retry-1 holds TEMP-x2 with its origin
+          run: |
+            kcat -b localhost:9092 -C -t exam-pay.retry-1 -o beginning -e -q -f '%k %s %h\n' 2>/dev/null | while read -r k v h; do echo "$k $v $(printf '%s\n' "$h" | tr ',' '\n' | grep -E '^(orig-topic|orig-partition|orig-offset|attempt)=' | sort | tr '\n' ' ')"; done
+          expect: "a2 TEMP-x2 attempt=1 orig-offset=1 orig-partition=0 orig-topic=exam-pay"
+        - name: exam-pay.dlt holds BAD-x4 with its origin
+          run: |
+            kcat -b localhost:9092 -C -t exam-pay.dlt -o beginning -e -q -f '%k %s %h\n' 2>/dev/null | while read -r k v h; do echo "$k $v $(printf '%s\n' "$h" | tr ',' '\n' | grep -E '^(orig-topic|orig-partition|orig-offset|attempt)=' | sort | tr '\n' ' ')"; done
+          expect: "a4 BAD-x4 attempt=1 orig-offset=3 orig-partition=0 orig-topic=exam-pay"
+        - name: p-pay has committed 4
+          run: kafka-consumer-groups.sh --bootstrap-server localhost:9092 --describe --group p-pay 2>/dev/null | awk '$1=="p-pay" {print $4, $6}'
+          expect: "4 0"
+          within: 30
+      solution: |
+        ~/lab/patterns/pass exam-pay p-pay exam-pay.retry-1 1 0 exam-pay.dlt
+
+    - id: p-poison
+      title: Skip a poison message on one partition
+      goal: |
+        The group `p-meter` is stuck on partition 1 of `exam-meter` (two partitions) and has no members. Copy the record at its committed offset on partition 1, with its key and value, to `exam-meter.dlt` with the headers `orig-topic=exam-meter`, `orig-partition=1` and `orig-offset=<its offset>`. Then move `p-meter` one record forward on partition 1 only; its offset on partition 0 must not change.
+      folder: /home/learner/lab/patterns
+      hints:
+        - "`--describe --group p-meter` shows the stuck offset; `kcat -b localhost:9092 -C -t exam-meter -p 1 -o N -c 1 -e -q -f '%k %s\\n'` shows the record."
+        - "Name the partition when you move the group: `--topic exam-meter:1 --shift-by 1`."
+      checks:
+        - name: exam-meter.dlt holds the poison record with its origin
+          run: |
+            kcat -b localhost:9092 -C -t exam-meter.dlt -o beginning -e -q -f '%k %s %h\n' 2>/dev/null | while read -r k v h; do echo "$k $v $(printf '%s\n' "$h" | tr ',' '\n' | grep -E '^(orig-topic|orig-partition|orig-offset)=' | sort | tr '\n' ' ')"; done
+          expect: "m8 BAD-23 orig-offset=3 orig-partition=1 orig-topic=exam-meter"
+        - name: p-meter is at 4 on partition 0 and 4 on partition 1
+          run: kafka-consumer-groups.sh --bootstrap-server localhost:9092 --describe --group p-meter 2>/dev/null | awk '$1=="p-meter" {print $3, $4}' | sort
+          expect: |
+            0 4
+            1 4
+          within: 30
+      solution: |
+        kcat -b localhost:9092 -C -t exam-meter -p 1 -o 3 -c 1 -e -q -f '%s\n' | kcat -b localhost:9092 -P -t exam-meter.dlt -p 0 -k m8 -H orig-topic=exam-meter -H orig-partition=1 -H orig-offset=3
+        kafka-consumer-groups.sh --bootstrap-server localhost:9092 --reset-offsets --group p-meter --topic exam-meter:1 --shift-by 1 --execute

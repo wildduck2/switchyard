@@ -1,0 +1,291 @@
+id: topics-partitions-and-offsets-exam
+title: "[[topics-partitions-and-offsets]] exam: Topics, partitions and offsets"
+intro: |
+  The theory part asks about order, keys, the partitioner, partition counts and the ends of a partition. The practical part asks you to make kcat place keys as the Java producer does, grow a topic and name the keys that move, and find the partition a group is furthest behind on.
+passPercent: 80
+minutes: 25
+draw: 15
+
+questions:
+  - id: e-order
+    question: 'What order does Kafka guarantee to a consumer?'
+    options:
+      - 'The order records were written to the topic'
+      - text: 'The order records were written to each partition'
+        correct: true
+      - 'Timestamp order across the topic'
+      - 'Key order within the topic'
+    explain: 'The guarantee is per topic-partition. Across partitions there is no order.'
+
+  - id: e-coords
+    question: 'What names exactly one record?'
+    options:
+      - 'Topic and offset'
+      - 'Topic and key'
+      - text: 'Topic, partition and offset'
+        correct: true
+      - 'Partition and offset'
+    explain: 'Each partition counts from 0, and partition numbers repeat across topics.'
+
+  - id: e-idle
+    question: 'A topic has 6 partitions and a group has 9 members. What happens?'
+    options:
+      - 'Each member gets two thirds of a partition'
+      - text: 'Six members get one partition each and three sit idle'
+        correct: true
+      - 'The group is rejected'
+      - 'Kafka adds three partitions'
+    explain: 'A partition goes to one member of a group at a time.'
+
+  - id: e-who
+    question: 'Which component chooses the partition of a record?'
+    options:
+      - 'The partition leader'
+      - 'The controller'
+      - text: 'The producer client'
+        correct: true
+      - 'The consumer'
+    explain: '"The client controls which partition it publishes messages to."'
+
+  - id: e-hash
+    question: 'How does the Java producer place a keyed record that names no partition?'
+    options:
+      - text: 'toPositive(murmur2(serialized key)) % number of partitions'
+        correct: true
+      - 'crc32(key) % number of partitions'
+      - 'The partition with the fewest records'
+      - 'Round robin'
+    explain: 'BuiltInPartitioner.partitionForKey.'
+
+  - id: e-toPositive
+    question: 'What does Utils.toPositive do to the murmur2 hash?'
+    options:
+      - 'Takes its absolute value'
+      - text: 'Clears the sign bit (hash & 0x7fffffff)'
+        correct: true
+      - 'Adds the partition count'
+      - 'Squares it'
+    explain: 'It is not abs(); a client that uses abs() disagrees for negative hashes.'
+
+  - id: e-bytes
+    question: 'One producer sends key "42" as a UTF-8 string, another sends 42 as a 4-byte integer. Where do the records land?'
+    options:
+      - 'In the same partition, since the key is 42'
+      - text: 'Possibly in different partitions, since the hash is over the serialized bytes'
+        correct: true
+      - 'In partition 42'
+      - 'The broker rejects the second'
+    explain: 'The partitioner sees bytes, not types.'
+
+  - id: e-sticky
+    question: 'With the default partitioner, when does a stream of null-keyed records move to another partition?'
+    options:
+      - 'After every record'
+      - text: 'After at least batch.size bytes have been produced to the current partition'
+        correct: true
+      - 'Every linger.ms'
+      - 'Never'
+    explain: 'The sticky partition "changes when at least batch.size bytes are produced to the partition", as the producer configs page puts it (KIP-794 introduced it).'
+
+  - id: e-adaptive
+    question: 'What does partitioner.adaptive.partitioning.enable=true (the default) do?'
+    options:
+      - 'Rehashes keys when partitions are added'
+      - text: 'Sends more null-keyed records to partitions on faster brokers when the sticky partition switches'
+        correct: true
+      - 'Moves partitions between brokers'
+      - 'Turns off sticky partitioning'
+    explain: 'With false, the next sticky partition is picked uniformly.'
+
+  - id: e-ignore
+    question: 'What does partitioner.ignore.keys=true do?'
+    options:
+      - 'Strips keys from records'
+      - text: 'Places keyed records as if they had no key, while keeping the key on the record'
+        correct: true
+      - 'Rejects keyed records'
+      - 'Sends every record to partition 0'
+    explain: 'It has no effect with a custom partitioner.'
+
+  - id: e-librdkafka
+    question: 'kcat sends key alice to partition 2 and the console producer sends it to partition 0 of the same topic. Why?'
+    options:
+      - 'kcat is broken'
+      - text: 'librdkafka''s default partitioner, consistent_random, hashes with CRC32, not murmur2'
+        correct: true
+      - 'The topic changed partition count in between'
+      - 'kcat ignores keys'
+    explain: 'Setting partitioner=murmur2_random makes librdkafka agree with Java.'
+
+  - id: e-removed
+    question: 'Which partitioner classes did Kafka 4.0 remove?'
+    options:
+      - text: 'DefaultPartitioner and UniformStickyPartitioner'
+        correct: true
+      - 'RoundRobinPartitioner'
+      - 'BuiltInPartitioner'
+      - 'None'
+    explain: 'They were deprecated by KIP-794 in 3.3. The default logic applies when partitioner.class is unset.'
+
+  - id: e-grow
+    question: 'A keyed topic grows from 4 to 8 partitions. Which statements are true?'
+    options:
+      - text: 'Some keys send new records to a different partition from then on'
+        correct: true
+      - text: 'Records already written stay in their old partitions'
+        correct: true
+      - 'Kafka rehashes the old records into the new partitions'
+      - 'The count can later be lowered back to 4'
+    explain: 'Kafka does not redistribute data and cannot reduce partitions.'
+
+  - id: e-double
+    question: 'A key is in partition 1 of a 3-partition topic. The topic grows to 6. Where can the key land now?'
+    options:
+      - text: 'Partition 1 or partition 4'
+        correct: true
+      - 'Any partition from 0 to 5'
+      - 'Partition 1 only'
+      - 'Partition 2'
+    explain: 'h % 6 is h % 3 or h % 3 + 3.'
+
+  - id: e-reorder
+    question: 'Which producer configuration can reorder records of one partition when a send is retried?'
+    options:
+      - 'enable.idempotence=true and max.in.flight.requests.per.connection=5'
+      - text: 'enable.idempotence=false, max.in.flight.requests.per.connection=5 and retries enabled'
+        correct: true
+      - 'max.in.flight.requests.per.connection=1'
+      - 'retries=0'
+    explain: 'A retried batch can be appended after a later batch that was in flight with it.'
+
+  - id: e-formula
+    question: 'Target 120 MB/s; one partition takes 40 MB/s from a producer; one consumer processes 10 MB/s. How many partitions at least?'
+    options:
+      - '3'
+      - text: '12'
+        correct: true
+      - '4'
+      - '40'
+    explain: 'max(120/40, 120/10) = 12.'
+
+  - id: e-cost
+    question: 'Which are per-partition costs on a broker?'
+    options:
+      - text: 'Open files for segments'
+        correct: true
+      - text: 'At least two memory maps for the index files'
+        correct: true
+      - text: 'Metadata records every controller and broker keeps in memory'
+        correct: true
+      - 'A dedicated JVM thread per partition'
+    explain: 'The hardware and OS page gives the files and maps; KRaft keeps every partition in the metadata log.'
+
+  - id: e-hw
+    question: 'Up to which offset can a consumer read a partition?'
+    options:
+      - 'The log end offset of the leader'
+      - text: 'The high watermark, the end of the records every in-sync replica has'
+        correct: true
+      - 'The log start offset'
+      - 'Any offset the leader has written'
+    explain: '"Only committed messages are ever given out to the consumer."'
+
+  - id: e-alter
+    kind: command
+    question: 'Raise the topic `events` on localhost:9092 to 24 partitions.'
+    accept:
+      - kafka-topics.sh --bootstrap-server localhost:9092 --alter --topic events --partitions 24
+    pattern: '^kafka-topics\.sh (?=.*--bootstrap-server localhost:9092)(?=.*--alter)(?=.*--topic events)(?=.*--partitions 24)(?:--bootstrap-server localhost:9092|--alter|--topic events|--partitions 24| )+$'
+    placeholder: kafka-topics.sh …
+
+  - id: e-kcat-m2
+    kind: command
+    question: 'With kcat, produce lines of the form key:value from standard input to the topic `orders` on localhost:9092, letting the partitioner place each key as the Java producer would.'
+    accept:
+      - 'kcat -b localhost:9092 -P -t orders -K: -X partitioner=murmur2_random'
+    pattern: '^kcat (?=.*-b localhost:9092)(?=.*-P)(?=.*-t orders)(?=.*-K:)(?=.*-X (topic\.)?partitioner=murmur2(_random)?)(?:-b localhost:9092|-P|-t orders|-K:|-X (topic\.)?partitioner=murmur2(_random)?| )+$'
+    placeholder: kcat …
+
+practical:
+  intro: |
+    Three tasks on the lab's single node. Each one builds its own topics when you start the practical part.
+  setup: |
+    @include shared/reset.sh
+    reset_topic exam-users
+    reset_topic exam-fleet
+    reset_topic exam-meters
+    mkdir -p /home/learner/lab/exam-partitions
+    rm -f /home/learner/lab/exam-partitions/moved.txt /home/learner/lab/exam-partitions/behind.txt
+    printf 'user-1:a\nuser-2:b\nuser-3:c\nuser-4:d\nuser-5:e\nuser-2:f\n' > /home/learner/lab/exam-partitions/users.txt
+    make_topic exam-users 4
+    make_topic exam-fleet 3
+    printf 'truck-1:before\ntruck-2:before\ntruck-3:before\ntruck-4:before\ntruck-5:before\n' | /opt/kafka/bin/kafka-console-producer.sh --bootstrap-server localhost:9092 --topic exam-fleet --reader-property parse.key=true --reader-property key.separator=: >/dev/null 2>&1
+    make_topic exam-meters 3
+    seq 1 10 | kcat -b localhost:9092 -P -t exam-meters -p 0
+    seq 1 50 | kcat -b localhost:9092 -P -t exam-meters -p 1
+    seq 1 20 | kcat -b localhost:9092 -P -t exam-meters -p 2
+    /opt/kafka/bin/kafka-consumer-groups.sh --bootstrap-server localhost:9092 --delete --group meter-reader >/dev/null 2>&1 || true
+    /opt/kafka/bin/kafka-consumer-groups.sh --bootstrap-server localhost:9092 --group meter-reader --reset-offsets --topic exam-meters:0 --to-offset 4 --execute >/dev/null 2>&1
+    /opt/kafka/bin/kafka-consumer-groups.sh --bootstrap-server localhost:9092 --group meter-reader --reset-offsets --topic exam-meters:1 --to-offset 45 --execute >/dev/null 2>&1
+    /opt/kafka/bin/kafka-consumer-groups.sh --bootstrap-server localhost:9092 --group meter-reader --reset-offsets --topic exam-meters:2 --to-offset 2 --execute >/dev/null 2>&1
+  tasks:
+    - id: p-agree
+      title: Place keys like Java, with kcat
+      goal: |
+        Produce every line of `/home/learner/lab/exam-partitions/users.txt` to the 4-partition topic `exam-users` with kcat, as keyed records (the text before the first `:` is the key), without naming partitions, so that every key lands in the partition the Java producer would choose.
+      folder: /home/learner/lab/exam-partitions
+      hints:
+        - "`-K:` splits each line into key and value."
+        - "`-X partitioner=murmur2_random` makes librdkafka hash like the Java client."
+      checks:
+        - name: each record is in the partition murmur2 picks for 4 partitions
+          run: kcat -b localhost:9092 -C -t exam-users -o beginning -e -q -f '%k=%s %p\n' | sort
+          expect: |
+            user-1=a 0
+            user-2=b 0
+            user-2=f 0
+            user-3=c 3
+            user-4=d 3
+            user-5=e 2
+          within: 20
+      solution: |
+        kcat -b localhost:9092 -P -t exam-users -K: -X partitioner=murmur2_random < ~/lab/exam-partitions/users.txt
+
+    - id: p-moved
+      title: Grow a keyed topic and name the keys that move
+      goal: |
+        The topic `exam-fleet` has 3 partitions and one record each for `truck-1` to `truck-5`, written by the console producer. Grow it to 6 partitions. Then write, one per line in sorted order, the keys the console producer now sends to a different partition than before, to `/home/learner/lab/exam-partitions/moved.txt`.
+      folder: /home/learner/lab/exam-partitions
+      hints:
+        - "`kafka-topics.sh --alter --topic exam-fleet --partitions 6`"
+        - "Produce each truck key again with the console producer and print `%k %s %p` with kcat."
+        - "From 3 to 6, a key either stays or moves to its old partition plus 3."
+      checks:
+        - name: exam-fleet has 6 partitions
+          run: /opt/kafka/bin/kafka-get-offsets.sh --bootstrap-server localhost:9092 --topic exam-fleet 2>/dev/null | grep -c '^exam-fleet:'
+          expect: "6"
+          within: 20
+        - name: moved.txt names the key that moved
+          run: cat /home/learner/lab/exam-partitions/moved.txt
+          expect: "truck-4"
+      solution: |
+        kafka-topics.sh --bootstrap-server localhost:9092 --alter --topic exam-fleet --partitions 6
+        printf 'truck-1:after\ntruck-2:after\ntruck-3:after\ntruck-4:after\ntruck-5:after\n' | kafka-console-producer.sh --bootstrap-server localhost:9092 --topic exam-fleet --reader-property parse.key=true --reader-property key.separator=:
+        kcat -b localhost:9092 -C -t exam-fleet -o beginning -e -q -f '%k %s %p\n' | sort
+        echo truck-4 > ~/lab/exam-partitions/moved.txt
+
+    - id: p-behind
+      title: Where is the group behind?
+      goal: |
+        The group `meter-reader` has committed offsets on the topic `exam-meters`. Write the number of the partition where its lag is largest, and that lag, as `partition lag` (for example `0 12`), to `/home/learner/lab/exam-partitions/behind.txt`.
+      folder: /home/learner/lab/exam-partitions
+      hints:
+        - "`kafka-consumer-groups.sh --bootstrap-server localhost:9092 --describe --group meter-reader`"
+        - "Lag is LOG-END-OFFSET minus CURRENT-OFFSET, per partition."
+      checks:
+        - name: behind.txt names partition 2 with lag 18
+          run: cat /home/learner/lab/exam-partitions/behind.txt
+          expect: "2 18"
+      solution: |
+        kafka-consumer-groups.sh --bootstrap-server localhost:9092 --describe --group meter-reader
+        echo '2 18' > ~/lab/exam-partitions/behind.txt

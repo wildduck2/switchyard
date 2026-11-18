@@ -1,0 +1,318 @@
+id: first-steps-exam
+title: "[[first-steps]] exam: First steps"
+intro: |
+  The practical part asks you to create a topic and load it from a file, read part of one partition with its keys, and count what a partition keeps and fetch its last record.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-topic
+    question: 'What is a Kafka topic?'
+    options:
+      - 'A queue whose records are removed once read'
+      - text: 'A named log of records, split into partitions, that any number of readers can read again'
+        correct: true
+      - 'A single file on one broker'
+      - 'A consumer group'
+    explain: 'Reading a record does not remove it; retention does.'
+
+  - id: e-bootstrap
+    question: 'What is --bootstrap-server for?'
+    options:
+      - 'It starts a broker'
+      - text: 'It gives the tool one or more brokers to contact first, from which it learns the rest of the cluster'
+        correct: true
+      - 'It names the controller to vote for'
+      - 'It is only needed for --create'
+    explain: 'Every Kafka command-line tool needs it.'
+
+  - id: e-rf-one
+    question: 'On a cluster of one broker, what is the largest replication factor a topic can have?'
+    options:
+      - text: '1'
+        correct: true
+      - '3'
+      - '32767'
+      - 'As many as the partitions'
+    explain: 'Each replica must be on a different broker.'
+
+  - id: e-defaults
+    question: 'You create a topic without --partitions or --replication-factor. What does it get?'
+    options:
+      - 'One partition and three replicas, always'
+      - text: 'The broker defaults num.partitions and default.replication.factor'
+        correct: true
+      - 'An error, since both are required'
+      - 'As many partitions as brokers'
+    explain: 'Both defaults are 1 unless the broker config changes them.'
+
+  - id: e-if-not-exists
+    question: 'Why use --if-not-exists in a setup script?'
+    options:
+      - 'It checks the partition count matches'
+      - text: 'Creating an existing topic is then a quiet no-op instead of an error, so the script can run twice'
+        correct: true
+      - 'It deletes the old topic first'
+      - 'It waits for the topic to exist'
+    explain: 'It does not compare the existing topic''s settings.'
+
+  - id: e-leader
+    question: 'In kafka-topics.sh --describe, what does the Leader field of a partition give?'
+    options:
+      - 'The broker that created the topic'
+      - text: 'The id of the broker that serves reads and writes for the partition'
+        correct: true
+      - 'The first consumer of the partition'
+      - 'The controller'
+    explain: 'none means the partition has no leader and cannot be used.'
+
+  - id: e-shrink
+    question: 'kafka-topics.sh --alter --topic t --partitions 2 on a topic with 4 partitions. What happens?'
+    options:
+      - 'Partitions 2 and 3 are deleted'
+      - 'Their records move to partitions 0 and 1'
+      - text: 'It is refused: partitions can only be added'
+        correct: true
+      - 'It succeeds after a rebalance'
+    explain: 'Delete and recreate is the only way down.'
+
+  - id: e-add-keys
+    question: 'You add partitions to a topic whose records are keyed by customer id. What changes?'
+    options:
+      - 'Nothing, keys stay where they were'
+      - text: 'Some keys hash to new partitions from then on, so per-key order breaks across the change'
+        correct: true
+      - 'Existing records are redistributed'
+      - 'All offsets restart at 0'
+    explain: 'Kafka does not move existing data.'
+
+  - id: e-names
+    question: 'Why does kafka-topics.sh warn about a topic named user.events?'
+    options:
+      - 'Dots are not allowed'
+      - text: 'Metric names turn . into _, so it could collide with user_events'
+        correct: true
+      - 'The name is too long'
+      - 'Names must start with a letter and a dash'
+    explain: 'Use dots or underscores, not both.'
+
+  - id: e-pipe
+    question: 'Why feed kafka-console-producer.sh from a pipe or a file in a script?'
+    options:
+      - 'It is faster than typing'
+      - text: 'It exits by itself at the end of its input instead of waiting at its prompt'
+        correct: true
+      - 'Only piped lines get keys'
+      - 'Typed lines are not durable'
+    explain: 'Each line is one record either way.'
+
+  - id: e-parse-key
+    question: 'With parse.key=true and key.separator=:, what does the line "u1:a:b" become?'
+    options:
+      - 'Key u1:a, value b'
+      - text: 'Key u1, value a:b'
+        correct: true
+      - 'An error'
+      - 'Key null, value u1:a:b'
+    explain: 'The line splits at the first separator.'
+
+  - id: e-null
+    question: 'How do you send a record with a null value from the console producer?'
+    options:
+      - 'Leave the value empty after the key separator'
+      - text: 'Set null.marker and write the marker as the value'
+        correct: true
+      - 'Write the word null'
+      - 'It cannot be done'
+    explain: 'An empty value is an empty string, not null.'
+
+  - id: e-reader-command
+    question: 'In Kafka 4.4, which option configures the console producer''s producer client, for example acks?'
+    options:
+      - '--reader-property'
+      - '--property'
+      - text: '--command-property'
+        correct: true
+      - '--config'
+    explain: '--reader-property configures the line reader; --producer-property is the deprecated name.'
+
+  - id: e-latest-start
+    question: 'A new console consumer with no --from-beginning starts on a topic full of records. What does it print?'
+    options:
+      - 'Every record'
+      - text: 'Only records written after it started'
+        correct: true
+      - 'The last record of each partition'
+      - 'An error'
+    explain: 'A new group starts at the end of each partition.'
+
+  - id: e-order
+    question: 'What order does Kafka guarantee to a reader?'
+    options:
+      - 'Write order across the whole topic'
+      - text: 'Write order within each partition'
+        correct: true
+      - 'Timestamp order'
+      - 'Key order'
+    explain: 'Records with the same key share a partition, so they stay in order.'
+
+  - id: e-bounded
+    question: 'Which options make kafka-console-consumer.sh exit by itself?'
+    options:
+      - text: '--max-messages'
+        correct: true
+      - text: '--timeout-ms'
+        correct: true
+      - '--from-beginning'
+      - '--partition'
+    explain: 'One ends after a count, the other after a silence.'
+
+  - id: e-from-beginning-group
+    question: 'The group billing has committed offsets. What does --group billing --from-beginning do?'
+    options:
+      - 'Rewinds the group to offset 0'
+      - text: 'Starts at the committed offsets; --from-beginning only applies when the group has none'
+        correct: true
+      - 'Fails, since the options conflict'
+      - 'Starts at the end'
+    explain: 'It sets auto.offset.reset=earliest.'
+
+  - id: e-latest-offset
+    question: 'kafka-get-offsets.sh prints t:0:50 and, with --time earliest, t:0:20. Which is true?'
+    options:
+      - 'The partition holds 50 records'
+      - 'The last record has offset 50'
+      - text: 'The partition holds 30 records, and the last one has offset 49'
+        correct: true
+      - 'Offsets 0 to 19 will be reused'
+    explain: 'Kept = latest - earliest; the latest is the next offset to be written.'
+
+  - id: e-kcat-e
+    question: 'What does kcat -e do when consuming?'
+    options:
+      - 'Exits on the first error'
+      - text: 'Exits once every partition has reached its end'
+        correct: true
+      - 'Encrypts the output'
+      - 'Reads from the end'
+    explain: 'The console consumer can only stop after a count or a silence.'
+
+  - id: e-kcat-S
+    question: 'kcat -f ''%k %S\n'' prints "u4 -1". What is the record?'
+    options:
+      - 'A record with an empty value'
+      - text: 'A tombstone: key u4 with a null value'
+        correct: true
+      - 'A record that failed to read'
+      - 'A record with no key'
+    explain: 'An empty value would print 0.'
+
+  - id: e-cmd-list
+    kind: command
+    question: 'List the topics on the broker at localhost:9092.'
+    accept:
+      - kafka-topics.sh --bootstrap-server localhost:9092 --list
+      - kafka-topics.sh --list --bootstrap-server localhost:9092
+    pattern: '^kafka-topics\.sh (--bootstrap-server localhost:9092 --list|--list --bootstrap-server localhost:9092)$'
+    explain: '--exclude-internal hides __consumer_offsets.'
+
+  - id: e-cmd-earliest
+    kind: command
+    question: 'Print the earliest offset of every partition of `ledger`, on localhost:9092.'
+    accept:
+      - kafka-get-offsets.sh --bootstrap-server localhost:9092 --topic ledger --time earliest
+      - kafka-get-offsets.sh --bootstrap-server localhost:9092 --topic ledger --time -2
+    pattern: '^kafka-get-offsets\.sh --bootstrap-server localhost:9092 --topic ledger --time (earliest|-2)$'
+    explain: 'Without --time it prints the latest offsets.'
+
+practical:
+  tasks:
+    - id: p-load
+      title: Create a topic and load it
+      goal: |
+        Create the topic `exam-orders` with 3 partitions and `retention.ms` set to 3600000. Then produce every line of `/home/learner/lab/exam-first/orders.txt` to it as a keyed record, the text before the first `:` as the key and the rest as the value.
+      folder: /home/learner/lab/exam-first
+      setup: |
+        mkdir -p /home/learner/lab/exam-first
+        printf 'o1:pen\no2:ink\no1:pen-refill\no3:paper\n' > /home/learner/lab/exam-first/orders.txt
+        kafka-topics.sh --bootstrap-server localhost:9092 --delete --if-exists --topic exam-orders >/dev/null 2>&1
+      hints:
+        - "`kafka-topics.sh --create --topic exam-orders --partitions 3 --config retention.ms=3600000`"
+        - "`kafka-console-producer.sh ... --reader-property parse.key=true --reader-property key.separator=: < orders.txt`"
+      checks:
+        - name: exam-orders has 3 partitions
+          run: kafka-topics.sh --bootstrap-server localhost:9092 --describe --topic exam-orders 2>/dev/null | grep -c 'Partition:[ ]'
+          expect: "3"
+        - name: it keeps records for an hour
+          run: kafka-topics.sh --bootstrap-server localhost:9092 --describe --topic exam-orders 2>/dev/null | head -1 | grep -o 'retention.ms=[0-9]*'
+          expect: "retention.ms=3600000"
+        - name: it holds the four keyed records
+          run: kcat -b localhost:9092 -C -t exam-orders -o beginning -e -q -f '%k=%s\n' | sort
+          expect: |
+            o1=pen
+            o1=pen-refill
+            o2=ink
+            o3=paper
+          within: 20
+        - name: both o1 records share a partition
+          run: kcat -b localhost:9092 -C -t exam-orders -o beginning -e -q -f '%k %p\n' | grep '^o1 ' | sort -u | wc -l | tr -d ' '
+          expect: "1"
+      solution: |
+        kafka-topics.sh --bootstrap-server localhost:9092 --create --topic exam-orders --partitions 3 --config retention.ms=3600000
+        kafka-console-producer.sh --bootstrap-server localhost:9092 --topic exam-orders --reader-property parse.key=true --reader-property key.separator=: < ~/lab/exam-first/orders.txt
+
+    - id: p-slice
+      title: Part of one partition
+      goal: |
+        Write the records of partition 1 of `exam-events`, from offset 2 to the end, to `/home/learner/lab/exam-first/slice.txt`, one per line as `key:value`. Use `kafka-console-consumer.sh`, and make it stop by itself.
+      folder: /home/learner/lab/exam-first
+      setup: |
+        mkdir -p /home/learner/lab/exam-first
+        rm -f /home/learner/lab/exam-first/slice.txt
+        kafka-topics.sh --bootstrap-server localhost:9092 --delete --if-exists --topic exam-events >/dev/null 2>&1
+        kafka-topics.sh --bootstrap-server localhost:9092 --create --if-not-exists --topic exam-events --partitions 2 >/dev/null 2>&1
+        printf 'a:zero\na:one\n' | kcat -b localhost:9092 -P -t exam-events -p 0 -K:
+        printf 'b:zero\nb:one\nb:two\nc:three\nb:four\n' | kcat -b localhost:9092 -P -t exam-events -p 1 -K:
+      hints:
+        - "`--partition 1 --offset 2`, bounded with `--max-messages 3` or `--timeout-ms 5000`."
+        - "`--formatter-property print.key=true --formatter-property key.separator=:`"
+      checks:
+        - name: slice.txt holds offsets 2 to 4 of partition 1
+          run: cat /home/learner/lab/exam-first/slice.txt
+          expect: |
+            b:two
+            c:three
+            b:four
+      solution: |
+        kafka-console-consumer.sh --bootstrap-server localhost:9092 --topic exam-events --partition 1 --offset 2 --max-messages 3 --timeout-ms 10000 --formatter-property print.key=true --formatter-property key.separator=: 2>/dev/null > ~/lab/exam-first/slice.txt
+
+    - id: p-kept
+      title: What a partition keeps
+      goal: |
+        The oldest records of partition 0 of `exam-history` were deleted. Write the number of records partition 0 still keeps to `/home/learner/lab/exam-first/kept.txt`, and the value of its last record to `/home/learner/lab/exam-first/last.txt`.
+      folder: /home/learner/lab/exam-first
+      setup: |
+        mkdir -p /home/learner/lab/exam-first
+        rm -f /home/learner/lab/exam-first/kept.txt /home/learner/lab/exam-first/last.txt
+        kafka-topics.sh --bootstrap-server localhost:9092 --delete --if-exists --topic exam-history >/dev/null 2>&1
+        kafka-topics.sh --bootstrap-server localhost:9092 --create --if-not-exists --topic exam-history --partitions 2 >/dev/null 2>&1
+        printf 'v0\nv1\nv2\nv3\nv4\nv5\nv6\nv7\n' | kcat -b localhost:9092 -P -t exam-history -p 0
+        printf 'w0\nw1\n' | kcat -b localhost:9092 -P -t exam-history -p 1
+        printf '{"version":1,"partitions":[{"topic":"exam-history","partition":0,"offset":5}]}\n' > /tmp/exam-history-delete.json
+        kafka-delete-records.sh --bootstrap-server localhost:9092 --offset-json-file /tmp/exam-history-delete.json >/dev/null 2>&1
+      hints:
+        - "`kafka-get-offsets.sh --topic exam-history --partitions 0`, with `--time earliest` and `--time latest`."
+        - "The last record's offset is the latest offset minus one."
+      checks:
+        - name: kept.txt says 3
+          run: tr -d ' \n' < /home/learner/lab/exam-first/kept.txt
+          expect: "3"
+        - name: last.txt holds v7
+          run: cat /home/learner/lab/exam-first/last.txt
+          expect: "v7"
+      solution: |
+        kafka-get-offsets.sh --bootstrap-server localhost:9092 --topic exam-history --partitions 0 --time earliest
+        kafka-get-offsets.sh --bootstrap-server localhost:9092 --topic exam-history --partitions 0 --time latest
+        echo 3 > ~/lab/exam-first/kept.txt
+        kafka-console-consumer.sh --bootstrap-server localhost:9092 --topic exam-history --partition 0 --offset 7 --max-messages 1 --timeout-ms 10000 2>/dev/null > ~/lab/exam-first/last.txt

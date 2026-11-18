@@ -1,0 +1,328 @@
+id: pulsar-and-the-rest-exam
+title: "[[pulsar-and-the-rest]] exam: Pulsar and the rest"
+intro: |
+  The theory part asks about Pulsar's brokers, bookies, namespaces and subscriptions, Redis Streams' consumer groups, pending entries and trimming, Artemis's routing types, paging and journal, ZeroMQ's sockets, and when to pick each over Kafka. The practical part asks you to rebuild a key_shared subscription on Kafka, rescue a crashed Redis consumer's work, and answer a few design questions in a file.
+passPercent: 80
+minutes: 25
+draw: 15
+
+questions:
+  - id: e-stateless
+    question: 'Which Pulsar component stores the messages of a persistent topic?'
+    options:
+      - 'The broker that owns the topic'
+      - text: 'BookKeeper bookies, as ledgers'
+        correct: true
+      - 'The metadata store'
+      - 'The function workers'
+    explain: 'Pulsar brokers are stateless; the managed ledger of each topic is a list of ledgers on bookies.'
+
+  - id: e-ledger
+    question: 'Which is true of a BookKeeper ledger?'
+    options:
+      - 'Any broker may append to it at any time'
+      - text: 'It has a single writer, is append-only, and becomes read-only once closed'
+        correct: true
+      - 'It is stored on one bookie'
+      - 'It is deleted entry by entry as messages are acknowledged'
+    explain: 'A ledger is deleted whole when none of its entries are needed.'
+
+  - id: e-quorum
+    question: 'A Pulsar namespace has E=3, Qw=3, Qa=2. What is the closest Kafka setup?'
+    options:
+      - 'replication.factor=2, acks=1'
+      - text: 'replication.factor=3, acks=all, min.insync.replicas=2'
+        correct: true
+      - 'replication.factor=3, acks=0'
+      - 'replication.factor=2, min.insync.replicas=3'
+    explain: 'Qw is the number of copies, Qa the copies a write waits for. Kafka''s acks=all waits for the whole in-sync set, with min.insync.replicas as its floor.'
+
+  - id: e-namespace
+    question: 'At which level does Pulsar set retention and persistence policies?'
+    options:
+      - 'The tenant'
+      - text: 'The namespace'
+        correct: true
+      - 'The cluster'
+      - 'The subscription'
+    explain: 'Every topic in a namespace takes its policies.'
+
+  - id: e-bundle
+    question: 'What is a Pulsar bundle?'
+    options:
+      - 'A batch of messages'
+      - 'A group of bookies'
+      - text: 'A slice of a namespace''s hash range; a topic belongs to the bundle its name hashes into, and brokers own bundles'
+        correct: true
+      - 'A partition of a partitioned topic'
+    explain: 'Bundles can be split and unloaded to another broker; the data stays on the bookies.'
+
+  - id: e-pretention
+    question: 'A Pulsar namespace has no retention policy. What happens to a message once every subscription has acknowledged it?'
+    options:
+      - 'It is kept for seven days'
+      - text: 'It can be deleted'
+        correct: true
+      - 'It is offloaded to tiered storage'
+      - 'It is kept until the TTL expires'
+    explain: 'TTL applies to unacknowledged messages. A Kafka record is kept for its retention whether read or not.'
+
+  - id: e-keyshared
+    question: 'What does a Pulsar key_shared subscription guarantee?'
+    options:
+      - 'Every consumer gets every message'
+      - 'Only one consumer may attach'
+      - text: 'Messages with the same key go to only one consumer, so a key stays in order while many consumers share the topic'
+        correct: true
+      - 'Messages are delivered in round robin with no order'
+    explain: 'Shared is the round-robin one; exclusive refuses a second consumer.'
+
+  - id: e-keyshared-kafka
+    question: 'Ten workers must share a topic with per-key order. Which Kafka setup gives all ten work?'
+    options:
+      - 'One partition and a ten-member consumer group'
+      - 'One partition and a ten-member share group'
+      - text: 'A keyed topic with at least ten partitions and a ten-member consumer group'
+        correct: true
+      - 'Ten consumer groups'
+    explain: 'One group member per partition; a share group would not keep key order.'
+
+  - id: e-cumulative
+    question: 'Which Pulsar subscription types refuse cumulative acknowledgement?'
+    options:
+      - 'Exclusive and failover'
+      - text: 'Shared and key_shared'
+        correct: true
+      - 'All four'
+      - 'None'
+    explain: 'With several consumers holding messages in no order, "everything before this one" is not well defined.'
+
+  - id: e-redeliver
+    question: 'Why can a Pulsar message loop without reaching its dead letter topic?'
+    options:
+      - 'Dead letter topics are only for exclusive subscriptions'
+      - text: 'The redelivery counter behind maxRedeliverCount lives in memory and resets on a broker restart, unload or consumer disconnect'
+        correct: true
+      - 'Negative acks are not counted'
+      - 'The DLQ must be created by hand first'
+    explain: 'The docs recommend reconsumeLater with enableRetry(true), which counts through the retry topic.'
+
+  - id: e-gt
+    question: 'What does XREADGROUP GROUP g c STREAMS s > return?'
+    options:
+      - 'Every entry in s'
+      - 'The pending entries of consumer c'
+      - text: 'Entries of s never delivered to any consumer of g'
+        correct: true
+      - 'The newest entry of s'
+    explain: 'With 0 or another ID instead of >, it returns c''s own pending entries.'
+
+  - id: e-pel
+    question: 'What does XPENDING s g - + 10 show for each entry?'
+    options:
+      - 'Its ID and fields'
+      - text: 'Its ID, its owner, its idle time in milliseconds and its delivery count'
+        correct: true
+      - 'Its partition and offset'
+      - 'Its ID and the time it was added'
+    explain: 'The PEL is what a Redis group keeps beyond its last-delivered ID; a Kafka group keeps only an offset per partition.'
+
+  - id: e-redis-scale
+    question: 'One Redis stream, one consumer group, six consumers. What is true?'
+    options:
+      - 'Only one consumer gets entries, as on a one-partition Kafka topic'
+      - text: 'All six get entries, whichever asks next, with no order across them'
+        correct: true
+      - 'Each consumer gets every entry'
+      - 'The stream must be split into six keys first'
+    explain: 'Redis groups balance by readiness, not partitions. The cost is per-key order.'
+
+  - id: e-autoclaim
+    question: 'An XAUTOCLAIM reply starts with 1) "0-0". What does that mean?'
+    options:
+      - 'Nothing was claimed'
+      - text: 'The scan reached the end of the pending entries list'
+        correct: true
+      - 'Entry 0-0 was claimed'
+      - 'The stream is empty'
+    explain: 'The first element is the cursor for the next call. The third lists entries that were in the PEL but no longer in the stream.'
+
+  - id: e-xack
+    kind: command
+    question: 'Acknowledge entry `5-0` of the stream `jobs` for the group `workers` with redis-cli.'
+    accept: ['redis-cli XACK jobs workers 5-0', 'redis-cli xack jobs workers 5-0']
+    pattern: '^redis-cli (XACK|xack) jobs workers 5-0$'
+    placeholder: 'redis-cli …'
+
+  - id: e-maxlen
+    kind: command
+    question: 'Append an entry with a server-chosen ID and the field `v` set to `1` to the stream `log`, trimming it to exactly 100 entries, with redis-cli.'
+    accept: ["redis-cli XADD log MAXLEN 100 '*' v 1", "redis-cli XADD log MAXLEN = 100 '*' v 1", 'redis-cli XADD log MAXLEN 100 "*" v 1']
+    pattern: '^redis-cli XADD log MAXLEN (= )?100 (''\*''|"\*"|\\\*) v 1$'
+    placeholder: 'redis-cli XADD …'
+
+  - id: e-redis-durable
+    question: 'Which is true of a Redis stream by default?'
+    options:
+      - 'Each XADD is on disk on a majority of replicas before it returns'
+      - text: 'It lives in memory, is saved by RDB or AOF and replicated asynchronously, so a failover can lose recent entries'
+        correct: true
+      - 'It is never persisted'
+      - 'It is stored in BookKeeper'
+    explain: 'The Redis docs recommend AOF with a strong fsync policy and WAIT where loss matters.'
+
+  - id: e-anycast
+    question: 'In Artemis, what routes each message on an address to every queue bound to it?'
+    options:
+      - 'Anycast'
+      - text: 'Multicast'
+        correct: true
+      - 'Paging'
+      - 'A fully qualified queue name'
+    explain: 'Multicast is publish/subscribe, a JMS topic; anycast is point-to-point, a JMS queue.'
+
+  - id: e-multicast-kafka
+    question: 'Three subscriptions on an Artemis multicast address become what in Kafka?'
+    options:
+      - 'Three partitions'
+      - 'One consumer group with three members'
+      - text: 'Three consumer groups on one topic'
+        correct: true
+      - 'A share group with three members'
+    explain: 'Each group reads every record. Artemis copies each message into each queue; Kafka stores it once.'
+
+  - id: e-paging
+    question: 'An Artemis address reaches its max-size-bytes with the default policy. What happens to further messages?'
+    options:
+      - 'They are dropped silently'
+      - 'The producer gets an exception'
+      - 'The producer blocks'
+      - text: 'They are written to page files on disk'
+        correct: true
+    explain: 'PAGE is the default; DROP, FAIL and BLOCK are the others.'
+
+  - id: e-journal
+    question: 'How does the Artemis journal record an acknowledged message?'
+    options:
+      - 'It overwrites the message in place'
+      - text: 'It appends a delete record; compaction later removes dead space'
+        correct: true
+      - 'It truncates the file'
+      - 'It does nothing; messages stay for retention'
+    explain: 'The journal is append-only, with files pre-created to a fixed size.'
+
+  - id: e-zmq-hwm
+    question: 'A ZeroMQ PUB socket reaches its high-water mark for one slow subscriber. What happens?'
+    options:
+      - 'It blocks until the subscriber catches up'
+      - text: 'Messages for that subscriber are dropped'
+        correct: true
+      - 'They are written to disk'
+      - 'The subscriber is disconnected'
+    explain: 'PUB never blocks; PUSH is the one that blocks at its high-water mark.'
+
+  - id: e-zmq-slow
+    question: 'What is the slow-joiner problem?'
+    options:
+      - 'A worker that takes too long per task'
+      - text: 'A subscriber that connects after messages were published never receives them'
+        correct: true
+      - 'A consumer group rebalance that takes too long'
+      - 'A REQ socket waiting for a reply'
+    explain: 'With no broker there is nowhere for the earlier messages to wait. A Kafka consumer can start at the earliest offset.'
+
+  - id: e-pick
+    question: 'Which choice fits its job best?'
+    options:
+      - 'ZeroMQ for an audit log kept for years'
+      - 'Redis Streams for an event log much larger than memory'
+      - text: 'Artemis for Java applications written against JMS that send commands to be handled once'
+        correct: true
+      - 'Pulsar Functions for multi-way stream joins with large state'
+    explain: 'ZeroMQ stores nothing, Redis keeps streams in memory, and Pulsar Functions are per-message functions.'
+
+practical:
+  intro: |
+    Three tasks on the lab's Kafka node and Redis server. Starting the practical part empties the Kafka topic and group and the Redis stream the tasks use, writes `~/lab/pulsar/exam-carts.txt`, and leaves a crashed consumer's entries pending in Redis.
+  setup: |
+    @include shared/pr.sh
+    stop_consumers
+    lab_dir
+    rm -f /home/learner/lab/pulsar/x1.txt /home/learner/lab/pulsar/x2.txt /home/learner/lab/pulsar/exam-answers.txt
+    drop_group exam-pool
+    fresh_topic exam-carts 4
+    for n in 1 2 3; do for k in a b c d e; do echo "$k:$k-$n"; done; done > /home/learner/lab/pulsar/exam-carts.txt
+    redis-cli DEL exam-jobs >/dev/null
+    for n in 1 2 3 4; do redis-cli XADD exam-jobs $n-0 job j$n >/dev/null; done
+    redis-cli XGROUP CREATE exam-jobs exam-workers 0 >/dev/null
+    redis-cli XREADGROUP GROUP exam-workers ghost STREAMS exam-jobs '>' >/dev/null
+    redis-cli XCLAIM exam-jobs exam-workers ghost 0 1-0 2-0 3-0 4-0 IDLE 600000 RETRYCOUNT 1 JUSTID >/dev/null
+  tasks:
+    - id: p-keyed
+      title: key_shared on Kafka
+      goal: |
+        The topic `exam-carts` has 4 partitions and is empty, and `~/lab/pulsar/exam-carts.txt` holds 15 records as `key:value` lines. Start **two** console consumers in the group `exam-pool`, in the background, each printing keys, reading from the beginning and stopped with `--timeout-ms`, writing to `~/lab/pulsar/x1.txt` and `~/lab/pulsar/x2.txt`. When the group is Stable with both members, produce the file to `exam-carts` with each line's key, and wait for both consumers to stop. No key may reach both consumers.
+      hints:
+        - "`--formatter-property print.key=true` prints the key, a tab, then the value."
+        - "Wait with a bounded `until` loop on `kafka-consumer-groups.sh --describe --group exam-pool --state` before producing."
+        - "`kcat -b localhost:9092 -P -t exam-carts -K: < ~/lab/pulsar/exam-carts.txt`"
+      checks:
+        - name: the group read all 15 records
+          run: kafka-consumer-groups.sh --bootstrap-server localhost:9092 --describe --group exam-pool 2>/dev/null | awk '$2=="exam-carts" {s+=$4} END {print s}'
+          expect: "15"
+          within: 60
+        - name: the two files hold the 15 records between them, with their keys
+          run: cat /home/learner/lab/pulsar/x1.txt /home/learner/lab/pulsar/x2.txt | tr '\t' ' ' | sort | tr '\n' ','
+          expect: a a-1,a a-2,a a-3,b b-1,b b-2,b b-3,c c-1,c c-2,c c-3,d d-1,d d-2,d d-3,e e-1,e e-2,e e-3,
+          within: 60
+        - name: no key reached both consumers
+          run: cut -f1 /home/learner/lab/pulsar/x1.txt | sort -u > /tmp/pr-x1; cut -f1 /home/learner/lab/pulsar/x2.txt | sort -u > /tmp/pr-x2; comm -12 /tmp/pr-x1 /tmp/pr-x2 | wc -l
+          expect: "0"
+      solution: |
+        for w in 1 2; do kafka-console-consumer.sh --bootstrap-server localhost:9092 --topic exam-carts --group exam-pool --from-beginning --formatter-property print.key=true --timeout-ms 15000 > ~/lab/pulsar/x$w.txt 2>/dev/null & done
+        w=0; until kafka-consumer-groups.sh --bootstrap-server localhost:9092 --describe --group exam-pool --state 2>/dev/null | grep -Eq 'Stable +2$' || [ $w -ge 60 ]; do w=$((w+1)); sleep 1; done
+        kcat -b localhost:9092 -P -t exam-carts -K: < ~/lab/pulsar/exam-carts.txt
+        wait
+    - id: p-rescue
+      title: Rescue a crashed Redis consumer
+      goal: |
+        In the Redis stream `exam-jobs`, the group `exam-workers` has a consumer `ghost` that crashed holding four pending entries, `1-0` to `4-0`, idle for ten minutes. As the consumer **`medic`**, claim every entry idle for at least **60000** ms with `XAUTOCLAIM`, then acknowledge all of them except `3-0`, which stays pending with `medic`. Then create a second group, `exam-audit`, on `exam-jobs` that starts from the **beginning** of the stream.
+      hints:
+        - "`redis-cli XAUTOCLAIM exam-jobs exam-workers medic 60000 0-0`"
+        - "`redis-cli XACK exam-jobs exam-workers 1-0 2-0 4-0`"
+        - "A group created with ID `0` starts at the beginning."
+      checks:
+        - name: only 3-0 is pending in exam-workers, with medic, delivered twice
+          run: redis-cli XPENDING exam-jobs exam-workers - + 10 | awk 'NR%4==1 {id=$0} NR%4==2 {c=$0} NR%4==0 {print id, c, $0}'
+          expect: 3-0 medic 2
+        - name: exam-audit exists and starts at the beginning
+          run: redis-cli XINFO GROUPS exam-jobs | awk 'prev=="name" {n=$0} prev=="last-delivered-id" && n=="exam-audit" {print n, $0} {prev=$0}'
+          expect: exam-audit 0-0
+        - name: the stream still holds all four entries
+          run: redis-cli XLEN exam-jobs
+          expect: "4"
+      solution: |
+        redis-cli XAUTOCLAIM exam-jobs exam-workers medic 60000 0-0
+        redis-cli XACK exam-jobs exam-workers 1-0 2-0 4-0
+        redis-cli XGROUP CREATE exam-jobs exam-audit 0
+    - id: p-answers
+      title: Pick the mechanism
+      goal: |
+        Write `~/lab/pulsar/exam-answers.txt` with exactly four lines, `keyorder=`, `kafkaqueue=`, `fanout=` and `lateread=` in that order, each followed by one lowercase word:
+
+        - `keyorder=`: the Pulsar subscription type that keeps per-key order across many consumers (`exclusive`, `failover`, `shared` or `key_shared`).
+        - `kafkaqueue=`: the Kafka group type that, like a Pulsar shared subscription, lets more consumers than partitions share records (`consumer` or `share`).
+        - `fanout=`: the Artemis routing type that gives every bound queue a copy (`anycast` or `multicast`).
+        - `lateread=`: the one of these that lets a reader started after a message was sent still read it (`zeromq` or `kafka`).
+      hints:
+        - "`printf '%s\\n' keyorder=... kafkaqueue=... fanout=... lateread=... > ~/lab/pulsar/exam-answers.txt`"
+      checks:
+        - name: exam-answers.txt has the four answers
+          run: tr -d ' \r' < /home/learner/lab/pulsar/exam-answers.txt | tr 'A-Z' 'a-z' | grep -v '^$'
+          expect: |
+            keyorder=key_shared
+            kafkaqueue=share
+            fanout=multicast
+            lateread=kafka
+      solution: |
+        printf '%s\n' keyorder=key_shared kafkaqueue=share fanout=multicast lateread=kafka > ~/lab/pulsar/exam-answers.txt

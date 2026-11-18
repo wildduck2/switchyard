@@ -1,0 +1,355 @@
+id: installing-kafka-exam
+title: "[[installing-kafka]] exam: Installing Kafka"
+intro: |
+  The practical part asks you to build, run and stop a node of your own, to repair a node that refuses to start, and to read a running cluster's identity and features.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-tarball
+    question: 'What is an Apache Kafka install, at its simplest?'
+    options:
+      - 'A distribution package with a systemd unit'
+      - text: 'The binary tarball unpacked somewhere, plus a Java runtime'
+        correct: true
+      - 'A container image only'
+      - 'A native binary per CPU'
+    explain: 'The same pure-JVM tarball runs on amd64 and arm64.'
+
+  - id: e-scala
+    question: 'In `kafka_2.13-4.4.0.tgz`, what is `2.13`?'
+    options:
+      - 'The protocol version'
+      - text: 'The Scala version the broker core was built with'
+        correct: true
+      - 'The Java version'
+      - 'The KRaft version'
+    explain: 'Kafka 4 ships only the 2.13 build.'
+
+  - id: e-java
+    question: 'Which Java version does the Kafka 4.4 documentation recommend for brokers?'
+    options:
+      - '11'
+      - '17'
+      - text: '25, the newest LTS, at its latest patch release'
+        correct: true
+      - 'Any version from 8'
+    explain: '17, 21 and 25 are supported; 11 runs only clients and Streams.'
+
+  - id: e-stderr
+    question: 'Why does `java -version | grep 25` print nothing?'
+    options:
+      - text: '`java -version` writes to stderr; add `2>&1`'
+        correct: true
+      - 'grep needs a regex'
+      - 'Java prints the version only with --version'
+      - 'The version is 2.5'
+    explain: 'A pipe carries only stdout.'
+
+  - id: e-kraft
+    question: 'Where does a Kafka 4 cluster keep its metadata?'
+    options:
+      - 'In ZooKeeper'
+      - text: 'In the `__cluster_metadata` log, replicated among the controllers with Raft'
+        correct: true
+      - 'In `meta.properties` on each broker'
+      - 'In `__consumer_offsets`'
+    explain: 'This is KRaft; ZooKeeper was removed in 4.0.'
+
+  - id: e-majority
+    question: 'How many controllers does a quorum need to survive two of them failing?'
+    options:
+      - '2'
+      - '3'
+      - '4'
+      - text: '5'
+        correct: true
+    explain: '2N+1 controllers survive N failures.'
+
+  - id: e-combined
+    question: 'Why do the docs advise against combined nodes in critical deployments?'
+    options:
+      - 'They cannot store data'
+      - text: 'Controllers cannot be restarted or scaled separately from brokers, and a busy broker affects its controller'
+        correct: true
+      - 'They need ZooKeeper'
+      - 'They only support one partition'
+    explain: 'Combined mode is for development and small setups.'
+
+  - id: e-advertised
+    question: 'What is `advertised.listeners` for?'
+    options:
+      - 'The ports the node listens on'
+      - text: 'The addresses the node tells clients and other nodes to connect to'
+        correct: true
+      - 'The listeners that use TLS'
+      - 'The controller endpoints only'
+    explain: 'A client connects to the bootstrap address, then to the advertised ones.'
+
+  - id: e-dynamic
+    question: 'Which config makes a dynamic KRaft quorum, formatted with `--standalone`?'
+    options:
+      - text: '`controller.quorum.bootstrap.servers` set and `controller.quorum.voters` not set'
+        correct: true
+      - '`controller.quorum.voters` listing every controller'
+      - 'Both set'
+      - '`process.roles=controller` alone'
+    explain: 'The voters then live in the metadata log and can be changed with add-controller and remove-controller.'
+
+  - id: e-same-id
+    question: 'Three nodes of one cluster are being formatted. Which cluster ID do they use?'
+    options:
+      - 'Each its own `random-uuid`'
+      - text: 'One ID, generated once, the same on every node'
+        correct: true
+      - 'Their node.id'
+      - 'None; brokers do not need one'
+    explain: 'A node refuses a cluster whose ID does not match its disk.'
+
+  - id: e-format-twice
+    question: '`kafka-storage.sh format` runs on an already formatted directory. What happens?'
+    options:
+      - 'It wipes it and formats again'
+      - text: 'It refuses and exits 1, unless `--ignore-formatted` skips the directory'
+        correct: true
+      - 'It upgrades the metadata version'
+      - 'It succeeds if the cluster ID is the same'
+    explain: 'To start over, stop the node and delete the directory.'
+
+  - id: e-1170
+    question: 'Which rule did Kafka 4.4 (KIP-1170) add about formatting?'
+    options:
+      - text: 'A broker must be the same version as, or newer than, the kafka-storage tool that formatted its directory'
+        correct: true
+      - 'Formatting is automatic on first start'
+      - 'Every node must be formatted with --standalone'
+      - '--release-version must match the tool'
+    explain: 'Format writes the bootstrap records into the zero checkpoint, which older brokers do not read.'
+
+  - id: e-heap
+    question: 'What heap does kafka-server-start.sh use when KAFKA_HEAP_OPTS is unset?'
+    options:
+      - text: '`-Xmx1G -Xms1G`'
+        correct: true
+      - '`-Xmx256M`'
+      - 'Half of RAM'
+      - 'No limit'
+    explain: 'The lab sets 256 MB, and 192 MB for extra nodes, to fit in about 2 GB.'
+
+  - id: e-ready
+    question: 'You start a node with `-daemon`. When is it ready?'
+    options:
+      - 'When the command returns'
+      - 'After 10 seconds'
+      - text: 'When `server.log` shows the `Kafka Server started` line'
+        correct: true
+      - 'When kafkaServer.out exists'
+    explain: 'Poll for the line with a bound; do not sleep a fixed time.'
+
+  - id: e-stop
+    question: 'Two nodes run on one machine, with node ids 1 and 7. Which command stops only node 7?'
+    options:
+      - '`kafka-server-stop.sh`'
+      - text: '`kafka-server-stop.sh --node-id=7`'
+        correct: true
+      - '`kafka-server-stop.sh 7`'
+      - '`kafka-server-stop.sh --process-role=broker`'
+    explain: 'With no arguments it stops every node; --process-role=broker would stop both combined nodes.'
+
+  - id: e-meta
+    question: 'Which fields does `meta.properties` hold in a KRaft data directory?'
+    options:
+      - text: '`cluster.id`, `directory.id`, `node.id` and `version`'
+        correct: true
+      - 'The topics and their partitions'
+      - 'The listeners'
+      - 'The heap size'
+    explain: 'Written by format; checked at every start.'
+
+  - id: e-checkpoint
+    question: 'Which file holds each partition''s high watermark?'
+    options:
+      - '`recovery-point-offset-checkpoint`'
+      - text: '`replication-offset-checkpoint`'
+        correct: true
+      - '`quorum-state`'
+      - '`leader-epoch-checkpoint`'
+    explain: 'The recovery point is how far the log is flushed; the log start offset has its own file.'
+
+  - id: e-features
+    question: 'What does `FinalizedVersionLevel` in `kafka-features.sh describe` show?'
+    options:
+      - 'The highest level the node supports'
+      - text: 'The level the cluster as a whole runs at'
+        correct: true
+      - 'The version of the tool'
+      - 'The Java version'
+    explain: 'It is raised with kafka-features.sh upgrade once every node supports the new level.'
+
+  - id: e-cmd-format
+    kind: command
+    question: 'Format the node configured in `n.properties` as the only controller of a new dynamic quorum, with the cluster ID in the variable `CID`.'
+    accept:
+      - kafka-storage.sh format --standalone -t $CID -c n.properties
+      - kafka-storage.sh format --standalone --cluster-id $CID --config n.properties
+    pattern: '^kafka-storage\.sh format( (--standalone|-s|(-t|--cluster-id) "?\$CID"?|(-c|--config) n\.properties)){3}$'
+    explain: '--standalone, the cluster ID and the config, in any order.'
+
+  - id: e-cmd-quorum
+    kind: command
+    question: 'Show the KRaft quorum''s status by talking to the controller on localhost:9093 directly.'
+    accept:
+      - kafka-metadata-quorum.sh --bootstrap-controller localhost:9093 describe --status
+    pattern: '^kafka-metadata-quorum\.sh --bootstrap-controller localhost:9093 describe --status$'
+    explain: '--bootstrap-server localhost:9092 would ask through the broker.'
+
+practical:
+  intro: |
+    Each task that starts a node of your own must stop it before you check. Leave the lab's node on 9092 running.
+  tasks:
+    - id: p-build
+      title: Build, run and stop node 8
+      goal: |
+        Build a combined node with node id `8` in `/home/learner/lab/exam-n8`: config `server.properties` there, broker on `localhost:9492`, controller on `localhost:9493`, a dynamic quorum, data in `/home/learner/lab/exam-n8/data`, and the five internal-topic settings at 1. Format it as a standalone controller, start it in the background with a 192 MB heap and its logs in `/home/learner/lab/exam-n8/logs`, and wait until it has started. Save the quorum status from its controller port to `/home/learner/lab/exam-n8/quorum.txt`. Then stop node 8, and only node 8.
+      folder: /home/learner/lab/exam-n8
+      setup: |
+        kafka-server-stop.sh --node-id=8 >/dev/null 2>&1 || true
+        timeout 60 sh -c 'while pgrep -f "lab/[e]xam-n8/server.properties" >/dev/null; do sleep 1; done' || pkill -KILL -f 'lab/[e]xam-n8/server.properties' || true
+        rm -rf /home/learner/lab/exam-n8
+        mkdir -p /home/learner/lab/exam-n8
+      hints:
+        - The config is the one from the formatting lesson with `node.id=8` and the paths changed.
+        - "`KAFKA_HEAP_OPTS=\"-Xmx192m -Xms192m\" LOG_DIR=... kafka-server-start.sh -daemon ...`, then wait for `Kafka Server started`."
+        - "`kafka-server-stop.sh --node-id=8`"
+      checks:
+        - name: meta.properties says node 8
+          run: grep -x 'node.id=8' /home/learner/lab/exam-n8/data/meta.properties
+          expect: node.id=8
+        - name: node 8 started
+          run: grep -q 'Kafka Server started' /home/learner/lab/exam-n8/logs/server.log && echo started
+          expect: started
+        - name: quorum.txt shows node 8 leading its own cluster
+          run: |
+            f=/home/learner/lab/exam-n8/quorum.txt
+            awk '/^LeaderId:/{print $2}' $f
+            a=$(awk '/^ClusterId:/{print $2}' $f); b=$(sed -n 's/^cluster.id=//p' /home/learner/lab/exam-n8/data/meta.properties)
+            [ -n "$a" ] && [ "$a" = "$b" ] && echo same || echo "quorum.txt: $a, meta.properties: $b"
+          expect: |
+            8
+            same
+        - name: node 8 has stopped
+          run: pgrep -f 'lab/[e]xam-n8/server.properties' >/dev/null && echo running || echo stopped
+          expect: stopped
+          within: 60
+        - name: the lab's node still answers
+          run: kafka-cluster.sh cluster-id --bootstrap-server localhost:9092 >/dev/null 2>&1 && echo up || echo down
+          expect: up
+      solution: |
+        cat > ~/lab/exam-n8/server.properties <<'EOF'
+        process.roles=broker,controller
+        node.id=8
+        listeners=PLAINTEXT://localhost:9492,CONTROLLER://localhost:9493
+        advertised.listeners=PLAINTEXT://localhost:9492,CONTROLLER://localhost:9493
+        listener.security.protocol.map=PLAINTEXT:PLAINTEXT,CONTROLLER:PLAINTEXT
+        controller.listener.names=CONTROLLER
+        inter.broker.listener.name=PLAINTEXT
+        controller.quorum.bootstrap.servers=localhost:9493
+        log.dirs=/home/learner/lab/exam-n8/data
+        offsets.topic.replication.factor=1
+        transaction.state.log.replication.factor=1
+        transaction.state.log.min.isr=1
+        share.coordinator.state.topic.replication.factor=1
+        share.coordinator.state.topic.min.isr=1
+        EOF
+        kafka-storage.sh format --standalone -t "$(kafka-storage.sh random-uuid)" -c ~/lab/exam-n8/server.properties
+        KAFKA_HEAP_OPTS="-Xmx192m -Xms192m" LOG_DIR=$HOME/lab/exam-n8/logs kafka-server-start.sh -daemon $HOME/lab/exam-n8/server.properties
+        timeout 90 sh -c 'until grep -q "Kafka Server started" $HOME/lab/exam-n8/logs/server.log 2>/dev/null; do sleep 1; done'
+        kafka-metadata-quorum.sh --bootstrap-controller localhost:9493 describe --status > ~/lab/exam-n8/quorum.txt
+        kafka-server-stop.sh --node-id=8
+        timeout 60 sh -c 'while pgrep -f "lab/[e]xam-n8/server.properties" >/dev/null; do sleep 1; done'
+
+    - id: p-fix
+      title: A node that will not start
+      goal: |
+        A colleague formatted the node in `/home/learner/lab/exam-fix` (config `server.properties` there, broker on `localhost:9592`, data outside `~/lab` in `/var/lib/klab/exam-fix/data`) and then changed its config, and now it will not start. Start it with a 192 MB heap and its logs in `/home/learner/lab/exam-fix/logs`, find out from its log why it stops, and fix the config, not the data: do not reformat or delete anything. Once it runs, save `kafka-cluster.sh list-endpoints` from its broker port to `/home/learner/lab/exam-fix/endpoints.txt`. Then stop it.
+      folder: /home/learner/lab/exam-fix
+      setup: |
+        for n in 9 10; do kafka-server-stop.sh --node-id=$n >/dev/null 2>&1 || true; done
+        timeout 60 sh -c 'while pgrep -f "kafka[.]Kafka [^ ]*lab/[e]xam-fix/server[.]properties" >/dev/null; do sleep 1; done' || pkill -KILL -f 'kafka[.]Kafka [^ ]*lab/[e]xam-fix/server[.]properties' || true
+        rm -rf /home/learner/lab/exam-fix /var/lib/klab/exam-fix
+        mkdir -p /home/learner/lab/exam-fix /var/lib/klab/exam-fix
+        cat > /home/learner/lab/exam-fix/server.properties <<'EOF'
+        process.roles=broker,controller
+        node.id=9
+        listeners=PLAINTEXT://localhost:9592,CONTROLLER://localhost:9593
+        advertised.listeners=PLAINTEXT://localhost:9592,CONTROLLER://localhost:9593
+        listener.security.protocol.map=PLAINTEXT:PLAINTEXT,CONTROLLER:PLAINTEXT
+        controller.listener.names=CONTROLLER
+        inter.broker.listener.name=PLAINTEXT
+        controller.quorum.bootstrap.servers=localhost:9593
+        log.dirs=/var/lib/klab/exam-fix/data
+        offsets.topic.replication.factor=1
+        transaction.state.log.replication.factor=1
+        transaction.state.log.min.isr=1
+        share.coordinator.state.topic.replication.factor=1
+        share.coordinator.state.topic.min.isr=1
+        EOF
+        kafka-storage.sh random-uuid > /var/lib/klab/exam-fix/formatted-id
+        kafka-storage.sh format --standalone -t "$(cat /var/lib/klab/exam-fix/formatted-id)" -c /home/learner/lab/exam-fix/server.properties >/dev/null
+        sed -i 's/^node.id=9$/node.id=10/' /home/learner/lab/exam-fix/server.properties
+      hints:
+        - "After a failed start, `grep -E 'ERROR|FATAL' ~/lab/exam-fix/logs/server.log` shows why."
+        - Compare `node.id` in the config with `node.id` in `/var/lib/klab/exam-fix/data/meta.properties`.
+        - "`sed -i 's/^node.id=10$/node.id=9/' ~/lab/exam-fix/server.properties`, then start it again and wait for `Kafka Server started`."
+      checks:
+        - name: the config's node.id matches the disk again
+          run: grep -x 'node.id=[0-9]*' /home/learner/lab/exam-fix/server.properties
+          expect: node.id=9
+        - name: the node started on the data it was formatted with
+          run: |
+            grep -q 'Kafka Server started' /home/learner/lab/exam-fix/logs/server.log 2>/dev/null || { echo "the node never started"; exit 0; }
+            a=$(cat /var/lib/klab/exam-fix/formatted-id); b=$(sed -n 's/^cluster.id=//p' /var/lib/klab/exam-fix/data/meta.properties)
+            [ -n "$a" ] && [ "$a" = "$b" ] && echo same || echo "formatted with $a, now $b"
+          expect: same
+        - name: endpoints.txt lists broker 9 on 9592
+          run: awk '$1 == "9" {print $1, $3}' /home/learner/lab/exam-fix/endpoints.txt
+          expect: 9 9592
+        - name: the node ran and has stopped
+          run: |
+            grep -q 'Kafka Server started' /home/learner/lab/exam-fix/logs/server.log 2>/dev/null || { echo "the node never started"; exit 0; }
+            pgrep -f 'lab/[e]xam-fix/server.properties' >/dev/null && echo running || echo stopped
+          expect: stopped
+          within: 60
+      solution: |
+        KAFKA_HEAP_OPTS="-Xmx192m -Xms192m" LOG_DIR=$HOME/lab/exam-fix/logs kafka-server-start.sh -daemon $HOME/lab/exam-fix/server.properties
+        timeout 90 sh -c 'while pgrep -f "lab/[e]xam-fix/server.properties" >/dev/null; do sleep 1; done'
+        grep -E 'ERROR|FATAL' ~/lab/exam-fix/logs/server.log | tail -3
+        sed -i 's/^node.id=10$/node.id=9/' ~/lab/exam-fix/server.properties
+        KAFKA_HEAP_OPTS="-Xmx192m -Xms192m" LOG_DIR=$HOME/lab/exam-fix/logs kafka-server-start.sh -daemon $HOME/lab/exam-fix/server.properties
+        timeout 90 sh -c 'until grep -q "Kafka Server started" $HOME/lab/exam-fix/logs/server.log 2>/dev/null; do sleep 1; done'
+        kafka-cluster.sh list-endpoints --bootstrap-server localhost:9592 > ~/lab/exam-fix/endpoints.txt
+        kafka-server-stop.sh --node-id=9
+        timeout 60 sh -c 'while pgrep -f "lab/[e]xam-fix/server.properties" >/dev/null; do sleep 1; done'
+
+    - id: p-identity
+      title: The lab cluster's identity
+      goal: |
+        Write two lines to `/home/learner/lab/exam-info/identity.txt`: the lab cluster's ID, as `kafka-cluster.sh cluster-id` reports it but without the `Cluster ID: ` label, and the cluster's finalized level of `kraft.version`.
+      folder: /home/learner/lab/exam-info
+      setup: |
+        mkdir -p /home/learner/lab/exam-info
+        rm -f /home/learner/lab/exam-info/identity.txt
+      hints:
+        - "`kafka-cluster.sh cluster-id --bootstrap-server localhost:9092 | sed 's/^Cluster ID: //'`"
+        - "`kafka-features.sh --bootstrap-server localhost:9092 describe` has a `Feature: kraft.version` line."
+      checks:
+        - name: identity.txt has the cluster ID and the kraft.version level
+          run: |
+            id=$(kafka-cluster.sh cluster-id --bootstrap-server localhost:9092 2>/dev/null | sed -n 's/^Cluster ID: //p')
+            kv=$(kafka-features.sh --bootstrap-server localhost:9092 describe 2>/dev/null | awk '$2 == "kraft.version" { for (i = 1; i < NF; i++) if ($i == "FinalizedVersionLevel:") print $(i + 1) }')
+            [ -n "$id" ] && [ -n "$kv" ] && [ "$(cat /home/learner/lab/exam-info/identity.txt)" = "$(printf '%s\n%s' "$id" "$kv")" ] && echo match || { echo "expected $id and $kv, got:"; cat /home/learner/lab/exam-info/identity.txt; }
+          expect: match
+      solution: |
+        kafka-cluster.sh cluster-id --bootstrap-server localhost:9092 | sed 's/^Cluster ID: //' > ~/lab/exam-info/identity.txt
+        kafka-features.sh --bootstrap-server localhost:9092 describe | awk '$2 == "kraft.version" { for (i = 1; i < NF; i++) if ($i == "FinalizedVersionLevel:") print $(i + 1) }' >> ~/lab/exam-info/identity.txt

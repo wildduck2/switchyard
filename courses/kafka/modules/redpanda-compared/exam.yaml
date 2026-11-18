@@ -1,0 +1,341 @@
+id: redpanda-compared-exam
+title: "[[redpanda-compared]] exam: Redpanda compared"
+intro: |
+  The theory part asks what Redpanda is and how it is licensed, how rpk works, where Kafka's tools and features meet Redpanda's edges, how Raft, acks and fsync differ from Kafka's, and how to read a benchmark. The practical part asks you to build a topic and a group with rpk, place keyed records alike on both brokers, and show what each broker does with min.insync.replicas.
+passPercent: 80
+minutes: 25
+draw: 16
+
+questions:
+  - id: e-what
+    question: 'What is Redpanda?'
+    options:
+      - 'A distribution of Apache Kafka with a new installer'
+      - text: 'A separate implementation of the Kafka protocol in C++, built on Seastar, with no JVM'
+        correct: true
+      - 'A Kafka client library'
+      - 'A proxy in front of Kafka brokers'
+    explain: 'It shares no code with Kafka; Kafka clients and tools work against it within its documented exceptions.'
+
+  - id: e-thread
+    question: 'What does Seastar''s thread-per-core model mean for a Redpanda broker?'
+    options:
+      - 'One thread per partition'
+      - text: 'One thread (shard) per core it is given, with memory split between them, sharing nothing and passing messages instead of locking'
+        correct: true
+      - 'One thread for the whole broker'
+      - 'A thread pool sized by the JVM'
+    explain: '--smp sets the number of cores, so shards; each partition replica lives on one shard.'
+
+  - id: e-metadata
+    question: 'Where does Redpanda keep cluster metadata such as topics and ACLs?'
+    options:
+      - 'In ZooKeeper'
+      - 'In a KRaft quorum'
+      - text: 'In the controller partition, replicated by a Raft group of all brokers'
+        correct: true
+      - 'In each broker''s redpanda.yaml'
+    explain: 'It never used ZooKeeper or KRaft.'
+
+  - id: e-licence
+    question: 'Which statement about Redpanda''s licensing is right?'
+    options:
+      - 'Everything is Apache 2.0'
+      - text: 'The Community Edition is under the Redpanda BSL (converting to Apache 2.0 four years after each merge); enterprise features such as Tiered Storage need a key under the Redpanda Community License'
+        correct: true
+      - 'It is free only for development'
+      - 'It is GPL'
+    explain: 'New clusters get a 30-day trial; after it, enterprise features are disabled or restricted.'
+
+  - id: e-cluster-props
+    question: 'How do Redpanda cluster properties differ from Kafka''s server.properties?'
+    options:
+      - 'They are the same: one file per broker'
+      - text: 'They are stored in the controller log and replicated to every broker, set with rpk cluster config; redpanda.yaml holds only broker properties'
+        correct: true
+      - 'They are environment variables'
+      - 'They can only be set at first start'
+    explain: 'Redpanda ignores cluster properties written in redpanda.yaml.'
+
+  - id: e-stop
+    question: 'Which rpk command reads every record in topic t and is sure to return?'
+    options:
+      - '`rpk topic consume t -n 100`'
+      - '`rpk topic consume t -o start`'
+      - text: '`rpk topic consume t -o :end`'
+        correct: true
+      - '`rpk topic consume t -g g`'
+    explain: 'rpk has no --timeout-ms; -n waits for N records, and start only sets the starting point.'
+
+  - id: e-restart
+    question: 'You set a cluster property with rpk. How do you find out whether a broker must be restarted for it?'
+    options:
+      - 'rpk cluster health'
+      - text: 'rpk cluster config status, its NEEDS-RESTART column'
+        correct: true
+      - 'rpk topic describe'
+      - 'kafka-configs.sh --describe'
+    explain: 'It also shows the config version each broker has applied.'
+
+  - id: e-rpk-kafka
+    question: 'Which rpk commands work against an Apache Kafka cluster?'
+    options:
+      - text: '`rpk topic list`'
+        correct: true
+      - text: '`rpk group describe g`'
+        correct: true
+      - '`rpk cluster config get log_retention_ms`'
+      - '`rpk cluster health`'
+    explain: 'Commands over the Kafka protocol work on both; cluster config and health use Redpanda''s admin API, which Kafka does not have.'
+
+  - id: e-partitioner
+    question: 'The same key is written by a franz-go service and by kcat with default settings to one Redpanda topic. Why can it end up on two partitions?'
+    options:
+      - 'Redpanda rebalances keys'
+      - text: 'The client chooses the partition: franz-go hashes with murmur2 like Java, librdkafka''s default consistent_random uses CRC32'
+        correct: true
+      - 'kcat ignores keys'
+      - 'Redpanda uses a different hash from Kafka'
+    explain: 'Set partitioner=murmur2_random on librdkafka clients that share topics with Java or Go ones.'
+
+  - id: e-848
+    question: 'A Kafka 4.4 consumer with group.protocol=consumer is pointed at the lab''s Redpanda 26.2.7. What happens?'
+    options:
+      - 'It joins and uses the KIP-848 protocol'
+      - text: 'It fails with UnsupportedVersionException, since the broker does not advertise ConsumerGroupHeartbeat'
+        correct: true
+      - 'It falls back to classic silently'
+      - 'It becomes a share group'
+    explain: 'kafka-cluster.sh api-versions shows which requests a broker supports.'
+
+  - id: e-api-versions
+    question: 'Which command tells you whether a Kafka-compatible broker supports share groups?'
+    options:
+      - '`kafka-topics.sh --describe`'
+      - text: '`kafka-cluster.sh api-versions`, looking for ShareGroupHeartbeat'
+        correct: true
+      - '`kafka-get-offsets.sh`'
+      - '`rpk cluster info`'
+    explain: 'UNSUPPORTED next to an API means the broker does not offer it.'
+
+  - id: e-890
+    question: 'What does Redpanda say about KIP-890 (transactions server-side defence)?'
+    options:
+      - 'It implements it fully'
+      - text: 'It does not implement the server-side portion, so Kafka 4.x clients fall back to the original transaction protocol'
+        correct: true
+      - 'It does not support transactions at all'
+      - 'It requires an enterprise licence'
+    explain: 'Transactions are on by default (enable_transactions=true), with limits of its own.'
+
+  - id: e-marker
+    question: 'A transaction commits two records into an empty one-partition topic. What is the end offset on Kafka, and on the lab''s Redpanda?'
+    options:
+      - '2 on both'
+      - '3 on both: the commit marker takes an offset'
+      - text: '3 on Kafka and 4 on Redpanda: the commit marker takes an offset on both, and Redpanda''s log has one more entry ahead of the records'
+        correct: true
+      - '4 on both: a begin marker and a commit marker'
+    explain: 'On Kafka the records sit at offsets 0 and 1 and the marker at 2; on Redpanda the records sit at 1 and 2. Count records by reading them, not from offsets.'
+
+  - id: e-raft-acks
+    question: 'What does acks=all wait for on a Redpanda topic with replication factor 3?'
+    options:
+      - 'Every replica in the ISR'
+      - text: 'A majority of the replicas, two of three'
+        correct: true
+      - 'min.insync.replicas replicas'
+      - 'Only the leader'
+    explain: 'Raft commits on a majority; it tolerates f failures with 2f+1 replicas.'
+
+  - id: e-minisr
+    question: 'Which topic configs does Redpanda accept but ignore?'
+    options:
+      - text: '`min.insync.replicas`'
+        correct: true
+      - text: '`unclean.leader.election.enable`'
+        correct: true
+      - text: '`flush.messages`'
+        correct: true
+      - '`retention.ms`'
+    explain: 'They are accepted so Kafka tools and clients work unchanged; retention.ms works as in Kafka.'
+
+  - id: e-kafka-fsync
+    question: 'By default, when has a Kafka broker fsynced a record it acknowledged with acks=all?'
+    options:
+      - 'Always before the acknowledgement'
+      - text: 'Not necessarily: it relies on replication across the ISR and recovery, and leaves write-back to the operating system'
+        correct: true
+      - 'Only on the leader'
+      - 'Never; Kafka keeps logs in memory'
+    explain: 'flush.messages and flush.ms default to never.'
+
+  - id: e-writecache
+    question: 'What does Redpanda''s write caching do, and how do you find out whether a cluster uses it?'
+    options:
+      - 'Caches consumer reads; it is always on'
+      - text: 'Acknowledges acks=all once a majority holds the batch in memory and fsyncs by flush.ms and flush.bytes; rpk cluster config get write_caching_default gives the cluster default, and a topic can override it with write.caching'
+        correct: true
+      - 'Disables replication; kafka-configs.sh shows it'
+      - 'Compresses batches; rpk cluster health shows it'
+    explain: 'Transactions and consumer offset commits are still fsynced before the ack. The docs say development mode turns it on by default, yet the lab''s development-mode node reads "false", so read the property.'
+
+  - id: e-devmode
+    question: 'Which steps turn a lab-style Redpanda node into a production one?'
+    options:
+      - text: '`rpk redpanda mode production`'
+        correct: true
+      - text: '`rpk redpanda tune all`, persisted by the redpanda-tuner service'
+        correct: true
+      - text: 'Dropping --unsafe-bypass-fsync and --overprovisioned'
+        correct: true
+      - '`rpk cluster config set developer_mode true`'
+    explain: '`rpk iotune` then measures the disks for Seastar''s I/O scheduler.'
+
+  - id: e-cloud-topics
+    question: 'What is a Redpanda Cloud Topic?'
+    options:
+      - 'A topic hosted in Redpanda Cloud only'
+      - text: 'A diskless topic whose data is acknowledged only once it is in object storage, with local disk as a write buffer; latency of about a second; enterprise licence'
+        correct: true
+      - 'A topic replicated to another region'
+      - 'Kafka''s KIP-405 tiered storage'
+    explain: 'It is chosen at creation with redpanda.storage.mode=cloud and cannot be converted back to a standard topic.'
+
+  - id: e-bench
+    question: 'What is the right reading of the Redpanda benchmark and its rebuttal?'
+    options:
+      - 'Redpanda is 10x faster'
+      - 'Kafka is faster'
+      - text: 'Both are vendor-affiliated and true for what they ran; the results turned on durability settings, producer counts, keys and duration, so benchmark your own workload'
+        correct: true
+      - 'Benchmarks cannot be run on Kafka'
+    explain: 'The rebuttal''s author works at Confluent; the original is Redpanda''s own.'
+
+  - id: e-cmd-produce
+    kind: command
+    question: 'Produce stdin to the topic `t` with rpk, parsing each line as a key, a space and a value.'
+    accept:
+      - rpk topic produce t -f '%k %v\n'
+      - rpk topic produce t --format '%k %v\n'
+    pattern: '^rpk topic produce t (-f|--format) ''%k %v\\n''$'
+    placeholder: rpk topic produce …
+
+  - id: e-cmd-seek
+    kind: command
+    question: 'Move the committed offsets of the idle group `g` back to the start of its topics, with rpk.'
+    accept:
+      - rpk group seek g --to start
+    pattern: '^rpk group seek g --to start$'
+    placeholder: rpk group …
+
+practical:
+  intro: |
+    Three tasks on the course's Kafka node (localhost:9092) and the Redpanda node beside it (localhost:19092). Each task prepares its own starting state.
+  tasks:
+    - id: p-rpk
+      title: A topic, a config and a group with rpk
+      goal: |
+        Using only `rpk`, on Redpanda: create the topic `exam-temps` with 2 partitions and `cleanup.policy=compact`; produce the records `k1 a`, `k2 b`, `k1 c` (key, space, value); and read all three as the group `exam-dash`, so that its total committed offset is 3.
+      setup: |
+        @include shared/rp.sh
+        rp_ready
+        rpk profile delete kafka >/dev/null 2>&1 || true
+        stop_clients
+        drop_groups exam-dash
+        rpk topic delete exam-temps >/dev/null 2>&1 || true
+      hints:
+        - "`rpk topic create exam-temps -p 2 -c cleanup.policy=compact`"
+        - "`timeout 30 rpk topic consume exam-temps -g exam-dash -o start -n 3`"
+      checks:
+        - name: exam-temps has 2 partitions
+          run: kafka-get-offsets.sh --bootstrap-server localhost:19092 --topic exam-temps 2>/dev/null | grep -c '^exam-temps:'
+          expect: "2"
+          within: 20
+        - name: it is compacted
+          run: rpk topic describe exam-temps -c 2>/dev/null | awk '$1 == "cleanup.policy" {print $2, $3}'
+          expect: compact DYNAMIC_TOPIC_CONFIG
+        - name: it holds the three records
+          run: rpk topic consume exam-temps -o :end -f '%k %v\n' 2>/dev/null | sort
+          expect: |
+            k1 a
+            k1 c
+            k2 b
+        - name: exam-dash committed all three
+          run: "rpk group describe exam-dash 2>/dev/null | awk '$1 == \"exam-temps\" {s += $3} END {print s}'"
+          expect: "3"
+          within: 30
+      solution: |
+        rpk topic create exam-temps -p 2 -c cleanup.policy=compact
+        printf 'k1 a\nk2 b\nk1 c\n' | rpk topic produce exam-temps -f '%k %v\n'
+        timeout 30 rpk topic consume exam-temps -g exam-dash -o start -n 3
+
+    - id: p-placement
+      title: Same keys, same partitions, with kcat
+      goal: |
+        The setup writes `~/lab/exam/users.txt` (`key:value` lines) and creates the topic `exam-users` with 3 partitions on both brokers. Produce the file to `exam-users` on both brokers **with kcat**, so that each key lands where the Java client would put it.
+      setup: |
+        @include shared/rp.sh
+        stop_clients
+        labdir exam
+        printf '%s\n' 'card-1:x' 'card-2:y' 'card-3:z' 'card-4:w' 'card-5:v' > /home/learner/lab/exam/users.txt
+        ktopic exam-users 3
+        rtopic exam-users 3
+      hints:
+        - "kcat's default partitioner hashes with CRC32; `-X partitioner=murmur2_random` matches Java."
+        - "`kcat -b localhost:PORT -P -t exam-users -K: -X partitioner=murmur2_random < ~/lab/exam/users.txt`"
+      checks:
+        - name: Kafka has the keys on the Java partitions
+          run: kcat -b localhost:9092 -C -t exam-users -e -q -f '%k %p\n' 2>/dev/null | sort -u
+          expect: |
+            card-1 2
+            card-2 1
+            card-3 1
+            card-4 2
+            card-5 2
+        - name: Redpanda has them on the same partitions
+          run: kcat -b localhost:19092 -C -t exam-users -e -q -f '%k %p\n' 2>/dev/null | sort -u
+          expect: |
+            card-1 2
+            card-2 1
+            card-3 1
+            card-4 2
+            card-5 2
+        - name: five records on each broker
+          run: |
+            for port in 9092 19092; do kafka-get-offsets.sh --bootstrap-server localhost:$port --topic exam-users 2>/dev/null | awk -F: '{s += $3} END {print s}'; done
+          expect: |
+            5
+            5
+      solution: |
+        for port in 9092 19092; do kcat -b localhost:$port -P -t exam-users -K: -X partitioner=murmur2_random < ~/lab/exam/users.txt; done
+
+    - id: p-floors
+      title: A minimum that one broker caps and the other drops
+      goal: |
+        On both brokers, create the topic `exam-strict` with 1 partition and `min.insync.replicas=2`. Write the record `hello` to it on each broker with acks set to all, and without retries on Kafka. Both brokers take the write: Kafka keeps the setting but caps it at the replication factor, and Redpanda drops it.
+      setup: |
+        @include shared/rp.sh
+        stop_clients
+        rp_ready
+        rpk topic delete exam-strict >/dev/null 2>&1 || true
+        $kbin/kafka-topics.sh --bootstrap-server localhost:9092 --delete --if-exists --topic exam-strict >/dev/null 2>&1 || true
+      hints:
+        - "`kafka-topics.sh --bootstrap-server localhost:9092 --create --topic exam-strict --partitions 1 --config min.insync.replicas=2`, then the console producer with `--command-property acks=all --command-property retries=0`."
+        - "`rpk topic create exam-strict -c min.insync.replicas=2`, then `echo hello | rpk topic produce exam-strict --acks -1`"
+      checks:
+        - name: Kafka's exam-strict keeps min.insync.replicas=2 and holds hello
+          run: |
+            kafka-configs.sh --bootstrap-server localhost:9092 --describe --entity-type topics --entity-name exam-strict 2>/dev/null | grep -o 'min.insync.replicas=2' | head -1
+            kcat -b localhost:9092 -C -t exam-strict -e -q -f '%s\n' 2>/dev/null
+          expect: |
+            min.insync.replicas=2
+            hello
+        - name: Redpanda's exam-strict holds hello
+          run: rpk topic consume exam-strict -o :end -f '%v\n' 2>/dev/null
+          expect: hello
+      solution: |
+        kafka-topics.sh --bootstrap-server localhost:9092 --create --topic exam-strict --partitions 1 --config min.insync.replicas=2
+        echo hello | kafka-console-producer.sh --bootstrap-server localhost:9092 --topic exam-strict --command-property acks=all --command-property retries=0
+        rpk topic create exam-strict -c min.insync.replicas=2
+        echo hello | rpk topic produce exam-strict --acks -1

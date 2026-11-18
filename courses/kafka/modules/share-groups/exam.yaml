@@ -1,0 +1,308 @@
+id: share-groups-exam
+title: "[[share-groups]] exam: Share groups"
+intro: |
+  The theory part asks about the share group model, share.version, the console share consumer, acknowledgement and delivery counts, kafka-share-groups.sh, share-group dead-letter queues, and how other queues solve the same problems. The practical part asks you to share one partition between two workers, send exhausted records to a dead-letter queue, and move a consumer group's work to a share group.
+passPercent: 80
+minutes: 25
+draw: 15
+
+questions:
+  - id: e-why
+    question: 'Why can a consumer group not keep more members busy than its topic has partitions?'
+    options:
+      - 'The coordinator limits groups to the partition count'
+      - text: 'Each partition is assigned to exactly one member, and a partition is never split between members'
+        correct: true
+      - 'Fetch requests can only carry one partition'
+      - 'Extra members are rejected by the broker'
+    explain: 'Share groups let several members read the same partition.'
+
+  - id: e-cost
+    question: 'What does a share group give up to let many consumers read one partition?'
+    options:
+      - 'Durability'
+      - 'Replay'
+      - text: 'Ordering: records of a partition go to several consumers, and redeliveries can come after later records'
+        correct: true
+      - 'Acknowledgements'
+    explain: 'Use a consumer group when order per key matters.'
+
+  - id: e-states
+    question: 'Which are the four states of an in-flight record in a share-partition?'
+    options:
+      - text: 'Available, Acquired, Acknowledged, Archived'
+        correct: true
+      - 'Pending, Delivered, Committed, Deleted'
+      - 'Ready, Unacked, Acked, Dead'
+      - 'Fetched, Locked, Released, Rejected'
+    explain: 'Acknowledged and Archived are final; Available and Acquired are not.'
+
+  - id: e-spso
+    question: 'What is the share-partition start offset?'
+    options:
+      - 'The offset of the last record a consumer received'
+      - text: 'The first offset still eligible for delivery; everything below it is finished'
+        correct: true
+      - 'The log start offset of the partition'
+      - 'The committed offset of the group''s leader'
+    explain: 'It moves only over a run of acknowledged or archived records.'
+
+  - id: e-state-topic
+    question: 'A single-broker lab cluster cannot create the share-group state topic. Which broker settings must be lowered to 1?'
+    options:
+      - 'offsets.topic.replication.factor and min.insync.replicas'
+      - text: 'share.coordinator.state.topic.replication.factor and share.coordinator.state.topic.min.isr'
+        correct: true
+      - 'group.share.max.size and group.share.min.size'
+      - 'transaction.state.log.replication.factor and transaction.state.log.min.isr'
+    explain: 'The defaults are 3 and 2; the 4.2 upgrade notes say to set both to 1 with fewer than 3 brokers.'
+
+  - id: e-version
+    question: 'What do share.version levels 1 and 2 give?'
+    options:
+      - text: 'Level 1 share groups; level 2 share groups with dead-letter queues'
+        correct: true
+      - 'Level 1 the classic protocol; level 2 the share protocol'
+      - 'Level 1 implicit acknowledgement; level 2 explicit acknowledgement'
+      - 'Level 1 a single partition; level 2 several partitions'
+    explain: 'A cluster formatted by 4.4 starts at level 2; an upgraded one keeps its old level until kafka-features.sh upgrade.'
+
+  - id: e-features-cmd
+    kind: command
+    question: 'Turn on share groups (level 1) on a cluster reached at localhost:9092 with kafka-features.sh.'
+    accept:
+      - kafka-features.sh --bootstrap-server localhost:9092 upgrade --feature share.version=1
+    pattern: '^kafka-features\.sh --bootstrap-server localhost:9092 upgrade --feature share\.version=1$'
+    placeholder: kafka-features.sh …
+
+  - id: e-start
+    question: 'A new share group reads a topic that already holds 1,000 records. With default settings, how many does it get?'
+    options:
+      - 'All 1,000'
+      - text: 'None of them; share.auto.offset.reset defaults to latest, so it starts at the end'
+        correct: true
+      - 'The last 500 (max.poll.records)'
+      - 'Only those written in the last hour'
+    explain: 'Set the group config share.auto.offset.reset=earliest before the group first reads.'
+
+  - id: e-console-options
+    question: 'Which option does kafka-console-share-consumer.sh have that kafka-console-consumer.sh does not?'
+    options:
+      - '--from-beginning'
+      - '--partition'
+      - text: '--release'
+        correct: true
+      - '--offset'
+    explain: 'A share consumer cannot choose where to read; --release and --reject choose how it acknowledges.'
+
+  - id: e-two-members
+    question: 'Two share consumers in one group read a one-partition topic. What do they get?'
+    options:
+      - 'One gets every record, the other none'
+      - 'Both get every record'
+      - text: 'Both are assigned the partition, and each record goes to one of them'
+        correct: true
+      - 'The second is refused until a partition is added'
+    explain: 'kafka-share-groups.sh --describe --members shows both with topic:0.'
+
+  - id: e-release
+    question: 'A consumer answers RELEASE for a record on its second delivery, with share.delivery.count.limit=5. What happens?'
+    options:
+      - text: 'The record becomes Available and is delivered again, as delivery 3'
+        correct: true
+      - 'It is archived'
+      - 'It goes to the dead-letter queue'
+      - 'It stays Acquired by the same consumer'
+    explain: 'Only a release or lock expiry on the last allowed delivery archives it.'
+
+  - id: e-reject
+    question: 'When should a share consumer answer REJECT instead of RELEASE?'
+    options:
+      - 'When the database is briefly down'
+      - text: 'When the record can never be processed, such as a payload that does not parse'
+        correct: true
+      - 'When processing takes longer than the lock'
+      - 'Whenever an exception is thrown'
+    explain: 'REJECT archives at once; RELEASE leaves it for another attempt.'
+
+  - id: e-lock
+    question: 'What happens when a consumer holds a record past share.record.lock.duration.ms without answering?'
+    options:
+      - 'The consumer is removed from the group'
+      - 'The record is archived'
+      - text: 'The lock expires and the record becomes Available for another delivery'
+        correct: true
+      - 'The broker extends the lock automatically'
+    explain: 'A late acknowledgement from the first consumer then fails.'
+
+  - id: e-renew
+    question: 'A job sometimes takes 3 minutes. The group''s lock is 30 seconds. What is the share-group way to keep the record?'
+    options:
+      - 'Set share.record.lock.duration.ms to 180000'
+      - text: 'Use explicit acknowledgement and acknowledge the record with RENEW on each pass of the poll loop'
+        correct: true
+      - 'Release it every 30 seconds'
+      - 'Raise max.poll.interval.ms'
+    explain: 'RENEW (KIP-1222, 4.2) renews one record''s lock; the lock config is capped at 60000 by default.'
+
+  - id: e-reset
+    question: 'What does kafka-share-groups.sh --reset-offsets require of the group?'
+    options:
+      - 'That it has at least one member'
+      - text: 'That it is Empty (or does not exist yet), and one of --dry-run or --execute'
+        correct: true
+      - 'That its share.auto.offset.reset is earliest'
+      - 'That every record is acknowledged'
+    explain: 'A reset of a running group fails with "is not empty".'
+
+  - id: e-lag
+    question: 'kafka-share-groups.sh --describe shows START-OFFSET 40 and LAG 3 on a partition whose log ends at offset 50. What does that tell you?'
+    options:
+      - 'Three consumers are reading it'
+      - text: 'Of the ten records from 40 to 49, seven are already finished and three are waiting or in flight'
+        correct: true
+      - 'The group is three records behind the leader'
+      - 'Three records were archived'
+    explain: 'KIP-1226: lag is the end minus the start offset minus records already finished above it.'
+
+  - id: e-migrate-cmd
+    kind: command
+    question: 'Set the start offsets of the share group new-workers from the CSV file offsets.csv, for real, on localhost:9092.'
+    accept:
+      - kafka-share-groups.sh --bootstrap-server localhost:9092 --reset-offsets --group new-workers --from-file offsets.csv --execute
+    pattern: '^kafka-share-groups\.sh --bootstrap-server localhost:9092 --reset-offsets --group new-workers --from-file offsets\.csv --execute$'
+    placeholder: kafka-share-groups.sh …
+
+  - id: e-dlq-setup
+    question: 'Which three things does a share group need for its rejected records to reach the topic dlq.payments, with default cluster settings?'
+    options:
+      - text: 'share.version=2, the group config errors.deadletterqueue.topic.name=dlq.payments, and dlq.payments existing with errors.deadletterqueue.group.enable=true'
+        correct: true
+      - 'A dead-letter exchange, a routing key and a binding'
+      - 'auto.create.topics.enable=true, a producer in the consumer, and a retry topic'
+      - 'share.delivery.count.limit=1, explicit acknowledgement and a transactional id'
+    explain: 'The name must also start with errors.deadletterqueue.topic.name.prefix, dlq. by default.'
+
+  - id: e-dlq-headers
+    question: 'A share-group DLQ record has an empty value. Why, and what does it carry?'
+    options:
+      - 'The original record was empty'
+      - text: 'errors.deadletterqueue.copy.record.enable is false by default, so it carries only __dlq.errors.* headers: topic, partition, offset, group, delivery count and reason'
+        correct: true
+      - 'The DLQ write failed half-way'
+      - 'DLQ records are always compacted'
+    explain: 'With copy.record.enable=true the original key, value and headers come along.'
+
+  - id: e-others
+    question: 'Which pairing of a share-group concept with another system is right?'
+    options:
+      - 'Acquisition lock and RabbitMQ prefetch'
+      - text: 'Acquisition lock and the SQS visibility timeout; RENEW and ChangeMessageVisibility'
+        correct: true
+      - 'REJECT and a NATS nak'
+      - 'share.delivery.count.limit and Redis XACK'
+    explain: 'In NATS, term is the REJECT and nak the RELEASE; Redis has a delivery counter but no limit.'
+
+practical:
+  intro: |
+    Three tasks on the lab's single node. Starting the practical part builds their topics and the consumer group `p-legacy`.
+  setup: |
+    @include shared/reset.sh
+    stop_share_consumers
+    drop_share_group p-workers share.auto.offset.reset
+    drop_share_group p-orders share.auto.offset.reset share.delivery.count.limit errors.deadletterqueue.topic.name
+    drop_share_group p-feed
+    mkdir -p /home/learner/lab/exam-share
+    rm -f /home/learner/lab/exam-share/members.txt /home/learner/lab/exam-share/w1.txt /home/learner/lab/exam-share/w2.txt /home/learner/lab/exam-share/feed.txt /home/learner/lab/exam-share/legacy.csv
+    fresh_topic exam-queue 1
+    seq 1 10 | sed 's/^/job-/' | kcat -b localhost:9092 -P -t exam-queue
+    drop_topic dlq.exam-orders
+    fresh_topic exam-orders 1
+    printf 'order-1\norder-2\norder-3\norder-4\n' | kcat -b localhost:9092 -P -t exam-orders
+    fresh_topic exam-feed 1
+    seq 1 6 | sed 's/^/feed-/' | kcat -b localhost:9092 -P -t exam-feed
+    $kbin/kafka-consumer-groups.sh --bootstrap-server localhost:9092 --delete --group p-legacy >/dev/null 2>&1 || true
+    $kbin/kafka-consumer-groups.sh --bootstrap-server localhost:9092 --reset-offsets --group p-legacy --topic exam-feed --to-offset 3 --execute >/dev/null 2>&1
+  tasks:
+    - id: p-split
+      title: Two workers on one partition
+      goal: |
+        The topic `exam-queue` (one partition) holds 10 jobs written before any share group read it. Make the share group `p-workers` start at the beginning, then read `exam-queue` with two console share consumers in `p-workers`, both in the background and bounded with `--timeout-ms`, writing to `~/lab/exam-share/w1.txt` and `~/lab/exam-share/w2.txt`. While both are members, save `kafka-share-groups.sh --describe --group p-workers --members` to `~/lab/exam-share/members.txt`.
+      folder: /home/learner/lab/exam-share
+      hints:
+        - "The start is the group config `share.auto.offset.reset`, set with `kafka-configs.sh --entity-type groups`."
+        - "A member can show in `--state` before its assignment does. Wait until `kafka-share-groups.sh ... --describe --group p-workers --members` shows two lines ending in `exam-queue:0` before saving it."
+      checks:
+        - name: members.txt shows two members, both on exam-queue:0
+          run: awk '$1=="p-workers" {print $NF}' /home/learner/lab/exam-share/members.txt
+          expect: |
+            exam-queue:0
+            exam-queue:0
+        - name: p-workers has finished all 10 jobs (LAG 0 on partition 0)
+          run: kafka-share-groups.sh --bootstrap-server localhost:9092 --describe --group p-workers 2>/dev/null | awk '$1=="p-workers" {print $3, $5}'
+          expect: "0 0"
+          within: 60
+        - name: the two files hold each job exactly once
+          run: cat /home/learner/lab/exam-share/w1.txt /home/learner/lab/exam-share/w2.txt | sort -V | tr '\n' ' '
+          expect: "job-1 job-2 job-3 job-4 job-5 job-6 job-7 job-8 job-9 job-10"
+          within: 60
+      solution: |
+        kafka-configs.sh --bootstrap-server localhost:9092 --entity-type groups --entity-name p-workers --alter --add-config share.auto.offset.reset=earliest
+        for i in 1 2; do kafka-console-share-consumer.sh --bootstrap-server localhost:9092 --topic exam-queue --group p-workers --timeout-ms 20000 > ~/lab/exam-share/w$i.txt 2>/dev/null & done
+        w=0; until [ "$(kafka-share-groups.sh --bootstrap-server localhost:9092 --describe --group p-workers --members 2>/dev/null | grep -c ' exam-queue:0$')" = 2 ] || [ $w -ge 60 ]; do w=$((w+1)); sleep 1; done
+        kafka-share-groups.sh --bootstrap-server localhost:9092 --describe --group p-workers --members > ~/lab/exam-share/members.txt
+        wait
+
+    - id: p-dlq
+      title: Two tries, then the dead-letter queue
+      goal: |
+        The topic `exam-orders` (one partition) holds four orders that keep failing. Set up the share group `p-orders` so that it starts at the beginning, gives up on a record after 2 deliveries, and sends what it gives up on to a new topic `dlq.exam-orders` (one partition) that accepts dead letters. Then read `exam-orders` once in `p-orders` with a bounded console share consumer that releases every record.
+      folder: /home/learner/lab/exam-share
+      hints:
+        - "The DLQ topic needs `--config errors.deadletterqueue.group.enable=true` at creation."
+        - "Three group configs: `share.auto.offset.reset`, `share.delivery.count.limit` and `errors.deadletterqueue.topic.name`."
+        - "`--release` with `--timeout-ms 10000`."
+      checks:
+        - name: p-orders has finished all four orders (LAG 0 on partition 0)
+          run: kafka-share-groups.sh --bootstrap-server localhost:9092 --describe --group p-orders 2>/dev/null | awk '$1=="p-orders" {print $3, $5}'
+          expect: "0 0"
+          within: 30
+        - name: dlq.exam-orders has a record for each order, after 2 deliveries
+          run: kcat -b localhost:9092 -C -t dlq.exam-orders -e -q -f '%h\n' 2>/dev/null | grep '__dlq.errors.delivery.count=2' | grep 'delivery count exceeded' | grep -o '__dlq.errors.offset=[0-9]*' | sort -u
+          expect: |
+            __dlq.errors.offset=0
+            __dlq.errors.offset=1
+            __dlq.errors.offset=2
+            __dlq.errors.offset=3
+          within: 60
+      solution: |
+        kafka-topics.sh --bootstrap-server localhost:9092 --create --topic dlq.exam-orders --partitions 1 --config errors.deadletterqueue.group.enable=true
+        kafka-configs.sh --bootstrap-server localhost:9092 --entity-type groups --entity-name p-orders --alter --add-config share.auto.offset.reset=earliest,share.delivery.count.limit=2,errors.deadletterqueue.topic.name=dlq.exam-orders
+        kafka-console-share-consumer.sh --bootstrap-server localhost:9092 --topic exam-orders --group p-orders --release --timeout-ms 20000 > /dev/null 2>&1
+
+    - id: p-migrate
+      title: From a consumer group to a share group
+      goal: |
+        The consumer group `p-legacy` has no members and has committed offset 3 on `exam-feed` (one partition, six records). Its work moves to the new share group `p-feed`, which must start exactly where `p-legacy` stopped. Export `p-legacy`'s offsets to `~/lab/exam-share/legacy.csv`, use the file to set `p-feed`'s start offsets, then read `exam-feed` in `p-feed` with a bounded console share consumer, writing the records to `~/lab/exam-share/feed.txt`.
+      folder: /home/learner/lab/exam-share
+      hints:
+        - "`kafka-consumer-groups.sh ... --reset-offsets --group p-legacy --all-topics --to-current --dry-run --export > ~/lab/exam-share/legacy.csv`"
+        - "`kafka-share-groups.sh ... --reset-offsets --group p-feed --from-file ~/lab/exam-share/legacy.csv --execute`"
+      checks:
+        - name: legacy.csv holds p-legacy's offset
+          run: cat /home/learner/lab/exam-share/legacy.csv
+          expect: exam-feed,0,3
+        - name: feed.txt holds only the records p-legacy had not processed
+          run: cat /home/learner/lab/exam-share/feed.txt
+          expect: |
+            feed-4
+            feed-5
+            feed-6
+        - name: p-feed has finished the topic (LAG 0 on partition 0)
+          run: kafka-share-groups.sh --bootstrap-server localhost:9092 --describe --group p-feed 2>/dev/null | awk '$1=="p-feed" {print $3, $5}'
+          expect: "0 0"
+          within: 30
+      solution: |
+        kafka-consumer-groups.sh --bootstrap-server localhost:9092 --reset-offsets --group p-legacy --all-topics --to-current --dry-run --export > ~/lab/exam-share/legacy.csv
+        kafka-share-groups.sh --bootstrap-server localhost:9092 --reset-offsets --group p-feed --from-file ~/lab/exam-share/legacy.csv --execute
+        kafka-console-share-consumer.sh --bootstrap-server localhost:9092 --topic exam-feed --group p-feed --timeout-ms 20000 > ~/lab/exam-share/feed.txt 2>/dev/null
