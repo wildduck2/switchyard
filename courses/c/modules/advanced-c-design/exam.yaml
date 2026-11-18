@@ -1,0 +1,573 @@
+id: advanced-c-design-exam
+title: "[[advanced-c-design]] exam: Advanced C design"
+intro: |
+  The practical part asks you to hide a struct behind an opaque type, make a constructor free
+  everything on its failure paths, and add a type-generic front to three functions.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-abi-silent
+    question: 'A library adds a field at the start of a public struct that callers allocate. Callers recompile without a single error. What is true of an old binary run against the new library?'
+    options:
+      - text: 'It can silently read the wrong bytes, since the offsets it was compiled with no longer match.'
+        correct: true
+      - text: 'The loader refuses to start it because the header changed.'
+        why: 'Headers are not part of a binary. The loader only resolves symbols.'
+      - text: 'It runs correctly, since only the source API changed.'
+        why: 'The layout is part of the binary contract, so this is an ABI break.'
+      - text: 'It crashes at the first call with an unresolved symbol.'
+        why: 'The function names did not change, so every symbol still resolves.'
+    explain: 'Struct layout is part of the ABI. Nothing in the compiler, linker or loader checks it, so the old binary reads the wrong offsets and nothing says so.'
+
+  - id: e-append-only
+    question: 'Which change to a caller-allocated options struct keeps old binaries working?'
+    options:
+      - text: 'Adding a new field at the end, with the library checking the size the caller declared.'
+        correct: true
+      - text: 'Adding the new field next to the related ones, in the middle.'
+        why: 'That moves the offsets of every field after it.'
+      - text: 'Changing `int timeout_ms` to `long timeout_ms`.'
+        why: 'A wider type changes the field size and every offset after it.'
+      - text: 'Reordering fields alphabetically.'
+        why: 'Any reordering changes the offsets.'
+    explain: 'Fields appended at the end leave every existing offset alone. The size the caller declares tells the library which fields that caller actually has.'
+
+  - id: e-size-uint32
+    question: 'An options struct is `{ size_t size; int timeout_ms; }`, 16 bytes with padding. The library adds `int retries;` after `timeout_ms`. Why does a `size`-based check fail to tell an old caller from a new one?'
+    options:
+      - text: 'The new field fits in the old struct''s padding, so `sizeof` does not change.'
+        correct: true
+      - text: 'The compiler removes the `size` field as unused.'
+        why: 'The field stays; it is the sizes that are equal.'
+      - text: '`size_t` cannot be compared with `offsetof`.'
+        why: 'Both are `size_t`-typed, and the comparison is fine.'
+      - text: 'Old callers always pass size 0.'
+        why: 'They pass `sizeof` of their own struct, which is 16 here.'
+    explain: 'After `size` (8 bytes) and `timeout_ms` (4) there are 4 bytes of padding, exactly the size of an `int`. A `uint32_t size` keeps the struct at 8 bytes, so the new one is 12 and the sizes differ.'
+
+  - id: e-incomplete-sizeof
+    question: 'A header declares `typedef struct sessions sessions;` and nothing more. What does `sizeof(sessions)` in a caller do?'
+    options:
+      - text: 'It is a compile error: invalid application of `sizeof` to an incomplete type.'
+        correct: true
+      - text: 'It returns the size of a pointer.'
+        why: '`sizeof(sessions)` is the struct, not a pointer to it. The struct is unknown.'
+      - text: 'It returns 0.'
+        why: 'An incomplete type has no size at all. It is rejected, not measured.'
+      - text: 'It links, and fails at run time.'
+        why: 'The error comes from the compiler, before linking.'
+    explain: 'The caller only knows the type exists. Its size and members are in the library''s source, so asking for them is a compile error, which is the point of an opaque type.'
+
+  - id: e-handle-generation
+    question: 'A handle table stores `{slot, gen}`. A handle is closed and its slot is reused by a new object. What does a lookup with the old handle do?'
+    options:
+      - text: 'It is refused, since the slot''s generation was incremented on close and no longer matches.'
+        correct: true
+      - text: 'It returns the new object, since the slot number is the same.'
+        why: 'That is what a bare index or a raw pointer would do. The generation exists to prevent it.'
+      - text: 'It crashes with a use-after-free.'
+        why: 'The table owns its storage until it is destroyed, so no memory was freed.'
+      - text: 'It returns the old object''s data, which is still in the slot.'
+        why: 'Closing clears it and bumps the generation.'
+    explain: 'The generation changes every time the slot is retired, so a handle issued earlier fails the comparison and is reported stale.'
+
+  - id: e-pointer-vs-handle
+    question: 'What does an index-and-generation handle give a library that a raw pointer to its object does not?'
+    options:
+      - text: 'The ability to tell whether a handle is stale before touching any memory.'
+        correct: true
+      - text: 'A faster lookup, since an index replaces a dereference.'
+        why: 'It adds a bounds check and a comparison. The point is safety, not speed.'
+      - text: 'Unlimited lifetime for the object.'
+        why: 'The object can be closed; the handle simply stops matching.'
+      - text: 'Protection against the library being linked twice.'
+        why: 'Unrelated. Handles are about stale references.'
+    explain: 'A freed pointer looks identical to a live one, but a handle with a generation can be validated on every call.'
+
+  - id: e-errno-own-api
+    question: 'Why is a library''s own error reporting best done with a returned status code rather than `errno`?'
+    options:
+      - text: 'Any later call, even a cleanup `fclose`, may overwrite `errno` before the caller reads it.'
+        correct: true
+      - text: '`errno` can only hold values up to 255.'
+        why: 'That is not the limit. The problem is that other calls change it.'
+      - text: 'The C standard forbids a library from reading `errno`.'
+        why: 'Reading it is fine. It simply is not a reliable channel for your own errors.'
+      - text: 'Returned codes are always faster.'
+        why: 'Speed is not the reason. A status you return cannot be overwritten in between.'
+    explain: '`errno` is shared state owned by the C library. A returned status is carried by the caller and survives intervening calls.'
+
+  - id: e-goto-null
+    question: 'In a function with a single `done:` cleanup label, why is every resource pointer initialized to `nullptr` at the top?'
+    options:
+      - text: 'So the cleanup block can release whatever is non-null, however far the function got before it jumped.'
+        correct: true
+      - text: 'So the compiler can optimize the `goto` away.'
+        why: 'It has nothing to do with optimization. It is about what the cleanup may release.'
+      - text: 'Because `free` requires a null argument.'
+        why: '`free` accepts any live pointer; null is accepted too, and that is what makes the pattern work.'
+      - text: 'To stop `goto` from jumping into the middle of a block.'
+        why: 'The label is at the end either way. Initialization is about what is safe to release.'
+    explain: 'An uninitialized pointer cannot be released safely. A null one is a no-op for `free`, so one block covers every exit.'
+
+  - id: e-ownership-transfer
+    question: 'In `cfg_load`, the success path does `*out = c; c = nullptr;` before falling into `done:`. What does `c = nullptr` prevent?'
+    options:
+      - text: 'The cleanup freeing the struct that the caller now owns.'
+        correct: true
+      - text: 'A memory leak of the `FILE` pointer.'
+        why: 'The file is closed separately, by `fclose(f)` in the cleanup.'
+      - text: 'A warning about an unused variable.'
+        why: 'No compiler warns about that here. The assignment is about ownership.'
+      - text: 'The caller reading uninitialized memory.'
+        why: '`*out` was assigned. The null assignment cancels only the local cleanup.'
+    explain: 'The line that hands a resource to the caller is the line that forgets it locally. Otherwise `cfg_free(c)` runs on success and the caller holds a dangling pointer.'
+
+  - id: e-nodiscard-warning
+    question: 'A function is declared `[[nodiscard]] cfg_err cfg_load(...)`. What does a caller that writes `cfg_load("x", &c);` and ignores the result get?'
+    options:
+      - text: 'A warning, `-Wunused-result`, from both GCC and Clang.'
+        correct: true
+      - text: 'A hard error in every compiler.'
+        why: 'It is a warning unless you build with `-Werror` for it.'
+      - text: 'Nothing. The attribute only affects documentation.'
+        why: 'Both compilers act on it.'
+      - text: 'A linker error.'
+        why: 'The check is made by the compiler, not the linker.'
+    explain: '`[[nodiscard]]` makes ignoring the return value a `-Wunused-result` warning in GCC and Clang. Add `-Werror=unused-result` to enforce it.'
+
+  - id: e-arena-offset
+    question: 'A fresh arena''s block is 16-byte aligned. `alloc(5, 1)` and then `alloc(4, 4)` are made. What is `used`?'
+    options:
+      - text: '12 (5 bytes, 3 bytes of padding, then 4 bytes).'
+        correct: true
+      - text: '9, since 5 plus 4.'
+        why: 'That ignores the padding needed to align the second allocation to 4.'
+      - text: '8, since each is rounded to its alignment on its own.'
+        why: 'Padding goes before an allocation to align its start. Nothing rounds the size.'
+      - text: '16, since the block is 16-byte aligned.'
+        why: 'The block''s alignment only sets where offset 0 is. `used` counts what was handed out.'
+    explain: 'After 5 bytes the next offset is 5. The next multiple of 4 is 8, so 3 bytes of padding come first, and 8 + 4 is 12.'
+
+  - id: e-arena-resources
+    question: 'A struct holding a `FILE *` is allocated in a request arena that is reset at the end of the request. What happens to the file?'
+    options:
+      - text: 'It stays open: the arena releases bytes, not resources, so `fclose` must still be called.'
+        correct: true
+      - text: 'It is closed when the arena is reset.'
+        why: 'An arena never runs destructors. It only moves an offset.'
+      - text: 'The program crashes at the reset.'
+        why: 'Resetting does not touch the contents, so nothing crashes.'
+      - text: 'The compiler refuses to put a `FILE *` in an arena.'
+        why: 'A `FILE *` is an ordinary pointer value.'
+    explain: 'An arena does not know what its bytes mean. Handles to files and sockets need their own cleanup outside it.'
+
+  - id: e-arena-stale
+    question: 'A request arena is restored to its start, and the program then prints a string whose pointer it kept from before. The block is still allocated. What is guaranteed?'
+    options:
+      - text: 'Nothing: the memory has been reused or may be, and only a poisoning sanitizer will report the read.'
+        correct: true
+      - text: 'It prints the old string, since the bytes are not erased.'
+        why: 'The next allocation may already have overwritten them.'
+      - text: 'It crashes with a segmentation fault.'
+        why: 'The block is still valid memory, so the read does not fault.'
+      - text: 'The compiler rejects the program.'
+        why: 'It cannot see the arena''s lifetime rules.'
+    explain: 'The lifetime rule is in your code, not in malloc. AddressSanitizer reports it as `use-after-poison` when the arena poisons the released region.'
+
+  - id: e-container-of-offset
+    question: '`link` is at offset 24 in `struct job`, and `n` points at a job''s `link`. What is `container_of(n, struct job, link)`?'
+    options:
+      - text: 'The address `n` minus 24 bytes, cast to `struct job *`.'
+        correct: true
+      - text: 'The address `n` plus 24 bytes.'
+        why: 'The member is inside the struct, so the struct starts before it.'
+      - text: 'A pointer stored in the link that points at the job.'
+        why: 'No such pointer exists. The address is computed from the offset.'
+      - text: 'A search of the list for the job whose link equals `n`.'
+        why: '`container_of` is one subtraction. It searches nothing.'
+    explain: '`offsetof(type, member)` is how far the member sits into the struct, so the struct begins that many bytes before the member.'
+
+  - id: e-container-wrong-member
+    question: 'A `conn` has two `node` members, `all` and `idle`. `n` is an idle link, and the code says `container_of(n, conn, all)`. What does the compiler do?'
+    options:
+      - text: 'It accepts it: both members are `node`, so the type check passes, and the result is a wrong pointer.'
+        correct: true
+      - text: 'It rejects it, because `all` is not `idle`.'
+        why: 'The check compares types, not member names.'
+      - text: 'It silently corrects the pointer.'
+        why: '`container_of` only subtracts the offset of the member you name.'
+      - text: 'It rejects it, because `n` is not a `conn *`.'
+        why: '`n` is a `node *`, which is the type the macro expects.'
+    explain: 'A type-checking `container_of` catches the wrong kind of pointer. Naming the wrong member of the right kind is a logic error nobody catches for you.'
+
+  - id: e-intrusive-free
+    question: 'A `conn` is on an intrusive list and the program frees it without unlinking it. What is wrong?'
+    options:
+      - text: 'The neighbours'' links still point into freed memory, so the next walk of the list reads or writes it.'
+        correct: true
+      - text: 'Nothing: the list notices the free and unlinks the node.'
+        why: 'The list never allocated the element and has no idea it was freed.'
+      - text: 'The list frees the element a second time.'
+        why: 'An intrusive list never frees anything.'
+      - text: 'The links are zeroed and the program carries on.'
+        why: '`free` does not touch the object.'
+    explain: 'The element, not the list, owns the memory. Unlink it from every list first, then free it.'
+
+  - id: e-generic-types
+    question: '`#define kind(x) _Generic((x), int: "int", double: "double", default: "other")`. What is `kind(''c'')`?'
+    options:
+      - text: '"int", because a character constant has type `int` in C.'
+        correct: true
+      - text: '"other", because `''c''` is a `char`.'
+        why: 'In C a character constant is an `int`, so the `int` association matches.'
+      - text: 'A compile error: no association for `char`.'
+        why: 'There is a default, and `int` matches anyway.'
+      - text: '"double".'
+        why: 'An integer constant is not converted to a double for selection.'
+    explain: '`_Generic` selects on the exact type after the usual conversions, and `''c''` has type `int` in C.'
+
+  - id: e-void-container
+    question: 'A growable array stores `void *data` and an `elem` size of `sizeof(int)`, and a program pushes the address of a `double`. What does the compiler say?'
+    options:
+      - text: 'Nothing: `void *` accepts any pointer, so the mismatch is invisible.'
+        correct: true
+      - text: 'An error for passing `double *` as `const void *`.'
+        why: 'Any object pointer converts to `void *` without a diagnostic.'
+      - text: 'A warning under `-Wall`, about the size.'
+        why: 'No warning exists for this. It is why typed containers are generated.'
+      - text: 'A runtime error from `memcpy`.'
+        why: '`memcpy` copies the bytes it is told to copy, without checking.'
+    explain: 'Erasing the element type erases the compiler''s ability to compare it. A macro-generated container keeps the type and diagnoses the call.'
+
+  - id: e-token-paste
+    question: 'Inside `#define DEFINE_VEC(T, NAME) ... static inline bool NAME##_push(...)`, what does `NAME##_push` become for `DEFINE_VEC(int, int_vec)`?'
+    options:
+      - text: 'The identifier `int_vec_push`.'
+        correct: true
+      - text: 'The string "int_vec_push".'
+        why: 'That is what `#` does (stringizing). `##` pastes tokens into one identifier.'
+      - text: 'The two tokens `int_vec` and `_push`.'
+        why: '`##` joins them into one token.'
+      - text: 'A syntax error: `##` is not valid in a macro body.'
+        why: 'It is valid, and the technique depends on it.'
+    explain: 'The `##` operator pastes the argument''s text and `_push` into one identifier, which is how one macro defines functions named after the type.'
+
+  - id: e-indirect-call
+    question: 'A search for callers of `setCommand` in a server finds its definition, its declaration and one row of a command table. How is it actually called?'
+    options:
+      - text: 'Through a function pointer from that table, by a dispatcher that looked the command up by name.'
+        correct: true
+      - text: 'It is never called; the table entry is dead code.'
+        why: 'A function in a dispatch table is called when its name is dispatched.'
+      - text: 'By the linker, at program start.'
+        why: 'The linker resolves addresses. It does not call anything.'
+      - text: 'By the preprocessor, which expands the table.'
+        why: 'The preprocessor runs before compilation and calls nothing.'
+    explain: 'A text search finds direct calls only. For an indirect call, find the table and the dispatcher, or break on the callee and read the backtrace.'
+
+  - id: e-read-structs
+    question: 'When you open an unfamiliar C project, why read the central struct definitions before the function bodies?'
+    options:
+      - text: 'The data layout is the architecture: it shows what the program knows and lets you predict what its functions do.'
+        correct: true
+      - text: 'Struct definitions are always shorter than functions.'
+        why: 'Length is not the reason.'
+      - text: 'The compiler reads them first.'
+        why: 'The compiler''s order is not a guide for a human reader.'
+      - text: 'Functions in C cannot be read without the preprocessor output.'
+        why: 'They can. Structs just orient you faster.'
+    explain: 'Types come with comments and names that describe the design. Reading them first lets you predict the code, then confirm.'
+
+  - id: e-cmd-nm
+    kind: command
+    question: 'List the symbols a shared library `libconn.so` defines and exports, with a single `nm` command.'
+    accept:
+      - nm -D --defined-only libconn.so
+    pattern: '^nm( (-D|--dynamic|--defined-only))+ libconn\.so$'
+    explain: '`nm -D` reads the dynamic symbol table, which is what a loader sees, and `--defined-only` leaves out the names the library only borrows.'
+
+  - id: e-cmd-visibility
+    kind: command
+    question: 'Build `conn.c` into `libconn.so` as a position-independent shared library whose symbols are hidden unless marked public. Use gcc and the C23 standard.'
+    accept:
+      - gcc -std=c23 -shared -fPIC -fvisibility=hidden conn.c -o libconn.so
+    pattern: '^(gcc|cc) (-std=c23 -fvisibility=hidden -fPIC -shared|-std=c23 -shared -fPIC -fvisibility=hidden|-std=c23 -fPIC -shared -fvisibility=hidden|-std=c23 -fPIC -fvisibility=hidden -shared|-std=c23 -shared -fvisibility=hidden -fPIC|-std=c23 -fvisibility=hidden -shared -fPIC) conn\.c -o libconn\.so$'
+    explain: '`-fvisibility=hidden` makes every symbol private to the library unless it carries a visibility attribute, so only what you mark becomes ABI.'
+
+  - id: e-cmd-valgrind
+    kind: command
+    question: 'Run `./prog` under valgrind''s memory checker and show full details of every leak.'
+    accept:
+      - valgrind --leak-check=full ./prog
+    pattern: '^valgrind( (--leak-check=full|--show-leak-kinds=all))+ \./prog$'
+    explain: '`--leak-check=full` lists each leaked block with the stack that allocated it, which is how a missed cleanup on an error path is found.'
+
+  - id: e-cmd-asan
+    kind: command
+    question: 'Compile `main.c` into `prog` with debug info and AddressSanitizer, as C23.'
+    accept:
+      - gcc -std=c23 -g -fsanitize=address main.c -o prog
+      - clang -std=c23 -g -fsanitize=address main.c -o prog
+    pattern: '^(gcc|clang|cc) (-std=c23 -g -fsanitize=address|-std=c23 -fsanitize=address -g|-g -std=c23 -fsanitize=address|-g -fsanitize=address -std=c23|-fsanitize=address -std=c23 -g|-fsanitize=address -g -std=c23) main\.c -o prog$'
+    explain: '`-fsanitize=address` instruments the program to report heap and stack errors, and `-g` gives the report file names and line numbers.'
+
+  - id: e-cmd-grep-main
+    kind: command
+    question: 'Recursively search the current directory for the line numbers of every `main(` in a project.'
+    accept:
+      - grep -rn "main(" .
+      - grep -rn 'main(' .
+      - grep -rn main\( .
+    pattern: '^grep (-rn|-nr|-r -n|-n -r) ("main\("|''main\(''|main\\\() \.$'
+    explain: '`-r` recurses, `-n` prints line numbers, and `main(` finds the definition and calls. The entry point is the first thing to look for in an unknown tree.'
+
+  - id: e-cmd-gdb-bt
+    kind: command
+    question: 'A program is stopped at a breakpoint in gdb. Which command prints the chain of function calls that led there?'
+    accept:
+      - bt
+      - backtrace
+      - where
+    pattern: '^(bt|backtrace|where)$'
+    explain: 'A backtrace lists each frame from the current function up to `main`, including calls made through function pointers that a text search cannot see.'
+
+  - id: e-cmd-git-s
+    kind: command
+    question: 'List the commits that added or removed the text `dictFind`, using git''s pickaxe search.'
+    accept:
+      - git log -S dictFind
+      - git log -SdictFind
+      - git log -S"dictFind"
+    pattern: '^git log -S ?"?dictFind"?$'
+    explain: '`-S` finds commits that change the number of occurrences of a string, which is how you learn when and why a symbol appeared or disappeared.'
+
+practical:
+  intro: |
+    Three small projects. Each starts in a visibly wrong state, and the checks run your code under the sanitizers.
+  tasks:
+    - id: p-opaque-counter
+      title: Make the counter opaque
+      goal: |
+        In `~/lab/advanced-c-design/exam/counter`, `counter.h` publishes the whole struct and
+        callers allocate it. `main.c` is already written against the opaque design. Change
+        `counter.h` and `counter.c` so that:
+
+        - the header only declares `typedef struct counter counter;` and these functions:
+          `counter *counter_new(void)`, `void counter_free(counter *)`, `void counter_hit(counter *)`,
+          `void counter_miss(counter *)`, `int counter_hits(const counter *)` and
+          `int counter_misses(const counter *)`;
+        - the struct's fields appear only in `counter.c`;
+        - `counter_free(nullptr)` is safe.
+      hints:
+        - 'Move the `struct counter { ... };` definition into `counter.c`, and give `counter_new` a `calloc`.'
+        - 'A caller can no longer say `counter c;` or `c.hits`; every access goes through a function.'
+        - 'The header must not mention `hits` or `misses` as fields.'
+      folder: /home/learner/lab/advanced-c-design/exam/counter
+      setup: |
+        @include shared/exam.sh
+        prepare_counter
+      checks:
+        - name: the program prints the counts
+          run: cy-run /home/learner/lab/advanced-c-design/exam/counter
+          expect: 'hits=2 misses=1'
+        - name: the header no longer exposes the fields
+          run: grep -cE 'int (hits|misses)' /home/learner/lab/advanced-c-design/exam/counter/counter.h
+          expect: '0'
+        - name: a caller cannot reach inside
+          run: |
+            cd /home/learner/lab/advanced-c-design/exam/counter
+            printf '#include "counter.h"\nint peek(counter *c) { return c->hits; }\n' | gcc -std=c23 -fsyntax-only -x c - -I. 2>&1 | grep -c 'incomplete'
+          expect: '1'
+        - name: counting works and nothing leaks
+          run: |
+            cy-test /home/learner/lab/advanced-c-design/exam/counter <<'T'
+            #include <cy/assert.h>
+            #include "counter.h"
+            CY_TEST(counts) {
+                counter *c = counter_new();
+                CY_ASSERT(c != NULL);
+                CY_ASSERT_EQ(counter_hits(c), 0);
+                counter_hit(c);
+                counter_hit(c);
+                counter_miss(c);
+                CY_ASSERT_EQ(counter_hits(c), 2);
+                CY_ASSERT_EQ(counter_misses(c), 1);
+                counter_free(c);
+                counter_free(NULL);
+            }
+            T
+          expect: ok
+      solution: |
+        cd /home/learner/lab/advanced-c-design/exam/counter
+        cat > counter.h <<'C'
+        #ifndef COUNTER_H
+        #define COUNTER_H
+
+        typedef struct counter counter;
+
+        counter *counter_new(void);
+        void counter_free(counter *c);
+        void counter_hit(counter *c);
+        void counter_miss(counter *c);
+        int counter_hits(const counter *c);
+        int counter_misses(const counter *c);
+
+        #endif
+        C
+        cat > counter.c <<'C'
+        #include "counter.h"
+
+        #include <stdlib.h>
+
+        struct counter {
+            int hits;
+            int misses;
+        };
+
+        counter *counter_new(void) { return calloc(1, sizeof(counter)); }
+        void counter_free(counter *c) { free(c); }
+        void counter_hit(counter *c) { c->hits++; }
+        void counter_miss(counter *c) { c->misses++; }
+        int counter_hits(const counter *c) { return c->hits; }
+        int counter_misses(const counter *c) { return c->misses; }
+        C
+        cy-run .
+
+    - id: p-msg-cleanup
+      title: Clean up every failure path
+      goal: |
+        In `~/lab/advanced-c-design/exam/msg`, `msg_make` copies a sender and a text into a new
+        message but leaks on its error paths. Rewrite it with one `done:` cleanup label so that every
+        failure frees what was acquired, `*out` stays null on failure, and the success path hands the
+        message to the caller. The text must be 1 to 16 characters: an empty text is
+        `MSG_ERR_EMPTY` and a longer one is `MSG_ERR_TOO_LONG`.
+      hints:
+        - 'Declare `msg_err err = MSG_OK; msg *m = nullptr;` at the top, and `goto done` after setting `err`.'
+        - '`msg_free(NULL)` is already safe: call it in the cleanup block.'
+        - 'After `*out = m;` set `m = nullptr;` so the cleanup does not free the caller''s message.'
+      folder: /home/learner/lab/advanced-c-design/exam/msg
+      setup: |
+        @include shared/exam.sh
+        prepare_msg
+      checks:
+        - name: it builds without warnings
+          run: cy-build /home/learner/lab/advanced-c-design/exam/msg
+          expect: ok
+        - name: every path returns the right code and leaks nothing
+          run: |
+            cy-test /home/learner/lab/advanced-c-design/exam/msg <<'T'
+            #include <cy/assert.h>
+            #include "msg.h"
+            CY_TEST(good_message) {
+                msg *m;
+                CY_ASSERT_EQ(msg_make("ada", "hello", &m), MSG_OK);
+                CY_ASSERT_STR(m->from, "ada");
+                CY_ASSERT_STR(m->text, "hello");
+                msg_free(m);
+            }
+            CY_TEST(empty_text) {
+                msg *m = (msg *)1;
+                CY_ASSERT_EQ(msg_make("ada", "", &m), MSG_ERR_EMPTY);
+                CY_ASSERT(m == NULL);
+            }
+            CY_TEST(too_long) {
+                msg *m = (msg *)1;
+                CY_ASSERT_EQ(msg_make("ada", "this text is far too long", &m), MSG_ERR_TOO_LONG);
+                CY_ASSERT(m == NULL);
+            }
+            T
+          expect: ok
+        - name: the function jumps to one cleanup label
+          run: grep -c 'goto done' /home/learner/lab/advanced-c-design/exam/msg/msg.c
+          match: '[2-9]|[1-9][0-9]+'
+      solution: |
+        cd /home/learner/lab/advanced-c-design/exam/msg
+        cat > msg.c <<'C'
+        #include "msg.h"
+
+        #include <stdlib.h>
+        #include <string.h>
+
+        msg_err msg_make(const char *from, const char *text, msg **out) {
+            msg_err err = MSG_OK;
+            msg *m = nullptr;
+
+            *out = nullptr;
+            if (text[0] == '\0') { err = MSG_ERR_EMPTY; goto done; }
+            if (strlen(text) > 16) { err = MSG_ERR_TOO_LONG; goto done; }
+            m = calloc(1, sizeof *m);
+            if (!m) { err = MSG_ERR_NOMEM; goto done; }
+            m->from = strdup(from);
+            if (!m->from) { err = MSG_ERR_NOMEM; goto done; }
+            m->text = strdup(text);
+            if (!m->text) { err = MSG_ERR_NOMEM; goto done; }
+
+            *out = m;
+            m = nullptr;
+        done:
+            msg_free(m);
+            return err;
+        }
+
+        void msg_free(msg *m) {
+            if (!m) return;
+            free(m->from);
+            free(m->text);
+            free(m);
+        }
+        C
+        cy-run .
+
+    - id: p-absval
+      title: A generic absolute value
+      goal: |
+        In `~/lab/advanced-c-design/exam/absval`, `absval.h` has three typed functions and `main.c`
+        calls `absval(x)` on an `int`, a `long` and a `double`. Write the `absval` macro with
+        `_Generic` so that each call picks `abs_int`, `abs_long` or `abs_double` from the type of its
+        argument, and the program prints `3 40000000000 2.5`.
+      hints:
+        - '`_Generic((x), int: abs_int, long: abs_long, double: abs_double)(x)` selects a function, then calls it.'
+        - 'The association list goes inside the macro; put the macro where the TODO comment is.'
+        - 'The type of `-40000000000L` is `long`, and of `-2.5` is `double`.'
+      folder: /home/learner/lab/advanced-c-design/exam/absval
+      setup: |
+        @include shared/exam.sh
+        prepare_absval
+      checks:
+        - name: it builds without warnings
+          run: cy-build /home/learner/lab/advanced-c-design/exam/absval
+          expect: ok
+        - name: each type picks its own function
+          run: cy-run /home/learner/lab/advanced-c-design/exam/absval
+          expect: '3 40000000000 2.5'
+        - name: the result keeps its type
+          run: |
+            cy-test /home/learner/lab/advanced-c-design/exam/absval <<'T'
+            #include <cy/assert.h>
+            #include "absval.h"
+            CY_TEST(types_are_preserved) {
+                CY_ASSERT(_Generic(absval(-2), int: 1, default: 0));
+                CY_ASSERT(_Generic(absval(-2L), long: 1, default: 0));
+                CY_ASSERT(_Generic(absval(-2.5), double: 1, default: 0));
+                CY_ASSERT_EQ(absval(-7), 7);
+            }
+            T
+          expect: ok
+      solution: |
+        cd /home/learner/lab/advanced-c-design/exam/absval
+        cat > absval.h <<'C'
+        #ifndef ABSVAL_H
+        #define ABSVAL_H
+
+        static inline int    abs_int(int x)       { return x < 0 ? -x : x; }
+        static inline long   abs_long(long x)     { return x < 0 ? -x : x; }
+        static inline double abs_double(double x) { return x < 0 ? -x : x; }
+
+        #define absval(x) _Generic((x), int: abs_int, long: abs_long, double: abs_double)(x)
+
+        #endif
+        C
+        cy-run .
