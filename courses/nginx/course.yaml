@@ -979,11 +979,51 @@ modules:
   - id: envoy-compared
     part: "nginx and the alternatives"
     title: "Envoy compared"
-    lessons: []
+    outcome: "Run Envoy 1.40 beside nginx and know where the two differ and why: one process with a main thread and worker threads where nginx runs worker processes, hot restart where nginx re-executes its binary, a bootstrap of listeners, filter chains, the HTTP connection manager, HTTP filters, routes and clusters where nginx has server, location and upstream, envoy --mode validate where nginx has nginx -t, and an admin interface with stats, clusters, live configuration and log levels where nginx has stub_status and the control API. Then the resilience Envoy builds in (active health checks, outlier detection, circuit breakers, retries and a timeout for the whole request) against max_fails, proxy_next_upstream and the NGINX Plus features, Lua, external authorization and the other filters against njs and auth_request, xDS and a cluster's endpoints changed by a file with no restart, Envoy as the data plane of Istio, Envoy Gateway and the other meshes and gateways, what Envoy leaves to a web server, the same proxy built on both and compared by status codes, headers, which back end answered and counters that rose, when to pick each, and how Apache httpd, HAProxy, Caddy and Traefik would build the same proxy."
+    sandbox: { addons: [nginx, nginx-compare] }
+    lessons:
+      - id: envoy-the-model
+        title: "Envoy: the model and the admin interface"
+        objective: "Say what Envoy was built for and where it came from, map its listeners, filters, routes and clusters to nginx's server, location and upstream, compare its main thread and worker threads with nginx's master and worker processes and its hot restart with nginx's binary upgrade, write a first bootstrap that answers by itself, check it with envoy --mode validate as nginx -t would, run it on the lab port with the admin interface on loopback, poll /ready, and read /server_info, /stats, /stats/prometheus, /listeners, /config_dump and /logging beside stub_status and nginx's control API."
+      - id: listeners-routes-and-clusters
+        title: "Listeners, routes and clusters"
+        objective: "Follow a request from a listener through its filter chain, the HTTP connection manager and the route table to a cluster, match virtual hosts by domain (and see why the port matters), match routes by exact path, prefix, regular expression and header in the order written where nginx picks a location by its own rules, rewrite a prefix and a path, compare what a back end receives with nginx, choose between round robin, least request, random, ring hash and Maglev with a hash policy on the route, name the cluster types and their nginx counterparts, write access logs with Envoy's format strings, and proxy raw TCP with tcp_proxy as nginx's stream module does."
+      - id: filters-and-extensions
+        title: "Filters, Lua and external authorization"
+        objective: "Order HTTP filters yourself where nginx runs its phases in a fixed order, answer and change requests with a Lua filter where nginx would use njs, guard routes with ext_authz against the lab's auth service and compare what it sends and passes back with auth_request, know what ext_proc, Wasm, dynamic modules and C++ filters add and how mature each is, and name what Envoy leaves to a web server: files, a mature cache and FastCGI, with direct_response bodies capped at 4 KiB by default."
+      - id: resilience-built-in
+        title: "Health checks, outlier detection, circuit breakers and retries"
+        objective: "Take a sick back end out with an active health check that open-source nginx lacks, eject a failing one with outlier detection and compare max_fails, see why max_ejection_percent and the panic threshold matter with two hosts, overflow a circuit breaker and read 503 with x-envoy-overloaded where nginx has max_conns and NGINX Plus a queue, retry on another host with retry_on, a per-try timeout and the previous_hosts predicate, see that Envoy retries any method unless told otherwise, and set timeouts at each level beside nginx's, reading every result in /clusters and /stats."
+      - id: xds-and-service-meshes
+        title: "xDS, dynamic configuration and service meshes"
+        objective: "Name the xDS services (LDS, RDS, CDS, EDS, SDS) and the ways they are delivered (files, gRPC streams, REST), tell state of the world from delta and see why ADS orders updates, explain ACK, NACK and warming, change a cluster's endpoints through a watched file while the same Envoy process keeps serving and compare nginx's reload and resolve, survive a rejected update, drain an endpoint, and place Envoy as the data plane of Istio (sidecars and ambient waypoints), Envoy Gateway, Contour, Emissary-ingress and kgateway, with mTLS certificates from SDS and traces over OpenTelemetry."
+      - id: the-same-proxy-on-both
+        title: "The same proxy on both, and when to pick Envoy"
+        objective: "Build one proxy on nginx and on Envoy, with an exact path answered by the proxy, a prefix sent to two back ends with health checks, retries on another server, a timeout and a header, and a back end taken out after repeated failures, compare the two configurations line by line and by length, compare their behaviour with curl by status codes, headers, which back end answered and the counters that rose, decide when to pick Envoy, when nginx and when both, and see how Apache httpd, HAProxy, Caddy and Traefik would build the same proxy."
   - id: forks-and-relatives
     part: "nginx and the alternatives"
     title: "Forks and relatives"
-    lessons: []
+    outcome: "Know the nginx family as it stands in November 2026, and run its most complete fork beside nginx: what F5's nginx and NGINX Plus offer, why freenginx split off and how it numbers its releases, what Angie and Angie PRO add, what OpenResty, Kong and APISIX build with Lua, where Tengine stands and that NGINX Unit was archived; then Angie 1.12 on the lab port 8680 with nginx's own configuration, its JSON status API and Prometheus output, upstream peers going unavailable and back, sticky sessions with drain and slow start, and certificates from Pebble with its built-in ACME client, each set against what nginx needs for the same job; and last the relatives outside the family, Pingora and why Cloudflare left nginx, the Rust proxies, lighttpd, H2O and OpenLiteSpeed, and what leaving the mainstream costs."
+    sandbox: { addons: [nginx, nginx-compare] }
+    lessons:
+      - id: the-nginx-family
+        title: "The nginx family today"
+        objective: "Say what F5's nginx and NGINX Plus offer today, why freenginx split off and why its version numbers are not nginx's, what Angie and Angie PRO add, what OpenResty is and what Kong and APISIX build on it, where Tengine and NGINX Unit stand and what NGINX One manages, then tell nginx and Angie apart in the lab by binary, build and Server header."
+      - id: angie-beside-nginx
+        title: "Angie beside nginx"
+        objective: "Read Angie's layout next to nginx's, test nginx's own configuration with Angie, copy an nginx site into a lab Angie on port 8680 with only the port changed, prove both give the same answers, reload Angie and poll, and find where they part: directives Angie lacks, modules built for one that the other refuses, and what tools need told."
+      - id: status-api-and-health
+        title: "Status API, metrics and upstream health"
+        objective: "Serve Angie's JSON status API, read the server, server zone and upstream peer objects, watch a peer go unavailable and come back as passive checks see it, see the gap a sick back end leaves in open source and what Angie PRO's upstream_probe and NGINX Plus's health_check close, and export the same tree to Prometheus, against stub_status and NGINX Plus's api."
+      - id: sticky-drain-and-slow-start
+        title: "Sticky sessions, drain and slow start"
+        objective: "Bind clients with Angie's sticky cookie and sid names next to nginx's sticky cookie and route names, see both give the same cookie, drain a server on both so bound clients stay and new ones never arrive, bring a returning server back slowly with slow_start where nginx needs NGINX Plus, and know what resolve, Docker upstreams and the PRO configuration API change without a reload."
+      - id: built-in-acme-and-http3
+        title: "Built-in ACME, HTTP/3 and the console"
+        objective: "Get a certificate from the lab's Pebble with Angie's acme_client, behind nginx on port 80, follow it in the status API and on disk, trust Pebble's root to call the site, compare every line with nginx's ACME module, and know what Angie does with HTTP/3 to clients and to back ends and what Console Light shows."
+      - id: relatives-and-choosing
+        title: "Relatives, and choosing within the family"
+        objective: "Say what Pingora is and why Cloudflare left nginx, where River and the other Rust proxies stand, what lighttpd, H2O and OpenLiteSpeed are, choose between nginx, NGINX Plus, Angie, freenginx and OpenResty, weigh what leaving the mainstream costs, try a fork on a slice of traffic behind nginx, and see how Apache httpd, HAProxy, Caddy, Traefik and Envoy cover what Angie adds."
   - id: cdns-and-cloud-load-balancers
     part: "nginx and the alternatives"
     title: "Cdns and cloud load balancers"
