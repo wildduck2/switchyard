@@ -111,10 +111,13 @@ describe("the editor store", () => {
     expect(s.get()).toEqual({ shown: true, opened: true, folder: "/root/lab/b" })
   })
 
-  it("opens on the editor after a reload when the editor was showing, on the same folder", () => {
+  it("opens on the terminal after a reload even when the editor was showing, and keeps its folder and file for when it is picked", () => {
     const kept = memoryStore()
-    createEditorStore(kept).show("/root/lab/a")
-    expect(createEditorStore(kept).get()).toEqual({ shown: true, opened: true, folder: "/root/lab/a" })
+    createEditorStore(kept).show("/root/lab/a", "/root/lab/a/x.ts")
+    const after = createEditorStore(kept)
+    expect(after.get()).toEqual({ shown: false, opened: false, folder: "/root/lab/a", file: "/root/lab/a/x.ts" })
+    after.show()
+    expect(after.get()).toEqual({ shown: true, opened: true, folder: "/root/lab/a", file: "/root/lab/a/x.ts" })
   })
 
   it("opens on the terminal after a reload when a terminal was showing, and makes the frame only when asked, on the folder it had", () => {

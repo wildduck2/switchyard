@@ -19,6 +19,8 @@ import {
 } from "@switchyard/kit/protocol"
 
 import { shallowEqual } from "@/lib/shallow"
+import { saveNode } from "./dock-node"
+import { editorStore } from "./editor"
 import { asksFirst, nodeReadyIn, pairingChange, sandboxReady } from "./runner-state"
 import { blocked, type Pairing, savedPairing, socketUrl } from "./runner-url"
 import { terminalFocus } from "./terminal-focus"
@@ -346,6 +348,10 @@ export class RunnerClient {
   }
   /** type a command into a node's shell, the one the lesson names, and run it; the learner's next keys go there too */
   run(cmd: string, node = 1) {
+    // the dock shows the terminal Run types into, the editor going behind it; kept here and not left
+    // to the dock, because a closed dock opens only after this event and would miss it
+    saveNode(node)
+    editorStore.hide()
     window.dispatchEvent(new CustomEvent("switchyard:terminal", { detail: { node } }))
     const term = termId(node, this.shell)
     terminalFocus.ask(term)

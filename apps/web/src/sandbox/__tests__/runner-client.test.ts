@@ -2,6 +2,8 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "bun:test"
 
 import { type ClientMsg, PROTOCOL, STOPPED, type ServerMsg } from "@switchyard/kit/protocol"
 
+import { savedNode } from "../dock-node"
+import { editorStore } from "../editor"
 import { RunnerClient } from "../runner-client"
 
 /** a browser's WebSocket, driven by the test: the runner answers when the test says so */
@@ -113,6 +115,29 @@ describe("RunnerClient's Run", () => {
     client.setShell(undefined)
     client.run("ls")
     expect(typedInto().at(-1)).toBe("node1")
+  })
+})
+
+describe("RunnerClient's Run, with the editor showing", () => {
+  it("leaves the dock on the terminal it types into, though no open dock hears it switch", () => {
+    // the dock is closed: nothing listens for Run, and the dock Run opens reads what is kept
+    const { client, a } = pairedWithA()
+    a.message({
+      t: "sandbox",
+      sandbox: {
+        ...STOPPED,
+        phase: "ready",
+        profile: "linux",
+        nodes: [
+          { n: 1, container: "c1", phase: "ready" },
+          { n: 2, container: "c2", phase: "ready" },
+        ],
+      },
+    })
+    editorStore.show("/root/lab")
+    client.run("ls", 2)
+    expect(editorStore.get().shown).toBe(false)
+    expect(savedNode()).toBe(2)
   })
 })
 
