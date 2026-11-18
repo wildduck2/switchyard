@@ -2,22 +2,22 @@ id: typeof-and-type-queries-exam
 title: "Exam: [[typeof-and-type-queries]]"
 intro: |
   Six lessons on going from a value to its type. The type-level `typeof`,
-  which hands back the type the compiler inferred for a value (widening and
-  all) and is a different operator from the runtime `typeof` that returns a
-  string, told apart by position alone. Querying a function with
-  `ReturnType<typeof fn>` and `Parameters<typeof fn>`, both of which need the
-  `typeof` because they take a function type, not a value. Deriving a union
-  from a frozen constant: `typeof ARR[number]` for a tuple's elements,
-  `typeof OBJ[keyof typeof OBJ]` for an object's values, with `as const`
-  the part that keeps the result literal. Reading a module's shape with
-  `typeof import("./m")`, no runtime import added. And the rule underneath
-  them all: write one of a type-and-value pair and derive the other, so the
-  two cannot drift.
+  which gives back the type the compiler inferred for a value, including any
+  widening. The runtime `typeof`, a different operator that returns a
+  string, told apart from the type-level one by its position alone. Querying
+  a function with `ReturnType<typeof fn>` and `Parameters<typeof fn>`, which
+  both need the `typeof` because they take a function type, not a value.
+  Deriving a union from a frozen constant, with `typeof ARR[number]` for a
+  tuple's elements and `typeof OBJ[keyof typeof OBJ]` for an object's
+  values, where `as const` keeps the result literal. Reading a module's
+  shape with `typeof import("./m")`, which adds no runtime import. And the
+  rule underneath them all: when a type and a value describe the same thing,
+  write one and derive the other, so the two cannot drift apart.
 
-  The questions ask you to predict a derived type, decide which `typeof` a
-  line uses, and reason about import types and sources of truth. The
-  practical gives you a sandbox: build a small frozen config and derive its
-  types, then prove they read the values you expect.
+  The questions check that you can predict a derived type, decide which
+  `typeof` a line uses and reason about import types and sources of truth.
+  The practical gives you a sandbox: build a small frozen config, derive its
+  types and check that they read the values you expect.
 passPercent: 80
 minutes: 25
 draw: 15
@@ -27,55 +27,55 @@ questions:
     options:
       - text: "The type the compiler inferred for the value"
         correct: true
-      - "A string naming the kind of value, like \"object\""
+      - "A string that names the kind of value, such as \"object\""
       - "A runtime copy of the value"
       - "The literal name of the variable as a string type"
-    explain: "The type-level `typeof` reads back the type of a value. It is a compile-time query, erased before runtime, unlike the string-returning runtime operator."
+    explain: "The type-level `typeof` reads back the type of a value. It is a compile-time query, erased before runtime, unlike the runtime operator, which returns a string."
   - id: e-tt-widening
     question: "Given `let n = 10`, what is `typeof n`?"
     options:
-      - text: "`number`: a `let` widens its initializer, and `typeof` reports that"
+      - text: "`number`, because a `let` widens its initializer and `typeof` reports that"
         correct: true
-      - "`10`: the literal value"
-      - "`\"number\"`: a string"
-      - "`never`"
+      - "`10`, the literal value"
+      - "`\"number\"`, the string the runtime operator returns"
+      - "`never`, because a `let` can change"
     explain: "`typeof` reports the variable's declared type. A `let` has already widened `10` to `number`, so `typeof n` is `number`. A `const` would keep the literal `10`."
   - id: e-tt-const-literal
     question: "Given `const k = \"admin\"`, what is `typeof k`?"
     options:
-      - text: "`\"admin\"`: a `const` keeps the literal type"
+      - text: "`\"admin\"`, because a `const` keeps the literal type"
         correct: true
-      - "`string`: the widened type"
-      - "`\"string\"`"
-      - "`{ k: string }`"
-    explain: "A `const` holding a string has the literal type `\"admin\"`, and `typeof` reports it. This is why you derive from a `const` (or `as const`) when you want literal types."
+      - "`string`, the widened type"
+      - "`\"string\"`, the string the runtime operator returns"
+      - "`{ k: string }`, an object keyed by the variable's name"
+    explain: "A `const` holding a string has the literal type `\"admin\"`, and `typeof` reports it. This is why you derive from a `const`, or use `as const`, when you want literal types."
   - id: e-tt-member
     question: "Given `const c = { host: \"x\", port: 80 }`, what is `typeof c.port`?"
     options:
-      - text: "`number`: the type of that one property"
+      - text: "`number`, the type of that one property"
         correct: true
-      - "`80`: the literal, always"
-      - "`\"port\"`"
-      - "`{ port: number }`"
-    explain: "`typeof` accepts a property access. `typeof c.port` is the type of the `port` member, `number`. (It would be the literal `80` only if the object were frozen with `as const`.)"
+      - "`80`, because the property holds a literal"
+      - "`\"port\"`, the property's name"
+      - "`{ port: number }`, an object with only that property"
+    explain: "`typeof` accepts a property access. `typeof c.port` is the type of the `port` member, `number`. It would be the literal `80` only if the object were frozen with `as const`."
   - id: e-tvr-position
     question: "In `const label = typeof value`, which operator is `typeof`?"
     options:
-      - text: "The runtime operator: it sits in an expression, so it returns a string"
+      - text: "The runtime operator, because it sits in an expression and returns a string"
         correct: true
-      - "The type-level operator: it produces a type"
-      - "A syntax error"
+      - "The type-level operator, because `typeof` always produces a type in TypeScript"
+      - "A syntax error, because `typeof` needs a type position"
       - "Both, depending on strict mode"
-    explain: "The right-hand side of an assignment is an expression, so this is JavaScript's runtime `typeof`, returning a string at runtime. The type operator appears only in type positions."
+    explain: "The right-hand side of an assignment is an expression, so this is JavaScript's runtime `typeof`, which returns a string at runtime. The type operator appears only in type positions."
   - id: e-tvr-runtime-strings
     question: "What does the runtime `typeof user` return when `user` is an object typed `User`?"
     options:
-      - text: "`\"object\"`: the runtime operator has a tiny, fixed vocabulary"
+      - text: "`\"object\"`, because the runtime operator returns only a small, fixed set of strings"
         correct: true
-      - "`\"User\"`: the type's name"
+      - "`\"User\"`, the type's name"
       - "The full object shape as a string"
       - "`\"undefined\"`"
-    explain: "The runtime `typeof` returns one of a fixed set of strings and knows nothing of your types. An object is `\"object\"`; it is never the type's name."
+    explain: "The runtime `typeof` returns one of a fixed set of strings and knows nothing of your types. An object gives `\"object\"`, never the type's name."
   - id: e-tvr-2693
     question: "Why does `type Bad = typeof SomeAlias` fail when `SomeAlias` is a type?"
     options:
@@ -83,34 +83,34 @@ questions:
         correct: true
       - "`typeof` cannot appear inside a `type` alias"
       - "The alias must be exported first"
-      - "`typeof` only works on primitives"
-    explain: "`typeof` in a type position reads the type of a *value*. A type alias has no runtime value behind it, so there is nothing to query: `TS2693`. Use the alias name directly."
+      - "`typeof` works only on primitives"
+    explain: "`typeof` in a type position reads the type of a value. A type alias has no runtime value behind it, so there is nothing to query, and the compiler reports `TS2693`. Use the alias name directly."
   - id: e-qft-why-typeof
     question: "Why is it `ReturnType<typeof fn>` and not `ReturnType<fn>`?"
     options:
-      - text: "`ReturnType` takes a function *type*, and `typeof fn` turns the value into that type"
+      - text: "`ReturnType` takes a function type, and `typeof fn` turns the value into that type"
         correct: true
       - "`typeof` makes it run faster"
       - "`ReturnType<fn>` would return a string"
       - "The `typeof` is purely cosmetic"
-    explain: "`fn` is a value; `ReturnType<F>` expects a type argument. `typeof fn` converts the value into its function type, which `ReturnType` then inspects."
+    explain: "`fn` is a value, but `ReturnType<F>` expects a type argument. `typeof fn` converts the value into its function type, which `ReturnType` then inspects."
   - id: e-qft-parameters
     question: "For `function f(a: string, b: number) {}`, what is `Parameters<typeof f>`?"
     options:
-      - text: "`[a: string, b: number]`: a labeled tuple of the parameter types"
+      - text: "`[a: string, b: number]`, a labeled tuple of the parameter types"
         correct: true
-      - "`string | number`: a union"
-      - "`{ a: string; b: number }`: an object"
-      - "`string`: the first parameter only"
-    explain: "`Parameters<F>` returns the argument list as a tuple, keeping parameter names as labels. Index it (`[0]`, `[1]`) to reach a single parameter type."
+      - "`string | number`, a union of the parameter types"
+      - "`{ a: string; b: number }`, an object of the parameters"
+      - "`string`, the type of the first parameter only"
+    explain: "`Parameters<F>` returns the parameter list as a tuple and keeps the parameter names as labels. Index it with `[0]` or `[1]` to reach a single parameter type."
   - id: e-qft-signature
     question: "For `function g(x: number) { return x > 0 }`, what is `typeof g`?"
     options:
-      - text: "`(x: number) => boolean`: the whole inferred signature"
+      - text: "`(x: number) => boolean`, the whole inferred signature"
         correct: true
-      - "`boolean`: only the return type"
-      - "`number`: only the parameter"
-      - "`\"function\"`"
+      - "`boolean`, only the return type"
+      - "`number`, only the parameter type"
+      - "`\"function\"`, the string the runtime operator returns"
     explain: "`typeof` on a function value gives its complete type: the parameters and the inferred return type, here `(x: number) => boolean`."
   - id: e-dc-asconst
     question: "What does `as const` do to `[\"a\", \"b\"]`?"
@@ -120,74 +120,74 @@ questions:
       - "Leaves it as `string[]`"
       - "Converts it to a `Set`"
       - "Makes it a `number[]`"
-    explain: "`as const` stops the usual widening, giving a readonly tuple of literal types. Without it the array is `string[]`, with the exact strings lost."
+    explain: "`as const` stops the usual widening, giving a readonly tuple of literal types. Without it, the array is `string[]` and the exact strings are lost."
   - id: e-dc-array-union
     question: "Given `const C = [\"x\", \"y\"] as const`, what is `typeof C[number]`?"
     options:
-      - text: "`\"x\" | \"y\"`: the union of the tuple's elements"
+      - text: "`\"x\" | \"y\"`, the union of the tuple's elements"
         correct: true
-      - "`readonly [\"x\", \"y\"]`"
-      - "`string`"
-      - "`number`"
-    explain: "`typeof C` is the readonly tuple; indexing a tuple by `number` gives the union of all slots. `as const` keeps the members literal."
+      - "`readonly [\"x\", \"y\"]`, the tuple type itself"
+      - "`string`, the widened element type"
+      - "`number`, the index type"
+    explain: "`typeof C` is the readonly tuple, and indexing a tuple by `number` gives the union of all slots. `as const` keeps the members literal."
   - id: e-dc-object-values
-    question: "To get the union of an object's value types, you write:"
+    question: "Which type gives the union of an object's value types?"
     options:
       - text: "`typeof OBJ[keyof typeof OBJ]`"
         correct: true
       - "`typeof OBJ[number]`"
       - "`keyof typeof OBJ`"
       - "`typeof OBJ`"
-    explain: "An object is indexed by its keys. `keyof typeof OBJ` is the key union, and indexing the type by it collects the value types. `[number]` is for tuples; `keyof typeof OBJ` alone gives the keys, not the values."
+    explain: "An object is indexed by its keys. `keyof typeof OBJ` is the key union, and indexing the type by it collects the value types. `[number]` is for tuples, and `keyof typeof OBJ` alone gives the keys, not the values."
   - id: e-dc-forgot-asconst
-    question: "You write `typeof OBJ[keyof typeof OBJ]` but forgot `as const` on `OBJ = { a: 1, b: 2 }`. What is the result?"
+    question: "You write `typeof OBJ[keyof typeof OBJ]` but forget `as const` on `const OBJ = { a: 1, b: 2 }`. What is the result?"
     options:
-      - text: "`number`: the values widened, so the union collapsed to `number`"
+      - text: "`number`, because the values widened and the union collapsed to `number`"
         correct: true
-      - "`1 | 2`: the literals survive anyway"
-      - "`\"a\" | \"b\"`"
-      - "An error"
-    explain: "Without `as const`, each value widens to `number`, so the value union is just `number`. `as const` is what preserves `1 | 2`."
+      - "`1 | 2`, because the literals survive anyway"
+      - "`\"a\" | \"b\"`, the keys"
+      - "An error, because the values are not literals"
+    explain: "Without `as const`, each value widens to `number`, so the value union is `number`. `as const` is what preserves `1 | 2`."
   - id: e-ti-runtime
     question: "What does `typeof import(\"./m\")` do at runtime?"
     options:
-      - text: "Nothing: it is a type; the module is not loaded"
+      - text: "Nothing, because it is a type and the module is not loaded"
         correct: true
       - "Loads the module and returns its exports"
       - "Runs the module's top-level code"
       - "Throws unless the module is imported normally too"
-    explain: "An import type is erased like any type. It references a module's shape with no runtime dependency; the module is never loaded on its account."
+    explain: "An import type is erased like any type. It refers to a module's shape with no runtime dependency, so it never loads the module."
   - id: e-ti-type-export
-    question: "How do you reach an exported *type* `Level` from module `m` as an import type?"
+    question: "How do you reach an exported type `Level` from module `m` as an import type?"
     options:
-      - text: "`import(\"./m\").Level`: without `typeof`"
+      - text: "`import(\"./m\").Level`, without `typeof`"
         correct: true
-      - "`typeof import(\"./m\")[\"Level\"]`"
-      - "`typeof import(\"./m\").Level`"
-      - "`keyof import(\"./m\")`"
-    explain: "A type export is not part of the module's value namespace, so `typeof import(...)` does not include it. The plain `import(\"./m\").Level` form reads the type side."
+      - "`typeof import(\"./m\")[\"Level\"]`, because indexing reaches every export"
+      - "`typeof import(\"./m\").Level`, because `typeof` reaches every export"
+      - "`keyof import(\"./m\")`, which lists the module's exports"
+    explain: "A type export is not part of the module's value side, so `typeof import(...)` does not include it. The plain `import(\"./m\").Level` form reads the type side."
   - id: e-ti-member
     question: "Given a module exporting `const MAX = 3`, what is `typeof import(\"./m\")[\"MAX\"]`?"
     options:
-      - text: "`3`: the literal type of the exported const"
+      - text: "`3`, the literal type of the exported `const`"
         correct: true
-      - "`number`"
-      - "`\"MAX\"`"
-      - "`{ MAX: number }`"
-    explain: "`typeof import(\"./m\")` is the module's value namespace type; indexing by `\"MAX\"` gives that export's type, the literal `3` for an exported `const`."
+      - "`number`, the widened type"
+      - "`\"MAX\"`, the export's name"
+      - "`{ MAX: number }`, an object with that export"
+    explain: "`typeof import(\"./m\")` is the type of the module's value exports, and indexing it by `\"MAX\"` gives that export's type, the literal `3` for an exported `const`."
   - id: e-sst-why
     question: "Why derive `type Config = typeof defaults` instead of hand-writing `Config`?"
     options:
-      - text: "One source of truth: the type cannot drift out of step with the value"
+      - text: "There is one source of truth, so the type cannot drift out of step with the value"
         correct: true
       - "It compiles faster"
       - "It makes the value immutable"
       - "Object types are banned in strict mode"
-    explain: "A hand-written type duplicates the value's shape and must be kept in step by hand. Deriving with `typeof` makes the value the only definition; the type always matches."
+    explain: "A hand-written type duplicates the value's shape and must be kept in step by hand. Deriving with `typeof` makes the value the only definition, so the type always matches."
   - id: e-sst-source
     question: "A list of allowed roles changes often, and a type must match it. Which is the source of truth?"
     options:
-      - text: "The list (the value), with the type derived from it"
+      - text: "The list, the value itself, with the type derived from it"
         correct: true
       - "The type, with the list written to match"
       - "Both, reconciled by a test"
@@ -196,28 +196,28 @@ questions:
   - id: e-sst-boundary
     question: "When is deriving a type with `typeof` the wrong tool?"
     options:
-      - text: "For data arriving from outside the program, like an unchecked JSON payload"
+      - text: "For data arriving from outside the program, such as an unchecked JSON payload"
         correct: true
       - "For a frozen configuration object"
       - "For a lookup table defined in code"
       - "For a function's return type"
-    explain: "Deriving needs a known compile-time value. External input has only a runtime value you have not checked, so validate it at the boundary instead; derive from trusted in-program values."
+    explain: "Deriving needs a known compile-time value. External input has only a runtime value you have not checked, so validate it at the boundary instead, and derive types only from trusted values defined in the program."
   - id: e-sst-drift-catch
     question: "A value gains a field, and its type is `typeof value`. What happens to code that builds a value of that type but omits the new field?"
     options:
-      - text: "It fails to compile: the derived type now requires the field"
+      - text: "It fails to compile, because the derived type now requires the field"
         correct: true
-      - "It compiles; extra fields are optional"
+      - "It compiles, because new fields are optional"
       - "The field is silently set to `undefined`"
       - "Only a runtime error occurs"
-    explain: "Because the type is derived from a value that has the field, the compiler requires it everywhere that type is used (`TS2741`). Deriving makes the omission impossible to miss."
+    explain: "Because the type is derived from a value that has the field, the compiler requires it everywhere that type is used and reports `TS2741` when it is missing. Deriving makes the omission impossible to miss."
 practical:
   intro: |
     Starting resets the sandbox and empties `~/lab`, so the task builds its
-    file from nothing. You will build a small frozen configuration and derive
-    its types with `typeof`, `keyof typeof`, and `typeof ...[number]`, then
-    prove the derived types read the values you expect. The grader checks that
-    it type-checks under strict and prints the expected lines.
+    file from nothing. You will build a small frozen configuration, derive
+    its types with `typeof`, `keyof typeof` and `typeof ...[number]` and
+    check that the derived types read the values you expect. The grader
+    checks that it type-checks under `strict` and prints the expected lines.
   tasks:
     - id: p-tt-derived-theme
       title: Derive a theme's types from one frozen value

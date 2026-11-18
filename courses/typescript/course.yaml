@@ -496,7 +496,7 @@ modules:
   - id: typeof-and-type-queries
     part: "The type system in depth"
     title: "typeof and type queries"
-    outcome: "Derive a type from a value, and query the type of a property or a function."
+    outcome: "Derive a type from a value and query the type of a property or a function."
     lessons:
       - id: the-typeof-type-operator
         title: "The typeof type operator"
@@ -506,13 +506,13 @@ modules:
         objective: "Tell the type operator apart from the JavaScript `typeof` expression."
       - id: querying-function-types
         title: "Querying function types"
-        objective: "Read a function's type, and its return type, from the value."
+        objective: "Read a function's type and its return type from the function value."
       - id: deriving-types-from-constants
         title: "Deriving types from constants"
         objective: "Derive a type from an `as const` object or array."
       - id: typeof-import
         title: "typeof import"
-        objective: "Get the type of an imported module or binding with `typeof import(...)`."
+        objective: "Get the type of a module's exports, or of one export, with `typeof import(...)`."
       - id: single-source-of-truth
         title: "A single source of truth"
         objective: "Keep a type and a value in sync by deriving one from the other."
