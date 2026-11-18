@@ -1,14 +1,14 @@
 ---
 id: smart-constructors
 title: "Smart constructors"
-summary: "A brand on its own only says a value has a type; it does not say the value was ever checked. A smart constructor closes that gap: it is the one function allowed to mint the brand, and it does so only after validating, so the brand comes to mean \"this passed the check.\" This lesson writes a constructor that returns `Email | null`, shows the single `as` hidden inside it as the only assertion in the codebase, builds the type-guard variant that narrows in place, and proves a raw unchecked string can no longer reach a function that wants the branded type."
+summary: "A brand on its own says that a value has a type, not that anything checked the value. A smart constructor closes that gap. It is the one function that mints the brand, and it does so only after a check, so the brand comes to mean \"this value passed the check\". This lesson writes a constructor that returns `Email | null`, with the one `as` of the program inside it. It builds the type-guard form that narrows a value in place, and it shows that a string that was never checked can no longer reach a function that wants the branded type."
 minutes: 25
 objectives:
-  - "Write a smart constructor that validates, then mints a brand with a single internal `as`"
+  - "Write a smart constructor that validates its input and then mints a brand with one `as` inside it"
   - "Return `Branded | null` to force the caller to handle the invalid case"
   - "Build the type-guard form `(x: string) => x is Branded` that narrows in place"
-  - "Confirm a raw string cannot reach a function expecting the brand (`TS2345`)"
-  - "Read the brand as a carrier of a proven invariant, not just a distinct type"
+  - "Confirm that a plain string cannot reach a function that expects the brand, with `TS2345`"
+  - "Read the brand as proof that a check passed, not only as a distinct type"
 sources:
   - title: "TypeScript Handbook: Narrowing (type predicates)"
     url: https://www.typescriptlang.org/docs/handbook/2/narrowing.html#using-type-predicates
@@ -18,18 +18,18 @@ resources:
   - title: "TypeScript Handbook: Narrowing"
     url: https://www.typescriptlang.org/docs/handbook/2/narrowing.html
     kind: docs
-    note: "The chapter on narrowing and type predicates. The guard form of a smart constructor, `x is Email`, is a user-defined type guard, the same mechanism covered in the module on [[type-guards-and-assertions]], here pointed at a brand."
+    note: "The handbook chapter on narrowing. The guard form of a smart constructor, with the return type `raw is Email`, is a user-defined type guard, which the chapter's section on type predicates explains."
   - title: "Smart constructors (functional programming)"
     url: https://wiki.haskell.org/Smart_constructors
     kind: reference
-    note: "The idea's origin: a constructor that enforces invariants the raw type cannot. The branded-type version is the same discipline: only the constructor mints the type, so holding the type proves the invariant held."
+    note: "The Haskell wiki page on smart constructors, the functional programming idea that this lesson borrows. A smart constructor enforces a rule that the plain type cannot express. The branded version works the same way, because only the constructor creates the type, so a value of the type proves that the rule held."
 ---
 
 ## A brand should mean "checked"
 
-Branding so far gives you a distinct type, but the minting `as` is a bare assertion: it asserts the type without looking at the value. `"not an email" as Email` compiles exactly as readily as `"ada@example.com" as Email`. If the brand is to *mean* something ("this really is an email") then minting must be guarded by a check, and that assertion must live in exactly one place.
+So far, branding gives you a distinct type, but the `as` that mints it checks nothing. It asserts the type without looking at the value, so `"not an email" as Email` compiles as easily as `"ada@example.com" as Email`. If the brand is to mean "this value is an email", a check must guard the minting, and the assertion must live in one place.
 
-That place is a **smart constructor**: a function that validates its input and returns the branded type only when the check passes. Make the failure case explicit by returning `Email | null`:
+That place is a *smart constructor*, a function that validates its input and returns the branded type only when the check passes. Return `Email | null` to make the failure case explicit:
 
 ```console runnable
 $ mkdir -p ~/lab/branded-and-nominal-types/ctor
@@ -64,31 +64,31 @@ sent to ada@example.com
 null
 ```
 
-The single `raw as Email` lives inside `toEmail` and runs only on the `includes("@")` branch, so the only way to get an `Email` is to pass the check. A valid address comes back as an `Email` and reaches `send`; an invalid one comes back as `null`, and the `if (good !== null)` narrowing is what lets `good` into `send`. The `bad` value is `null`, printed as `null`.
+The one `raw as Email` is inside `toEmail`, and it runs only when `raw.includes("@")` is true, so the only way to get an `Email` is to pass the check. The check is kept short for the example, and a real one would be stricter. A valid address comes back as an `Email`. The type of `good` is `Email | null`, and the `if (good !== null)` check narrows it to `Email`, so the call `send(good)` type-checks and prints the first line. An invalid address comes back as `null`, so `console.log(bad)` prints `null`.
 
-Because the constructor returns `Email | null`, the caller *cannot* forget the invalid case: reaching the `Email` requires narrowing away the `null` first. The brand now certifies a checked value.
+Because the constructor returns `Email | null`, the caller cannot forget the invalid case. To use the value as an `Email`, the caller must first narrow away the `null`. The brand now marks a value that passed the check.
 
 ```quiz
 id: sc-why-null
-question: "Why does `toEmail` return `Email | null` rather than just `Email`?"
+question: "Why does `toEmail` return `Email | null` instead of `Email`?"
 options:
-  - text: "It forces the caller to handle the invalid case before the value can be used as an `Email`"
+  - text: "It forces the caller to handle the invalid case before it can use the value as an `Email`"
     correct: true
-  - "`null` is required by the `unique symbol` syntax"
-  - "Returning `Email` would be a runtime error"
-  - "It makes the function run faster"
-explain: "A union with `null` means the caller must narrow away `null` before using the result as an `Email`. That is how the constructor makes validation unavoidable: there is no branded value without passing the check."
+  - "`null` is required by the `unique symbol` syntax, because a symbol brand must allow an empty value"
+  - "Returning only `Email` would be a runtime error, because an invalid string cannot be returned"
+  - "It makes the function faster, because `null` is cheaper to return than a string"
+explain: "With a union that includes `null`, the caller must narrow away `null` before it uses the result as an `Email`. That is how the constructor makes validation unavoidable, because no branded value exists without passing the check."
 ```
 
 ## The one assertion in the codebase
 
-The point of a smart constructor is concentration. Every `as Brand` is a place the compiler was overruled, so you want as few as possible, each one audited. With a constructor there is exactly **one** assertion per brand (inside the constructor) and every other part of the program obtains the branded type by calling it. A reviewer checks that single function and trusts the brand everywhere else.
+A smart constructor puts the assertion in one place. Every `as Brand` is a place where you overrule the compiler, so you want as few of them as possible, and you want to review each one. With a constructor, each brand has one assertion, inside the constructor, and the rest of the program gets the branded type by calling it. A reviewer checks that one function and can trust the brand everywhere else.
 
-Contrast the alternative: scattering `as Email` at call sites. Each is an independent, unchecked claim; one typo (`as Emial`, or asserting an unchecked string) silently mis-brands a value, and there is no single place to look. The constructor turns N assertions into one.
+The alternative is an `as Email` at every call site. Each one is a separate claim that nobody checks. One assertion on a string that was never validated gives the brand to a bad value, with no error, and there is no single place to look for it. The constructor replaces all of those assertions with one.
 
 ## The type-guard form
 
-Returning `| null` is one shape. The other is a **type guard**: a function whose return type is `x is Email`. It returns a boolean, but when it returns `true` the compiler narrows the argument to `Email` in the calling scope, so you validate and brand in a single `if`:
+Returning `Email | null` is one form. The other is a type guard, a function whose return type is `raw is Email`. It returns a boolean, and when it returns `true`, the compiler narrows the argument to `Email` in the calling code, so you validate and brand in one `if`. [[type-guards-and-assertions]] covers type guards in full:
 
 ```console runnable
 $ cat > guard.ts <<'EOF'
@@ -117,23 +117,23 @@ $ node guard.ts
 sent to grace@example.com
 ```
 
-Inside the `if (isEmail(input))` branch, `input`, declared a plain `string`, is narrowed to `Email`, so `send(input)` type-checks with no assertion at the call site at all. The lone `as` is hidden where the guard's body would need it (the compiler trusts the `is Email` predicate). Choose the `| null` form when you want the value transformed and returned; choose the guard when you want to narrow a value you already hold.
+Inside the `if (isEmail(input))` branch, the compiler narrows `input` to `"grace@example.com" & { [brand]: "Email" }`, its literal type with the brand added, so `send(input)` type-checks with no assertion at the call site. The guard has no `as` at all. Its return type, `raw is Email`, is the unchecked claim instead, because the compiler trusts the predicate and does not compare it with the body. Choose the `Email | null` form when you want a new value back. Choose the guard when you want to narrow a value that you already hold.
 
 ```quiz
 id: sc-guard
 question: "What does the return type `raw is Email` let the compiler do?"
 options:
-  - text: "Narrow `raw` to `Email` inside the branch where the guard returned `true`"
+  - text: "Narrow the argument to `Email` in the branch where the guard returned `true`"
     correct: true
-  - "Convert `raw` into an `Email` object at runtime"
-  - "Throw if `raw` is not an `Email`"
-  - "Require `raw` to already be an `Email`"
-explain: "A type predicate `raw is Email` is a user-defined type guard. When it returns `true`, the compiler treats `raw` as `Email` in that branch, narrowing in place, with no call-site assertion needed."
+  - "Convert the argument into an `Email` object at runtime, because a predicate wraps the value"
+  - "Throw if the argument is not an `Email`, because a predicate works like an assertion function"
+  - "Require the argument to be an `Email` already, because the parameter type becomes `Email`"
+explain: "A return type such as `raw is Email` is a type predicate, and the function is a user-defined type guard. When it returns `true`, the compiler treats the argument as an `Email` in that branch, with no assertion at the call site."
 ```
 
-## The gate holds
+## A plain string cannot reach `send`
 
-The payoff is that a raw, unvalidated string can no longer reach a function expecting the brand. Try to skip the constructor and hand `send` a bare string:
+The result is that a string that was never checked cannot reach a function that expects the brand. Skip the constructor and pass `send` a plain string:
 
 ```console runnable
 $ cat > raw.ts <<'EOF'
@@ -152,13 +152,13 @@ raw.ts(8,6): error TS2345: Argument of type 'string' is not assignable to parame
   Type 'string' is not assignable to type '{ [brand]: "Email"; }'.
 ```
 
-`TS2345`. Even though `"ada@example.com"` is a perfectly valid address, the compiler rejects it, because *the compiler cannot know it is valid*. The only proof it accepts is that the value came from `toEmail` or passed `isEmail`. That is the discipline paying off: "is this an `Email`?" is no longer a judgment made at every call site, but a single invariant established once and carried by the type. The module on [[runtime-validation]] scales this idea up to whole objects with schema libraries.
+The position `(8,6)` points at the string on line 8. `"ada@example.com"` is a valid address, but the compiler rejects it, because it cannot know that the string is valid. The only proof that it accepts is a value that came from `toEmail` or passed `isEmail`. The question "is this an `Email`?" is no longer answered at every call site. It is answered once, by the constructor, and the type carries the answer. [[runtime-validation]] applies the same idea to whole objects with schema libraries.
 
 ```mistakes
-- **Minting with a bare `as` at call sites.** That asserts the type without checking the value. The brand stops meaning "validated." Put the one `as` inside a constructor that validates first.
-- **Returning `Email` from a constructor that can fail.** If invalid input is possible, return `Email | null` (or throw) so the caller must handle it. A non-optional return hides the failure.
-- **Writing the guard body to always return `true`.** `function isEmail(x): x is Email { return true }` brands everything and checks nothing. The predicate must actually validate.
-- **Re-validating downstream.** Once a value is an `Email`, trust the type: re-checking it everywhere defeats the purpose. Validate at the boundary, carry the brand inward.
+- **Minting with `as` at call sites.** That asserts the type without checking the value, and the brand stops meaning "validated". Put the one `as` inside a constructor that validates first.
+- **Returning `Email` from a constructor that can fail.** If invalid input is possible, return `Email | null`, so that the caller must handle the failure, or throw an error. A constructor that always returns an `Email` must brand bad input too.
+- **Writing a guard that always returns `true`.** `function isEmail(x: string): x is Email { return true }` brands everything and checks nothing. The compiler accepts it, so the body must do the real check.
+- **Validating again further in.** Once a value is an `Email`, trust the type. Checking it again everywhere defeats the purpose. Validate where data enters the program, and let the brand carry the result inward.
 ```
 
 ## Practice
@@ -167,9 +167,9 @@ raw.ts(8,6): error TS2345: Argument of type 'string' is not assignable to parame
 id: sc-constructor
 title: Write a validating constructor
 goal: |
-  Work in `~/lab/branded-and-nominal-types/ctor`. Write `pin.ts` defining `declare const brand: unique symbol` and `type Pin = string & { [brand]: "Pin" }`, a constructor `function toPin(raw: string): Pin | null` that returns the branded value only when `raw` has length 4 and is all digits (`/^\d{4}$/.test(raw)`) else `null`, and a function `check(p: Pin): string` returning `"pin ok " + p`. Then build `const good = toPin("1234")`, guard it with `if (good !== null) console.log(check(good))`, and `console.log(toPin("12"))`.
+  Work in `~/lab/branded-and-nominal-types/ctor`. Write `pin.ts` with a declaration `declare const brand: unique symbol`, a type `type Pin = string & { [brand]: "Pin" }`, a constructor `function toPin(raw: string): Pin | null` and a function `check(p: Pin): string` that returns `"pin ok " + p`. `toPin` returns the branded value when `raw` is exactly four digits, which `/^\d{4}$/.test(raw)` checks, and `null` otherwise. End with a constant `const good = toPin("1234")`, the line `if (good !== null) console.log(check(good))` and a call `console.log(toPin("12"))`.
 
-  The file must type-check with a bare `tsc --noEmit`, and running it must print exactly:
+  The file must type-check with `tsc --noEmit`, and the output must be exactly:
 
   ```
   pin ok 1234
@@ -179,13 +179,13 @@ setup: |
   mkdir -p /home/learner/lab/branded-and-nominal-types/ctor
 hints:
   - 'Validate with `/^\d{4}$/.test(raw)`, then `return raw as Pin` on success.'
-  - 'Return `null` on the failing branch, so the return type is `Pin | null`.'
+  - 'Return `null` when the test fails, which the return type `Pin | null` allows.'
   - 'Narrow with `if (good !== null)` before calling `check`.'
 checks:
   - name: The constructor file type-checks
     run: cd /home/learner/lab/branded-and-nominal-types/ctor && tsc --noEmit pin.ts && echo clean
     expect: clean
-  - name: Running it validates and rejects correctly
+  - name: Running it accepts one pin and rejects the other
     run: cd /home/learner/lab/branded-and-nominal-types/ctor && node pin.ts
     expect: |
       pin ok 1234
@@ -215,9 +215,9 @@ solution: |
 id: sc-guard-form
 title: Validate with a type guard
 goal: |
-  Still in `~/lab/branded-and-nominal-types/ctor`, write `slug.ts` with `declare const brand: unique symbol`, `type Slug = string & { [brand]: "Slug" }`, a guard `function isSlug(raw: string): raw is Slug` returning `/^[a-z-]+$/.test(raw)`, and a function `route(s: Slug): string` returning `"/" + s`. Hold `const input = "my-post"`, and in an `if (isSlug(input))` branch call `console.log(route(input))`; in the `else` print `console.log("bad slug")`.
+  Work in `~/lab/branded-and-nominal-types/ctor`. Write `slug.ts` with a declaration `declare const brand: unique symbol`, a type `type Slug = string & { [brand]: "Slug" }`, a guard `function isSlug(raw: string): raw is Slug` that returns `/^[a-z-]+$/.test(raw)` and a function `route(s: Slug): string` that returns `"/" + s`. Then declare `const input = "my-post"`. In an `if (isSlug(input))` branch, call `console.log(route(input))`, and in the `else` branch, call `console.log("bad slug")`.
 
-  The file must type-check, and running it must print exactly:
+  The file must type-check with `tsc --noEmit`, and the output must be exactly:
 
   ```
   /my-post
@@ -225,7 +225,7 @@ goal: |
 setup: |
   mkdir -p /home/learner/lab/branded-and-nominal-types/ctor
 hints:
-  - 'The guard return type is `raw is Slug`.'
+  - 'The return type of the guard is `raw is Slug`.'
   - 'Inside the `if`, `input` narrows to `Slug` with no `as` at the call site.'
   - 'Validate with `/^[a-z-]+$/.test(raw)`.'
 checks:

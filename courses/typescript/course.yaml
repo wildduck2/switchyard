@@ -680,26 +680,26 @@ modules:
   - id: branded-and-nominal-types
     part: "The type system in depth"
     title: "Branded and nominal types"
-    outcome: "Make structurally-equal types distinct when you need nominal guarantees."
+    outcome: "Make types with the same structure distinct when a program needs a nominal guarantee."
     lessons:
       - id: why-nominal-typing
         title: "Why nominal typing"
         objective: "See where structural typing lets a wrong value through."
       - id: branding-with-intersections
         title: "Branding with intersections"
-        objective: "Brand a primitive with a unique tag to make `UserId` differ from `string`."
+        objective: "Brand a primitive with a tag property, so that a plain `string` is not assignable to `UserId`."
       - id: unique-symbol-brands
         title: "unique symbol brands"
         objective: "Use a `unique symbol` for a brand that cannot be forged by accident."
       - id: smart-constructors
         title: "Smart constructors"
-        objective: "Pair a brand with a validating constructor so only checked values carry it."
+        objective: "Pair a brand with a constructor that validates first, so that only checked values carry it."
       - id: opaque-types
         title: "Opaque types"
-        objective: "Hide a type's structure behind an opaque alias."
+        objective: "Keep the brand symbol inside one module, so that only that module creates the type."
       - id: costs-and-trade-offs
         title: "Costs and trade-offs"
-        objective: "Weigh branding against the friction it adds."
+        objective: "Weigh what branding protects against the extra work that it adds."
   - id: declaration-merging-and-augmentation
     part: "The type system in depth"
     title: "Declaration merging and augmentation"
