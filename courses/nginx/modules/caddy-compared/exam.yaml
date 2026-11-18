@@ -1,0 +1,431 @@
+id: caddy-compared-exam
+title: "[[caddy-compared]] exam: Caddy compared"
+intro: |
+  The theory part draws 15 of a pool of 25 questions on Caddy's model, automatic HTTPS, the Caddyfile and its directive order, the JSON configuration and the admin API, the reverse proxy, and the front door built on both servers. The practical part asks you to get Caddy a certificate from Pebble through nginx's port 80, to add a front door with health checks beside it, and to change the running Caddy through its API alone.
+passPercent: 80
+minutes: 25
+draw: 15
+
+questions:
+  - id: e-binary
+    question: "How do you add a plugin, such as a rate limiter, to Caddy?"
+    options:
+      - "Copy its .so file into a modules folder and add a load line"
+      - text: "Build a new Caddy binary with the plugin compiled in, for example with xcaddy build --with MODULE"
+        correct: true
+      - "Install it with caddy add-package, which loads it at run time without a new binary"
+      - "Enable it in the global options block"
+    explain: "Go modules are compiled in; one static binary carries all of them. caddy list-modules shows what a build contains."
+
+  - id: e-processes
+    question: "How does Caddy handle many connections at once, compared with nginx?"
+    options:
+      - "It starts one worker process per CPU, like worker_processes auto"
+      - text: "One process; the Go runtime runs a goroutine per connection on a few OS threads, where nginx has a master and event-driven worker processes"
+        correct: true
+      - "One thread per connection, like Apache's prefork"
+      - "It forks a child process for each request"
+    explain: "There is no worker count to tune in Caddy; GOMAXPROCS bounds the threads that run Go code."
+
+  - id: e-config-where
+    question: "Where does the configuration a running Caddy uses live?"
+    options:
+      - "In the Caddyfile, which Caddy re-reads on every request"
+      - text: "In memory, as JSON, changed through the admin API; a copy is autosaved to ~/.config/caddy/autosave.json"
+        correct: true
+      - "In /etc/caddy only"
+      - "In a database that the admin API writes"
+    explain: "A Caddyfile is an input that is adapted to JSON. GET localhost:2019/config/ reads what runs."
+
+  - id: e-auto-https
+    question: "Which site address makes Caddy get a certificate and redirect HTTP to HTTPS on its own?"
+    options:
+      - "http://shop.example.test:8380"
+      - ":8380"
+      - text: "shop.example.test:8380"
+        correct: true
+      - "Only an address with https:// in front"
+    explain: "A host name without the http:// scheme turns on automatic HTTPS. :8380 names no host, and http:// turns it off."
+
+  - id: e-http-port
+    question: "In the lab, Caddy refused a configuration with one HTTPS site until the global `http_port 8381` was added. Why?"
+    options:
+      - "HTTPS sites need two ports in the address"
+      - text: "Automatic HTTPS also starts an HTTP server for redirects and challenges on http_port, 80 by default, which nginx holds; one listener failing fails the whole configuration"
+        correct: true
+      - "Pebble only validates on port 8381"
+      - "The admin API moves to http_port"
+    explain: "Moving http_port also moves where Caddy answers HTTP-01 challenges, so nginx forwards port 80 to it."
+
+  - id: e-acme-ca-root
+    question: "Why did the Pebble configuration need `acme_ca_root /etc/nlab/pebble/pebble.minica.pem`?"
+    options:
+      - "It is the root that signs the certificates Pebble issues"
+      - text: "Pebble's API certificate is signed by a root the system does not trust, and Caddy must trust it to talk to the directory"
+        correct: true
+      - "It is required for every ACME CA"
+      - "It adds Pebble's root to the browser's trust store"
+    explain: "It is the twin of ssl_trusted_certificate in nginx's acme_issuer. The issued certificates chain to a different root, /roots/0."
+
+  - id: e-tlsalpn
+    question: "Why did the lab's Caddy sites set `disable_tlsalpn_challenge`?"
+    options:
+      - "Pebble does not support TLS-ALPN-01"
+      - text: "TLS-ALPN-01 is validated on port 443, which nginx holds, and an http server cannot forward a raw TLS handshake"
+        correct: true
+      - "TLS-ALPN-01 cannot issue certificates longer than six days"
+      - "It turns off HTTP/2"
+    explain: "With it on, Caddy might try TLS-ALPN-01 first and fall back to HTTP-01, a slower start rather than a failure."
+
+  - id: e-ondemand
+    question: "What does the `ask` endpoint of on-demand TLS do?"
+    options:
+      - "It returns the certificate to serve"
+      - text: "Caddy asks it, with the name, before issuing a certificate during a handshake; only a 200 lets the issuance go ahead"
+        correct: true
+      - "It tells the CA which challenge to use"
+      - "It lists the names to renew"
+    explain: "Without it, anyone pointing a name at the server could make it order certificates."
+
+  - id: e-local-ca
+    question: "What does `tls internal` give a site?"
+    options:
+      - "A self-signed certificate per site, with no chain"
+      - text: "A certificate from Caddy's own local CA, short-lived and renewed automatically; clients must be given the CA's root to trust it"
+        correct: true
+      - "A certificate from Let's Encrypt's staging CA"
+      - "A certificate copied from /etc/ssl"
+    explain: "The root lives in Caddy's data directory under pki/authorities/local. In the lab, skip_install_trust keeps Caddy from trying to install it."
+
+  - id: e-path
+    question: "Which paths does `handle /api/* { ... }` match?"
+    options:
+      - text: "/api/ and everything under it, but not /api"
+        correct: true
+      - "/api only"
+      - "/api, /api/ and everything under it"
+      - "Every path containing api"
+    explain: "A path matcher is exact unless it ends in *. nginx's location /api/ is a prefix by default."
+
+  - id: e-order
+    question: "A site has `respond \"maintenance\"` first and `redir /old /new` second. What does /old get?"
+    options:
+      - "maintenance, since respond is written first"
+      - text: "A redirect to /new: Caddy sorts directives into a fixed order, and redir comes before respond"
+        correct: true
+      - "An error at load time"
+      - "maintenance with a Location header"
+    explain: "Inside route { } the written order would hold."
+
+  - id: e-handle
+    question: "Which Caddy construct is closest to nginx choosing one location for a request?"
+    options:
+      - "route"
+      - text: "handle: of the handle blocks at one level, only the first that matches runs, the longest single path tried first"
+        correct: true
+      - "import"
+      - "header"
+    explain: "In the JSON, handle blocks are routes in one group. route runs its directives in the written order instead."
+
+  - id: e-validate
+    question: "Which command finds a regular expression that does not compile in a Caddyfile, without starting anything?"
+    options:
+      - "caddy fmt"
+      - "caddy adapt"
+      - text: "caddy validate"
+        correct: true
+      - "caddy list-modules"
+    explain: "validate loads and provisions every module. adapt only translates to JSON (unless given --validate)."
+
+  - id: e-patch
+    question: "`curl -X PATCH -d '\"v2\"' localhost:2019/id/hello/handle/0/body` answers 400. What is missing?"
+    options:
+      - "A password"
+      - text: "The header Content-Type: application/json; curl's -d sends a form type"
+        correct: true
+      - "The /config/ prefix; /id/ paths cannot be changed"
+      - "Nothing; PATCH is not allowed on strings"
+    explain: "With the header, PATCH replaces the value and Caddy reloads gracefully inside its process."
+
+  - id: e-ifmatch
+    question: "A deploy script sends a PATCH with an If-Match value from a GET a minute ago, and another tool changed the configuration since. What happens?"
+    options:
+      - "The PATCH is applied on top of the other change"
+      - text: "412 Precondition Failed, and nothing changes; the script should read again and retry"
+        correct: true
+      - "409 Conflict, and both changes are merged"
+      - "The other tool's change is rolled back"
+    explain: "The ETag is the path read and a hash of its content."
+
+  - id: e-resume
+    question: "An upstream was added through the admin API. Caddy is then restarted with `caddy run --config Caddyfile`. What runs?"
+    options:
+      - "The configuration with the new upstream, from autosave.json"
+      - text: "The Caddyfile as written, without the upstream; only caddy run --resume loads the autosave"
+        correct: true
+      - "Nothing; Caddy refuses to start while the autosave differs"
+      - "The Caddyfile, with the API change merged in"
+    explain: "Choose one source of truth: the file with caddy reload, or the API with --resume."
+
+  - id: e-rp-defaults
+    question: "`reverse_proxy a b c` with nothing else, and c refuses connections. What do clients see?"
+    options:
+      - "Nothing; Caddy retries on a or b"
+      - text: "Some 502s: random choice still picks c, with no retries and no health checks by default"
+        correct: true
+      - "A 503 for every request"
+      - "c is left out after one failure for 10 seconds"
+    explain: "lb_try_duration or lb_retries add retries, fail_duration passive checks. nginx's defaults already retry and leave a failed server out."
+
+  - id: e-active
+    question: "Which server can leave out a back end whose /health answers 503 while its other pages work, without a commercial build?"
+    options:
+      - "Open source nginx, with max_fails"
+      - text: "Caddy, with health_uri; in nginx, active health checks are NGINX Plus only"
+        correct: true
+      - "Both, by default"
+      - "Neither"
+    explain: "Passive checks count failed requests, and this back end fails none."
+
+  - id: e-xff
+    question: "A client sends `X-Forwarded-For: 192.0.2.66` directly to Caddy, which has no trusted_proxies. What reaches the back end?"
+    options:
+      - "192.0.2.66, unchanged"
+      - "192.0.2.66 followed by the client's address"
+      - text: "Only the address of the client that connected"
+        correct: true
+      - "No X-Forwarded-For header"
+    explain: "nginx passes the forged header through unless told otherwise, and $proxy_add_x_forwarded_for appends to it."
+
+  - id: e-plugins
+    question: "Which of these needs a plugin in Caddy but is in nginx's open source core?"
+    options:
+      - "Active health checks"
+      - "HTTP/2 to back ends"
+      - text: "A proxy cache, TCP and UDP proxying, and rate limiting"
+        correct: true
+      - "Cookie affinity"
+    explain: "cache-handler, caddy-l4 and caddy-ratelimit; nginx has proxy_cache, stream, and limit_req with limit_conn."
+
+  - id: e-host
+    question: "A client asks for https://www.example.test:8380/api/x through Caddy, and https://www.example.test/api/x through nginx with `proxy_set_header Host $host;`. What Host does each back end see?"
+    options:
+      - "www.example.test from both"
+      - text: "www.example.test:8380 from Caddy, which passes the client's Host as it came, and www.example.test from nginx"
+        correct: true
+      - "The upstream's address from both"
+      - "Caddy sends no Host header"
+    explain: "$host is the name without the port. An application that builds links from Host sees the difference."
+
+  - id: e-memory
+    question: "What is a fair summary of Caddy's and nginx's performance?"
+    options:
+      - "Caddy is faster everywhere because it is newer"
+      - text: "nginx uses less memory and holds more throughput at extreme load; for most sites both are much faster than the application behind them"
+        correct: true
+      - "nginx is ten times faster in every test"
+      - "Speed cannot differ, since both use the same kernel"
+    explain: "Published runs depend on versions, tuning and hardware, and some come from vendors with a stake."
+
+  - id: e-pick
+    question: "Which job fits Caddy better than nginx?"
+    options:
+      - "Caching a media library in front of slow origins"
+      - "Proxying a database's TCP port"
+      - text: "Serving HTTPS for customers' own domains that are known only when the first request arrives"
+        correct: true
+      - "Strict per-client rate limiting"
+    explain: "On-demand TLS behind an ask endpoint. The other three are nginx's proxy_cache, stream and limit_req."
+
+  - id: e-cmd-fmt
+    kind: command
+    question: "Rewrite the file `Caddyfile` in the current folder in Caddy's standard layout, in place."
+    accept:
+      - caddy fmt --overwrite
+      - caddy fmt --overwrite Caddyfile
+      - caddy fmt -w
+      - caddy fmt -w Caddyfile
+    pattern: '^caddy fmt (--overwrite|-w)( Caddyfile)?$'
+    placeholder: caddy fmt …
+
+  - id: e-cmd-adapt
+    kind: command
+    question: "Print, indented, the JSON that `~/lab/Caddyfile` becomes, without running it."
+    accept:
+      - caddy adapt --config ~/lab/Caddyfile --pretty
+      - caddy adapt --pretty --config ~/lab/Caddyfile
+      - caddy adapt --config ~/lab/Caddyfile --adapter caddyfile --pretty
+    pattern: '^caddy adapt( --adapter caddyfile)? (--config ~/lab/Caddyfile( --adapter caddyfile)? --pretty|--pretty --config ~/lab/Caddyfile)( --adapter caddyfile)?$'
+    placeholder: caddy adapt …
+
+practical:
+  intro: |
+    Starting resets the sandbox, with nginx running its stock configuration. It also starts Pebble and the lab DNS, starts `app1`, `app2` and `app3` on 127.0.0.1:8081 to 8083 with `app2` sick (its `/health` answers 503, its other pages work), and writes a site to `/home/learner/lab/site`. Caddy is not running. All Caddy sites go in one file, `/home/learner/lab/Caddyfile`: start it with `nlab start caddy ~/lab/Caddyfile` and apply changes with `caddy reload --config ~/lab/Caddyfile`. For nginx, `sudo nginx -t && sudo nginx -s reload`. Do the API task last: a restart from the file undoes it.
+  setup: |
+    @include shared/front-site.sh
+    nlab backends 3 > /dev/null
+    nlab sick app2 > /dev/null
+    @include shared/pebble-up.sh
+  tasks:
+    - id: p-https
+      title: A Pebble certificate through nginx's port 80
+      goal: |
+        Get Caddy a certificate for `admin.example.test` from Pebble over HTTP-01:
+
+        - `https://admin.example.test:8380/` answers `admin, over ACME`, with a certificate issued by Pebble;
+        - nginx passes port 80 for `admin.example.test` to Caddy's HTTP port, 8381, in `/etc/nginx/conf.d/to-caddy.conf`, so that `http://admin.example.test/x` redirects to `https://admin.example.test:8380/x`.
+
+        Pebble's directory is `https://localhost:14000/dir`; its API certificate's root is `/etc/nlab/pebble/pebble.minica.pem`.
+      hints:
+        - "Global options: `http_port 8381`, `skip_install_trust`, `acme_ca https://localhost:14000/dir` and `acme_ca_root /etc/nlab/pebble/pebble.minica.pem`."
+        - "In the site, `tls { issuer acme { disable_tlsalpn_challenge } }`, on separate lines, and `respond \"admin, over ACME\"`."
+        - "nginx: a `listen 80;` server for `admin.example.test` with `proxy_pass http://127.0.0.1:8381;` and `proxy_set_header Host $host;`."
+      checks:
+        - name: The certificate is issued by Pebble's intermediate
+          run: |
+            p=$(curl -sS -m 10 --cacert /etc/nlab/pebble/pebble.minica.pem https://localhost:15000/intermediates/0 2>&1 | openssl x509 -noout -subject 2>&1 | sed -n 's/.*CN *= *//p')
+            s=$(echo | timeout 10 openssl s_client -connect 127.0.0.1:8380 -servername admin.example.test 2>/dev/null | openssl x509 -noout -issuer 2>&1 | sed -n 's/.*CN *= *//p')
+            if [ -n "$p" ] && [ "$s" = "$p" ]; then echo "issued by Pebble"; else echo "served issuer: ${s:-none}; Pebble's intermediate: ${p:-unknown}"; fi
+          expect: issued by Pebble
+          within: 90
+        - name: The site answers, trusted through Pebble's root
+          run: |
+            r=$(mktemp); curl -sS -m 10 --cacert /etc/nlab/pebble/pebble.minica.pem -o "$r" https://localhost:15000/roots/0 2>&1; curl -sS -m 10 --cacert "$r" https://admin.example.test:8380/ 2>&1; rm -f "$r"
+          expect: admin, over ACME
+          within: 90
+        - name: Port 80 redirects through nginx to Caddy's HTTPS site
+          run: |
+            curl -sS -m 10 -o /dev/null -w '%{http_code} %{redirect_url}' http://admin.example.test/x 2>&1
+          expect: 308 https://admin.example.test:8380/x
+          within: 30
+      solution: |
+        sudo tee /etc/nginx/conf.d/to-caddy.conf > /dev/null <<'EOF'
+        server {
+            listen 80;
+            server_name admin.example.test;
+
+            location / {
+                proxy_pass http://127.0.0.1:8381;
+                proxy_set_header Host $host;
+            }
+        }
+        EOF
+        sudo nginx -t && sudo nginx -s reload
+        tee ~/lab/Caddyfile > /dev/null <<'EOF'
+        {
+            http_port 8381
+            skip_install_trust
+            acme_ca https://localhost:14000/dir
+            acme_ca_root /etc/nlab/pebble/pebble.minica.pem
+        }
+
+        admin.example.test:8380 {
+            tls {
+                issuer acme {
+                    disable_tlsalpn_challenge
+                    profile default
+                }
+            }
+            respond "admin, over ACME"
+        }
+        EOF
+        nlab start caddy ~/lab/Caddyfile
+
+    - id: p-front
+      title: A front door with health checks
+      goal: |
+        In the same Caddyfile, beside the admin site, add a front door for **`static.example.test:8380`**:
+
+        - its certificate from **Caddy's local CA**;
+        - the files in `/home/learner/lab/site`;
+        - `/api/` passed to app1 and app2 (127.0.0.1:8081 and 8082) with the `/api` prefix removed, so `/api/orders` reaches a back end as `/orders`;
+        - an active check of `/health` on each back end, so the sick app2 gets no requests;
+        - responses compressed for clients that accept gzip, and `X-Content-Type-Options: nosniff` on them.
+      hints:
+        - "`tls internal` in the site."
+        - "`encode`, `header X-Content-Type-Options nosniff`, `root * /home/learner/lab/site`, then `handle_path /api/* { ... }` and `handle { file_server }`."
+        - "`reverse_proxy 127.0.0.1:8081 127.0.0.1:8082 { health_uri /health; health_interval 2s }`, on separate lines; `lb_try_duration 5s` adds retries."
+      checks:
+        - name: The certificate comes from Caddy's local CA
+          run: |
+            p=$(openssl x509 -noout -subject -in /home/learner/.local/share/caddy/pki/authorities/local/intermediate.crt 2>&1 | sed -n 's/.*CN *= *//p')
+            s=$(echo | timeout 10 openssl s_client -connect 127.0.0.1:8380 -servername static.example.test 2>/dev/null | openssl x509 -noout -issuer 2>&1 | sed -n 's/.*CN *= *//p')
+            if [ -n "$p" ] && [ "$s" = "$p" ]; then echo "issued by the local CA"; else echo "served issuer: ${s:-none}; local intermediate: ${p:-unknown}"; fi
+          expect: issued by the local CA
+          within: 60
+        - name: The site's page is served
+          run: |
+            curl -sS -m 10 --cacert /home/learner/.local/share/caddy/pki/authorities/local/root.crt https://static.example.test:8380/ 2>&1 | grep -c '<h1>The front door</h1>'
+          expect: "1"
+          within: 30
+        - name: Compressed, with X-Content-Type-Options
+          run: |
+            curl -sS -m 10 -k -H 'Accept-Encoding: gzip' -D - -o /dev/null https://static.example.test:8380/ 2>&1 | tr -d '\r' | grep -iE '^(content-encoding|x-content-type-options):' | tr 'A-Z' 'a-z' | sort | paste -sd ' ' -
+          expect: "content-encoding: gzip x-content-type-options: nosniff"
+          within: 30
+        - name: /api/orders reaches app1 as /orders, and never the sick app2
+          run: |
+            r=$(for i in 1 2 3 4 5 6 7 8; do curl -sS -m 10 -k https://static.example.test:8380/api/orders 2>&1 | jq -r '"\(.app) \(.path)"' 2>&1; done)
+            if echo "$r" | grep -q '^app2 '; then echo "app2 answered"; elif echo "$r" | grep -qx 'app1 /orders'; then echo "app1 answers /orders, app2 never"; else echo "$r" | sort -u | paste -sd ',' -; fi
+          expect: app1 answers /orders, app2 never
+          within: 60
+      solution: |
+        tee ~/lab/Caddyfile > /dev/null <<'EOF'
+        {
+            http_port 8381
+            skip_install_trust
+            acme_ca https://localhost:14000/dir
+            acme_ca_root /etc/nlab/pebble/pebble.minica.pem
+        }
+
+        admin.example.test:8380 {
+            tls {
+                issuer acme {
+                    disable_tlsalpn_challenge
+                    profile default
+                }
+            }
+            respond "admin, over ACME"
+        }
+
+        static.example.test:8380 {
+            tls internal
+            encode
+            header X-Content-Type-Options nosniff
+            root * /home/learner/lab/site
+
+            handle_path /api/* {
+                reverse_proxy 127.0.0.1:8081 127.0.0.1:8082 {
+                    lb_policy round_robin
+                    lb_try_duration 5s
+                    health_uri /health
+                    health_interval 2s
+                }
+            }
+            handle {
+                file_server
+            }
+        }
+        EOF
+        nlab start caddy ~/lab/Caddyfile
+
+    - id: p-api
+      title: A third back end through the API alone
+      goal: |
+        Last, with Caddy running both sites: add `127.0.0.1:8083` (app3, which runs) to the upstreams of `static.example.test`'s API **through the admin API only**, without changing the Caddyfile and without restarting Caddy. `/api/` should then be answered by app1 and app3, and still never by the sick app2.
+      hints:
+        - "`curl -sS localhost:2019/config/ | jq -c 'paths(objects and .handler? == \"reverse_proxy\")'` prints where the reverse_proxy handler sits."
+        - "Join that path with `/` after `localhost:2019/config/`, add `/upstreams`, and `POST` `{\"dial\": \"127.0.0.1:8083\"}` to it with `-H 'Content-Type: application/json'`."
+      checks:
+        - name: app1 and app3 answer the API, app2 never
+          run: |
+            for i in 1 2 3 4 5 6 7 8 9 10 11 12; do curl -sS -m 10 -k https://static.example.test:8380/api/ 2>&1 | jq -r '.app' 2>&1; done | sort -u | paste -sd ' ' -
+          expect: app1 app3
+          within: 60
+        - name: The running configuration has app3, and the Caddyfile does not
+          run: |
+            if grep -q '8083' /home/learner/lab/Caddyfile; then echo "the Caddyfile names 8083"; elif curl -sS -m 10 localhost:2019/config/ 2>&1 | grep -q '127.0.0.1:8083'; then echo "added through the API"; else echo "8083 is not in the running configuration"; fi
+          expect: added through the API
+      solution: |
+        rp=$(curl -sS -m 10 localhost:2019/config/ | jq -r 'paths(objects and .handler? == "reverse_proxy") | map(tostring) | join("/")' | head -n 1)
+        curl -sS -m 10 -X POST -H 'Content-Type: application/json' -d '{"dial": "127.0.0.1:8083"}' "localhost:2019/config/$rp/upstreams"
