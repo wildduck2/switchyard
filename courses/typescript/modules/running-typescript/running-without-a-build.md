@@ -1,7 +1,7 @@
 ---
 id: running-without-a-build
 title: Running without a build
-summary: "You do not have to compile to a .js file before running. Modern Node strips the types out of a .ts file and runs it directly, and tsx does the same with a transform that handles more. Both are fast because they skip type-checking entirely, which is the catch, and the reason tsc still has a job. You will also meet the line between syntax that can simply be erased and syntax that cannot."
+summary: "You do not have to compile to a .js file before running. Modern Node strips the types out of a .ts file and runs it directly, and tsx does the same with a transform that handles more syntax. Both are fast because they skip type-checking entirely, which is why tsc still has a job. You will also see which syntax can be erased and which cannot."
 minutes: 25
 objectives:
   - Run a .ts file directly with node, with no separate compile step
@@ -20,7 +20,7 @@ resources:
   - title: "Type stripping in Node.js"
     url: https://nodejs.org/api/typescript.html#type-stripping
     kind: docs
-    note: "Exactly what Node does and does not support when it runs a .ts file, including why enums are refused. The authority for this lesson's strip-only rule."
+    note: "What Node does and does not support when it runs a .ts file, including why enums are refused. This lesson's strip-only rule comes from here."
   - title: "tsx on GitHub"
     url: https://github.com/privatenumber/tsx
     kind: docs
@@ -46,9 +46,9 @@ $ node run.ts
 count is 7
 ```
 
-No `tsc`, no `.js` file, no build. Node saw the `.ts` extension, removed the `: number` annotation (the only non-JavaScript part) and ran the rest. This is called **type stripping**, and it has been built into Node since version 22.18; on an older Node you would add the `--experimental-strip-types` flag to switch it on. The sandbox's Node has it on by default, which is why the bare `node run.ts` worked.
+There was no `tsc` step, no `.js` file and no build. Node saw the `.ts` extension, removed the `: number` annotation (the only part that is not JavaScript) and ran the rest. This is called *type stripping*. It has been on by default in Node since version 22.18, and an older Node needs the `--experimental-strip-types` flag to switch it on. The sandbox's Node has it on, which is why the bare `node run.ts` worked.
 
-Here is the crucial thing about it. Node strips the types; it does **not check them**. Watch what happens with a file that has a real type error:
+Node strips the types, but it does not check them. Watch what happens with a file that has a real type error:
 
 ```console runnable
 $ cat > bad.ts <<'EOF'
@@ -60,14 +60,14 @@ $ node bad.ts
 not a number
 ```
 
-Node printed `not a number` and did not complain. It erased the `: number`, which left `const x = "not a number"` (perfectly good JavaScript) and ran it. The type error was never seen, because **nothing type-checked the file**. The checker is `tsc`, and it is still there to catch exactly this:
+Node printed `not a number` and did not complain. It erased the `: number`, which left `const x = "not a number"`, valid JavaScript, and ran it. Nothing type-checked the file, so the type error was never seen. The checker is `tsc`, and it catches this:
 
 ```console runnable
 $ tsc --noEmit bad.ts
 bad.ts(1,7): error TS2322: Type 'string' is not assignable to type 'number'.
 ```
 
-So the full picture during development is two tools doing two jobs: `node` (or your editor's background process) runs the code fast by erasing types, and `tsc --noEmit` checks the types. Neither replaces the other. Trusting `node file.ts` alone means running code no one type-checked, which throws away the whole reason for the `.ts`.
+During development, then, two tools do two jobs. `node` runs the code fast by erasing types, and `tsc --noEmit` checks the types, as your editor also does in the background. Neither replaces the other. Running `node file.ts` alone means running code that no one type-checked, which defeats the purpose of writing `.ts`.
 
 ```quiz
 id: nobuild-node-no-check
@@ -83,7 +83,7 @@ explain: "Node's type stripping removes annotations and runs the remaining JavaS
 
 ## tsx: a runner that transforms more
 
-`tsx` is a separate runner, installed in this sandbox, that also executes `.ts` files directly, and runs the same whether your Node is new or old, because it does the transforming itself with a fast bundler (esbuild) rather than relying on Node's built-in stripping:
+`tsx` is a separate runner, installed in this sandbox, that also executes `.ts` files directly. It does the transforming itself with a fast bundler (esbuild) instead of relying on Node's built-in stripping, so it runs the same on a new or an old Node:
 
 ```console runnable
 $ tsx run.ts
@@ -93,11 +93,11 @@ $ tsx bad.ts
 not a number
 ```
 
-Same results, and, note, `tsx bad.ts` also printed `not a number` without objecting. **tsx does not type-check either.** Like Node, it erases the types and runs; it is a runner, not a checker. The difference between tsx and Node's stripping is not checking (neither checks) but *how much syntax they handle*, which the next section shows.
+The results are the same, and `tsx bad.ts` also printed `not a number` without objecting. tsx does not type-check either. Like Node, it erases the types and runs the code. The difference between tsx and Node's stripping is how much syntax they handle, which the next section shows.
 
 ## Erasable syntax, and syntax that is not
 
-Type stripping works by deleting the type parts and leaving the rest. That only works when the type parts can be *cleanly deleted* with nothing left to compute at runtime. A `: number` annotation, an `interface`, a `type` alias, all pure types, all erasable. But a few TypeScript constructs are not just types: they generate real JavaScript. An `enum` is the classic one (it builds an object at runtime) and Node's strip-only mode refuses it rather than guess:
+Type stripping works by deleting the type parts and leaving the rest. That works only when the type parts can be deleted cleanly, with nothing left to compute at run time. A `: number` annotation, an `interface` and a `type` alias are pure types, so they erase. A few TypeScript constructs are more than types, because they generate real JavaScript. An `enum` is the usual example, since it builds an object at run time, and Node's strip-only mode refuses it rather than guess:
 
 ```console runnable
 $ cat > colors.ts <<'EOF'
@@ -120,23 +120,23 @@ $ tsx colors.ts
 1 East
 ```
 
-`tsx` built the enum object, so `Direction.East` is `1` and `Direction[1]` is `"East"`, giving `1 East`. This is the one real difference between the two runners: Node strips (fast, erasable syntax only), tsx transforms (handles enums, decorators, and the rest). There is also a compiler option, `erasableSyntaxOnly`, that makes `tsc` itself reject non-erasable syntax like enums, so a whole codebase stays runnable by plain Node; [[tsconfig-in-depth]] and [[enums-and-const]] both come back to this. For now, the rule of thumb: prefer erasable constructs, and when you need an enum, know that `node file.ts` will not run it but `tsx` and a real compile will.
+`tsx` built the enum object, so `Direction.East` is `1` and `Direction[1]` is `"East"`, giving `1 East`. That is the real difference between the two runners: Node strips, which is fast but handles only erasable syntax, and tsx transforms, which handles enums, decorators and the rest. A compiler option, `erasableSyntaxOnly`, makes `tsc` itself reject non-erasable syntax like enums, so that a whole codebase stays runnable by plain Node. [[tsconfig-in-depth]] and [[enums-and-const]] both come back to it. For now, prefer erasable constructs, and when you need an enum, remember that `node file.ts` will not run it but `tsx` and a real compile will.
 
 ```quiz
 id: nobuild-enum-strip
 question: "`node colors.ts` fails with `ERR_UNSUPPORTED_TYPESCRIPT_SYNTAX` on an `enum`, but `tsx colors.ts` runs it. Why?"
 options:
   - tsx is a newer version of node
-  - text: An enum generates a runtime object, which cannot be produced by stripping types; tsx does a full transform, node's strip-only mode does not
+  - text: An enum needs a runtime object that stripping cannot produce, and tsx transforms the code instead of stripping it
     correct: true
   - The enum had a syntax error that tsx tolerates
   - node cannot run any TypeScript, only tsx can
-explain: "Type stripping only deletes; it cannot create the object an `enum` needs at runtime, so Node's strip-only mode refuses it. tsx transforms the code rather than stripping it, so it emits the enum object and runs. Pure-type constructs erase cleanly; enums, and a few others, do not."
+explain: "Type stripping only deletes code. It cannot create the object an `enum` needs at run time, so Node's strip-only mode refuses it. tsx transforms the code instead, so it emits the enum object and runs. Pure-type constructs erase cleanly, and enums and a few others do not."
 ```
 
 ```quiz
 id: nobuild-which-tool
-question: During development you want fast feedback AND confidence the types are right. What runs both?
+question: During development you want fast feedback and confidence that the types are right. What gives you both?
 options:
   - "`node app.ts` alone, since it checks and runs"
   - "`tsx app.ts` alone, since tsx type-checks"
@@ -148,9 +148,9 @@ explain: "Runners execute by erasing types and never check them; `tsc --noEmit` 
 
 ```mistakes
 - **Trusting `node file.ts` to catch type errors.** It never type-checks. A clean run proves the code executed, not that the types are sound. Keep `tsc --noEmit` in the loop.
-- **Thinking tsx type-checks because it understands more syntax.** tsx transforms more than Node's stripper, but it still does not check types. More syntax handled is not more safety.
+- **Thinking tsx type-checks because it understands more syntax.** tsx handles more syntax than Node's stripper, but it does not check types either.
 - **Being surprised that an enum will not run under node.** Enums are not erasable. Use tsx, compile with tsc, or avoid enums in code meant to run under plain Node.
-- **Shipping the output of a runner.** tsx and node run the source; they are development tools. Production builds still go through a compiler or bundler, covered in [[building-and-bundling]].
+- **Treating a runner as the build.** tsx and node run the source, and they are development tools. Production builds still go through a compiler or bundler, covered in [[building-and-bundling]].
 ```
 
 ## Practice

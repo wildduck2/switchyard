@@ -54,17 +54,17 @@ modules:
   - id: running-typescript
     part: "First steps"
     title: "Running TypeScript"
-    outcome: "Install the toolchain, run a TypeScript file three ways, and read the first error the compiler gives you."
+    outcome: "Check the toolchain, run a TypeScript file three ways, and read the first errors the compiler gives you."
     lessons:
       - id: hello-typescript
         title: "Hello, TypeScript"
-        objective: "Install Node and the TypeScript compiler, write a `.ts` file, compile it with `tsc` and run the result with `node`."
+        objective: "Check that Node and the TypeScript compiler are installed, write a `.ts` file, compile it with `tsc` and run the result with `node`."
       - id: the-compiler-and-the-runtime
         title: "The compiler and the runtime"
         objective: "Separate what `tsc` does (type-check and emit JavaScript) from what the runtime does, and read the emitted `.js`."
       - id: running-without-a-build
         title: "Running without a build"
-        objective: "Run a `.ts` file directly with `node --experimental-strip-types` and `tsx`, and say what each strips and checks."
+        objective: "Run a `.ts` file directly with `node` and `tsx`, and say what each one strips and checks."
       - id: the-repl-and-the-playground
         title: "The REPL and the Playground"
         objective: "Explore values in the Node REPL and the TypeScript Playground, and read the type the Playground infers."
