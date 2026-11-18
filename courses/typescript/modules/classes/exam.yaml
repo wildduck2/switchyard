@@ -1,22 +1,23 @@
 id: classes-exam
 title: "Exam: [[classes]]"
 intro: |
-  Six lessons on writing classes in TypeScript. Fields and constructors:
-  typed properties, the strict-initialization rule `TS2564` and its three
-  honest fixes, and the parameter-property shorthand that `node` cannot run
-  because it is non-erasable. Access modifiers: `public`, `private` and
-  `protected` enforced only at compile time and then erased, against a
-  `#private` field that is real runtime privacy, with the errors each wall
-  raises. `readonly` and `static`: a field set once, and a member that
-  lives on the class instead of the instances. Accessors: getters and
-  setters that make a method look like a field, a getter-only property that
-  is read-only, and the `accessor` keyword. Inheritance and abstract:
-  `extends`, `super` ordering, `override`, and an abstract base that cannot
-  be instantiated. And implementing interfaces: a compile-time check that
-  adds no members and no runtime code.
+  Six lessons on writing classes in TypeScript. Fields and constructors,
+  with typed properties, the `TS2564` rule that every field must get a value
+  and the three ways to give it one, and parameter properties, the shorthand
+  that plain `node` cannot run because it is not erasable. Access modifiers,
+  where `public`, `private` and `protected` are enforced only at compile
+  time and then erased, while a `#private` field stays private at runtime,
+  and each kind of wall raises its own error. `readonly` and `static`, a
+  field set once and a member that lives on the class instead of the
+  instances. Accessors, with getters and setters that make a method look
+  like a field, a getter-only property that is read-only and the `accessor`
+  keyword, which Node's engine cannot run yet. Inheritance and abstract
+  classes, with `extends`, the order of `super`, `override` and an abstract
+  base that cannot be instantiated. And implementing interfaces, a
+  compile-time check that adds no members, no types and no runtime code.
 
   The questions check that you can predict which wall an access hits, what
-  survives into the emitted JavaScript, and which error a mistake produces.
+  survives into the emitted JavaScript and which error a mistake produces.
   The practical gives you a sandbox: build a small account hierarchy from an
   abstract base, a static id counter, a private balance and a getter.
 passPercent: 80
@@ -24,14 +25,14 @@ minutes: 25
 draw: 15
 questions:
   - id: e-cl-ts2564
-    question: "Under `--strict`, `class User { name: string }` with no constructor and no initializer gives `TS2564`. Why?"
+    question: "With strict checks, which `tsc` turns on by default, `class User { name: string }` with no constructor and no initializer gives `TS2564`. Why?"
     options:
-      - text: "The field is typed `string` but nothing sets it, so an instance would hold `undefined` where a `string` is promised"
+      - text: "Because the field is typed `string` but nothing sets it, so an instance would hold `undefined` where a `string` is promised"
         correct: true
-      - "A class field must always be `readonly`"
-      - "Every class needs an explicit constructor"
-      - "`string` fields are not allowed without `public`"
-    explain: "`strictPropertyInitialization` requires a non-optional field to actually receive a value, so its declared type is not a lie. Nothing sets `name`, so the field would be `undefined`."
+      - "Because a class field must always be `readonly`"
+      - "Because every class needs an explicit constructor"
+      - "Because a `string` field needs a `public` modifier"
+    explain: "`strictPropertyInitialization` requires a non-optional field to receive a value, so that its declared type holds. Nothing sets `name`, so the field would be `undefined`."
   - id: e-cl-init-ways
     question: "Which is NOT a valid way to satisfy strict initialization for a field?"
     options:
@@ -40,193 +41,193 @@ questions:
       - "Giving the field an inline initializer"
       - "Assigning it in the constructor"
       - "Marking it with a definite assignment assertion, `name!: string`"
-    explain: "An inline initializer, a constructor assignment, or a `!` assertion all satisfy the rule. A field with no value and an empty constructor leaves it `undefined`, which is exactly what `TS2564` rejects."
+    explain: "An inline initializer, a constructor assignment or a `!` assertion all satisfy the rule. A field with no value and an empty constructor leaves it `undefined`, which is what `TS2564` rejects."
   - id: e-cl-definite
     question: "What does the `!` in `value!: string` do?"
     options:
-      - text: "Disables the strict-initialization check for that field: a promise it is assigned before use, with no runtime check"
+      - text: "It turns off the initialization check for that field, as a promise that the field is assigned before use, with no runtime check"
         correct: true
-      - "Makes the field non-null at runtime by throwing if unset"
-      - "Marks the field optional"
-      - "Converts the field to a getter"
-    explain: "The definite assignment assertion tells the compiler to trust that the field is set elsewhere. It emits no code; if the value is actually read before assignment you get `undefined` and a likely crash."
+      - "It makes the field non-null at runtime, throwing if the field is unset"
+      - "It marks the field optional, so its type includes `undefined`"
+      - "It converts the field to a getter, which computes the value on read"
+    explain: "The definite assignment assertion tells the compiler to trust that the field is set elsewhere. It emits no code, so if the value is read before assignment you get `undefined` and a likely crash."
   - id: e-cl-param-prop
     question: "What does `constructor(public x: number) {}` do?"
     options:
-      - text: "Declares a `public` field `x`, accepts a constructor argument `x`, and assigns the argument to the field: all at once"
+      - text: "It declares a `public` field `x`, accepts a constructor argument `x` and assigns the argument to the field, all at once"
         correct: true
-      - "Declares a local variable `x` inside the constructor only"
-      - "Marks the constructor itself as public"
-      - "Creates a getter named `x`"
+      - "It declares a local variable `x` that exists only inside the constructor"
+      - "It marks the constructor itself as public, so any code can call `new`"
+      - "It creates a getter named `x`, which reads the argument"
     explain: "A parameter property expands to a field declaration plus a `this.x = x` assignment. The modifier on the parameter is what triggers it."
   - id: e-cl-param-node
     question: "Why does `node file.ts` fail on a parameter property while `tsx file.ts` runs it?"
     options:
-      - text: "A parameter property generates a field and an assignment, which stripping cannot produce; `tsx` does a full transform, `node` only erases"
+      - text: "Because a parameter property generates a field and an assignment, which stripping cannot produce, and `tsx` transforms the code while `node` only erases types"
         correct: true
-      - "`tsx` is a newer version of `node`"
-      - "Parameter properties are a type annotation `node` cannot parse"
-      - "`node` cannot run any class"
-    explain: "A parameter property is non-erasable. Node's strip-only mode removes types but cannot synthesize the field and the `this.x = x` it stands for; `tsx` transforms the code."
+      - "Because `tsx` is a newer version of `node` with more syntax support"
+      - "Because a parameter property is a type annotation that `node` cannot parse"
+      - "Because `node` cannot run any class"
+    explain: "A parameter property is not erasable. Node's strip-only mode removes types but cannot generate the field and the `this.x = x` it stands for, and `tsx` transforms the code."
   - id: e-cl-private-protected
     question: "What distinguishes a `private` field from a `protected` field?"
     options:
-      - text: "A subclass can read a `protected` field but not a `private` one; both are hidden from outside callers"
+      - text: "A subclass can read a `protected` field but not a `private` one, and both are hidden from outside callers"
         correct: true
-      - "`private` is hidden, `protected` is public"
-      - "`protected` is runtime-enforced, `private` is not"
-      - "They are identical"
-    explain: "`private` restricts a member to the declaring class alone; `protected` widens that to the class and its subclasses. Both block outside access."
+      - "`private` is hidden from outside callers, while `protected` is public"
+      - "`protected` is enforced at runtime, while `private` is not"
+      - "Nothing, because the two keywords are identical"
+    explain: "`private` restricts a member to the declaring class alone, and `protected` widens that to the class and its subclasses. Both block outside access."
   - id: e-cl-private-runtime
     question: "You compile a class with a `private balance` field and run the JavaScript. Can other code read `balance` at runtime?"
     options:
-      - text: "Yes: `private` is erased on compile, leaving an ordinary reachable property"
+      - text: "Yes, because `private` is erased on compile, leaving an ordinary property"
         correct: true
-      - "No: the field is deleted from the emitted code"
-      - "No: the runtime throws on any access"
-      - "Only through a getter"
-    explain: "TypeScript's `private`, `protected` and `public` are compile-time only. They are enforced then erased, so the field is a normal property at runtime. Use `#private` for real runtime privacy."
+      - "No, because the field is deleted from the emitted code"
+      - "No, because the runtime throws on any access"
+      - "Only through a getter, because `private` hides the field itself"
+    explain: "TypeScript's `private`, `protected` and `public` are compile-time only. They are enforced and then erased, so the field is a normal property at runtime. Use `#private` for privacy at runtime."
   - id: e-cl-hash-private
     question: "What is special about a `#private` field compared with a `private` one?"
     options:
-      - text: "It is genuinely hidden at runtime, enforced by the engine, and survives into the emitted JavaScript"
+      - text: "The engine itself hides it at runtime, and it survives into the emitted JavaScript"
         correct: true
-      - "It is faster to access"
-      - "It can be read by subclasses"
-      - "It is only a naming convention with no effect"
-    explain: "A `#` field is real JavaScript privacy: it is not erased, cannot be reached from outside the class even at runtime, and reaching it from outside is `TS18013` at compile time."
+      - "It is faster to access, because the engine skips the property lookup"
+      - "Subclasses can read it, unlike a `private` field"
+      - "It is only a naming convention, with no effect on access"
+    explain: "A `#` field is real JavaScript privacy. It is not erased, it cannot be reached from outside the class even at runtime, and reaching it from outside is `TS18013` at compile time."
   - id: e-cl-ts2341
     question: "Reading `account.balance` from outside a class where `balance` is `private` gives which error?"
     options:
-      - text: "`TS2341`: the property is private and only accessible within the class"
+      - text: "`TS2341`, because the property is private and only accessible within the class"
         correct: true
-      - "`TS18013`"
-      - "`TS2445`"
-      - "No error; `private` is advisory"
+      - "`TS18013`, because `balance` is a private name"
+      - "`TS2445`, because `balance` is visible only to subclasses"
+      - "No error, because `private` is only advisory"
     explain: "`TS2341` is the `private` keyword violation. `TS2445` is the `protected` version, and `TS18013` is reaching a `#` field from outside."
   - id: e-cl-readonly-where
     question: "Where may a `readonly` field be assigned?"
     options:
-      - text: "In its initializer or in the constructor: nowhere else"
+      - text: "In its initializer or in the constructor, and nowhere else"
         correct: true
-      - "Anywhere, as long as the value does not change"
-      - "In any method"
-      - "Only in its initializer"
+      - "Anywhere, as long as the new value equals the old one"
+      - "In any method of the class, but not from outside it"
+      - "Only in its initializer, never in the constructor"
     explain: "A `readonly` field accepts a value on its declaration line or in the constructor. After that it is fixed, and any write is `TS2540`."
   - id: e-cl-readonly-error
     question: "Reassigning a `readonly` field after construction produces which error?"
     options:
-      - text: "`TS2540`: cannot assign to a read-only property"
+      - text: "`TS2540`, because the property is read-only"
         correct: true
-      - "`TS2564`"
-      - "`TS2341`"
-      - "No error; the last write wins"
+      - "`TS2564`, because the field was already initialized"
+      - "`TS2341`, because a `readonly` field is private"
+      - "No error, because the last write wins"
     explain: "`TS2540` guards both a `readonly` field and a getter-only accessor. Both are read-only, so a write is rejected."
   - id: e-cl-static-access
     question: "A class has `static readonly PI = 3.14159`. How do you read it?"
     options:
-      - text: "Through the class name: `ClassName.PI`"
+      - text: "Through the class name, as `ClassName.PI`"
         correct: true
-      - "Through an instance: `new ClassName().PI`"
-      - "Through `this.PI` from outside"
-      - "Either the class or an instance"
-    explain: "A static member belongs to the class, so you reach it as `ClassName.PI`. Reading it off an instance is `TS2576`."
+      - "Through an instance, as `new ClassName().PI`"
+      - "Through `this.PI` inside an instance method"
+      - "Through either the class name or an instance, since both see it"
+    explain: "A static member belongs to the class, so you reach it as `ClassName.PI`. Reading it off an instance, including `this` inside an instance method, is `TS2576`."
   - id: e-cl-static-instance
-    question: "Reading a `static` member through an instance (`instance.staticThing`) gives which error?"
+    question: "Reading a `static` member through an instance, as in `instance.staticThing`, gives which error?"
     options:
-      - text: "`TS2576`: the property is static and lives on the class, not the instance"
+      - text: "`TS2576`, because the property is static and lives on the class, not the instance"
         correct: true
-      - "`TS2341`"
-      - "No error; instances inherit static members"
-      - "`TS2540`"
+      - "`TS2341`, because static members are private to the class"
+      - "No error, because instances inherit static members"
+      - "`TS2540`, because static members are read-only"
     explain: "A static member is not on instances at all, so `instance.staticThing` is `TS2576`, and the message suggests `ClassName.staticThing`."
   - id: e-cl-static-shared
     question: "A class has `static count = 0`, and each constructor does `ClassName.count += 1`. After three `new` calls, what is `ClassName.count`?"
     options:
-      - text: "`3`: there is one shared copy on the class that every instance bumps"
+      - text: "`3`, because there is one shared copy on the class that every instance bumps"
         correct: true
-      - "`1`: each instance gets its own copy"
-      - "`0`: static fields cannot be mutated"
-      - "`undefined`"
+      - "`1`, because each instance gets its own copy"
+      - "`0`, because a static field cannot be changed"
+      - "`undefined`, because a static field has no value until an instance reads it"
     explain: "A static field is one value shared across all instances. Three constructors each add one, so the shared count is `3`."
   - id: e-cl-getter-call
-    question: "With a getter `get fahrenheit()`, what does reading `t.fahrenheit` (no parentheses) do?"
+    question: "With a getter `get fahrenheit()`, what does reading `t.fahrenheit` without parentheses do?"
     options:
-      - text: "Runs the getter body and returns its result: it looks like a field but executes code"
+      - text: "It runs the getter body and returns its result, so it looks like a field but runs code"
         correct: true
-      - "Returns a function to call"
-      - "Reads a stored field"
-      - "Throws, because a getter needs `()`"
-    explain: "A getter is accessed like a property. The access runs the getter and yields its return value, so a computed value can look like a plain field."
+      - "It returns the getter function, which you must then call"
+      - "It reads a field named `fahrenheit` that the getter stored earlier"
+      - "It throws, because a getter needs `()`"
+    explain: "A getter is accessed like a property. The access runs the getter and yields its return value, so a computed value reads like a plain field."
   - id: e-cl-setter-validate
-    question: "Why wrap a field in a getter/setter pair instead of exposing it directly?"
+    question: "Why wrap a field in a getter and setter pair instead of exposing it directly?"
     options:
-      - text: "The setter is a real method, so it can validate, clamp or log on every assignment while callers still write `obj.x = v`"
+      - text: "Because the setter is a real method, so it can validate, clamp or log on every assignment while callers still write `obj.x = v`"
         correct: true
-      - "A setter makes access faster"
-      - "A getter/setter pair uses less memory"
-      - "It is required for every field"
-    explain: "The point of a setter is behavior on write: validation or transformation in one place, invisible at the call site but always enforced."
+      - "Because a setter makes property access faster"
+      - "Because a getter and setter pair uses less memory than a field"
+      - "Because TypeScript requires accessors for every field of a class"
+    explain: "A setter runs code on every write, so validation or transformation lives in one place and always runs, without showing at the call site."
   - id: e-cl-getter-only
     question: "A property has a getter and no setter. What happens if you assign to it?"
     options:
-      - text: "`TS2540`: it is read-only, the same error a `readonly` field gives"
+      - text: "`TS2540`, because the property is read-only, the same error a `readonly` field gives"
         correct: true
-      - "The assignment silently succeeds"
-      - "`TS2341`"
-      - "It creates a new field shadowing the getter"
-    explain: "A getter with no setter is read-only. Assigning to it is `TS2540`, exactly like writing a `readonly` field."
+      - "The assignment compiles, and the next read returns the new value"
+      - "`TS2341`, because the getter makes the property private"
+      - "It creates a new field that shadows the getter"
+    explain: "A getter with no setter is read-only. Assigning to it is `TS2540`, like writing a `readonly` field."
   - id: e-cl-auto-accessor
     question: "Why does `node box.ts` fail on `accessor label = \"empty\"` while `tsx box.ts` runs it?"
     options:
-      - text: "`accessor` expands into a getter, setter and backing field: non-erasable syntax `node` cannot strip but `tsx` transforms"
+      - text: "Because Node's engine cannot parse an `accessor` field yet, and `tsx` rewrites it into a getter and a setter over a private field"
         correct: true
-      - "`accessor` is a type `node` cannot parse"
-      - "`tsx` is a newer `node`"
-      - "The file has a syntax error"
-    explain: "An auto-accessor is generated code, like a parameter property. Stripping cannot synthesize the get/set/backing-field trio; `tsx` does a full transform."
+      - "Because `accessor` is a type annotation, and `node` cannot strip it"
+      - "Because `tsx` runs a newer JavaScript engine than `node` does"
+      - "Because `node` refuses any class that has a getter or a setter"
+    explain: "`accessor` is JavaScript syntax from the decorators proposal, so type stripping leaves it in place, and Node's engine cannot parse it yet. `tsx` transforms the code first and turns the field into a getter, a setter and a private backing field."
   - id: e-cl-super-first
     question: "Why must a derived class's constructor call `super(...)` before using `this`?"
     options:
-      - text: "The base constructor builds the part of the object `this` refers to; until it runs, `this` is not ready"
+      - text: "Because the base constructor creates the object `this` refers to, so `this` does not exist until `super(...)` returns"
         correct: true
-      - "`super` is optional and order never matters"
-      - "`this` is unlocked only by `super`, as a syntax rule with no effect"
-      - "To make the class abstract"
-    explain: "A derived instance is set up by the base constructor first. Touching `this` before `super` is `TS17009`, and omitting `super` is `TS2377`."
+      - "Because `super(...)` resets every field, so anything set before it would be lost"
+      - "Because of a TypeScript style rule, while JavaScript itself allows either order"
+      - "Because calling `super(...)` first is what makes the class abstract"
+    explain: "In a derived class the base constructor creates the object. Touching `this` before `super` is `TS17009`, omitting `super` is `TS2377`, and JavaScript throws a `ReferenceError` if such code runs."
   - id: e-cl-override
     question: "With `noImplicitOverride` on, a subclass method that replaces a base method but lacks the `override` keyword gives which error, and what does the keyword protect against?"
     options:
-      - text: "`TS4114`; it protects against a renamed base method silently turning the subclass method into a new, unlinked one"
+      - text: "`TS4114`, and the keyword protects against a renamed base method leaving the subclass method behind as a new, unlinked one"
         correct: true
-      - "`TS2416`; it protects against wrong return types"
-      - "`TS2511`; it protects against instantiating the subclass"
-      - "No error; `override` is purely decorative"
-    explain: "`noImplicitOverride` requires the keyword on overrides (`TS4114`). If the base method is later renamed, the orphaned `override` is flagged instead of becoming a silent new method."
+      - "`TS2416`, and the keyword protects against wrong return types"
+      - "`TS2511`, and the keyword protects against instantiating the subclass"
+      - "No error, because `override` only documents the intent"
+    explain: "`noImplicitOverride` requires the keyword on every override, and a missing one is `TS4114`. If the base method is later renamed, the leftover `override` method is `TS4113` instead of a new method that nobody calls."
   - id: e-cl-abstract-new
     question: "`abstract class Shape { abstract area(): number }`. What does `new Shape()` produce?"
     options:
-      - text: "`TS2511`: an abstract class cannot be instantiated"
+      - text: "`TS2511`, because an abstract class cannot be instantiated"
         correct: true
-      - "A `Shape` whose `area` returns `undefined`"
-      - "`TS2515`"
-      - "Nothing; it instantiates normally"
-    explain: "An abstract class is incomplete, so `new Shape()` is `TS2511`. You instantiate a concrete subclass that implements the abstract members. `TS2515` is the different error for a subclass that leaves one unimplemented."
+      - "A `Shape` whose `area` returns `undefined`, since the method has no body"
+      - "`TS2515`, because `Shape` does not implement `area`"
+      - "An ordinary `Shape`, because `abstract` only restricts subclasses"
+    explain: "The `abstract` modifier forbids instances, so `new Shape()` is `TS2511`. You instantiate a concrete subclass that implements the abstract members. `TS2515` is the different error for a subclass that leaves one unimplemented."
   - id: e-cl-implements
     question: "A class is declared `class Person implements Named`. What does `implements` do?"
     options:
-      - text: "Checks at compile time that the class has every member `Named` requires, adding no members and no runtime code"
+      - text: "It checks at compile time that the class has every member `Named` requires, and it adds no members and no runtime code"
         correct: true
-      - "Copies the interface's members into the class"
-      - "Inherits the interface's implementation, like `extends`"
-      - "Creates a runtime `Named` object the class references"
-    explain: "`implements` is a pure compile-time check. The class must declare every member itself; a missing one is `TS2420` and a mismatched one is `TS2416`. The interface is erased, so nothing remains at runtime."
+      - "It copies the interface's members into the class, so the class need not declare them"
+      - "It inherits the interface's implementation, like `extends`"
+      - "It creates a runtime `Named` object, which the class references"
+    explain: "`implements` is a compile-time check. The class must declare every member itself. A missing one is `TS2420`, and a mismatched one is `TS2416`. The interface is erased, so nothing remains at runtime."
 practical:
   intro: |
     Starting resets the sandbox and empties `~/lab`, so the task builds its
     file from nothing. You will write a small account hierarchy that
     combines the module's tools: an abstract base, a static id counter, a
-    `readonly` id, a `#private` balance, a getter, and two concrete
+    `readonly` id, a `#private` balance, a getter and two concrete
     subclasses. The grader checks that it type-checks under strict and
     prints the expected lines.
   tasks:
@@ -236,18 +237,18 @@ practical:
         Work in `~/lab/exam-classes`. Write `accounts.ts` with:
 
         - an `abstract class Account` that has a `static nextId = 1`, a
-          `readonly id: number`, and a `#balance: number`,
+          `readonly id: number` and a `#balance: number`,
         - a constructor taking `initial: number` that sets `id` from
-          `Account.nextId`, bumps `Account.nextId`, and stores `initial` in
+          `Account.nextId`, bumps `Account.nextId` and stores `initial` in
           `#balance`,
         - a `get balance()` getter, a `deposit(n: number): void` method, an
-          `abstract kind(): string`, and a concrete
-          `describe(): string` returning `kind() + " #" + id + ": " + balance`,
+          `abstract kind(): string` and a concrete `describe(): string`
+          returning `this.kind() + " #" + this.id + ": " + this.balance`,
         - two concrete subclasses, `Checking` and `Savings`, each
           implementing `kind()` to return their name.
 
-        Then create a `Checking(100)`, deposit `50` into it, create a
-        `Savings(200)`, and print each one's `describe()` followed by
+        Then create a `Checking(100)`, deposit `50` into it and create a
+        `Savings(200)`. Print each one's `describe()`, followed by
         `Account.nextId`:
 
         ```
@@ -268,11 +269,11 @@ practical:
       setup: |
         mkdir -p /home/learner/lab/exam-classes
       hints:
-        - 'Mark the base `abstract` and give it `abstract kind(): string`; each subclass supplies `kind`.'
-        - 'The id counter is `static nextId`; read and bump it through `Account` in the constructor.'
-        - 'Use a `#balance` field and a `get balance()` getter; the file runs under `node` because abstract classes and `#` fields are erasable or real JS.'
+        - 'Mark the base `abstract` and give it `abstract kind(): string`, which each subclass supplies.'
+        - 'The id counter is `static nextId`. Read and bump it through `Account` in the constructor.'
+        - 'Use a `#balance` field and a `get balance()` getter. The file runs under `node`, because `abstract` is erasable and a `#` field is plain JavaScript.'
       checks:
-        - name: The file type-checks cleanly under strict
+        - name: The file type-checks under strict
           run: cd /home/learner/lab/exam-classes && tsc --noEmit --strict accounts.ts && echo clean
           expect: clean
         - name: It uses an abstract base, a static counter and a readonly id

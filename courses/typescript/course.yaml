@@ -384,22 +384,22 @@ modules:
     lessons:
       - id: fields-and-constructors
         title: "Fields and constructors"
-        objective: "Declare typed fields, initialise them, and use parameter properties in the constructor."
+        objective: "Declare typed fields, give each one a value and use parameter properties in the constructor."
       - id: access-modifiers
         title: "Access modifiers"
         objective: "Control visibility with `public`, `private`, `protected` and `#private` fields."
       - id: readonly-and-static
         title: "readonly and static"
-        objective: "Mark fields `readonly`, and put shared state and helpers on `static` members."
+        objective: "Mark fields `readonly` and put shared state and helpers on `static` members."
       - id: accessors
         title: "Accessors"
-        objective: "Expose computed members with getters and setters, and type an auto-accessor."
+        objective: "Expose computed members with getters and setters, and declare an auto-accessor."
       - id: inheritance-and-abstract
         title: "Inheritance and abstract"
-        objective: "Extend a class, call `super`, and declare an `abstract` base."
+        objective: "Extend a class, call `super` and declare an `abstract` base."
       - id: implementing-interfaces
         title: "Implementing interfaces"
-        objective: "Make a class satisfy one or more interfaces, and know why `implements` adds no runtime code."
+        objective: "Make a class satisfy one or more interfaces and know why `implements` adds no runtime code."
   - id: modules
     part: "Shaping types"
     title: "Modules"
