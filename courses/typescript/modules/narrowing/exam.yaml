@@ -1,23 +1,24 @@
 id: narrowing-exam
 title: "Exam: [[narrowing]]"
 intro: |
-  Six lessons on getting out of a union safely. A value typed `string |
-  number` exposes only the members both types share, so you must prove which
-  one you hold before you use it, and every narrowing form is a runtime
-  check the compiler reads as a type fact. The `typeof` guard that splits
-  primitives, and the quirk that `typeof null` is `"object"`. The truthiness
-  check that strips `null` and `undefined`, and the trap that it drops `0`,
-  `""` and `NaN` with them. Equality against a literal, with `===` to keep a
-  member and `!==` to remove one. The `in` operator for object shapes and the
-  `instanceof` operator for class instances, and why `instanceof` needs a real
-  constructor. Control-flow analysis threading a live type through
-  assignments, early returns and `&&`. And the discriminated union, a shared
-  literal tag that narrows to one member and, with a `never` check, proves the
-  `switch` handled them all.
+  Six lessons on getting out of a union safely. A value typed
+  `string | number` exposes only the members both types share, so you must
+  prove which one you hold before you use it. Every narrowing form is a
+  runtime check that the compiler reads as a fact about the type. The
+  `typeof` guard that splits primitives, and the quirk that `typeof null` is
+  `"object"`. The truthiness check that removes `null` and `undefined`, and
+  the trap that it drops `0`, `""` and `NaN` with them. Equality against a
+  literal, with `===` to keep a member and `!==` to remove one. The `in`
+  operator for object shapes and the `instanceof` operator for class
+  instances, which needs a real constructor. Control-flow analysis, which
+  carries the current type through assignments, early returns and `&&` and
+  stops at a callback. And the discriminated union, whose shared literal tag
+  narrows to one member, with a `never` check that proves the `switch`
+  handled them all.
 
-  The questions ask you to predict the compiler's verdict and a narrowed type.
-  The practical gives you a sandbox: write a tagged-union area function with an
-  exhaustiveness check and a truthiness guard that strips `null`.
+  The questions ask you to predict the compiler's verdict and a narrowed
+  type. The practical gives you a sandbox: write a tagged-union area function
+  with an exhaustiveness check, and a truthiness guard that removes `null`.
 passPercent: 80
 minutes: 25
 draw: 15
@@ -25,218 +26,219 @@ questions:
   - id: n-e-union-members
     question: "Why is `x.toUpperCase()` an error when `x` is `string | number`?"
     options:
-      - text: "`toUpperCase` exists on `string` but not `number`, and a union exposes only shared members: TS2339"
+      - text: "Because a union exposes only the members both types share, and `number` has no `toUpperCase`"
         correct: true
-      - "`toUpperCase` is not a real method"
-      - "A union type has no methods until you cast it"
-      - "`number` cannot appear in a union with `string`"
-    explain: "On a union you may use only members every member has. `number` has no `toUpperCase`, so the call fails on `string | number`. Narrow to `string` first."
+      - "Because a union type has no methods at all until you cast it"
+      - "Because `number` cannot appear in a union with `string`"
+      - "Because `toUpperCase` needs an argument the call leaves out"
+    explain: "On a union you may use only the members every member type has. `number` has no `toUpperCase`, so the call fails on `string | number` with TS2339. Narrow to `string` first."
   - id: n-e-typeof-branch
     question: "Inside `if (typeof x === \"string\")` where `x` is `string | number`, what is the type of `x`?"
     options:
-      - text: "`string`: the `typeof` test narrows the union in that branch"
+      - text: "`string`, because the `typeof` test narrows the union in that branch"
         correct: true
-      - "`string | number`: `typeof` does not narrow"
-      - "`number`"
-      - "`unknown`"
-    explain: "A `typeof` check is a type guard. Inside the true branch `x` is `string`, so string members are available; in the `else` it is `number`."
+      - "`string | number`, because `typeof` does not narrow"
+      - "`number`, because the test removes `string` from the union"
+      - "`unknown`, because `typeof` discards the static type"
+    explain: "A `typeof` check is a type guard. Inside the true branch `x` is `string`, so string members are available, and in the `else` it is `number`."
   - id: n-e-typeof-null
     question: "What does `typeof null` evaluate to?"
     options:
-      - text: "`\"object\"`"
+      - text: "`\"object\"`, because of a historical quirk in JavaScript"
         correct: true
-      - "`\"null\"`"
-      - "`\"undefined\"`"
-      - "`\"object null\"`"
-    explain: "For historical reasons `typeof null` is `\"object\"`. That is why a `typeof x === \"object\"` test cannot screen out `null`, as the two look identical to `typeof`."
+      - "`\"null\"`, because `typeof` names the type of the value"
+      - "`\"undefined\"`, because `null` and `undefined` are the same value"
+      - "`\"object null\"`, because `typeof` adds a detail for special values"
+    explain: "For historical reasons `typeof null` is `\"object\"`. That is why a `typeof x === \"object\"` test cannot screen out `null`, since the two look the same to `typeof`."
   - id: n-e-typeof-object-trap
     question: "You want to confirm `x` is a usable object. Why is `typeof x === \"object\"` not enough?"
     options:
-      - text: "`null` also reports `\"object\"`, so it passes the test and then `null.whatever` throws"
+      - text: "Because `null` also reports `\"object\"`, so it passes the test and `null.whatever` then throws"
         correct: true
-      - "Arrays report `\"array\"`, which the test misses"
-      - "`typeof` is too slow for objects"
-      - "It is enough; nothing else reports `\"object\"`"
-    explain: "`typeof null` is `\"object\"`, so the check lets `null` through. Add `x !== null`, or narrow a different way, before treating `x` as a real object."
+      - "Because arrays report `\"array\"`, which the test misses"
+      - "Because functions also report `\"object\"`, so they pass the test"
+      - "Because `typeof` is too slow to use on objects"
+    explain: "`typeof null` is `\"object\"`, so the check lets `null` through, and the compiler keeps `null` in the narrowed type (TS18047). Add `x !== null` before treating `x` as an object."
   - id: n-e-truthy-strip
     question: "Inside `if (value)` where `value` is `string | null`, what is `value`?"
     options:
-      - text: "`string`: a truthiness guard removes the falsy `null`"
+      - text: "`string`, because a truthiness guard removes the falsy `null`"
         correct: true
-      - "`string | null`"
-      - "`null`"
-      - "`boolean`"
+      - "`string | null`, because a truthiness check does not narrow"
+      - "`null`, because `if (value)` tests for `null`"
+      - "`boolean`, because the condition converts the value"
     explain: "A truthiness check removes every falsy member. For `string | null` that drops `null`, leaving `string` inside the branch."
   - id: n-e-falsy-zero
     question: "`if (n)` where `n` is `number | undefined`. Which inputs take the `else` branch?"
     options:
-      - text: "`0` and `undefined`: both are falsy"
+      - text: "`0`, `NaN` and `undefined`, because all three are falsy"
         correct: true
-      - "Only `undefined`"
-      - "Only `0`"
-      - "Neither"
-    explain: "A truthiness guard removes all falsy values, and `0` is falsy. So `0` falls to the `else` alongside `undefined`, the trap a truthiness check sets for numeric data."
+      - "Only `undefined`, because every number is a real value"
+      - "Only `undefined` and `NaN`, because `0` is a valid number"
+      - "None of them, because a `number | undefined` cannot be falsy"
+    explain: "A truthiness guard removes every falsy value, and `0` and `NaN` are falsy. So both fall to the `else` with `undefined`, which is the trap a truthiness check sets for numbers."
   - id: n-e-keep-zero
     question: "You must keep a valid `0` but reject `undefined` on a `number | undefined`. How do you narrow?"
     options:
-      - text: "`if (n !== undefined)`: removes only `undefined`, keeping `0`"
+      - text: "`if (n !== undefined)`, because it removes only `undefined` and keeps `0`"
         correct: true
-      - "`if (n)`: a truthiness check"
-      - "`if (typeof n === \"number\")` only, then nothing else"
-      - "`if (n != null)` is the only option"
-    explain: "An explicit `!== undefined` removes just that value. A bare truthiness check would also drop `0`, `\"\"` and `NaN`."
+      - "`if (n)`, because a truthiness check removes only `undefined`"
+      - "`if (!n)`, because negating the check keeps `0`"
+      - "`if (n !== null)`, because `null` and `undefined` are the same value"
+    explain: "An explicit `!== undefined` removes only that value. A bare truthiness check would also drop `0`, `\"\"` and `NaN`, and `!== null` leaves `undefined` in place, because strict inequality does not treat the two as equal."
   - id: n-e-eq-literal
     question: "`type Dir = \"north\" | \"south\" | \"east\" | \"west\"`. Inside `if (d === \"north\")`, what is `d`?"
     options:
-      - text: "`\"north\"`: equality against a literal narrows to that member"
+      - text: "`\"north\"`, because equality against a literal narrows to that member"
         correct: true
-      - "`Dir`"
-      - "`string`"
-      - "`\"south\" | \"east\" | \"west\"`"
+      - "`Dir`, because `===` does not narrow"
+      - "`string`, because a comparison widens the literal type"
+      - "`\"south\" | \"east\" | \"west\"`, because the test removes `\"north\"`"
     explain: "`===` against a literal narrows the union to the matched member inside the branch. The other three are what remain in the `else`."
   - id: n-e-neq
     question: "For the same `Dir`, inside `if (d !== \"north\")`, what is `d`?"
     options:
-      - text: "`\"south\" | \"east\" | \"west\"`: `!==` removes the compared member"
+      - text: "`\"south\" | \"east\" | \"west\"`, because `!==` removes the compared member"
         correct: true
-      - "`\"north\"`"
-      - "`Dir`"
-      - "`never`"
-    explain: "`!==` against a literal removes that member on the true side. `\"north\"` is ruled out; it reappears only in the `else`."
+      - "`\"north\"`, because the test names `\"north\"`"
+      - "`Dir`, because `!==` does not narrow"
+      - "`never`, because `!==` removes every member"
+    explain: "`!==` against a literal removes that member on the true side. `\"north\"` is ruled out there and appears only in the `else`."
   - id: n-e-in-true
     question: "`type A = { a: number }; type B = { b: number }`. Inside `if (\"a\" in x)` where `x` is `A | B`, what is `x`?"
     options:
-      - text: "`A`: `in` keeps members that have the property on the true side"
+      - text: "`A`, because `in` keeps the members that have the property on the true side"
         correct: true
-      - "`B`"
-      - "`A | B`"
-      - "`{ a: number; b: number }`"
-    explain: "`\"a\" in x` is true for members with an `a` property. Only `A` has one, so `x` narrows to `A`; `B` remains in the `else`."
+      - "`B`, because `in` removes the member it names"
+      - "`A | B`, because `in` does not narrow"
+      - "`{ a: number; b: number }`, because `in` merges the members"
+    explain: "`\"a\" in x` is true for members with an `a` property. Only `A` has one, so `x` narrows to `A`, and `B` remains in the `else`."
   - id: n-e-in-optional
     question: "Both members of a union declare `id?: string`. Can `if (\"id\" in x)` tell them apart?"
     options:
-      - text: "No: `in` finds optional properties too, so both stay on the true side"
+      - text: "No, because a member with an optional `id` stays on both sides of the check"
         correct: true
-      - "Yes: only the member with `id` set matches"
-      - "Yes: optional properties are ignored by `in`"
-      - "No: it is a compile error"
-    explain: "`in` tests for presence including optional and inherited properties, so a property both members share cannot discriminate. Use a property exactly one member has."
+      - "Yes, because only the member where `id` is set matches"
+      - "Yes, because `in` ignores optional properties"
+      - "No, because `in` is a compile error on optional properties"
+    explain: "A member that declares an optional property stays on both sides of an `in` check, because the property may or may not be there. So a property both members declare cannot tell them apart. Use a property only one member has."
   - id: n-e-in-runtime
     question: "What happens at runtime if you evaluate `\"k\" in x` when `x` is `null`?"
     options:
-      - text: "It throws a `TypeError`: `in` needs an object on the right"
+      - text: "It throws a `TypeError`, because `in` needs an object on the right"
         correct: true
-      - "It returns `false`"
-      - "It returns `undefined`"
-      - "It narrows `x` to `never`"
-    explain: "`in` requires an object operand; `\"k\" in null` throws. Strip `null` before using `in` on a value that might be null."
+      - "It returns `false`, because `null` has no properties"
+      - "It returns `undefined`, because the lookup finds nothing"
+      - "It narrows `x` to `never`, because no member has `k`"
+    explain: "`in` requires an object operand, so `\"k\" in null` throws. The compiler reports a possibly-null operand as TS18047, so remove `null` before using `in`."
   - id: n-e-instanceof-right
     question: "What belongs on the right of `instanceof` to narrow `a: Dog | Cat` to `Dog`?"
     options:
-      - text: "The class itself: `a instanceof Dog`"
+      - text: "The class itself, as in `a instanceof Dog`, because `instanceof` needs a constructor"
         correct: true
-      - "The string `\"Dog\"`"
-      - "`typeof Dog`"
-      - "A new instance: `new Dog()`"
-    explain: "`instanceof` takes a constructor. `a instanceof Dog` checks whether `Dog.prototype` is on `a`'s prototype chain."
+      - "The string `\"Dog\"`, because the test compares type names"
+      - "`typeof Dog`, because the right side must name a type"
+      - "A new instance, as in `new Dog()`, because the test compares two objects"
+    explain: "`instanceof` takes a constructor. `a instanceof Dog` checks whether `Dog.prototype` is on the prototype chain of `a`."
   - id: n-e-instanceof-alias
     question: "Why can't you write `x instanceof Point` when `type Point = { x: number; y: number }`?"
     options:
-      - text: "A `type` alias is erased and has no runtime value for `instanceof` to test"
+      - text: "Because a `type` alias is erased and has no runtime value for `instanceof` to test"
         correct: true
-      - "`Point` must be lowercase"
-      - "`instanceof` only works on primitives"
-      - "You can; it narrows like a class"
-    explain: "Aliases and interfaces vanish at runtime, so there is no `Point` constructor to test against. Use `in` or a discriminant tag for plain object shapes."
+      - "Because `Point` must be exported before `instanceof` can see it"
+      - "Because `instanceof` works only on primitives"
+      - "Because the alias must be declared as an `interface` first"
+    explain: "Aliases and interfaces are erased before the code runs, so there is no `Point` value to test against, and the compiler reports TS2693. Use `in` or a discriminant tag for plain object shapes."
   - id: n-e-instanceof-subclass
     question: "`class Puppy extends Dog {}`. What is `new Puppy() instanceof Dog`?"
     options:
-      - text: "`true`: `Dog.prototype` is on a `Puppy`'s prototype chain"
+      - text: "`true`, because `Dog.prototype` is on the prototype chain of a `Puppy`"
         correct: true
-      - "`false`: a `Puppy` is not a `Dog`"
-      - "A compile error"
-      - "`true` only if `Puppy` redefines the method"
+      - "`false`, because a `Puppy` is not a `Dog`"
+      - "A compile error, because `Puppy` and `Dog` are different classes"
+      - "`true` only if `Puppy` overrides a method, because `instanceof` compares methods"
     explain: "`instanceof` walks the prototype chain, which runs through `Dog`, so a subclass instance is `instanceof` its parent. It narrows to the parent type."
   - id: n-e-cfa-assign
     question: "`let v: string | number = \"hi\"`. On the next line, is `v.toUpperCase()` allowed with no guard?"
     options:
-      - text: "Yes: the compiler tracks `v` as `string` after the assignment"
+      - text: "Yes, because the compiler tracks `v` as `string` after the assignment"
         correct: true
-      - "No: `v` is `string | number`"
-      - "No: you must add a `typeof` guard"
-      - "Only if `v` is `const`"
-    explain: "Control-flow analysis narrows `v` to the assigned value's type. After `= \"hi\"`, `v` is `string` until reassigned, so string members are available."
+      - "No, because `v` is `string | number`"
+      - "No, because a `typeof` guard must come first"
+      - "Only if `v` is `const`, because a `let` keeps its declared type"
+    explain: "Control-flow analysis narrows `v` to the type of the assigned value. After `= \"hi\"`, `v` is `string` until it is reassigned, so string members are available."
   - id: n-e-cfa-return
     question: "`function f(x: string | number) { if (typeof x === \"number\") return x; /* here */ }`. What is `x` at `/* here */`?"
     options:
-      - text: "`string`: the number case returned, so it cannot reach this line"
+      - text: "`string`, because the number case returned and cannot reach this line"
         correct: true
-      - "`string | number`"
-      - "`number`"
-      - "`never`"
+      - "`string | number`, because an `if` without an `else` does not narrow"
+      - "`number`, because the guard tested for `number`"
+      - "`never`, because both cases were handled"
     explain: "A branch that returns removes its possibility from every later line. Only `string` can reach the code after the `if`, with no `else` needed."
   - id: n-e-cfa-and
     question: "In `s && s.length > 0` where `s` is `string | undefined`, what is `s` when `s.length` is evaluated?"
     options:
-      - text: "`string`: `&&` only evaluates the right side when the left is truthy, so `undefined` is ruled out"
+      - text: "`string`, because `&&` evaluates the right side only when the left is truthy"
         correct: true
-      - "`string | undefined`"
-      - "`undefined`"
-      - "`boolean`"
-    explain: "Control-flow analysis threads through `&&`: the right operand runs only when the left is truthy, so `s` is narrowed to `string` there."
+      - "`string | undefined`, because narrowing works only in statements"
+      - "`undefined`, because the left side tested for it"
+      - "`boolean`, because `&&` turns its operands into booleans"
+    explain: "Control-flow analysis works inside expressions. The right operand of `&&` runs only when the left is truthy, so `s` is narrowed to `string` there."
   - id: n-e-disc-def
-    question: "What makes a union a *discriminated* union?"
+    question: "What makes a union a discriminated union?"
     options:
-      - text: "Every member shares one property set to a distinct literal: a tag you can switch on"
+      - text: "Every member shares one property set to a different literal, so the compiler can narrow by testing it"
         correct: true
-      - "Every member has the same number of fields"
-      - "The members are all classes"
-      - "It has exactly two members"
-    explain: "A discriminated union has a common property (like `kind`) whose literal value differs per member. Testing it narrows to one member and unlocks its fields."
+      - "Every member has the same number of fields, so any field can be tested"
+      - "The members are all classes, so `instanceof` can tell them apart"
+      - "It has exactly two members, so one test splits it"
+    explain: "A discriminated union has a common property such as `kind` whose literal value differs in each member. Testing it narrows to one member and allows that member's fields."
   - id: n-e-disc-nodefault
     question: "Why does an exhaustive `switch` over a two-member discriminated union type-check with no `default` and no trailing `return`?"
     options:
-      - text: "Both members are handled, so the compiler knows the end of the function is unreachable"
+      - text: "Because both members are handled, so the compiler knows the end of the function is unreachable"
         correct: true
-      - "`switch` statements never need a `return`"
-      - "The return type becomes `undefined`"
-      - "It does not: the compiler reports a missing return"
-    explain: "When every member is handled, control cannot fall past the `switch`, so no fallback is required. Add a member without its case and the guarantee breaks."
+      - "Because `switch` statements never need a `return`"
+      - "Because the return type becomes `undefined`"
+      - "Because the compiler skips return checks inside a `switch`"
+    explain: "When every member is handled, control cannot fall past the `switch`, so no fallback is required. Add a member without its case and the compiler reports TS2366."
   - id: n-e-never-error
     question: "You add a member to a discriminated union but forget its `case`. What does `const _exhaustive: never = s` in `default` do?"
     options:
-      - text: "Produces a compile error (TS2322) because the new member is not assignable to `never`"
+      - text: "It is a compile error, TS2322, because the new member is not assignable to `never`"
         correct: true
-      - "Silently compiles; it only matters at runtime"
-      - "Throws at runtime when the new case is reached"
-      - "Removes the new member from the union"
-    explain: "The forgotten case can reach `default`, so `s` there is the new member, not `never`. Assigning a real type to `never` is TS2322, the nudge to add the missing branch."
+      - "It compiles, because the check matters only at runtime"
+      - "It throws at runtime, because the new case reaches `default`"
+      - "It removes the new member from the union, because `never` drops out"
+    explain: "The forgotten case can reach `default`, so `s` there is the new member, not `never`. Assigning a real type to `never` is TS2322, which points you at the missing branch."
   - id: n-e-disc-fields
     question: "Inside `case \"circle\"` of a `switch (s.kind)`, you write `s.side`. The circle member has `radius`, not `side`. What happens?"
     options:
-      - text: "A compile error: `s` is narrowed to the circle member, which has no `side`"
+      - text: "A compile error, because `s` is narrowed to the circle member, which has no `side`"
         correct: true
-      - "It compiles; `s.side` is `undefined` at runtime"
-      - "It compiles; the union still allows `side`"
-      - "A runtime error only"
-    explain: "The tag narrows `s` to exactly the circle member in that case, so reaching for another member's field is TS2339, the precision that makes discriminated unions safe."
+      - "It compiles, because `s.side` is `undefined` at runtime"
+      - "It compiles, because the union still allows `side`"
+      - "A runtime error only, because the compiler does not check fields inside a `case`"
+    explain: "The tag narrows `s` to the circle member in that case, so using another member's field is TS2339. That precision is what makes discriminated unions safe."
 practical:
   intro: |
     Starting resets the sandbox and empties `~/lab`, so the task builds its
-    file from nothing. You will write one typed file with a three-member
-    discriminated union, a `switch` that handles every case and proves it with
-    a `never` exhaustiveness check, and a truthiness guard that strips `null`.
-    The grader type-checks the file and reads the output you leave behind.
+    file from nothing. You will write one TypeScript file with a three-member
+    discriminated union and a `switch` that handles every case, proved by a
+    `never` exhaustiveness check. The same file has a truthiness guard that
+    removes `null`. The grader type-checks the file and reads the output you
+    leave behind.
   tasks:
     - id: p-n-shapes-and-labels
       title: Areas and a null-safe label
       goal: |
         Work in `~/lab/exam-narrowing`. Write `shapes.ts`:
 
-        - A discriminated union `Shape` of `{ kind: "circle"; radius: number }`, `{ kind: "square"; side: number }`, and `{ kind: "rect"; width: number; height: number }`.
-        - A function `area(s: Shape): number` that switches on `s.kind`, returns `Math.PI * s.radius ** 2` for a circle, `s.side ** 2` for a square, and `s.width * s.height` for a rect, and in `default` assigns `s` to a `const _exhaustive: never` and returns it.
+        - A discriminated union `Shape` of `{ kind: "circle"; radius: number }`, `{ kind: "square"; side: number }` and `{ kind: "rect"; width: number; height: number }`.
+        - A function `area(s: Shape): number` that switches on `s.kind` and returns `Math.PI * s.radius ** 2` for a circle, `s.side ** 2` for a square and `s.width * s.height` for a rect. In `default` it assigns `s` to a `const _exhaustive: never` and returns it.
         - A function `clean(label: string | null): string` that returns `label` when it is present and `"unnamed"` when it is `null`, using a truthiness guard.
-        - An array of three shapes (a circle of radius `1`, a square of side `2`, a rect `2` by `3`) walked with `for...of`, printing `area(s).toFixed(2)` for each. Then print `clean(null)` and `clean("box")`.
+        - An array of three shapes, a circle of radius `1`, a square of side `2` and a rect `2` by `3`, walked with `for...of` to print `area(s).toFixed(2)` for each. Then print `clean(null)` and `clean("box")`.
 
         The file must type-check under `tsc --noEmit`. The output must be exactly:
 
@@ -251,7 +253,7 @@ practical:
       setup: |
         mkdir -p /home/learner/lab/exam-narrowing
       hints:
-        - 'Switch on `s.kind`; each case `return`s, and `default` holds `const _exhaustive: never = s`.'
+        - 'Switch on `s.kind`. Each case `return`s, and `default` holds `const _exhaustive: never = s`.'
         - 'Inside each case use only that member''s fields: `s.radius`, then `s.side`, then `s.width` and `s.height`.'
         - 'The null guard is `if (label) { return label }` followed by `return "unnamed"`.'
       checks:

@@ -1,13 +1,13 @@
 ---
 id: the-in-operator
 title: The in operator
-summary: "When a union is made of object shapes rather than primitives, `typeof` cannot tell them apart, every object is just `\"object\"`. The `in` operator does: `\"swim\" in animal` is true when the object has a `swim` property, and TypeScript reads that test as a type fact, narrowing the union to the members that declare the property on the true side and to the rest on the false side. This lesson narrows an object union by testing for a distinguishing property, uses `in` on a realistic shape union, and covers what `in` does with optional members and at runtime."
+summary: "When a union is made of object shapes rather than primitives, `typeof` cannot tell them apart, because every object is `\"object\"`. The `in` operator can. `\"swim\" in animal` is true when the object has a `swim` property, and TypeScript reads that test as a fact about the type. On the true side it narrows the union to the members that declare the property, and on the false side to the rest. This lesson narrows an object union by testing for a property only one member has, uses `in` on a realistic shape union and covers what `in` does with optional members and at runtime."
 minutes: 22
 objectives:
   - "Explain why `typeof` cannot distinguish two object types"
   - "Narrow an object union by testing for a property with `in`"
   - "Read which members land on the true and false sides of an `in` check"
-  - "Know that `in` also finds optional and inherited properties"
+  - "Know how `in` treats optional and inherited properties"
   - "Avoid `in` on a value that might not be an object at runtime"
 sources:
   - title: "TypeScript Handbook: The in operator narrowing"
@@ -49,11 +49,11 @@ move-broken.ts(4,12): error TS2339: Property 'swim' does not exist on type 'Bird
   Property 'swim' does not exist on type 'Bird'.
 ```
 
-The same `TS2339` as the `typeof` lesson, and the second line names the arm without `swim`: `Bird`. (Notice the compiler prints the union as `Bird | Fish`, in its own order, not the order you wrote.) You need a check that asks about the object's shape.
+This is the same `TS2339` as in the `typeof` lesson, and the second line names the member without `swim`, `Bird`. The compiler prints the union as `Bird | Fish`, in its own order rather than the order you wrote. You need a check that asks about the object's shape.
 
 ## in tests for a property
 
-The `in` operator asks whether an object has a property: `"swim" in a` is `true` when `a` has a `swim` property. TypeScript narrows on it. On the true side, `a` is the members that have `swim`; on the false side, the members that do not:
+The `in` operator asks whether an object has a property. `"swim" in a` is `true` when `a` has a `swim` property, and TypeScript narrows on it. On the true side, `a` is the members that have `swim`, and on the false side, the members that do not:
 
 ```console runnable
 $ cat > move.ts <<'EOF'
@@ -76,11 +76,11 @@ swimming
 flying
 ```
 
-Inside `if ("swim" in a)`, `a` narrowed to `Fish`, so `a.swim()` is allowed; past the `if`, the only member left is `Bird`, so `a.fly()` is allowed. The property name in quotes is the whole test: pick one that exactly one side of the union has.
+Inside `if ("swim" in a)`, `a` narrowed to `Fish`, so `a.swim()` is allowed. Past the `if`, the only member left is `Bird`, so `a.fly()` is allowed. The property name in quotes is the whole test, so pick one that only one side of the union has.
 
 ## A realistic shape union
 
-The same guard scales to any object union with a distinguishing property. Here is the classic one, a `Circle` keyed by `radius` and a `Rectangle` keyed by `width` and `height`:
+The same guard works for any object union where one member has a property the others lack. A common example is a `Circle` with a `radius` and a `Rectangle` with a `width` and `height`:
 
 ```console runnable
 $ cat > area.ts <<'EOF'
@@ -101,21 +101,21 @@ $ node area.ts
 12
 ```
 
-`"radius" in shape` picks the circle (area `π · 2² ≈ 12.57`); everything else is the rectangle (`3 · 4 = 12`). A few things worth knowing about `in`:
+`"radius" in shape` picks the circle, with an area of 4π, about `12.57`. Everything else is the rectangle, and 3 × 4 gives `12`. Three more facts about `in`:
 
-- It finds **optional and inherited** properties too, not only required own ones. `"x" in obj` is true even if `x` is declared `x?: number`, so a property that is optional on both members cannot discriminate between them. The true side would still hold both.
-- At runtime, `in` throws if its right operand is not an object: `"x" in null` is a `TypeError`. The types usually prevent that, but if a value could be `null`, strip the `null` first.
-- When your union is *built* for narrowing, a shared literal tag (a `kind` field) is cleaner than probing for distinct property names. That is the discriminated-union pattern, the last lesson in this module. Reach for `in` when the shapes differ naturally and you did not add a tag.
+- `in` finds inherited properties as well as own ones, so `"toString" in {}` is true. A member that declares an optional property, such as `x?: number`, stays on both sides of the check, because the compiler cannot know whether `x` is there. So a property that is optional on both members cannot tell them apart.
+- At runtime, `in` throws a `TypeError` if its right operand is not an object, as in `"x" in null`. The compiler reports an operand that is possibly `null`, so remove the `null` first.
+- When you design a union for narrowing, a shared literal tag such as a `kind` field is cleaner than testing for distinct property names. That is the discriminated-union pattern, the last lesson in this module. Use `in` when the shapes already differ and have no tag.
 
 ```quiz
 id: in-true-side
 question: "`type A = { a: number }; type B = { b: number }`. Inside `if (\"a\" in x)` where `x` is `A | B`, what is the type of `x`?"
 options:
-  - text: "`A`: `in` keeps the members that have the property on the true side"
+  - text: "`A`, because `in` keeps the members that have the property on the true side"
     correct: true
-  - "`B`"
-  - "`A | B`: `in` does not narrow"
-  - "`{ a: number; b: number }`"
+  - "`B`, because `in` removes the member it names"
+  - "`A | B`, because `in` does not narrow"
+  - "`{ a: number; b: number }`, because `in` merges the members"
 explain: "`\"a\" in x` is true for members that have an `a` property. Only `A` does, so `x` narrows to `A` inside the branch. `B` is what remains in the `else`."
 ```
 
@@ -123,19 +123,19 @@ explain: "`\"a\" in x` is true for members that have an `a` property. Only `A` d
 id: in-optional
 question: "Both members of a union declare `id?: string` (optional). Can `if (\"id\" in x)` tell them apart?"
 options:
-  - text: "No: `in` finds optional properties too, so both members stay on the true side"
+  - text: "No, because a member with an optional `id` stays on both sides of the check"
     correct: true
-  - "Yes: optional properties are ignored by `in`"
-  - "Yes: only the member where `id` is set matches"
-  - "No: `in` throws a compile error on optional properties"
-explain: "`in` tests for the property's presence including optional and inherited ones, so a property both members declare does not discriminate. Pick a property exactly one member has, or add a discriminant tag."
+  - "Yes, because `in` ignores optional properties"
+  - "Yes, because only the member where `id` is set matches"
+  - "No, because `in` is a compile error on optional properties"
+explain: "A member that declares an optional property stays on both sides of an `in` check, because the property may or may not be there. So a property both members declare cannot tell them apart. Pick a property only one member has, or add a discriminant tag."
 ```
 
 ```mistakes
-- **Choosing a property both members share.** `in` only narrows when the property belongs to one side. A common property (even an optional one) leaves the union unsplit.
-- **Using `in` on a possibly-`null` value.** `"k" in x` throws at runtime when `x` is `null` or a primitive. Narrow out `null` first.
-- **Reaching for `in` when a tag would be clearer.** If you control the types, a shared `kind` literal reads better and the compiler checks exhaustiveness. Save `in` for shapes you did not design to be discriminated.
-- **Misspelling the property string.** `"swm" in a` is a valid expression that is simply always false; the compiler will not catch the typo, and narrowing silently picks the wrong branch.
+- **Choosing a property both members share.** `in` narrows only when the property belongs to one side. A shared property, even an optional one, leaves the union as it was.
+- **Using `in` on a possibly-`null` value.** `"k" in x` throws a `TypeError` at runtime when `x` is `null` or a primitive. The compiler reports a possibly-null `x` as `TS18047`, so narrow out `null` first.
+- **Using `in` when a tag would be clearer.** If you control the types, a shared `kind` literal reads better and works with a `switch`. Save `in` for shapes you did not design with a tag.
+- **Misspelling the property string.** `"swm" in a` is legal, but no member declares `swm`, so the check cannot pick one out. The compiler then rejects `a.swim()` inside the branch and `a.fly()` after it. When both branches fail like this, check the spelling. At runtime the test is always false.
 ```
 
 ## Practice
@@ -144,7 +144,7 @@ explain: "`in` tests for the property's presence including optional and inherite
 id: in-area
 title: Narrow a shape union with in
 goal: |
-  Work in `~/lab/narrowing/in`. Write `area.ts` with `type Circle = { radius: number }`, `type Rectangle = { width: number; height: number }`, and a function `area(shape: Circle | Rectangle): number` that returns `Math.PI * shape.radius ** 2` for a circle and `shape.width * shape.height` for a rectangle. Use `"radius" in shape` to narrow.
+  Work in `~/lab/narrowing/in`. Write `area.ts` with `type Circle = { radius: number }`, `type Rectangle = { width: number; height: number }` and a function `area(shape: Circle | Rectangle): number` that returns `Math.PI * shape.radius ** 2` for a circle and `shape.width * shape.height` for a rectangle. Use `"radius" in shape` to narrow.
 
   Confirm it type-checks with `tsc --noEmit area.ts`, then print `area({ radius: 2 }).toFixed(2)` and `area({ width: 3, height: 4 })`:
 
@@ -156,7 +156,7 @@ setup: |
   mkdir -p /home/learner/lab/narrowing/in
 hints:
   - 'Guard with `if ("radius" in shape) { ... }` and compute the circle area inside.'
-  - 'After the `if`, `shape` is the `Rectangle`; return `shape.width * shape.height`.'
+  - 'After the `if`, `shape` is the `Rectangle`, so return `shape.width * shape.height`.'
   - 'Circle area is `Math.PI * shape.radius ** 2`.'
 checks:
   - name: The function type-checks
@@ -192,7 +192,7 @@ solution: |
 id: in-contact
 title: Route by the field that is present
 goal: |
-  Still in `~/lab/narrowing/in`, write `notify.ts` with `type Emailable = { email: string }`, `type Callable = { phone: string }`, and a function `notify(to: Emailable | Callable): string` that returns `"email " + to.email` when the contact has an email and `"call " + to.phone` otherwise. Narrow with `"email" in to`.
+  Still in `~/lab/narrowing/in`, write `notify.ts` with `type Emailable = { email: string }`, `type Callable = { phone: string }` and a function `notify(to: Emailable | Callable): string` that returns `"email " + to.email` when the contact has an email and `"call " + to.phone` otherwise. Narrow with `"email" in to`.
 
   Print `notify({ email: "a@b.co" })` and `notify({ phone: "555" })`:
 
@@ -204,8 +204,8 @@ setup: |
   mkdir -p /home/learner/lab/narrowing/in
 hints:
   - 'Guard with `if ("email" in to) { return "email " + to.email }`.'
-  - 'After the guard, `to` is `Callable`; return `"call " + to.phone`.'
-  - 'Pick the property exactly one member has: `email` is on `Emailable` only.'
+  - 'After the guard, `to` is `Callable`, so return `"call " + to.phone`.'
+  - 'Pick a property only one member has. `email` is on `Emailable` only.'
 checks:
   - name: The function type-checks
     run: cd /home/learner/lab/narrowing/in && tsc --noEmit notify.ts && echo clean
