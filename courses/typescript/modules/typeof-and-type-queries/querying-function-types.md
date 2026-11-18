@@ -19,10 +19,10 @@ resources:
     url: https://www.typescriptlang.org/docs/handbook/2/functions.html
     kind: docs
     note: "What a function type is made of, its parameters and a return type, which is what `typeof fn` reports. [[functions-as-types]] builds these by hand, and here you read one off an existing function."
-  - title: "TypeScript source: ReturnType and Parameters"
-    url: https://github.com/microsoft/TypeScript/blob/main/src/lib/es5.d.ts
+  - title: "TypeScript Source: ReturnType and Parameters"
+    url: https://github.com/microsoft/typescript-go/blob/main/internal/bundled/libs/lib.es5.d.ts
     kind: reference
-    note: "The library definitions of `ReturnType` and `Parameters`, both built from a conditional type with `infer`. You rebuild them in [[infer-and-inference]], and for now you only use them."
+    note: "The library definitions of `ReturnType` and `Parameters`, both built from a conditional type with `infer`. You rebuild them later in the course, and for now you only use them."
 ---
 
 ## A function is a value, so typeof reads its type

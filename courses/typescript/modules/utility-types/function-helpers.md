@@ -15,8 +15,8 @@ sources:
   - title: "TypeScript Handbook: typeof Type Operator"
     url: https://www.typescriptlang.org/docs/handbook/2/typeof-types.html
 resources:
-  - title: "TypeScript source: lib.es5.d.ts"
-    url: https://github.com/microsoft/TypeScript/blob/main/src/lib/es5.d.ts
+  - title: "TypeScript Source: lib.es5.d.ts"
+    url: https://github.com/microsoft/typescript-go/blob/main/internal/bundled/libs/lib.es5.d.ts
     kind: reference
     note: "The standard library file that defines all four as conditional types with `infer`. For example, `ReturnType<T>` is `T extends (...args: any) => infer R ? R : any`."
   - title: "TypeScript Handbook: Indexed Access Types"

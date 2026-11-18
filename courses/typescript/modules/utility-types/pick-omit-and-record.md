@@ -15,8 +15,8 @@ sources:
   - title: "TypeScript Handbook: keyof Type Operator"
     url: https://www.typescriptlang.org/docs/handbook/2/keyof-types.html
 resources:
-  - title: "TypeScript source: lib.es5.d.ts"
-    url: https://github.com/microsoft/TypeScript/blob/main/src/lib/es5.d.ts
+  - title: "TypeScript Source: lib.es5.d.ts"
+    url: https://github.com/microsoft/typescript-go/blob/main/internal/bundled/libs/lib.es5.d.ts
     kind: reference
     note: "The standard library file that defines `Pick`, `Record` and `Omit`. `Omit` is declared as `Omit<T, K extends keyof any> = Pick<T, Exclude<keyof T, K>>`, and the constraint `keyof any` is why its key parameter accepts any key."
   - title: "MDN: Object"

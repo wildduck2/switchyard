@@ -17,8 +17,8 @@ sources:
   - title: "TypeScript Handbook: Generic Constraints"
     url: https://www.typescriptlang.org/docs/handbook/2/generics.html#generic-constraints
 resources:
-  - title: "TypeScript source: lib.es5.d.ts"
-    url: https://github.com/microsoft/TypeScript/blob/main/src/lib/es5.d.ts
+  - title: "TypeScript Source: lib.es5.d.ts"
+    url: https://github.com/microsoft/typescript-go/blob/main/internal/bundled/libs/lib.es5.d.ts
     kind: reference
     note: "The real definitions of `Partial`, `Required`, `Readonly`, `Pick` and `Record` are in this file, each a one-line mapped type like the ones this lesson writes. A look at them shows that they are ordinary type declarations."
   - title: "TypeScript Handbook: keyof Type Operator"

@@ -15,8 +15,8 @@ sources:
   - title: "TypeScript 4.5 release notes: The Awaited Type"
     url: https://www.typescriptlang.org/docs/handbook/release-notes/typescript-4-5.html
 resources:
-  - title: "TypeScript source: lib.es5.d.ts"
-    url: https://github.com/microsoft/TypeScript/blob/main/src/lib/es5.d.ts
+  - title: "TypeScript Source: lib.es5.d.ts"
+    url: https://github.com/microsoft/typescript-go/blob/main/internal/bundled/libs/lib.es5.d.ts
     kind: reference
     note: "The standard library file that defines `Awaited` as a recursive conditional type. It unwraps any object with a callable `then` method, not only a `Promise`, and the declaration of `Promise.all` uses it to type the resolved values."
   - title: "MDN: await"

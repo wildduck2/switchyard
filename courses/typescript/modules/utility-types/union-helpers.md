@@ -15,8 +15,8 @@ sources:
   - title: "TypeScript Handbook: Distributive Conditional Types"
     url: https://www.typescriptlang.org/docs/handbook/2/conditional-types.html#distributive-conditional-types
 resources:
-  - title: "TypeScript source: lib.es5.d.ts"
-    url: https://github.com/microsoft/TypeScript/blob/main/src/lib/es5.d.ts
+  - title: "TypeScript Source: lib.es5.d.ts"
+    url: https://github.com/microsoft/typescript-go/blob/main/internal/bundled/libs/lib.es5.d.ts
     kind: reference
     note: "The standard library file that defines the three helpers. `Exclude<T, U>` is `T extends U ? never : T`, `Extract<T, U>` is `T extends U ? T : never` and `NonNullable<T>` is `T & {}`."
   - title: "TypeScript Handbook: Conditional Types"

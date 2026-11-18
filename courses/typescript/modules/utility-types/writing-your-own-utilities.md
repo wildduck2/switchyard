@@ -15,8 +15,8 @@ sources:
   - title: "TypeScript Handbook: Utility Types"
     url: https://www.typescriptlang.org/docs/handbook/utility-types.html
 resources:
-  - title: "TypeScript source: lib.es5.d.ts"
-    url: https://github.com/microsoft/TypeScript/blob/main/src/lib/es5.d.ts
+  - title: "TypeScript Source: lib.es5.d.ts"
+    url: https://github.com/microsoft/typescript-go/blob/main/internal/bundled/libs/lib.es5.d.ts
     kind: reference
     note: "The standard library file with the real definitions. `Readonly`, `Partial`, `Pick`, `Omit`, `Exclude` and the rest are a few lines each, written with the same mapped and conditional types that you use in this lesson."
   - title: "type-fest"

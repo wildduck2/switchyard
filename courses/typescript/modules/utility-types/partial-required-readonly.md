@@ -19,8 +19,8 @@ resources:
     url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Operators/Spread_syntax
     kind: docs
     note: "The reference for spread syntax. A `Partial<T>` patch is usually merged with a spread, `{ ...base, ...patch }`, which is the runtime side of the update pattern in the first section."
-  - title: "TypeScript source: lib.es5.d.ts"
-    url: https://github.com/microsoft/TypeScript/blob/main/src/lib/es5.d.ts
+  - title: "TypeScript Source: lib.es5.d.ts"
+    url: https://github.com/microsoft/typescript-go/blob/main/internal/bundled/libs/lib.es5.d.ts
     kind: reference
     note: "The standard library file with the short definitions of `Partial`, `Required` and `Readonly`, each a mapped type over `keyof T`."
 ---
