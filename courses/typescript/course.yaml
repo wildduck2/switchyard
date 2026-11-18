@@ -941,19 +941,19 @@ modules:
         objective: "Trace synchronous execution on the call stack."
       - id: the-task-queue
         title: "The task queue"
-        objective: "See how timers and I/O queue macrotasks."
+        objective: "See how timer and I/O callbacks wait on the task queue."
       - id: microtasks-and-promises
         title: "Microtasks and promises"
-        objective: "Order promise callbacks ahead of timers via the microtask queue."
+        objective: "Order promise callbacks ahead of timers through the microtask queue."
       - id: timers-and-ordering
         title: "Timers and ordering"
-        objective: "Predict the output of interleaved `setTimeout` and promises."
+        objective: "Predict the output of code that mixes `setTimeout` and promises."
       - id: blocking-the-loop
         title: "Blocking the loop"
-        objective: "Recognise and avoid blocking the event loop."
+        objective: "Recognize and avoid blocking the event loop."
       - id: node-vs-browser-loops
         title: "Node versus browser loops"
-        objective: "Note how Node's phases, `queueMicrotask` and `process.nextTick` differ from the browser."
+        objective: "See what Node adds to the browser loop, such as `process.nextTick` and `setImmediate`."
   - id: async-iterators-and-streams
     part: "The runtime under the types"
     title: "Async iterators and streams"
