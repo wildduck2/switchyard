@@ -493,6 +493,8 @@ it("installs the Redis course's application add-on after the TypeScript add-on w
 it("writes every add-on's scripts as plain sh and its settings as JSON, and the clean test skips the folders that change on their own", () => {
   const l = get(loadProfiles(findRoot(import.meta.dir)), "linux")
   expect(l.addons.map((a) => a.addon.name)).toEqual([
+    "c",
+    "c-projects",
     "docker",
     "docker-tools",
     "git",
