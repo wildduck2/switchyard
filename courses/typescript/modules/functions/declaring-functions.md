@@ -1,7 +1,7 @@
 ---
 id: declaring-functions
 title: Declaring functions
-summary: "There are three ways to write a function (a declaration, a function expression, and an arrow function) and in TypeScript each one takes the same annotations: a type on every parameter, and an optional type on the return. You annotate the parameters because the compiler has nothing else to read them from, but you usually let it infer the return type, because it can see what you return. This lesson writes all three forms, shows where an annotation is required and where it is noise, and reads the type the compiler gives a function you did not fully annotate."
+summary: "There are three ways to write a function: a declaration, a function expression and an arrow function. In TypeScript each takes the same annotations, a type on every parameter and an optional type on the return. You annotate the parameters because the compiler has nothing else to read their types from, and you usually let it infer the return type from what the body returns. This lesson writes all three forms, shows where an annotation is required and where it is noise, and reads the type the compiler gives a function you did not fully annotate."
 minutes: 20
 objectives:
   - "Write a function three ways: a declaration, an expression, and an arrow"
@@ -20,7 +20,7 @@ resources:
   - title: "TypeScript Handbook: Everyday Types"
     url: https://www.typescriptlang.org/docs/handbook/2/everyday-types.html
     kind: docs
-    note: "The short version of parameter and return annotations, and the advice to annotate parameters while leaning on inference for the return. The everyday reference for the choices in this lesson."
+    note: "The short version of parameter and return annotations, with the advice to annotate parameters and rely on inference for the return."
   - title: "MDN: The function expression"
     url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Operators/function
     kind: reference
@@ -29,7 +29,7 @@ resources:
 
 ## Three ways to write a function
 
-A function can be written three ways, and they differ in syntax, not in what they do. A **declaration** uses the `function` keyword and a name. A **function expression** assigns an unnamed `function` to a variable. An **arrow function** uses `=>` and is the most compact. In every form, each parameter takes a type annotation, and here the return type is annotated too:
+A function can be written three ways, and for most code the difference is only syntax. A *declaration* uses the `function` keyword and a name. A *function expression* assigns an unnamed `function` to a variable. An *arrow function* uses `=>` and is the most compact. In every form, each parameter takes a type annotation, and here the return type is annotated too:
 
 ```console runnable
 $ mkdir -p ~/lab/functions/declaring
@@ -51,11 +51,11 @@ $ node three.ts
 5 4 24
 ```
 
-All three are called the same way and return the same kind of value. The arrow form `(a, b) => a * b` has no `function` keyword and no `return`: a single-expression arrow returns that expression automatically. You will reach for arrows constantly, especially for the short callbacks you pass to array methods. Declarations are the clearest for a named, top-level function; function expressions are the least common of the three.
+All three are called the same way and return the same kind of value. The arrow form `(a, b) => a * b` has no `function` keyword and no `return`, because a single-expression arrow returns that expression automatically. You will use arrows constantly, especially for the short callbacks you pass to array methods. Declarations are the clearest for a named, top-level function. Function expressions are the least common of the three.
 
 ## Annotate the parameters, infer the return
 
-Look again at `add`. The two parameter annotations, `a: number` and `b: number`, are doing real work: a parameter has no value for the compiler to read a type from, so without the annotation the compiler would not know what `a` is. The return annotation, `: number`, is different. The compiler can see that `a + b` is a number, so it already knows. Leave it off and nothing is lost:
+Look again at `add`. The two parameter annotations, `a: number` and `b: number`, do real work. A parameter has no value for the compiler to read a type from, so without the annotation the compiler would not know what `a` is. The return annotation, `: number`, is different. The compiler can see that `a + b` is a number, so it already knows. Leave it off and nothing is lost:
 
 ```console runnable
 $ cat > dbl.ts <<'EOF'
@@ -70,11 +70,11 @@ $ cat dbl.d.ts
 declare function double(n: number): number;
 ```
 
-You wrote no return type, and the compiler inferred `: number` from the body. The rule of thumb carries over from the annotations lesson of [[values-and-primitive-types]]: annotate the parameters, which the compiler cannot infer, and let it work out the return, which it can. An explicit return type earns its place on a public API (where you want the contract pinned down) but on an ordinary function it is noise.
+You wrote no return type, and the compiler inferred `: number` from the body. The rule of thumb carries over from the annotations lesson of [[values-and-primitive-types]]: annotate the parameters, which the compiler cannot infer, and let it work out the return, which it can. An explicit return type is worth writing on a public API, where you want the contract pinned down, but on an ordinary function it is noise.
 
 ## The implicit-any error
 
-Leave a parameter unannotated under `strict`, and the compiler does not guess. It stops you, because a parameter with no type would silently become `any` and disable checking:
+Leave a parameter unannotated under `strict`, which is on by default, and the compiler does not guess. It stops you, because a parameter with no type would silently become `any` and disable checking:
 
 ```console runnable
 $ cat > greet.ts <<'EOF'
@@ -87,23 +87,23 @@ $ tsc --noEmit --strict greet.ts
 greet.ts(1,16): error TS7006: Parameter 'name' implicitly has an 'any' type.
 ```
 
-`TS7006` is the compiler refusing to let a parameter default to `any` behind your back. The fix is to say what `name` is: `name: string`. This error is your reminder that parameters are the one place an annotation is not optional.
+With `TS7006`, the compiler refuses to let a parameter quietly become `any`. The fix is to say what `name` is: `name: string`. Every parameter needs a type the compiler can see.
 
 ```quiz
 id: df-why-annotate-params
 question: "Why must you annotate a function's parameters but rarely its return type?"
 options:
-  - text: "A parameter has no value to infer a type from; the return type can be read off what the body returns"
+  - text: "A parameter has no value to infer from, and the body shows the return"
     correct: true
-  - "The return type is always `void`"
-  - "Parameters are evaluated before the return type"
-  - "TypeScript cannot infer any types at all"
+  - "The return type is always `void` unless you annotate it"
+  - "Parameters are evaluated before the return type is known"
+  - "TypeScript cannot infer any types without annotations"
 explain: "The compiler has nothing to read a parameter's type from, so it must be annotated (or it errors with TS7006 under strict). It can see what the body returns, so it infers the return type on its own."
 ```
 
 ## Arrow functions and the object-literal trap
 
-One syntax wrinkle is worth knowing now. A single-expression arrow returns its expression, but if that expression is an object literal, the `{` is read as the start of a function body, not an object. Wrap the object in parentheses to disambiguate:
+One detail of the syntax is worth knowing now. A single-expression arrow returns its expression, but if that expression is an object literal, the `{` is read as the start of a function body. Wrap the object in parentheses so it is read as an object:
 
 ```console runnable
 $ cat > point.ts <<'EOF'
@@ -119,11 +119,11 @@ declare const makePoint: (x: number, y: number) => {
 };
 ```
 
-`=> ({ x, y })` returns the object `{ x, y }`. Without the parentheses, `=> { x, y }` would be parsed as a function body containing two statements and would return `undefined`. The declaration also shows how the compiler writes a function's type: `(x: number, y: number) => { x: number; y: number; }` (the parameter list, an arrow, and the return type).
+`=> ({ x, y })` returns the object `{ x, y }`. Without the parentheses, `=> { x, y }` would be parsed as a function body holding the comma expression `x, y`. That function returns `undefined`, and tsc reports the unused `x` as `TS2695`. The declaration also shows how the compiler writes a function's type, `(x: number, y: number) => { x: number; y: number; }`: the parameter list, an arrow and the return type.
 
 ```mistakes
 - **Leaving a parameter unannotated.** Under `strict` it is a TS7006 error, not a silent `any`. Annotate every parameter.
-- **Annotating a return type the compiler would infer.** `function f(): number { return 1 }` where the body is obviously a number is noise. Annotate returns only on a public API you want to pin down.
+- **Annotating a return type the compiler would infer.** `function f(): number { return 1 }` repeats what the compiler can see in the body. Annotate returns only on a public API you want to pin down.
 - **Returning an object from an arrow without parentheses.** `() => { x: 1 }` is a function body, not an object. Write `() => ({ x: 1 })`.
 - **Expecting a function expression to be hoisted.** Only declarations are hoisted whole. A `const f = function () {}` is not callable before its line, covered in [[closures-and-scope]].
 ```
@@ -134,7 +134,7 @@ declare const makePoint: (x: number, y: number) => {
 id: df-annotate-and-infer
 title: Annotate the parameters, let the return infer
 goal: |
-  Work in `~/lab/functions/declaring`. Write `area.ts` with a function `area` that takes a `number` `w` and a `number` `h`, annotates both parameters, and returns `w * h` with NO return-type annotation. Print `area(4, 5)`:
+  Work in `~/lab/functions/declaring`. Write `area.ts` with a function `area` that takes a `number` `w` and a `number` `h`, annotates both parameters, and returns `w * h` with no return-type annotation. Print `area(4, 5)`:
 
   ```
   20

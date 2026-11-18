@@ -133,16 +133,16 @@ modules:
         objective: "Mark a parameter optional with `?`, give it a default, and gather the rest with `...`."
       - id: function-types
         title: "Function types"
-        objective: "Write a function *type* for a callback, and assign a function value to it."
+        objective: "Write a function type for a callback, and assign a function value to it."
       - id: void-and-never-returns
         title: "void and never returns"
         objective: "Type a function that returns nothing with `void`, and one that never returns with `never`."
       - id: the-this-parameter
         title: "The this parameter"
-        objective: "Read the legacy `arguments` object, and declare a typed `this` parameter on a function."
+        objective: "Declare a typed `this` parameter on a function, and replace the old `arguments` object with a rest parameter."
       - id: call-apply-and-bind
         title: "call, apply and bind"
-        objective: "Call a function with a chosen `this` using `call`, `apply` and `bind`, and read their types."
+        objective: "Call a function with a chosen `this` using `call`, `apply` and `bind`, with the compiler checking each call."
   - id: control-flow
     part: "First steps"
     title: "Control flow"
