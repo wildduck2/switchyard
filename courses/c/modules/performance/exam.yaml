@@ -1,0 +1,587 @@
+id: performance-exam
+title: "[[performance]] exam: Performance"
+intro: |
+  Read what the cache, the branch predictor and the optimizer do to a loop, and choose the
+  tool that shows it. The practical part gives you slow programs to speed up, proved with
+  cachegrind and instruction counts rather than a stopwatch.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-cache-line
+    question: 'When a load misses the L1 cache, what unit of memory does the hardware bring in?'
+    options:
+      - text: 'A whole 64-byte cache line containing the address.'
+        correct: true
+        why: 'Caches move memory in fixed-size lines, so the neighbours of the requested byte arrive with it.'
+      - text: 'Exactly the one byte or word that was requested.'
+        why: 'The hardware never fetches a single word; it fetches the whole line.'
+      - text: 'A whole 4 KiB page.'
+        why: 'Pages are the unit of virtual memory. Caches move lines.'
+      - text: 'The entire array the address belongs to.'
+        why: 'The cache has no notion of arrays, only lines.'
+    explain: 'The cache line, 64 bytes on current x86-64 and most arm64 cores, is the unit of transfer. That is why neighbouring data is cheap and scattered data is not.'
+  - id: e-locality
+    question: 'Which description matches spatial locality?'
+    options:
+      - text: 'After touching an address, the program soon touches nearby addresses.'
+        correct: true
+        why: 'Spatial locality is about neighbours, which a fetched cache line already holds.'
+      - text: 'An address touched once is touched again soon.'
+        why: 'That is temporal locality, the reuse of the same address.'
+      - text: 'The program only reads memory and never writes it.'
+        why: 'Reads against writes is unrelated to locality.'
+      - text: 'Every access goes to a different cache line.'
+        why: 'That is the absence of locality, the worst case.'
+    explain: 'Spatial locality means neighbours get used together, which is what makes a whole-line fetch pay off. Temporal locality is reuse of the same address.'
+  - id: e-rowmajor
+    question: 'For `int a[R][C]` in C, which nested loop walks memory in the cache-friendly order?'
+    options:
+      - text: '`for (r...) for (c...) total += a[r][c];`'
+        correct: true
+        why: 'Row-major storage puts `a[r][c]` and `a[r][c+1]` side by side, so the inner loop over c moves through adjacent memory.'
+      - text: '`for (c...) for (r...) total += a[r][c];`'
+        why: 'The inner loop over r jumps a whole row each step, touching a new line every time.'
+      - text: 'Both orders touch memory identically.'
+        why: 'They touch the same elements but in different orders, and the order decides the cache misses.'
+      - text: 'It depends on the compiler, never on the source.'
+        why: 'The compiler may sometimes interchange loops, but you cannot count on it. Write the friendly order.'
+    explain: 'C is row-major, so the innermost loop should vary the rightmost subscript.'
+  - id: e-cold-misses
+    question: 'A function sums `int a[2048]` once, front to back, with a cold cache and 64-byte lines. About how many D1 read misses does the simulator report for the array?'
+    options:
+      - text: 'About 128: the array is 8192 bytes, which is 128 lines.'
+        correct: true
+        why: 'Each line misses once on its first read, and the other fifteen ints in it hit.'
+      - text: '2048: every read misses.'
+        why: 'Sequential reads share lines, so only the first read of each line misses.'
+      - text: 'About 8: the array fits in eight lines.'
+        why: '8192 bytes is 128 lines of 64 bytes, not 8.'
+      - text: '0: the cache is warm at program start.'
+        why: 'The problem says a cold cache, and the array has never been loaded.'
+    explain: 'Sequential misses equal lines touched: 2048 ints of 4 bytes is 8192 bytes, and 8192 / 64 is 128.'
+  - id: e-aos-ratio
+    question: 'A struct has six `float` fields (24 bytes) and a loop over a large array of them reads only the first field. Compared with a struct-of-arrays layout where that field is its own array, about how many times more cache lines does the array-of-structs loop fetch?'
+    options:
+      - text: 'About 6 times more: the loop uses 4 of every 24 bytes it pulls in.'
+        correct: true
+        why: 'The ratio is struct size over field size, 24 / 4, once the data is bigger than the cache.'
+      - text: 'About the same, since both read the same number of floats.'
+        why: 'The reads match, but lines fetched do not. A cache is charged by lines.'
+      - text: 'About 24 times more.'
+        why: 'That divides by one byte. The field is 4 bytes, so the ratio is 24 / 4.'
+      - text: 'Fewer, because structs are contiguous.'
+        why: 'Contiguous structs still carry the fields the loop does not use into the cache.'
+    explain: 'A loop over one field fetches struct size over field size times as many lines in an array of structs as in a struct of arrays.'
+  - id: e-aos-wins
+    question: 'Which loop favours an array of structs over a struct of arrays?'
+    options:
+      - text: 'One that reads every field of a record before moving to the next record.'
+        correct: true
+        why: 'All of a record''s bytes sit together in AoS, so one or two lines serve the whole record.'
+      - text: 'One that sums a single field across a million records.'
+        why: 'That is the textbook case for struct of arrays, where the field is a dense array.'
+      - text: 'One that adds one field of record i to the same field of record i+1.'
+        why: 'That again reads a single field per record, which SoA packs densely.'
+      - text: 'None: struct of arrays is always faster.'
+        why: 'SoA wins for few fields across many records. It loses when a loop needs every field of one record.'
+    explain: 'Layout should follow the access pattern. A loop that wants all of a record''s fields gets them from adjacent bytes in AoS.'
+  - id: e-bcm
+    question: 'In cachegrind''s branch simulation, what does the `Bcm` column count?'
+    options:
+      - text: 'Conditional branches that the simulated predictor guessed wrong.'
+        correct: true
+        why: 'Bc is conditional branches executed, and Bcm is the subset mispredicted.'
+      - text: 'Conditional branches that were taken.'
+        why: 'Taken against not taken is not what Bcm records. It records wrong guesses.'
+      - text: 'Calls to functions.'
+        why: 'Calls are not conditional branches.'
+      - text: 'Cache misses on the branch target.'
+        why: 'Cache misses are counted by the cache events, not by Bcm.'
+    explain: 'Bc counts conditional branches executed and Bcm counts how many the simulated predictor mispredicted.'
+  - id: e-sorted-branch
+    question: 'A loop sums the bytes of a buffer that are 128 or more. The same bytes, sorted first, cause far fewer branch mispredictions than the random order. Why?'
+    options:
+      - text: 'Sorted data makes the branch false for a long run and then true for a long run, which a predictor learns.'
+        correct: true
+        why: 'Predictors win on repetition. Random outcomes are a coin flip.'
+      - text: 'Sorting reduces the instruction count of the loop.'
+        why: 'The loop executes the same instructions on either order. Only predictability differs.'
+      - text: 'Sorted data fits in a smaller cache.'
+        why: 'That affects cache misses, not branch mispredictions, and the loop reads the same bytes either way.'
+      - text: 'The compiler generates different code for sorted input.'
+        why: 'The code is compiled before it sees any data. Only the outcomes of the branch changed.'
+    explain: 'Branch cost follows predictability, not the branch itself. Long runs of the same outcome are cheap to predict.'
+  - id: e-branchfree-loses
+    question: 'When is replacing a branch with always-executed arithmetic most likely to make a loop slower?'
+    options:
+      - text: 'When the branch is almost always the same way and the work it skips is expensive.'
+        correct: true
+        why: 'The branch was nearly free, and the rewrite now does the expensive work for every element.'
+      - text: 'When the branch outcome is random.'
+        why: 'A random outcome is the case where branch-free code usually wins.'
+      - text: 'When the loop is long.'
+        why: 'Length does not decide it. Predictability and the cost of the skipped work do.'
+      - text: 'Never: branch-free code is always at least as fast.'
+        why: 'It trades a possible mispredict for unconditional work, and that trade can lose.'
+    explain: 'Remove a branch only when it is unpredictable and the guarded work is cheap. A predictable branch that skips costly work is worth keeping.'
+  - id: e-inline-visible
+    question: '`main.c` calls `clamp`, declared in a header and defined in `clamp.c`. Compiling at -O2 emits a call. Which change lets the compiler inline it?'
+    options:
+      - text: 'Define `clamp` as `static inline` in the header so its body is visible to `main.c`.'
+        correct: true
+        why: 'Inlining needs the body in the same translation unit as the call.'
+      - text: 'Add -O3 to the build of `clamp.c` only.'
+        why: 'The caller is in main.c. The optimizer there still cannot see the body.'
+      - text: 'Rename the function.'
+        why: 'A name has no effect on whether a body is visible.'
+      - text: 'Declare it `extern`.'
+        why: 'It is already an external function, which is exactly why it cannot be inlined here.'
+    explain: 'The compiler works one translation unit at a time. A static inline definition in the header puts the body where the call is.'
+  - id: e-lto
+    question: 'What does -flto change about how a program is built?'
+    options:
+      - text: 'Code generation moves to link time, so the optimizer sees every file and can inline across them.'
+        correct: true
+        why: 'Object files carry an intermediate form and the link step optimizes the whole program.'
+      - text: 'It makes every function static inline.'
+        why: 'The source is unchanged. LTO only widens what the optimizer can see.'
+      - text: 'It compiles all the .c files into one before preprocessing.'
+        why: 'Each file is still compiled separately. What is deferred is code generation.'
+      - text: 'It removes the need for header files.'
+        why: 'Headers still declare interfaces. LTO affects optimization, not the language rules.'
+    explain: 'With -flto the compile step stores an intermediate representation and the link step performs the optimization, including cross-file inlining.'
+  - id: e-pgo-order
+    question: 'Which is the correct order for profile-guided optimization with GCC?'
+    options:
+      - text: 'Build with -fprofile-generate, run on representative input, rebuild with -fprofile-use.'
+        correct: true
+        why: 'The instrumented run writes .gcda files that the final build reads.'
+      - text: 'Build with -fprofile-use, run, then build with -fprofile-generate.'
+        why: 'The order is reversed. There is nothing to use before a generate run.'
+      - text: 'Build once with both flags.'
+        why: 'The two flags belong to different builds: one records, the other consumes.'
+      - text: 'Run valgrind and pass its report to gcc.'
+        why: 'GCC reads its own .gcda profile files, not Valgrind output.'
+    explain: 'PGO is generate, run, use. The profile must come from a run that looks like production.'
+  - id: e-float-reduction
+    question: 'Why does GCC at -O2 not fully vectorize a `float` dot-product loop, while it does vectorize the same loop over 16-bit integers?'
+    options:
+      - text: 'Floating-point addition is not associative, so reordering the sum could change the result.'
+        correct: true
+        why: 'Integer sums are exact in any order. Float sums round at each step.'
+      - text: 'Hardware has no packed float instructions.'
+        why: 'mulps and addps exist, and a -ffast-math build uses them.'
+      - text: 'Float arrays cannot be aligned.'
+        why: 'Alignment is not the obstacle. Summation order is.'
+      - text: '-O2 only vectorizes integers.'
+        why: 'The multiplies in the float loop were vectorized. The in-order sum was not.'
+    explain: 'A vectorized sum adds in a different order. For floats that can change the answer, so the compiler needs permission such as -ffast-math or hand-written lanes.'
+  - id: e-packed-signature
+    question: 'A -O2 loop contains `mulps xmm1, xmm3` followed by several `addss xmm0, ...`. What does it tell you?'
+    options:
+      - text: 'The multiplies are vectorized but the sum is still added one element at a time, in order.'
+        correct: true
+        why: 'mulps is packed and addss is scalar single.'
+      - text: 'The whole loop is vectorized.'
+        why: 'A vectorized add would be addps. The scalar adds show it is not.'
+      - text: 'The loop is entirely scalar.'
+        why: 'mulps is a packed instruction, so the multiplies are vectorized.'
+      - text: 'The loop was built with -ffast-math.'
+        why: 'With -ffast-math the adds become addps too.'
+    explain: 'Packed multiplies with scalar adds is the signature of an in-order floating-point reduction.'
+  - id: e-self-inclusive
+    question: 'A callgrind report shows `render` with 1 percent self cost and 80 percent inclusive cost. What should you do next?'
+    options:
+      - text: 'Look at what render calls, since nearly all the cost is below it.'
+        correct: true
+        why: 'Inclusive minus self is the cost of its callees.'
+      - text: 'Rewrite the body of render, because it is the hot spot.'
+        why: 'Its own instructions are only 1 percent, so rewriting the body gains almost nothing.'
+      - text: 'Ignore it, because self cost is the only meaningful number.'
+        why: 'Self cost alone hid the hot spot in the lesson. Read both.'
+      - text: 'Re-run the program until the numbers settle.'
+        why: 'Callgrind counts exactly, so the numbers do not vary between runs.'
+    explain: 'A small self cost with a large inclusive cost means the time is in the callees or in how often they are called.'
+  - id: e-strlen-loop
+    question: '`for (size_t i = 0; i < strlen(s); i++) s[i] = toupper(s[i]);` takes millions of instructions on an 8,000-character string. What is the cause and the fix?'
+    options:
+      - text: 'strlen walks the whole string on every iteration, and the loop writes through s so the compiler cannot hoist it. Compute the length once before the loop.'
+        correct: true
+        why: 'The condition makes the loop quadratic, and stores through a char pointer may alias the string.'
+      - text: 'toupper is slow. Replace it with a table.'
+        why: 'The profile put the cost in strlen, not in the per-character work.'
+      - text: 'The loop needs -O3.'
+        why: 'A higher level cannot hoist a call whose result the stores might change.'
+      - text: 'size_t is too small for the index.'
+        why: 'The index type is fine. The repeated scan is the problem.'
+    explain: 'strlen is linear, and calling it in the loop condition repeats that work for every character. Hoist the length into a variable.'
+  - id: e-why-counts
+    question: 'Why does this course grade performance by instruction and cache-miss counts instead of running time?'
+    options:
+      - text: 'Counts from cachegrind are the same on every run and every machine, while wall time varies.'
+        correct: true
+        why: 'A deterministic measure can be graded. Timing is noisy.'
+      - text: 'Instruction count equals running time exactly.'
+        why: 'It does not. Cache misses and mispredicts make equal counts take different times.'
+      - text: 'Wall time cannot be measured on Linux.'
+        why: 'It can be measured. It is just not repeatable enough to grade.'
+      - text: 'Valgrind makes programs faster.'
+        why: 'Valgrind makes programs much slower. That is irrelevant to why counts are used.'
+    explain: 'Cachegrind and callgrind count events on a simulated machine, so the answer is repeatable and can be compared as a ratio.'
+  - id: e-cache-sim-cmd
+    kind: command
+    question: 'Run `./prog` under cachegrind with the cache model turned on.'
+    accept:
+      - 'valgrind --tool=cachegrind --cache-sim=yes ./prog'
+    pattern: '^valgrind(?=.*\s--tool=cachegrind\b)(?=.*\s--cache-sim=yes\b)(?=.*\s\./prog$).*$'
+    explain: '--cache-sim=yes adds the D1 and last-level miss counts to cachegrind''s instruction count.'
+  - id: e-branch-sim-cmd
+    kind: command
+    question: 'Run `./prog` under cachegrind with the branch predictor model turned on.'
+    accept:
+      - 'valgrind --tool=cachegrind --branch-sim=yes ./prog'
+    pattern: '^valgrind(?=.*\s--tool=cachegrind\b)(?=.*\s--branch-sim=yes\b)(?=.*\s\./prog$).*$'
+    explain: '--branch-sim=yes adds the conditional branch and mispredict counts.'
+  - id: e-callgrind-cmd
+    kind: command
+    question: 'Profile `./prog` with callgrind.'
+    accept:
+      - 'valgrind --tool=callgrind ./prog'
+    pattern: '^valgrind(?=.*\s--tool=callgrind\b)(?=.*\s\./prog$).*$'
+    explain: 'callgrind records instruction counts and the call graph in a callgrind.out file.'
+  - id: e-inclusive-cmd
+    kind: command
+    question: 'Show inclusive costs from the callgrind file `cg.out`.'
+    accept:
+      - 'callgrind_annotate --inclusive=yes cg.out'
+    pattern: '^callgrind_annotate(?=.*\s--inclusive=yes\b)(?=.*\scg\.out$).*$'
+    explain: '--inclusive=yes adds each function''s callees to its cost, which finds a caller that is expensive because of what it calls.'
+  - id: e-lto-cmd
+    kind: command
+    question: 'Build `a.c` and `b.c` into `prog` with gcc at -O2 and link-time optimization.'
+    accept:
+      - 'gcc -O2 -flto a.c b.c -o prog'
+    pattern: '^(gcc|cc)(?=.*\s-O2\b)(?=.*\s-flto\b)(?=.*\sa\.c\b)(?=.*\sb\.c\b)(?=.*\s-o\s+prog\b).*$'
+    explain: '-flto defers code generation to the link step so the optimizer sees both files.'
+  - id: e-pgo-gen-cmd
+    kind: command
+    question: 'Build `main.c` into `prog` with gcc at -O2 so that running it records a profile.'
+    accept:
+      - 'gcc -O2 -fprofile-generate main.c -o prog'
+    pattern: '^(gcc|cc)(?=.*\s-O2\b)(?=.*\s-fprofile-generate\b)(?=.*\smain\.c\b)(?=.*\s-o\s+prog\b).*$'
+    explain: '-fprofile-generate instruments the program so a run writes .gcda profile files.'
+  - id: e-count-cmd
+    kind: command
+    question: 'Print the instruction count of the project in the current folder with the course helper.'
+    accept:
+      - 'cy-count .'
+      - 'cy-count'
+    pattern: '^cy-count(\s+\.)?$'
+    explain: 'cy-count builds the project at -O2 and prints the instructions cachegrind counted for one run.'
+  - id: e-novec-cmd
+    kind: command
+    question: 'Build `main.c` into `prog` with gcc at -O2 with the loop vectorizer switched off.'
+    accept:
+      - 'gcc -O2 -fno-tree-vectorize main.c -o prog'
+    pattern: '^(gcc|cc)(?=.*\s-O2\b)(?=.*\s-fno-tree-vectorize\b)(?=.*\smain\.c\b)(?=.*\s-o\s+prog\b).*$'
+    explain: '-fno-tree-vectorize stops GCC''s loop vectorizer, which is useful for comparing counts.'
+
+practical:
+  intro: |
+    Each task starts from a program that is correct and slow. Make it fast by the method the
+    lessons showed, and prove it with the instruction and miss counts the checks take.
+  tasks:
+    - id: p-rowwalk
+      title: Count the big cells in cache order
+      goal: |
+        In `~/lab/performance/exam/rows`, `count_big(g, n)` counts the cells of an `n` by `n`
+        table, stored row by row, that are `5` or more. It walks the table column by column.
+        Rewrite it to return the same count while touching memory in row order. The check
+        runs your program and the baseline in `ref/` under cachegrind's cache model and
+        requires less than a third of the baseline's D1 read misses.
+      hints:
+        - 'Element `(r, c)` is `g[r * n + c]`.'
+        - 'Make `r` the outer loop and `c` the inner loop.'
+        - '`cy-count .` builds `./prog`; run it under `valgrind --tool=cachegrind --cache-sim=yes` to see the misses.'
+      folder: /home/learner/lab/performance/exam/rows
+      setup: |
+        d=/home/learner/lab/performance/exam/rows
+        mkdir -p $d/ref
+        [ -f $d/grid.h ] || cat > $d/grid.h <<'C'
+        #ifndef GRID_H
+        #define GRID_H
+
+        /* How many cells of the n by n table (stored row by row) are 5 or more. */
+        long count_big(const int *g, int n);
+
+        #endif
+        C
+        [ -f $d/grid.c ] || cat > $d/grid.c <<'C'
+        #include "grid.h"
+
+        long count_big(const int *g, int n) {
+            long count = 0;
+            for (int c = 0; c < n; c++)
+                for (int r = 0; r < n; r++)
+                    if (g[r * n + c] >= 5)
+                        count++;
+            return count;
+        }
+        C
+        [ -f $d/main.c ] || cat > $d/main.c <<'C'
+        #include <stdio.h>
+        #include "grid.h"
+
+        #define N 512
+
+        static int cells[N * N];
+
+        int main(void) {
+            for (int i = 0; i < N * N; i++)
+                cells[i] = (i * 7) % 10;
+            printf("%ld\n", count_big(cells, N));
+            return 0;
+        }
+        C
+        for f in grid.h grid.c main.c; do [ -f $d/ref/$f ] || cp $d/$f $d/ref/$f; done
+      checks:
+        - name: same count, far fewer cache misses
+          run: |
+            @include shared/cg.sh
+            d=/home/learner/lab/performance/exam/rows
+            out=$(cy-run $d)
+            [ "$out" = "131071" ] || { echo "wrong count: $out"; exit 0; }
+            cy-count $d >/dev/null
+            gcc -std=c23 -O2 -g $d/ref/grid.c $d/ref/main.c -o $d/ref/prog
+            a=$(d1mr $d/prog)
+            b=$(d1mr $d/ref/prog)
+            [ -n "$a" ] && [ $((a * 3)) -lt "$b" ] && echo ok || echo "D1 read misses: $a, baseline: $b"
+          expect: ok
+      solution: |
+        cd /home/learner/lab/performance/exam/rows
+        cat > grid.c <<'C'
+        #include "grid.h"
+
+        long count_big(const int *g, int n) {
+            long count = 0;
+            for (int r = 0; r < n; r++)
+                for (int c = 0; c < n; c++)
+                    if (g[r * n + c] >= 5)
+                        count++;
+            return count;
+        }
+        C
+        cy-count .
+    - id: p-cflags
+      title: Let the vectorizer back in
+      goal: |
+        In `~/lab/performance/exam/dot`, `dot` sums products of 16-bit integers. Someone left
+        a `cflags` file that switches the loop vectorizer off. Fix the build, without
+        changing any `.c` file, so `cy-count` reports less than half of the baseline in
+        `ref/` and the program still prints the same total.
+      hints:
+        - '`cat cflags` shows the flag that is in the way.'
+        - '`cy-count` reads extra flags from `cflags` and adds none of its own beyond -O2.'
+        - 'Delete the file, or leave it empty.'
+      folder: /home/learner/lab/performance/exam/dot
+      setup: |
+        d=/home/learner/lab/performance/exam/dot
+        mkdir -p $d/ref
+        [ -f $d/dot.h ] || cat > $d/dot.h <<'C'
+        #ifndef DOT_H
+        #define DOT_H
+
+        #include <stdint.h>
+
+        int32_t dot(const int16_t *a, const int16_t *b, long n);
+
+        #endif
+        C
+        [ -f $d/dot.c ] || cat > $d/dot.c <<'C'
+        #include "dot.h"
+
+        int32_t dot(const int16_t *a, const int16_t *b, long n) {
+            int32_t total = 0;
+            for (long i = 0; i < n; i++)
+                total += a[i] * b[i];
+            return total;
+        }
+        C
+        [ -f $d/main.c ] || cat > $d/main.c <<'C'
+        #include <stdio.h>
+        #include "dot.h"
+
+        int main(void) {
+            static int16_t a[4096], b[4096];
+            for (int i = 0; i < 4096; i++) {
+                a[i] = (int16_t)(i % 100);
+                b[i] = (int16_t)(i % 7);
+            }
+            int32_t t = 0;
+            for (int pass = 0; pass < 200; pass++)
+                t += dot(a, b, 4096);
+            printf("%d\n", t);
+            return 0;
+        }
+        C
+        [ -f $d/cflags ] || echo "-fno-tree-vectorize" > $d/cflags
+        for f in dot.h dot.c main.c cflags; do [ -f $d/ref/$f ] || cp $d/$f $d/ref/$f; done
+      checks:
+        - name: the flag that forbids vectorizing is gone
+          run: cat /home/learner/lab/performance/exam/dot/cflags 2>/dev/null | grep -c 'no-tree-vectorize'
+          expect: "0"
+        - name: same total, far fewer instructions
+          run: |
+            d=/home/learner/lab/performance/exam/dot
+            out=$(cy-run $d)
+            [ "$out" = "121495000" ] || { echo "wrong total: $out"; exit 0; }
+            a=$(cy-count $d)
+            b=$(cy-count $d/ref)
+            [ $((a * 2)) -lt "$b" ] && echo ok || echo "instructions: $a, baseline: $b"
+          expect: ok
+      solution: |
+        cd /home/learner/lab/performance/exam/dot
+        rm -f cflags
+        cy-count .
+    - id: p-hoist
+      title: Stop rescanning the string
+      goal: |
+        In `~/lab/performance/exam/rot`, `rot13` rotates each lower-case letter of a string in
+        place, and takes millions of instructions on a 6,000-character string. Profile it
+        with callgrind if you like, then fix the function so the program prints the same
+        value but `cy-count` reports at least five times fewer instructions than the
+        baseline in `ref/`.
+      hints:
+        - 'Run `valgrind --tool=callgrind --callgrind-out-file=cg.out ./prog` and read `callgrind_annotate --inclusive=yes cg.out`.'
+        - 'The loop condition calls a library function whose cost grows with the string.'
+        - 'Compute the length once before the loop, into a variable.'
+      folder: /home/learner/lab/performance/exam/rot
+      setup: |
+        d=/home/learner/lab/performance/exam/rot
+        mkdir -p $d/ref
+        [ -f $d/rot.h ] || cat > $d/rot.h <<'C'
+        #ifndef ROT_H
+        #define ROT_H
+
+        /* Rotate every lower-case letter of s by 13 places, in place. */
+        void rot13(char *s);
+
+        #endif
+        C
+        [ -f $d/rot.c ] || cat > $d/rot.c <<'C'
+        #include <string.h>
+        #include "rot.h"
+
+        void rot13(char *s) {
+            for (size_t i = 0; i < strlen(s); i++)
+                if (s[i] >= 'a' && s[i] <= 'z')
+                    s[i] = (char)('a' + (s[i] - 'a' + 13) % 26);
+        }
+        C
+        [ -f $d/main.c ] || cat > $d/main.c <<'C'
+        #include <stdio.h>
+        #include "rot.h"
+
+        #define LEN 6000
+
+        int main(void) {
+            static char text[LEN + 1];
+            for (int i = 0; i < LEN; i++)
+                text[i] = (char)('a' + (i * 5) % 26);
+            rot13(text);
+            unsigned h = 0;
+            for (int i = 0; i < LEN; i++)
+                h = h * 31 + (unsigned char)text[i];
+            printf("%u\n", h);
+            return 0;
+        }
+        C
+        for f in rot.h rot.c main.c; do [ -f $d/ref/$f ] || cp $d/$f $d/ref/$f; done
+      checks:
+        - name: same output, at least five times fewer instructions
+          run: |
+            d=/home/learner/lab/performance/exam/rot
+            out=$(cy-run $d)
+            [ "$out" = "4242672182" ] || { echo "wrong output: $out"; exit 0; }
+            a=$(cy-count $d)
+            b=$(cy-count $d/ref)
+            [ $((a * 5)) -lt "$b" ] && echo ok || echo "instructions: $a, baseline: $b"
+          expect: ok
+      solution: |
+        cd /home/learner/lab/performance/exam/rot
+        cat > rot.c <<'C'
+        #include <string.h>
+        #include "rot.h"
+
+        void rot13(char *s) {
+            for (size_t i = 0, n = strlen(s); i < n; i++)
+                if (s[i] >= 'a' && s[i] <= 'z')
+                    s[i] = (char)('a' + (s[i] - 'a' + 13) % 26);
+        }
+        C
+        cy-count .
+    - id: p-lto-mix
+      title: Inline across files with LTO
+      goal: |
+        In `~/lab/performance/exam/mix`, `main.c` calls `mix` from `mix.c` 200,000 times.
+        Without editing any `.c` or `.h` file, change the build so the call to `mix` is
+        gone from the linked program and `cy-count` reports less than 85 percent of the
+        baseline in `ref/`, with the same output.
+      hints:
+        - '`cy-count` reads extra compiler flags from a file named `cflags`.'
+        - 'The flag is the link-time optimization flag from the lessons.'
+        - '`objdump -d --no-show-raw-insn prog | grep call` shows the calls left in the program.'
+      folder: /home/learner/lab/performance/exam/mix
+      setup: |
+        d=/home/learner/lab/performance/exam/mix
+        mkdir -p $d/ref
+        [ -f $d/mix.h ] || cat > $d/mix.h <<'C'
+        #ifndef MIX_H
+        #define MIX_H
+
+        unsigned mix(unsigned a, unsigned b);
+
+        #endif
+        C
+        [ -f $d/mix.c ] || cat > $d/mix.c <<'C'
+        #include "mix.h"
+
+        unsigned mix(unsigned a, unsigned b) {
+            return (a << 5) ^ (a >> 2) ^ b;
+        }
+        C
+        [ -f $d/main.c ] || cat > $d/main.c <<'C'
+        #include <stdio.h>
+        #include "mix.h"
+
+        int main(void) {
+            unsigned h = 1;
+            for (unsigned i = 0; i < 200000; i++)
+                h = mix(h, i);
+            printf("%u\n", h);
+            return 0;
+        }
+        C
+        for f in mix.h mix.c main.c; do [ -f $d/ref/$f ] || cp $d/$f $d/ref/$f; done
+      checks:
+        - name: the call to mix is gone from the program
+          run: |
+            d=/home/learner/lab/performance/exam/mix
+            cy-count $d >/dev/null
+            objdump -d --no-show-raw-insn $d/prog | grep -c 'call.*mix'
+          expect: "0"
+        - name: same output, fewer instructions
+          run: |
+            d=/home/learner/lab/performance/exam/mix
+            out=$(cy-run $d)
+            [ "$out" = "993245136" ] || { echo "wrong output: $out"; exit 0; }
+            a=$(cy-count $d)
+            b=$(cy-count $d/ref)
+            [ $((a * 20)) -lt $((b * 17)) ] && echo ok || echo "instructions: $a, baseline: $b"
+          expect: ok
+      solution: |
+        cd /home/learner/lab/performance/exam/mix
+        echo "-flto" > cflags
+        cy-count .
