@@ -1,0 +1,460 @@
+id: project-compiler-exam
+title: "[[project-compiler]] exam: Project: a C compiler"
+intro: |
+  The practical part gives you the finished compiler and asks you to teach it three things it cannot do yet: an operator, a pair of assignment operators and a loop statement. Each task is graded by compiling C programs with your compiler, assembling them with gcc and running them.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-exit-status
+    question: 'A compiled `main` is `mov $9, %rax` followed by `ret`. What exit status does the program report?'
+    options:
+      - text: '9'
+        correct: true
+      - text: '0, because the status always starts at zero'
+      - text: 'It does not link without a call to `exit`'
+      - text: 'It is undefined without a stack frame'
+    explain: 'An integer result travels in `rax`. The C runtime that called `main` passes it to `exit`, and the shell shows it in `$?`.'
+
+  - id: e-ladder
+    question: 'In the recursive descent ladder for expressions, which function does the additive level (`+` and `-`) call to parse each of its operands?'
+    options:
+      - text: 'The multiplicative level'
+        correct: true
+      - text: 'The equality level'
+      - text: 'The relational level'
+      - text: 'Itself, once for each operator'
+    explain: 'Each level asks the next tighter level for its operands and loops over its own operators. Precedence is the shape of the calls.'
+
+  - id: e-assoc
+    question: 'A parser builds subtraction with `n = new_sub(n, add())`, calling the additive function again for the right operand instead of looping. What does `10 - 2 - 3` compute?'
+    options:
+      - text: '11, because it groups as `10 - (2 - 3)`'
+        correct: true
+      - text: '5, the correct answer'
+      - text: '-5'
+      - text: 'It does not compile'
+    explain: 'Recursing on the right makes the operator right-associative. The compiler builds the wrong tree and still generates valid code, so only a test notices.'
+
+  - id: e-cqo
+    question: 'Why does the generator emit `cqo` just before `idiv %rdi`?'
+    options:
+      - text: 'It sign-extends `rax` into `rdx`, because `idiv` divides the 128-bit value in `rdx:rax`'
+        correct: true
+      - text: 'It clears the flags that `idiv` reads'
+      - text: 'It saves `rax` on the stack'
+      - text: 'It converts the divisor to unsigned'
+    explain: 'Without it `rdx` holds stale bits and the division either gives a wrong quotient or raises SIGFPE.'
+
+  - id: e-setl
+    question: 'After `cmp %rdi, %rax` the generator emits `setl %al`. When does `%al` become 1?'
+    options:
+      - text: 'When `rax` is less than `rdi`, compared as signed numbers'
+        correct: true
+      - text: 'When `rdi` is less than `rax`'
+      - text: 'When the two registers are equal'
+      - text: 'When the subtraction overflows unsigned'
+    explain: 'In AT&T syntax `cmp %rdi, %rax` computes `rax - rdi`, so the flags describe the left operand against the right one, and `setl` tests signed "less".'
+
+  - id: e-frame
+    question: 'A function has five locals and every local takes an 8-byte slot. What does the prologue subtract from `%rsp`?'
+    options:
+      - text: '48'
+        correct: true
+      - text: '40'
+      - text: '32'
+      - text: '5'
+    explain: 'Five slots are 40 bytes, and the frame is rounded up to a multiple of 16 so that `%rsp` is aligned at every call: 48.'
+
+  - id: e-dup-label
+    question: 'The assembler reports: symbol `.L.end.1'' is already defined. What is the most likely cause?'
+    options:
+      - text: 'Two constructs were given the same label number, because the generator did not take a fresh one'
+        correct: true
+      - text: 'The C source defines the same function twice'
+      - text: 'The linker found two copies of `main`'
+      - text: 'A local label cannot begin with `.L`'
+    explain: 'Every `if` and loop needs labels of its own, so each one asks `new_label()` for a number. Reusing one makes the assembler see a label defined twice.'
+
+  - id: e-fifth-arg
+    question: 'In which register does the callee receive the fifth integer argument under the System V convention?'
+    options:
+      - text: '`%r8`'
+        correct: true
+      - text: '`%rcx`'
+      - text: '`%r9`'
+      - text: 'On the stack'
+    explain: 'The order is `rdi`, `rsi`, `rdx`, `rcx`, `r8`, `r9`. The fifth is `r8`; the seventh would go on the stack.'
+
+  - id: e-pad
+    question: 'The generator is about to emit a `call` while one temporary is pushed (depth 1). What does it print around the call?'
+    options:
+      - text: '`sub $8, %rsp` before the call and `add $8, %rsp` after it'
+        correct: true
+      - text: 'Nothing, because one push keeps the stack aligned'
+      - text: '`push %rax` before and `pop %rax` after'
+      - text: '`and $-16, %rsp` before the call and nothing after'
+    explain: 'The frame is a multiple of 16, so one outstanding push leaves `%rsp` 8 bytes off. The compiler moves it by 8 for the duration of the call.'
+
+  - id: e-scale
+    question: 'In a compiler where `int` is 4 bytes, `int *p;` and the expression `p + 2` is compiled. By how many bytes does the address change?'
+    options:
+      - text: '8'
+        correct: true
+      - text: '2'
+      - text: '4'
+      - text: '16'
+    explain: 'Pointer addition multiplies the integer by the size of the pointee: two ints of four bytes each.'
+
+  - id: e-struct-size
+    question: 'On x86-64, what is `sizeof(struct S)` for `struct S { char a; int b; char c; };`?'
+    options:
+      - text: '12'
+        correct: true
+      - text: '6'
+      - text: '8'
+      - text: '16'
+    explain: '`a` is at 0, `b` must start at a multiple of 4 so it is at 4, `c` is at 8, and the size is rounded up from 9 to a multiple of the alignment, 4.'
+
+  - id: e-cpp-lines
+    question: 'The compiler runs `cpp -P` and then lexes the output. An error is on line 4 of the source file, but the compiler reports line 3. Why?'
+    options:
+      - text: 'The lexer counts lines in the preprocessed text, where an `#include` and a `#define` changed the number of lines'
+        correct: true
+      - text: 'The lexer starts counting at zero'
+      - text: 'gcc renumbers lines when it links'
+      - text: 'Comments are counted twice'
+    explain: 'With `-P` the line markers are gone, so line numbers refer to the text the lexer saw. A compiler that keeps the markers can map them back.'
+
+  - id: e-shortcircuit
+    question: 'With `int g = 5;` and `bump()` incrementing `g`, what is `g` after the statement `0 && bump();`?'
+    options:
+      - text: '5'
+        correct: true
+      - text: '6'
+      - text: '0'
+      - text: 'It is unspecified'
+    explain: 'The left side is 0, so `&&` is false without evaluating its right side. The generated code jumps over the call.'
+
+  - id: e-fixed-point
+    question: 'The bootstrap compares the stage 2 and stage 3 compilers. Why not stage 1 and stage 2?'
+    options:
+      - text: 'Stage 1 was built by gcc and stage 2 by your compiler, so different code generators wrote them; only stages 2 and 3 are built by the same algorithm'
+        correct: true
+      - text: 'Stage 1 is built from different source files'
+      - text: 'Stage 1 cannot be run'
+      - text: 'gcc forbids comparing its output'
+    explain: 'A fixed point means compiling the compiler with itself reproduces the compiler. Stage 2 is the first build made by your compiler, so stage 2 against stage 3 is the first fair comparison.'
+
+  - id: e-tmpnames
+    question: 'The assembly files from stage 2 and stage 3 are identical, but `cmp s2/cc s3/cc` reports a difference, and `strings` shows names like `ccJgFCje.o`. What is the cause and the fix?'
+    options:
+      - text: 'gcc recorded the random names of its temporary object files; assemble each file with `as` into a named object and link those'
+        correct: true
+      - text: 'The compiler is nondeterministic; add `-O2`'
+      - text: 'The linker is nondeterministic; link twice'
+      - text: 'The assembly files must differ; `cmp` is wrong'
+    explain: 'When the assembly is the same, the difference comes from a later tool. The temporary object name is stored in the symbol table, and named objects remove it.'
+
+  - id: e-rip
+    question: 'Why does the generator read a global variable with `lea g(%rip), %rax` and not with an absolute address?'
+    options:
+      - text: 'The executable can be loaded at any address, so the global is named by its distance from the instruction pointer'
+        correct: true
+      - text: 'An absolute address would be slower'
+      - text: '`lea` is the only instruction that can read memory'
+      - text: 'Global variables live on the stack'
+    explain: 'In a position-independent executable the address is known only at link time as an offset from the code. RIP-relative addressing works wherever the program is loaded.'
+
+  - id: e-cmd-asm
+    kind: command
+    question: 'Assemble the file `out.s` into an object file named `out.o` with the GNU assembler.'
+    accept:
+      - as out.s -o out.o
+    pattern: '^as (out\.s -o out\.o|-o out\.o out\.s)$'
+    explain: '`as` reads assembly and writes an object file; `-o` names the output.'
+
+  - id: e-cmd-link
+    kind: command
+    question: 'Assemble and link `out.s` into an executable named `out` with one gcc command.'
+    accept:
+      - gcc out.s -o out
+    pattern: '^(gcc|cc) (out\.s -o out|-o out out\.s)$'
+    explain: 'gcc recognizes `.s` as assembly, runs `as` and then `ld`, and writes the executable.'
+
+  - id: e-cmd-cpp
+    kind: command
+    question: 'Print the preprocessed text of `main.c`, with no line markers, using the system preprocessor.'
+    accept:
+      - cpp -P main.c
+    pattern: '^(cpp -P main\.c|gcc -E -P main\.c|gcc -P -E main\.c)$'
+    explain: '`cpp` runs only the preprocessor, and `-P` leaves out the `# 1 "file"` markers.'
+
+  - id: e-cmd-status
+    kind: command
+    question: 'Print the exit status of the last command the shell ran.'
+    accept:
+      - echo $?
+    pattern: '^echo \$\?$'
+    explain: 'The shell keeps the last status in the special parameter `$?`.'
+
+  - id: e-cmd-cmp
+    kind: command
+    question: 'Compare the binaries `s2/cc` and `s3/cc` byte by byte.'
+    accept:
+      - cmp s2/cc s3/cc
+    pattern: '^cmp s2/cc s3/cc$'
+    explain: '`cmp` prints nothing and exits 0 when the files are identical, and names the first differing byte otherwise.'
+
+  - id: e-cmd-gccs
+    kind: command
+    question: 'Ask gcc for the assembly of `main.c` instead of an executable.'
+    accept:
+      - gcc -S main.c
+    pattern: '^(gcc|cc) -S( -O[0-3s])? main\.c$'
+    explain: '`-S` stops after compilation and writes `main.s`.'
+
+  - id: e-cmd-objdump
+    kind: command
+    question: 'Disassemble the machine code in the executable `prog`.'
+    accept:
+      - objdump -d prog
+    pattern: '^objdump -d prog$'
+    explain: '`objdump -d` disassembles the executable sections of a file.'
+
+  - id: e-cmd-suite
+    kind: command
+    question: 'Run the test suite with the stage 3 compiler `s3/cc` by setting the `CC` variable for `run-tests.sh`.'
+    accept:
+      - CC=s3/cc sh run-tests.sh
+    pattern: '^CC=(\./)?s3/cc (sh |\./)run-tests\.sh$'
+    explain: 'The runner uses whichever compiler `CC` names, so the same suite tests every stage.'
+
+practical:
+  intro: Starting resets the sandbox, which empties `~/lab`. Each task is the finished compiler, with the suite and the self-hosting script, and one feature it does not have yet. You change the compiler's own source, and the checks compile small C programs with it.
+  tasks:
+    - id: p-mod
+      title: Add the modulo operator
+      goal: |
+        In `~/lab/project-compiler/exam/mod`, the compiler has no `%` operator, so `return 17 % 5;` stops the parser. Add it:
+
+        - a new node kind `ND_MOD`, numbered 25, in `cc.h`;
+        - `%` at the same precedence as `*` and `/`, grouping from the left, in `expr.c`;
+        - the instructions in `binop.c`: the remainder is in `%rdx` after `cqo` and `idiv %rdi`, so move it into `%rax`.
+
+        The lexer already produces a `%` token. Test with `sh cc-run.sh tests/mod1.c`, which should print `exit=2`.
+      hints:
+        - 'In `expr.c` the multiplicative function `mul` has one branch for `*` and one for `/`; add a third for `%`.'
+        - 'The code for `%` is the code for `/` followed by `mov %rdx, %rax`.'
+        - '`-7 % 3` is `(-7) % 3`, because unary minus binds tighter, and in C it is -1: `idiv` already truncates toward zero.'
+      folder: /home/learner/lab/project-compiler/exam/mod
+      setup: |
+        @include shared/final.sh
+        pc_exam mod
+      checks:
+        - name: The compiler still builds without a warning
+          run: cy-build /home/learner/lab/project-compiler/exam/mod
+          expect: ok
+        - name: 17 % 5 is 2
+          run: cd /home/learner/lab/project-compiler/exam/mod && cy-build . >/dev/null && sh cc-run.sh tests/mod1.c
+          expect: exit=2
+        - name: '% groups from the left at the precedence of * and /'
+          run: cd /home/learner/lab/project-compiler/exam/mod && cy-build . >/dev/null && sh cc-run.sh tests/mod2.c && sh cc-run.sh tests/mod3.c
+          expect: "exit=3\nexit=20"
+        - name: The remainder takes the sign of the dividend
+          run: cd /home/learner/lab/project-compiler/exam/mod && cy-build . >/dev/null && sh cc-run.sh tests/mod4.c
+          expect: exit=4
+      solution: |
+        cd /home/learner/lab/project-compiler/exam/mod
+        sed -i 's/#define ND_NOT 24/#define ND_NOT 24\n#define ND_MOD 25/' cc.h
+        cat > expr.c <<'C'
+        #include "cc.h"
+
+        struct Node *mul(void) {
+            struct Node *n = unary();
+            int more = 1;
+            while (more) {
+                if (consume("*"))
+                    n = new_binary(ND_MUL, n, unary());
+                else if (consume("/"))
+                    n = new_binary(ND_DIV, n, unary());
+                else if (consume("%"))
+                    n = new_binary(ND_MOD, n, unary());
+                else
+                    more = 0;
+            }
+            return n;
+        }
+
+        struct Node *add(void) {
+            struct Node *n = mul();
+            int more = 1;
+            while (more) {
+                if (consume("+"))
+                    n = new_add(n, mul());
+                else if (consume("-"))
+                    n = new_sub(n, mul());
+                else
+                    more = 0;
+            }
+            return n;
+        }
+
+        struct Node *relational(void) {
+            struct Node *n = add();
+            int more = 1;
+            while (more) {
+                if (consume("<"))
+                    n = new_binary(ND_LT, n, add());
+                else if (consume("<="))
+                    n = new_binary(ND_LE, n, add());
+                else if (consume(">"))
+                    n = new_binary(ND_LT, add(), n);
+                else if (consume(">="))
+                    n = new_binary(ND_LE, add(), n);
+                else
+                    more = 0;
+            }
+            return n;
+        }
+
+        struct Node *equality(void) {
+            struct Node *n = relational();
+            int more = 1;
+            while (more) {
+                if (consume("=="))
+                    n = new_binary(ND_EQ, n, relational());
+                else if (consume("!="))
+                    n = new_binary(ND_NE, n, relational());
+                else
+                    more = 0;
+            }
+            return n;
+        }
+        C
+        cat > binop.c <<'C'
+        #include "cc.h"
+
+        void gen_binop(struct Node *n) {
+            if (n->kind == ND_ADD) {
+                printf("  add %%rdi, %%rax\n");
+            } else if (n->kind == ND_SUB) {
+                printf("  sub %%rdi, %%rax\n");
+            } else if (n->kind == ND_MUL) {
+                printf("  imul %%rdi, %%rax\n");
+            } else if (n->kind == ND_DIV) {
+                printf("  cqo\n");
+                printf("  idiv %%rdi\n");
+            } else if (n->kind == ND_MOD) {
+                printf("  cqo\n");
+                printf("  idiv %%rdi\n");
+                printf("  mov %%rdx, %%rax\n");
+            } else if (n->kind == ND_EQ || n->kind == ND_NE || n->kind == ND_LT || n->kind == ND_LE) {
+                printf("  cmp %%rdi, %%rax\n");
+                if (n->kind == ND_EQ)
+                    printf("  sete %%al\n");
+                else if (n->kind == ND_NE)
+                    printf("  setne %%al\n");
+                else if (n->kind == ND_LT)
+                    printf("  setl %%al\n");
+                else
+                    printf("  setle %%al\n");
+                printf("  movzbl %%al, %%eax\n");
+            } else {
+                error("unknown binary operator");
+            }
+        }
+        C
+        cy-build .
+        sh cc-run.sh tests/mod1.c
+
+    - id: p-compound
+      title: Add += and -=
+      goal: |
+        In `~/lab/project-compiler/exam/compound`, `x += 4;` is a syntax error. Add `+=` and `-=` as assignment operators that group from the right, like `=`:
+
+        - the lexer must read `+=` and `-=` as single two-character tokens, in `lex.c`;
+        - the parser builds `x += e` as the assignment `x = x + e`, using `new_add`, and `x -= e` as `x = x - e`, using `new_sub`, in the `assign` function in `parse.c`. The right side is a whole assignment expression, so `x -= 3 - 1` subtracts 2.
+
+        No change is needed in the generator. Test with `sh cc-run.sh tests/cmp1.c`, which should print `exit=5`.
+      hints:
+        - 'The two-character tokens are checked in one `else if` chain in `tokenize`, next to `==` and `->`.'
+        - 'In `assign`, after the `=` case, add two cases that call `consume("+=")` and `consume("-=")`.'
+        - 'Use `new_add(n, assign())` rather than `new_binary(ND_ADD, ...)`, so that pointers and arrays keep working.'
+      folder: /home/learner/lab/project-compiler/exam/compound
+      setup: |
+        @include shared/final.sh
+        pc_exam compound
+      checks:
+        - name: The compiler still builds without a warning
+          run: cy-build /home/learner/lab/project-compiler/exam/compound
+          expect: ok
+        - name: Compound assignment updates a variable
+          run: cd /home/learner/lab/project-compiler/exam/compound && cy-build . >/dev/null && sh cc-run.sh tests/cmp1.c
+          expect: exit=5
+        - name: It works on array elements and in loops
+          run: cd /home/learner/lab/project-compiler/exam/compound && cy-build . >/dev/null && sh cc-run.sh tests/cmp2.c && sh cc-run.sh tests/cmp3.c
+          expect: "exit=7\nexit=10"
+        - name: The right side is a full expression
+          run: cd /home/learner/lab/project-compiler/exam/compound && cy-build . >/dev/null && sh cc-run.sh tests/cmp4.c
+          expect: exit=8
+      solution: |
+        cd /home/learner/lab/project-compiler/exam/compound
+        sed -i 's/starts_with(p, "->")/starts_with(p, "->") || starts_with(p, "+=") || starts_with(p, "-=")/' lex.c
+        sed -i '/^        n = new_assign(n, assign());$/a\    else if (consume("+="))\n        n = new_assign(n, new_add(n, assign()));\n    else if (consume("-="))\n        n = new_assign(n, new_sub(n, assign()));' parse.c
+        cy-build .
+        sh cc-run.sh tests/cmp1.c
+
+    - id: p-dowhile
+      title: Add the do-while statement
+      goal: |
+        In `~/lab/project-compiler/exam/dowhile`, the compiler does not know `do { ... } while (cond);`, a loop whose body runs once before the first test. Add it without touching the generator:
+
+        - `do` must be a keyword, in `is_keyword` in `lex.c`;
+        - in `stmt` in `parse.c`, parse `do`, a statement, `while`, a parenthesized condition and a `;`;
+        - build it from nodes that already exist: a block holding the body once, followed by the `ND_FOR` loop that has that same body as `then` and the condition as `cond`.
+
+        Test with `sh cc-run.sh tests/do1.c`, which should print `exit=6`: the body runs once even though the condition is false.
+      hints:
+        - 'A `while (c) S` loop is `ND_FOR` with `cond` and `then`. `do S while (c);` is `S` once, then that loop.'
+        - 'Put the first copy of the body in a fresh `ND_BLOCK`, so that linking it to the loop through `next` does not touch the body itself.'
+        - 'The same node can appear twice in the tree; the generator emits its code each time and takes fresh labels for any construct inside.'
+      folder: /home/learner/lab/project-compiler/exam/dowhile
+      setup: |
+        @include shared/final.sh
+        pc_exam dowhile
+      checks:
+        - name: The compiler still builds without a warning
+          run: cy-build /home/learner/lab/project-compiler/exam/dowhile
+          expect: ok
+        - name: The body runs once before the first test
+          run: cd /home/learner/lab/project-compiler/exam/dowhile && cy-build . >/dev/null && sh cc-run.sh tests/do1.c
+          expect: exit=6
+        - name: The loop repeats while the condition holds
+          run: cd /home/learner/lab/project-compiler/exam/dowhile && cy-build . >/dev/null && sh cc-run.sh tests/do2.c && sh cc-run.sh tests/do3.c
+          expect: "exit=10\nexit=3"
+      solution: |
+        cd /home/learner/lab/project-compiler/exam/dowhile
+        sed -i 's/strcmp(s, "if") == 0 || strcmp(s, "else") == 0/strcmp(s, "if") == 0 || strcmp(s, "else") == 0 || strcmp(s, "do") == 0/' lex.c
+        cat > dowhile.txt <<'C'
+            if (consume("do")) {
+                struct Node *first = new_node(ND_BLOCK);
+                struct Node *body = stmt();
+                first->body = body;
+                skip("while");
+                skip("(");
+                struct Node *loop = new_node(ND_FOR);
+                loop->cond = expr();
+                loop->then = body;
+                skip(")");
+                skip(";");
+                first->next = loop;
+                struct Node *blk = new_node(ND_BLOCK);
+                blk->body = first;
+                return blk;
+            }
+        C
+        awk '/^    if \(consume\("while"\)\) \{$/ { while ((getline line < "dowhile.txt") > 0) print line } { print }' parse.c > parse.new && mv parse.new parse.c
+        cy-build .
+        sh cc-run.sh tests/do1.c

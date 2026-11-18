@@ -1,0 +1,1077 @@
+# shared/control-flow-codegen.sh: the compiler as lesson 4 starts. Every function writes its files from scratch,
+# so a setup is also a reset; only the file this lesson asks for is kept if it already exists.
+prepare_control_flow_codegen() {
+  PC=/home/learner/lab/project-compiler/cc
+  mkdir -p $PC/tests/align
+  rm -f $PC/tests/* $PC/tests/align/*
+  rm -f $PC/call.c $PC/cpp.c $PC/layout.c $PC/load.c $PC/logic.c $PC/ptr.c $PC/run-tests.sh $PC/selfhost.sh
+cat > $PC/binop.c <<'PC_EOF'
+#include "cc.h"
+
+void gen_binop(struct Node *n) {
+    if (n->kind == ND_ADD) {
+        printf("  add %%rdi, %%rax\n");
+    } else if (n->kind == ND_SUB) {
+        printf("  sub %%rdi, %%rax\n");
+    } else if (n->kind == ND_MUL) {
+        printf("  imul %%rdi, %%rax\n");
+    } else if (n->kind == ND_DIV) {
+        printf("  cqo\n");
+        printf("  idiv %%rdi\n");
+    } else if (n->kind == ND_EQ || n->kind == ND_NE || n->kind == ND_LT || n->kind == ND_LE) {
+        printf("  cmp %%rdi, %%rax\n");
+        if (n->kind == ND_EQ)
+            printf("  sete %%al\n");
+        else if (n->kind == ND_NE)
+            printf("  setne %%al\n");
+        else if (n->kind == ND_LT)
+            printf("  setl %%al\n");
+        else
+            printf("  setle %%al\n");
+        printf("  movzbl %%al, %%eax\n");
+    } else {
+        error("unknown binary operator");
+    }
+}
+PC_EOF
+cat > $PC/cc.h <<'PC_EOF'
+#ifndef CC_H
+#define CC_H
+
+/* gcc reads the first branch; the #else branch is for when this compiler compiles itself. */
+#ifndef MYCC
+#define _POSIX_C_SOURCE 200809L
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
+#include <fcntl.h>
+#else
+#define NULL 0
+int printf(char *fmt, ...);
+int dprintf(int fd, char *fmt, ...);
+int snprintf(char *buf, long n, char *fmt, ...);
+void *malloc(long n);
+void *calloc(long n, long size);
+int strcmp(char *a, char *b);
+int strncmp(char *a, char *b, long n);
+long strlen(char *s);
+void *memcpy(void *dst, void *src, long n);
+void exit(int code);
+int open(char *path, int flags, ...);
+long read(int fd, void *buf, long n);
+#endif
+
+#define TK_EOF 0
+#define TK_NUM 1
+#define TK_IDENT 2
+#define TK_PUNCT 3
+#define TK_KW 4
+
+struct Token {
+    int kind;
+    struct Token *next;
+    long val;
+    char *str;
+    int line;
+};
+
+#define TY_INT 1
+
+struct Type {
+    int kind;
+    int size;
+    int align;
+    struct Type *base;
+    int len;
+};
+
+struct Var {
+    struct Var *next;
+    struct Var *all;
+    char *name;
+    struct Type *ty;
+    int offset;
+};
+
+#define ND_NUM 1
+#define ND_RETURN 13
+#define ND_BLOCK 14
+#define ND_ADD 2
+#define ND_SUB 3
+#define ND_MUL 4
+#define ND_DIV 5
+#define ND_EQ 6
+#define ND_NE 7
+#define ND_LT 8
+#define ND_LE 9
+#define ND_NEG 10
+#define ND_VAR 11
+#define ND_ASSIGN 12
+#define ND_EXPR_STMT 15
+#define ND_IF 16
+#define ND_FOR 17
+
+struct Node {
+    int kind;
+    struct Node *next;
+    struct Type *ty;
+    struct Node *lhs;
+    struct Node *rhs;
+    long val;
+    struct Node *body;
+    struct Var *var;
+    struct Node *cond;
+    struct Node *then;
+    struct Node *els;
+    struct Node *init;
+    struct Node *inc;
+};
+
+struct Function {
+    struct Function *next;
+    char *name;
+    struct Node *body;
+    int stack_size;
+    struct Type *ret;
+};
+
+struct Program {
+    struct Function *funcs;
+};
+
+void error(char *msg);
+void error_tok(struct Token *tok, char *msg);
+void error_name(struct Token *tok, char *msg);
+void error_expected(struct Token *tok, char *what);
+void error_wanted(struct Token *tok, char *what);
+char *read_file(char *path);
+
+struct Token *tokenize(char *src);
+
+struct Program *parse(struct Token *tok);
+int consume(char *op);
+struct Node *unary(void);
+struct Node *new_node(int kind);
+struct Node *new_binary(int kind, struct Node *lhs, struct Node *rhs);
+struct Node *new_add(struct Node *lhs, struct Node *rhs);
+struct Node *new_sub(struct Node *lhs, struct Node *rhs);
+
+struct Node *equality(void);
+void gen_binop(struct Node *n);
+
+struct Type *new_type(int kind, int size, int align);
+struct Type *type_int(void);
+
+void gen_program(struct Program *prog);
+void gen_expr(struct Node *n);
+void gen_stmt(struct Node *n);
+void push(void);
+void pop(char *reg);
+void gen_addr(struct Node *n);
+void gen_prologue(int size);
+void gen_epilogue(void);
+void gen_var_addr(struct Var *v);
+void gen_load(void);
+void gen_store(void);
+int new_label(void);
+void gen_if(struct Node *n);
+void gen_for(struct Node *n);
+
+#endif
+PC_EOF
+cat > $PC/expr.c <<'PC_EOF'
+#include "cc.h"
+
+struct Node *mul(void) {
+    struct Node *n = unary();
+    int more = 1;
+    while (more) {
+        if (consume("*"))
+            n = new_binary(ND_MUL, n, unary());
+        else if (consume("/"))
+            n = new_binary(ND_DIV, n, unary());
+        else
+            more = 0;
+    }
+    return n;
+}
+
+struct Node *add(void) {
+    struct Node *n = mul();
+    int more = 1;
+    while (more) {
+        if (consume("+"))
+            n = new_add(n, mul());
+        else if (consume("-"))
+            n = new_sub(n, mul());
+        else
+            more = 0;
+    }
+    return n;
+}
+
+struct Node *relational(void) {
+    struct Node *n = add();
+    int more = 1;
+    while (more) {
+        if (consume("<"))
+            n = new_binary(ND_LT, n, add());
+        else if (consume("<="))
+            n = new_binary(ND_LE, n, add());
+        else if (consume(">"))
+            n = new_binary(ND_LT, add(), n);
+        else if (consume(">="))
+            n = new_binary(ND_LE, add(), n);
+        else
+            more = 0;
+    }
+    return n;
+}
+
+struct Node *equality(void) {
+    struct Node *n = relational();
+    int more = 1;
+    while (more) {
+        if (consume("=="))
+            n = new_binary(ND_EQ, n, relational());
+        else if (consume("!="))
+            n = new_binary(ND_NE, n, relational());
+        else
+            more = 0;
+    }
+    return n;
+}
+PC_EOF
+cat > $PC/gen.c <<'PC_EOF'
+#include "cc.h"
+
+int depth;
+int label_count;
+struct Function *cur_fn;
+
+void push(void) {
+    printf("  push %%rax\n");
+    depth = depth + 1;
+}
+
+void pop(char *reg) {
+    printf("  pop %s\n", reg);
+    depth = depth - 1;
+}
+
+int new_label(void) {
+    label_count = label_count + 1;
+    return label_count;
+}
+
+void gen_addr(struct Node *n) {
+    if (n->kind == ND_VAR) {
+        gen_var_addr(n->var);
+        return;
+    }
+    error("this expression has no address");
+}
+
+void gen_assign(struct Node *n) {
+    gen_addr(n->lhs);
+    push();
+    gen_expr(n->rhs);
+    gen_store();
+}
+
+void gen_expr(struct Node *n) {
+    if (n->kind == ND_NUM) {
+        printf("  mov $%ld, %%rax\n", n->val);
+        return;
+    }
+    if (n->kind == ND_NEG) {
+        gen_expr(n->lhs);
+        printf("  neg %%rax\n");
+        return;
+    }
+    if (n->kind == ND_VAR) {
+        gen_addr(n);
+        gen_load();
+        return;
+    }
+    if (n->kind == ND_ASSIGN) {
+        gen_assign(n);
+        return;
+    }
+    gen_expr(n->rhs);
+    push();
+    gen_expr(n->lhs);
+    pop("%rdi");
+    gen_binop(n);
+}
+
+void gen_stmt(struct Node *n) {
+    if (n->kind == ND_RETURN) {
+        if (n->lhs)
+            gen_expr(n->lhs);
+        printf("  jmp .L.return.%s\n", cur_fn->name);
+        return;
+    }
+    if (n->kind == ND_BLOCK) {
+        struct Node *s = n->body;
+        while (s) {
+            gen_stmt(s);
+            s = s->next;
+        }
+        return;
+    }
+    if (n->kind == ND_EXPR_STMT) {
+        gen_expr(n->lhs);
+        return;
+    }
+    if (n->kind == ND_IF) {
+        gen_if(n);
+        return;
+    }
+    if (n->kind == ND_FOR) {
+        gen_for(n);
+        return;
+    }
+    error("this statement is not supported yet");
+}
+
+void gen_function(struct Function *fn) {
+    cur_fn = fn;
+    printf("  .globl %s\n", fn->name);
+    printf("  .text\n");
+    printf("%s:\n", fn->name);
+    gen_prologue(fn->stack_size);
+    gen_stmt(fn->body);
+    if (strcmp(fn->name, "main") == 0)
+        printf("  mov $0, %%rax\n");
+    printf(".L.return.%s:\n", fn->name);
+    gen_epilogue();
+}
+
+void gen_program(struct Program *prog) {
+    struct Function *fn = prog->funcs;
+    while (fn) {
+        if (fn->body)
+            gen_function(fn);
+        fn = fn->next;
+    }
+    printf("  .section .note.GNU-stack,\"\",@progbits\n");
+}
+PC_EOF
+cat > $PC/lex.c <<'PC_EOF'
+#include "cc.h"
+
+struct Token *new_token(int kind, struct Token *cur, char *str, int line) {
+    struct Token *t = calloc(1, sizeof(struct Token));
+    t->kind = kind;
+    t->str = str;
+    t->line = line;
+    cur->next = t;
+    return t;
+}
+
+char *copy_str(char *p, int n) {
+    char *s = calloc(1, n + 1);
+    memcpy(s, p, n);
+    return s;
+}
+
+int is_alpha(char c) {
+    return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_';
+}
+
+int is_digit(char c) {
+    return c >= '0' && c <= '9';
+}
+
+int starts_with(char *p, char *q) {
+    return strncmp(p, q, strlen(q)) == 0;
+}
+
+int is_keyword(char *s) {
+    if (strcmp(s, "return") == 0)
+        return 1;
+    if (strcmp(s, "int") == 0)
+        return 1;
+    if (strcmp(s, "if") == 0 || strcmp(s, "else") == 0)
+        return 1;
+    if (strcmp(s, "while") == 0 || strcmp(s, "for") == 0)
+        return 1;
+    return 0;
+}
+
+int is_punct1(char c) {
+    char *q = "+-*/%()<>=;{},[]&.!";
+    while (*q) {
+        if (*q == c)
+            return 1;
+        q = q + 1;
+    }
+    return 0;
+}
+
+struct Token *tokenize(char *p) {
+    struct Token head;
+    head.next = NULL;
+    struct Token *cur = &head;
+    int line = 1;
+    while (*p) {
+        if (*p == '\n') {
+            line = line + 1;
+            p = p + 1;
+        } else if (*p == ' ' || *p == '\t' || *p == '\r') {
+            p = p + 1;
+        } else if (starts_with(p, "//")) {
+            while (*p && *p != '\n')
+                p = p + 1;
+        } else if (starts_with(p, "/*")) {
+            p = p + 2;
+            while (*p && !starts_with(p, "*/")) {
+                if (*p == '\n')
+                    line = line + 1;
+                p = p + 1;
+            }
+            if (*p)
+                p = p + 2;
+        } else if (is_digit(*p)) {
+            char *start = p;
+            long v = 0;
+            while (is_digit(*p)) {
+                v = v * 10 + (*p - '0');
+                p = p + 1;
+            }
+            cur = new_token(TK_NUM, cur, copy_str(start, p - start), line);
+            cur->val = v;
+        } else if (is_alpha(*p)) {
+            char *start = p;
+            while (is_alpha(*p) || is_digit(*p))
+                p = p + 1;
+            char *s = copy_str(start, p - start);
+            if (is_keyword(s))
+                cur = new_token(TK_KW, cur, s, line);
+            else
+                cur = new_token(TK_IDENT, cur, s, line);
+        } else if (starts_with(p, "...")) {
+            cur = new_token(TK_PUNCT, cur, copy_str(p, 3), line);
+            p = p + 3;
+        } else if (starts_with(p, "==") || starts_with(p, "!=") || starts_with(p, "<=") || starts_with(p, ">=") || starts_with(p, "&&") || starts_with(p, "||") || starts_with(p, "->")) {
+            cur = new_token(TK_PUNCT, cur, copy_str(p, 2), line);
+            p = p + 2;
+        } else if (is_punct1(*p)) {
+            cur = new_token(TK_PUNCT, cur, copy_str(p, 1), line);
+            p = p + 1;
+        } else {
+            error("unexpected character in the source");
+        }
+    }
+    cur = new_token(TK_EOF, cur, "", line);
+    return head.next;
+}
+PC_EOF
+cat > $PC/main.c <<'PC_EOF'
+#include "cc.h"
+
+void error(char *msg) {
+    dprintf(2, "cc: %s\n", msg);
+    exit(1);
+}
+
+void error_tok(struct Token *tok, char *msg) {
+    dprintf(2, "cc: line %d: %s\n", tok->line, msg);
+    exit(1);
+}
+
+void error_name(struct Token *tok, char *msg) {
+    dprintf(2, "cc: line %d: %s '%s'\n", tok->line, msg, tok->str);
+    exit(1);
+}
+
+void error_expected(struct Token *tok, char *what) {
+    if (tok->kind == TK_EOF)
+        dprintf(2, "cc: line %d: expected '%s' but found the end of the file\n", tok->line, what);
+    else
+        dprintf(2, "cc: line %d: expected '%s' but found '%s'\n", tok->line, what, tok->str);
+    exit(1);
+}
+
+void error_wanted(struct Token *tok, char *what) {
+    if (tok->kind == TK_EOF)
+        dprintf(2, "cc: line %d: expected %s but found the end of the file\n", tok->line, what);
+    else
+        dprintf(2, "cc: line %d: expected %s but found '%s'\n", tok->line, what, tok->str);
+    exit(1);
+}
+
+char *read_file(char *path) {
+    int fd = open(path, 0);
+    if (fd < 0)
+        error("cannot open the input file");
+    long cap = 1048576;
+    char *buf = calloc(1, cap);
+    long n = 0;
+    long r = 1;
+    while (r > 0) {
+        r = read(fd, buf + n, cap - n - 1);
+        if (r > 0)
+            n = n + r;
+    }
+    return buf;
+}
+
+int main(int argc, char **argv) {
+    if (argc != 2)
+        error("usage: prog file.c");
+    char *src = read_file(argv[1]);
+    struct Token *tok = tokenize(src);
+    struct Program *prog = parse(tok);
+    gen_program(prog);
+    return 0;
+}
+PC_EOF
+cat > $PC/parse.c <<'PC_EOF'
+#include "cc.h"
+
+struct Token *tok;
+struct Function *funcs;
+struct Var *locals;
+struct Var *scope;
+
+struct Node *expr(void);
+struct Node *stmt(void);
+struct Node *compound_stmt(void);
+struct Node *assign(void);
+struct Node *declaration(void);
+struct Type *declspec(void);
+
+int equal(char *op) {
+    return (tok->kind == TK_PUNCT || tok->kind == TK_KW) && strcmp(tok->str, op) == 0;
+}
+
+int consume(char *op) {
+    if (equal(op)) {
+        tok = tok->next;
+        return 1;
+    }
+    return 0;
+}
+
+void skip(char *op) {
+    if (!consume(op))
+        error_expected(tok, op);
+}
+
+int align_to(int n, int align) {
+    return (n + align - 1) / align * align;
+}
+
+struct Node *new_node(int kind) {
+    struct Node *n = calloc(1, sizeof(struct Node));
+    n->kind = kind;
+    return n;
+}
+
+struct Node *new_num(long val) {
+    struct Node *n = new_node(ND_NUM);
+    n->val = val;
+    n->ty = type_int();
+    return n;
+}
+
+struct Node *new_binary(int kind, struct Node *lhs, struct Node *rhs) {
+    struct Node *n = new_node(kind);
+    n->lhs = lhs;
+    n->rhs = rhs;
+    n->ty = type_int();
+    return n;
+}
+
+struct Node *new_unary(int kind, struct Node *lhs) {
+    struct Node *n = new_node(kind);
+    n->lhs = lhs;
+    n->ty = type_int();
+    return n;
+}
+
+struct Node *new_add(struct Node *lhs, struct Node *rhs) {
+    return new_binary(ND_ADD, lhs, rhs);
+}
+
+struct Node *new_sub(struct Node *lhs, struct Node *rhs) {
+    return new_binary(ND_SUB, lhs, rhs);
+}
+
+struct Node *new_var_node(struct Var *v) {
+    struct Node *n = new_node(ND_VAR);
+    n->var = v;
+    n->ty = v->ty;
+    return n;
+}
+
+struct Node *new_assign(struct Node *lhs, struct Node *rhs) {
+    struct Node *n = new_node(ND_ASSIGN);
+    n->lhs = lhs;
+    n->rhs = rhs;
+    n->ty = lhs->ty;
+    return n;
+}
+
+struct Var *find_var(char *name) {
+    struct Var *v = scope;
+    while (v) {
+        if (strcmp(v->name, name) == 0)
+            return v;
+        v = v->next;
+    }
+    return NULL;
+}
+
+struct Var *new_lvar(char *name, struct Type *ty) {
+    struct Var *v = calloc(1, sizeof(struct Var));
+    v->name = name;
+    v->ty = ty;
+    v->next = scope;
+    scope = v;
+    v->all = locals;
+    locals = v;
+    return v;
+}
+
+int is_typename_tok(struct Token *t) {
+    if (t->kind != TK_KW)
+        return 0;
+    if (strcmp(t->str, "int") == 0)
+        return 1;
+    return 0;
+}
+
+struct Type *declarator(struct Type *ty, char **name) {
+    if (tok->kind == TK_IDENT) {
+        *name = tok->str;
+        tok = tok->next;
+    }
+    return ty;
+}
+
+struct Type *declspec(void) {
+    if (consume("int"))
+        return type_int();
+    error_wanted(tok, "a type");
+    return NULL;
+}
+
+struct Node *primary(void) {
+    if (consume("(")) {
+        struct Node *n = expr();
+        skip(")");
+        return n;
+    }
+    if (tok->kind == TK_NUM) {
+        struct Node *n = new_num(tok->val);
+        tok = tok->next;
+        return n;
+    }
+    if (tok->kind == TK_IDENT) {
+        struct Var *v = find_var(tok->str);
+        if (!v)
+            error_name(tok, "undefined variable");
+        tok = tok->next;
+        return new_var_node(v);
+    }
+    error_wanted(tok, "an expression");
+    return NULL;
+}
+
+struct Node *unary(void) {
+    if (consume("+"))
+        return unary();
+    if (consume("-"))
+        return new_unary(ND_NEG, unary());
+    return primary();
+}
+
+struct Node *assign(void) {
+    struct Node *n = equality();
+    if (consume("="))
+        n = new_assign(n, assign());
+    return n;
+}
+
+struct Node *expr(void) {
+    return assign();
+}
+
+struct Node *stmt(void) {
+    if (consume("return")) {
+        struct Node *n = new_node(ND_RETURN);
+        if (!equal(";"))
+            n->lhs = expr();
+        skip(";");
+        return n;
+    }
+    if (consume("if")) {
+        struct Node *n = new_node(ND_IF);
+        skip("(");
+        n->cond = expr();
+        skip(")");
+        n->then = stmt();
+        if (consume("else"))
+            n->els = stmt();
+        return n;
+    }
+    if (consume("while")) {
+        struct Node *n = new_node(ND_FOR);
+        skip("(");
+        n->cond = expr();
+        skip(")");
+        n->then = stmt();
+        return n;
+    }
+    if (consume("for")) {
+        struct Node *n = new_node(ND_FOR);
+        struct Var *saved = scope;
+        skip("(");
+        if (is_typename_tok(tok)) {
+            n->init = declaration();
+        } else {
+            if (!equal(";")) {
+                n->init = new_node(ND_EXPR_STMT);
+                n->init->lhs = expr();
+            }
+            skip(";");
+        }
+        if (!equal(";"))
+            n->cond = expr();
+        skip(";");
+        if (!equal(")"))
+            n->inc = expr();
+        skip(")");
+        n->then = stmt();
+        scope = saved;
+        return n;
+    }
+    if (equal("{"))
+        return compound_stmt();
+    if (consume(";"))
+        return new_node(ND_BLOCK);
+    struct Node *n = new_node(ND_EXPR_STMT);
+    n->lhs = expr();
+    skip(";");
+    return n;
+}
+
+struct Node *declaration(void) {
+    struct Type *base = declspec();
+    struct Node head;
+    head.next = NULL;
+    struct Node *cur = &head;
+    int first = 1;
+    while (!equal(";")) {
+        if (!first)
+            skip(",");
+        first = 0;
+        char *name = NULL;
+        struct Type *ty = declarator(base, &name);
+        if (!name)
+            error_wanted(tok, "a variable name");
+        struct Var *v = new_lvar(name, ty);
+        if (consume("=")) {
+            struct Node *e = new_node(ND_EXPR_STMT);
+            e->lhs = new_assign(new_var_node(v), assign());
+            cur->next = e;
+            cur = e;
+        }
+    }
+    skip(";");
+    struct Node *blk = new_node(ND_BLOCK);
+    blk->body = head.next;
+    return blk;
+}
+
+struct Node *compound_stmt(void) {
+    skip("{");
+    struct Node head;
+    head.next = NULL;
+    struct Node *cur = &head;
+    struct Var *saved = scope;
+    while (!equal("}")) {
+        if (tok->kind == TK_EOF)
+            error_expected(tok, "}");
+        if (is_typename_tok(tok))
+            cur->next = declaration();
+        else
+            cur->next = stmt();
+        cur = cur->next;
+    }
+    skip("}");
+    scope = saved;
+    struct Node *n = new_node(ND_BLOCK);
+    n->body = head.next;
+    return n;
+}
+
+void function(struct Type *ret, char *name) {
+    struct Function *fn = calloc(1, sizeof(struct Function));
+    fn->name = name;
+    fn->ret = ret;
+    locals = NULL;
+    scope = NULL;
+    skip("(");
+    skip(")");
+    fn->next = funcs;
+    funcs = fn;
+    fn->body = compound_stmt();
+    int offset = 0;
+    struct Var *v = locals;
+    while (v) {
+        int size = v->ty->size;
+        int al = v->ty->align;
+        offset = align_to(offset + size, al);
+        v->offset = 0 - offset;
+        v = v->all;
+    }
+    fn->stack_size = align_to(offset, 16);
+}
+
+void toplevel(void) {
+    struct Type *base = declspec();
+    char *name = NULL;
+    struct Type *ty = declarator(base, &name);
+    if (!name)
+        error_wanted(tok, "a name");
+    function(ty, name);
+}
+
+struct Program *parse(struct Token *t) {
+    tok = t;
+    struct Program *prog = calloc(1, sizeof(struct Program));
+    while (tok->kind != TK_EOF)
+        toplevel();
+    prog->funcs = funcs;
+    return prog;
+}
+PC_EOF
+cat > $PC/types.c <<'PC_EOF'
+#include "cc.h"
+
+struct Type *new_type(int kind, int size, int align) {
+    struct Type *ty = calloc(1, sizeof(struct Type));
+    ty->kind = kind;
+    ty->size = size;
+    ty->align = align;
+    return ty;
+}
+
+struct Type *type_int(void) {
+    return new_type(TY_INT, 8, 8);
+}
+
+int is_integer(struct Type *ty) {
+    return ty->kind == TY_INT;
+}
+PC_EOF
+cat > $PC/vars.c <<'PC_EOF'
+#include "cc.h"
+
+void gen_prologue(int size) {
+    printf("  push %%rbp\n");
+    printf("  mov %%rsp, %%rbp\n");
+    printf("  sub $%d, %%rsp\n", size);
+}
+
+void gen_epilogue(void) {
+    printf("  mov %%rbp, %%rsp\n");
+    printf("  pop %%rbp\n");
+    printf("  ret\n");
+}
+
+void gen_var_addr(struct Var *v) {
+    printf("  lea %d(%%rbp), %%rax\n", v->offset);
+}
+
+void gen_load(void) {
+    printf("  mov (%%rax), %%rax\n");
+}
+
+void gen_store(void) {
+    pop("%rdi");
+    printf("  mov %%rax, (%%rdi)\n");
+}
+PC_EOF
+[ -f $PC/flow.c ] || cat > $PC/flow.c <<'PC_EOF'
+#include "cc.h"
+
+/* TODO: if/else and the one loop node that while and for share. new_label() gives a fresh number. */
+
+void gen_if(struct Node *n) {
+    (void)n;
+}
+
+void gen_for(struct Node *n) {
+    (void)n;
+}
+PC_EOF
+cat > $PC/cc-run.sh <<'PC_EOF'
+#!/bin/sh
+# cc-run.sh file.c: compile with ./prog, assemble and link with gcc, run, print the exit status
+f=${1%.c}
+./prog "$1" > "$f.s" || { echo "compile failed"; exit 1; }
+gcc "$f.s" -o "$f" || { echo "assemble failed"; exit 1; }
+"./$f"
+echo "exit=$?"
+PC_EOF
+cat > $PC/tests/s1-ret0.c <<'PC_EOF'
+// exit: 0
+int main() { return 0; }
+PC_EOF
+cat > $PC/tests/s1-ret255.c <<'PC_EOF'
+// exit: 255
+int main() {
+    return 255;
+}
+PC_EOF
+cat > $PC/tests/s1-ret42.c <<'PC_EOF'
+// exit: 42
+int main() { return 42; }
+PC_EOF
+cat > $PC/tests/s2-cmpchain.c <<'PC_EOF'
+// exit: 1
+int main() { return 1 < 2 == 1; }
+PC_EOF
+cat > $PC/tests/s2-div.c <<'PC_EOF'
+// exit: 3
+int main() { return 7/2; }
+PC_EOF
+cat > $PC/tests/s2-divdiv.c <<'PC_EOF'
+// exit: 1
+int main() { return 8/4/2; }
+PC_EOF
+cat > $PC/tests/s2-eq.c <<'PC_EOF'
+// exit: 1
+int main() { return 2 == 2; }
+PC_EOF
+cat > $PC/tests/s2-ge.c <<'PC_EOF'
+// exit: 0
+int main() { return 2 >= 3; }
+PC_EOF
+cat > $PC/tests/s2-gt.c <<'PC_EOF'
+// exit: 1
+int main() { return 3 > 2; }
+PC_EOF
+cat > $PC/tests/s2-le.c <<'PC_EOF'
+// exit: 0
+int main() { return 3 <= 2; }
+PC_EOF
+cat > $PC/tests/s2-leftassoc.c <<'PC_EOF'
+// exit: 5
+int main() { return 10-2-3; }
+PC_EOF
+cat > $PC/tests/s2-lt.c <<'PC_EOF'
+// exit: 1
+int main() { return 1 < 2; }
+PC_EOF
+cat > $PC/tests/s2-mix.c <<'PC_EOF'
+// exit: 1
+int main() { return 1 + 2 * 3 == 7; }
+PC_EOF
+cat > $PC/tests/s2-ne.c <<'PC_EOF'
+// exit: 0
+int main() { return 1 != 1; }
+PC_EOF
+cat > $PC/tests/s2-neg.c <<'PC_EOF'
+// exit: 2
+int main() { return -3+5; }
+PC_EOF
+cat > $PC/tests/s2-negdiv.c <<'PC_EOF'
+// exit: 253
+int main() { return -6 / 2 * 1 - 0; }
+PC_EOF
+cat > $PC/tests/s2-paren.c <<'PC_EOF'
+// exit: 9
+int main() { return (1+2)*3; }
+PC_EOF
+cat > $PC/tests/s2-prec.c <<'PC_EOF'
+// exit: 7
+int main() { return 1+2*3; }
+PC_EOF
+cat > $PC/tests/s3-assign.c <<'PC_EOF'
+// exit: 7
+int main() { int x; x = 3; x = x + 4; return x; }
+PC_EOF
+cat > $PC/tests/s3-block.c <<'PC_EOF'
+// exit: 3
+int main() { int x = 1; { int y = 2; x = x + y; } return x; }
+PC_EOF
+cat > $PC/tests/s3-chain.c <<'PC_EOF'
+// exit: 9
+int main() { int a; int b; a = b = 9; return a; }
+PC_EOF
+cat > $PC/tests/s3-comment.c <<'PC_EOF'
+// exit: 4
+// comment
+int main() { /* block */ int x = 4; return x; }
+PC_EOF
+cat > $PC/tests/s3-implicitret.c <<'PC_EOF'
+// exit: 0
+int main() { int x = 3; x = x + 1; }
+PC_EOF
+cat > $PC/tests/s3-many.c <<'PC_EOF'
+// exit: 55
+int main() {
+    int a = 1; int b = 2; int c = 3; int d = 4; int e = 5; int f = 6; int g = 7; int h = 8; int i = 9; int j = 10;
+    return a + b + c + d + e + f + g + h + i + j;
+}
+PC_EOF
+cat > $PC/tests/s3-shadow.c <<'PC_EOF'
+// exit: 1
+int main() { int x = 1; { int x = 2; x = x + 1; } return x; }
+PC_EOF
+cat > $PC/tests/s3-simple.c <<'PC_EOF'
+// exit: 5
+int main() { int x = 5; return x; }
+PC_EOF
+cat > $PC/tests/s3-two.c <<'PC_EOF'
+// exit: 14
+int main() { int a = 2; int b = 3; return a * b + a * 4; }
+PC_EOF
+cat > $PC/tests/s4-collatz.c <<'PC_EOF'
+// exit: 111
+int main() { int n = 27; int steps = 0; while (n != 1) { if (n / 2 * 2 == n) n = n / 2; else n = 3 * n + 1; steps = steps + 1; } return steps; }
+PC_EOF
+cat > $PC/tests/s4-countdown.c <<'PC_EOF'
+// exit: 0
+int main() { int i = 3; while (i) i = i - 1; return i; }
+PC_EOF
+cat > $PC/tests/s4-earlyret.c <<'PC_EOF'
+// exit: 3
+int main() { int i = 0; while (1) { i = i + 1; if (i == 3) return i; } return 0; }
+PC_EOF
+cat > $PC/tests/s4-else.c <<'PC_EOF'
+// exit: 20
+int main() { int x = 7; if (x < 5) x = 10; else x = 20; return x; }
+PC_EOF
+cat > $PC/tests/s4-elseif.c <<'PC_EOF'
+// exit: 2
+int main() { int x = 5; if (x < 3) return 1; else if (x < 8) return 2; else return 3; }
+PC_EOF
+cat > $PC/tests/s4-for.c <<'PC_EOF'
+// exit: 55
+int main() { int s = 0; for (int i = 1; i <= 10; i = i + 1) s = s + i; return s; }
+PC_EOF
+cat > $PC/tests/s4-forempty.c <<'PC_EOF'
+// exit: 5
+int main() { int i = 0; for (;;) { i = i + 1; if (i == 5) return i; } }
+PC_EOF
+cat > $PC/tests/s4-if.c <<'PC_EOF'
+// exit: 10
+int main() { int x = 3; if (x < 5) x = 10; return x; }
+PC_EOF
+cat > $PC/tests/s4-nested.c <<'PC_EOF'
+// exit: 36
+int main() { int s = 0; for (int i = 0; i < 4; i = i + 1) for (int j = 0; j < 4; j = j + 1) s = s + i * j; return s; }
+PC_EOF
+cat > $PC/tests/s4-while.c <<'PC_EOF'
+// exit: 45
+int main() { int i = 0; int s = 0; while (i < 10) { s = s + i; i = i + 1; } return s; }
+PC_EOF
+}
