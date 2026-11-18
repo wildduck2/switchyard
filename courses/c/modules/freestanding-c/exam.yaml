@@ -1,0 +1,706 @@
+id: freestanding-c-exam
+title: "[[freestanding-c]] exam: Freestanding C"
+intro: |
+  The practical part asks you to write a program's entry point and argument handling with no C library, add three functions to the mini string library, and build a zeroing allocation on top of the mini allocator.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-flag-roles
+    question: 'Which flag stops the linker from adding the C library''s `_start` file and the C library itself?'
+    options:
+      - text: '`-nostdlib`'
+        correct: true
+        why: 'It is the linker''s flag: no startup files, no libraries.'
+      - text: '`-ffreestanding`'
+        why: 'That tells the compiler not to assume a standard library; the link still adds crt1.o without -nostdlib.'
+      - text: '`-static`'
+        why: '-static copies libraries in rather than loading them; it does not remove them.'
+      - text: '`-fno-builtin`'
+        why: 'That stops the compiler treating library names specially; it does not change what the linker adds.'
+    explain: '`-nostdlib` removes `crt1.o` and the libraries from the link. `-ffreestanding` is the compiler-side half of the pair.'
+
+  - id: e-fall-off
+    question: 'A freestanding program defines `void _start(void) { }` and nothing else. It is built with `-ffreestanding -nostdlib -static` and run. What happens?'
+    options:
+      - text: 'It crashes with SIGSEGV, because `ret` pops `argc` as a return address and jumps there'
+        correct: true
+        why: 'The kernel jumps to _start; nothing pushed a return address, so the value on top of the stack is argc.'
+      - text: 'It exits with status 0'
+        why: 'Nothing calls exit. Returning is not an exit when no runtime called you.'
+      - text: 'The linker refuses to build it'
+        why: 'It links fine; _start is defined. The failure is at run time.'
+      - text: 'It prints nothing and waits forever'
+        why: 'The processor executes ret and faults at once; it does not hang.'
+    explain: '`_start` is jumped to, not called. A `ret` at its end uses `argc` as an address, so the process dies with SIGSEGV. End `_start` with an exit system call.'
+
+  - id: e-entry-stack
+    question: 'At the first instruction of `_start` on x86-64 Linux, what does the stack pointer address?'
+    options:
+      - text: '`argc`, with `argv[0]` in the next 8-byte slot'
+        correct: true
+        why: 'The System V ABI process-entry layout starts the stack at argc, then the argv pointers, a NULL, then envp.'
+      - text: 'A return address into the kernel'
+        why: 'The kernel jumps to _start; it does not call it, so no return address is pushed.'
+      - text: 'The first environment variable'
+        why: 'Environment pointers come after argv and its NULL terminator.'
+      - text: 'Zero'
+        why: 'The stack pointer is a valid address; the first word it points at is argc.'
+    explain: 'The initial stack holds `argc`, then `argv[0..argc-1]`, a null pointer, then `envp`. A `_start` stub passes the original `rsp` to a C function, which reads `argc` and `argv` from it.'
+
+  - id: e-fourth-arg
+    question: 'On x86-64 Linux, which register carries the fourth argument of a system call?'
+    options:
+      - text: '`r10`'
+        correct: true
+        why: 'The syscall instruction overwrites rcx, so the kernel convention uses r10 for argument 4.'
+      - text: '`rcx`'
+        why: 'rcx is the fourth argument of an ordinary function call; syscall destroys it.'
+      - text: '`r8`'
+        why: 'r8 carries the fifth argument.'
+      - text: '`rax`'
+        why: 'rax holds the call number on entry and the result on return.'
+    explain: 'Arguments 1 to 6 go in `rdi`, `rsi`, `rdx`, `r10`, `r8`, `r9`. `r10` replaces `rcx` because `syscall` stores the return address in `rcx`.'
+
+  - id: e-syscall-clobbers
+    question: 'Besides memory, which registers must a `syscall` wrapper list as clobbered?'
+    options:
+      - text: '`rcx` and `r11`'
+        correct: true
+        why: 'The instruction saves the return address in rcx and the flags in r11.'
+      - text: '`rdi` and `rsi`'
+        why: 'The kernel preserves the argument registers apart from rax.'
+      - text: '`rsp` and `rbp`'
+        why: 'The stack registers are preserved across the call.'
+      - text: 'None; the kernel restores everything'
+        why: 'It restores all but rax, rcx and r11, and the wrapper must say so.'
+    explain: '`syscall` overwrites `rcx` and `r11`, and the result replaces `rax`. The wrapper names `rcx`, `r11` and `memory` as clobbers and returns `rax`.'
+
+  - id: e-ebadf
+    question: 'In a freestanding program, `long r = sys_write(99, "x", 1);` runs with descriptor 99 not open. What is `r`?'
+    options:
+      - text: '`-9`'
+        correct: true
+        why: 'The kernel returns the negated errno directly; EBADF is 9.'
+      - text: '`-1`'
+        why: '-1 is the C library''s write; the raw call returns -errno.'
+      - text: '`0`'
+        why: 'Zero would mean no bytes were written, which is not an error report.'
+      - text: '`9`'
+        why: 'The kernel reports failure as a negative number, so the value is -9.'
+    explain: 'A raw system call reports failure as `-errno` in `rax`. `EBADF` is 9, so the result is `-9`; the C library turns that into `-1` and sets `errno`.'
+
+  - id: e-errno-link
+    question: 'A freestanding program that reads `errno` fails to link with `undefined reference to ''__errno_location''`. What does that mean?'
+    options:
+      - text: 'In glibc `errno` expands to a call to that function, which lives in the C library the link left out'
+        correct: true
+        why: 'There is no errno without the library; use the negative value the system call returned.'
+      - text: 'The program needs `-lerrno`'
+        why: 'There is no such library; errno is part of the C library.'
+      - text: 'The function exists but is declared static'
+        why: 'It is not declared anywhere in the program; the linker cannot find a definition.'
+      - text: 'The kernel does not support errno'
+        why: 'The kernel returns the code; errno is the C library''s own variable.'
+    explain: '`errno` is the C library''s convention. Without the library, take the error from the negative return value of the call.'
+
+  - id: e-strcmp-unsigned
+    question: 'Why does `strcmp` compare bytes as `unsigned char`?'
+    options:
+      - text: 'A plain `char` may be signed, which would sort bytes above 127 before the ASCII letters'
+        correct: true
+        why: 'The standard defines the comparison on unsigned char, so 0xFF is greater than ''a''.'
+      - text: 'Because strings are stored as unsigned values on disk'
+        why: 'Storage is not the reason; the standard defines the ordering.'
+      - text: 'It is faster than comparing signed bytes'
+        why: 'Speed is not the reason; correctness of the ordering is.'
+      - text: 'Because the terminator is 255'
+        why: 'The terminator is 0.'
+    explain: 'The standard orders strings by their bytes read as `unsigned char`. Reading them as signed would make `"\xff"` sort before `"a"`.'
+
+  - id: e-memcpy-overlap
+    question: '`char buf[] = "abcde"; ms_memcpy(buf + 1, buf, 4);` with a forward byte-by-byte loop. What is `buf` afterwards?'
+    options:
+      - text: '`aaaaa`'
+        correct: true
+        why: 'Each step copies a byte that the previous step just overwrote with ''a''.'
+      - text: '`aabcd`'
+        why: 'That is what memmove gives by copying backward; the forward loop destroys its own input.'
+      - text: '`abcde`'
+        why: 'The loop does write; nothing prevents it from running.'
+      - text: '`bcdee`'
+        why: 'That would be a left shift; the destination here is after the source.'
+    explain: 'With the destination after the source, a forward copy reads bytes it has already overwritten. `memmove` copies backward in that case and gives `aabcd`.'
+
+  - id: e-nm-undefined
+    question: 'After `gcc -std=c23 -O2 -c ms.c -o ms.o`, `nm -u ms.o` lists `memset` and `strlen`, though the source never calls them. Why?'
+    options:
+      - text: 'The hosted optimizer replaced loops that fill bytes and count to a terminator with library calls'
+        correct: true
+        why: 'Adding -ffreestanding stops the replacement and leaves the loops.'
+      - text: 'The functions are defined in ms.o'
+        why: 'A U in nm output marks an undefined symbol, needed from elsewhere.'
+      - text: 'The header `ms.h` includes `<string.h>`'
+        why: 'Including a header adds declarations, not references; the calls come from the optimizer.'
+      - text: 'nm lists every function the C library has'
+        why: 'nm lists the symbols of the file it is given, and U means that file needs them.'
+    explain: 'The optimizer recognizes the loop idioms and calls the library. In a freestanding program there is no library, so `-ffreestanding` keeps your loops as they are.'
+
+  - id: e-va-promotion
+    question: 'Inside a variadic function, how should `va_arg` read an argument the caller passed as a `char`?'
+    options:
+      - text: 'As `int`, then cast to `char`'
+        correct: true
+        why: 'A char passed through ... is promoted to int.'
+      - text: 'As `char`'
+        why: 'That is undefined behavior; both GCC and Clang warn about it.'
+      - text: 'As `long`'
+        why: 'The size must match the promoted type, which is int.'
+      - text: 'As `unsigned char`'
+        why: 'The promoted type is int, whatever the original signedness.'
+    explain: 'Default argument promotions widen `char` and `short` to `int` in `...`, so `va_arg(ap, int)` is the correct read.'
+
+  - id: e-snprintf-return
+    question: '`int n = mini_snprintf(buf, 6, "hello %s", "world");` follows `snprintf`''s contract. What are `buf` and `n`?'
+    options:
+      - text: '`buf` is `"hello"` and `n` is 11'
+        correct: true
+        why: 'Five characters and the terminator fit; the return value is the length the full output would have had.'
+      - text: '`buf` is `"hello "` and `n` is 6'
+        why: 'Six bytes hold five characters plus the terminator, and the return value counts the whole output.'
+      - text: '`buf` is `"hello world"` and `n` is 11'
+        why: 'That would write past the 6-byte limit.'
+      - text: '`buf` is empty and `n` is -1'
+        why: 'snprintf truncates; it does not fail.'
+    explain: 'Output is cut at `cap - 1` characters and terminated, and the return value reports the untruncated length, 11, so a caller can detect truncation.'
+
+  - id: e-mmap-check
+    question: 'A raw `mmap` system call returns `-22`. How does the allocator treat it?'
+    options:
+      - text: 'As an error, since results from -4095 to -1 are negated errno values, and it must not be used as a pointer'
+        correct: true
+        why: 'Compared as unsigned, -22 is above -4096UL, which is the test.'
+      - text: 'As a valid mapping at a very high address'
+        why: 'The kernel never maps the last page, and writing there faults.'
+      - text: 'As success, because it is not zero'
+        why: 'Failure is any value in -4095..-1, not just zero.'
+      - text: 'As a request to retry the call'
+        why: 'EINVAL (22) means the arguments were wrong; retrying cannot fix them.'
+    explain: 'A raw call reports failure as `-errno` in the result register. For `mmap`, a value above `-4096UL` is an error; using it as a pointer faults at an address of almost all f bits.'
+
+  - id: e-free-header
+    question: 'In the mini allocator, how does `mini_free(p)` find the size of the block `p` points to?'
+    options:
+      - text: 'It steps back one header size from `p` to the header stored just before the payload'
+        correct: true
+        why: 'Each block has a header before the payload, and the pointer given out points past it.'
+      - text: 'It asks the kernel with a system call'
+        why: 'The kernel does not track individual allocations inside the arena.'
+      - text: 'It scans the arena for `p`'
+        why: 'That would be slow, and unnecessary: the header is at a fixed offset.'
+      - text: 'It reads the size from `p` itself'
+        why: 'The payload belongs to the caller and holds whatever they wrote.'
+    explain: 'The allocator returns `header + 1`, so `free` takes `(struct block *)p - 1` to reach the header and the size stored in it.'
+
+  - id: e-static-glibc-warn
+    question: 'Linking a program that calls `getaddrinfo` with `gcc -static` prints a warning that the program needs the shared libraries of the glibc version used for linking at run time. What follows?'
+    options:
+      - text: 'The binary is not fully self-contained: name lookups load libraries at run time, which musl avoids by building its resolver in'
+        correct: true
+        why: 'The warning is real; the musl build of the same code had no warning.'
+      - text: 'The binary will not run at all'
+        why: 'It ran fine on the machine that built it; the risk is on a machine with a different glibc.'
+      - text: 'The linker ignored -static'
+        why: 'The binary is static; the warning concerns lookups at run time.'
+      - text: 'The warning means a compile error was found'
+        why: 'It is a linker warning and the link completed.'
+    explain: 'glibc''s name resolution loads shared libraries dynamically, so a "static" glibc program that uses it is not self-contained. musl''s resolver is in the library.'
+
+  - id: e-itoa-zero
+    question: 'A number-to-digits loop is written `while (value != 0) { ... }`. What does it print for the value `0`?'
+    options:
+      - text: 'Nothing, because the loop body never runs; a `do ... while` prints `0`'
+        correct: true
+        why: 'The condition is false at the start, so no digits are produced.'
+      - text: '`0`'
+        why: 'A while loop tests first, so the body is skipped.'
+      - text: 'An infinite stream of zeros'
+        why: 'The loop exits at once; it does not repeat.'
+      - text: 'A compile error'
+        why: 'It compiles; the bug is a missing output.'
+    explain: 'A `while` loop tests before the first digit, so `0` yields no digits. `do ... while` always runs once, which prints `0`.'
+
+  - id: e-clang-memset
+    question: 'A freestanding program that zero-initializes a large local struct links with GCC at `-O0` but fails with Clang: `undefined reference to ''memset''`. What happened?'
+    options:
+      - text: 'Clang compiled the initialization into a call to `memset`, which a freestanding program must define itself'
+        correct: true
+        why: 'GCC inlined the stores at -O0; the compilers may emit memset, memcpy, memmove and memcmp calls under -ffreestanding.'
+      - text: 'Clang does not support -ffreestanding'
+        why: 'It supports it; the call appears with the flag on.'
+      - text: 'The program called memset by name'
+        why: 'It did not; the compiler inserted the call.'
+      - text: 'The linker needs -lc'
+        why: 'That would link the C library the program is built to avoid; the fix is to define memset.'
+    explain: 'Even with `-ffreestanding` the compiler can emit calls to `memset`, `memcpy`, `memmove` and `memcmp`. A freestanding program provides all four.'
+
+  - id: e-cmd-freestanding-build
+    kind: command
+    question: 'Build tiny.c into a program named tiny with no C library: freestanding code generation, no standard startup files or libraries, statically linked.'
+    accept:
+      - gcc -ffreestanding -nostdlib -static -o tiny tiny.c
+      - gcc -ffreestanding -nostdlib -static tiny.c -o tiny
+      - clang -ffreestanding -nostdlib -static -o tiny tiny.c
+    pattern: '^(gcc|cc|clang)(?=.* -ffreestanding)(?=.* -nostdlib)(?=.* -static)(?=.* -o tiny)(?=.* tiny\.c)[^;|&]*$'
+    explain: '`-ffreestanding` is for the compiler, `-nostdlib` removes the startup file and libraries, and `-static` avoids the dynamic loader.'
+
+  - id: e-cmd-nm-undefined
+    kind: command
+    question: 'List the undefined symbols in the object file ms.o.'
+    accept:
+      - nm -u ms.o
+      - nm --undefined-only ms.o
+    pattern: '^nm (-u|--undefined-only) ms\.o$'
+    explain: '`nm -u` prints only the symbols the file needs from elsewhere. A clean freestanding object prints nothing.'
+
+  - id: e-cmd-strace-count
+    kind: command
+    question: 'Run ./prog under strace and print a summary count of its system calls.'
+    accept:
+      - strace -c ./prog
+    pattern: '^strace -c \./prog$'
+    explain: '`strace -c` counts every system call the process makes and prints a table with a total.'
+
+  - id: e-cmd-musl-build
+    kind: command
+    question: 'Build hello.c into a program named hello, linked statically against musl.'
+    accept:
+      - musl-gcc -static -o hello hello.c
+      - musl-gcc -static hello.c -o hello
+    pattern: '^musl-gcc(?=.* -static)(?=.* -o hello)(?=.* hello\.c)[^;|&]*$'
+    explain: '`musl-gcc` runs GCC against musl''s headers and library, and `-static` copies the library into the program.'
+
+  - id: e-cmd-ldd
+    kind: command
+    question: 'Ask ldd what shared libraries ./prog needs. For a static binary it answers "not a dynamic executable".'
+    accept:
+      - ldd ./prog
+      - ldd prog
+    pattern: '^ldd (\./)?prog$'
+    explain: '`ldd` lists a dynamic executable''s libraries and reports "not a dynamic executable" for a static one.'
+
+  - id: e-cmd-file
+    kind: command
+    question: 'Print what kind of file ./prog is, including whether it is statically linked.'
+    accept:
+      - file ./prog
+      - file prog
+    pattern: '^file (\./)?prog$'
+    explain: '`file` reads the ELF header and says "statically linked" or names the interpreter of a dynamic one.'
+
+  - id: e-cmd-size
+    kind: command
+    question: 'Print the text, data and bss sizes of the program prog.'
+    accept:
+      - size prog
+      - size ./prog
+    pattern: '^size (\./)?prog$'
+    explain: '`size` prints the sizes of the code, initialized data and zero-initialized data segments.'
+
+  - id: e-cmd-readelf-interp
+    kind: command
+    question: 'Print the program headers of prog, where an INTERP entry names a dynamic loader.'
+    accept:
+      - readelf -l prog
+      - readelf -lW prog
+      - readelf --program-headers prog
+    pattern: '^readelf (-l|-lW|-Wl|-W -l|--program-headers) (\./)?prog$'
+    explain: '`readelf -l` lists the program headers. A static binary has no INTERP entry.'
+
+practical:
+  intro: |
+    Everything here is built with `-ffreestanding -nostdlib -static` or tested with the course graders. The system call header, the entry stub and the allocator are already written.
+  tasks:
+    - id: p-argv-reverse
+      title: Print the arguments backward
+      goal: |
+        In `~/lab/freestanding-c/exam/argrev`, the entry stub in `start.c` and the system call header are finished, and `app.c` stubs `app_main(argc, argv)`.
+
+        Make `app_main` print every argument, `argv[0]` included, one per line in reverse order (the last argument first), and return `argc`. The program has no C library, so write the length helper yourself and print with `sys_write`.
+
+        Check it with `cy-run . a b c`.
+      hints:
+        - "`sys_write(1, s, n)` from `sys.h` takes a length; count it with a loop to the terminator."
+        - "Loop `i` from `argc - 1` down to `0`, and print a newline after each argument."
+        - "Return `argc`; the checks read the exit status."
+      folder: /home/learner/lab/freestanding-c/exam/argrev
+      setup: |
+        @include shared/lib.sh
+        @include shared/sys.sh
+        mkdir -p /home/learner/lab/freestanding-c/exam/argrev
+        cd /home/learner/lab/freestanding-c/exam/argrev
+        keep cflags <<'X'
+        -ffreestanding -fno-stack-protector
+        X
+        keep ldflags <<'X'
+        -nostdlib -static
+        X
+        sys_small
+        force start.c <<'X'
+        #include "sys.h"
+
+        int app_main(int argc, char **argv);
+
+        void c_start(long *sp) {
+            int argc = (int)sp[0];
+            char **argv = (char **)(sp + 1);
+            sys_exit(app_main(argc, argv));
+        }
+
+        __asm__(".globl _start\n"
+                "_start:\n"
+                "    xorl %ebp, %ebp\n"
+                "    movq %rsp, %rdi\n"
+                "    andq $-16, %rsp\n"
+                "    call c_start\n");
+        X
+        keep app.c <<'X'
+        #include "sys.h"
+
+        int app_main(int argc, char **argv) {
+            (void)argc;
+            (void)argv;
+            return 0;
+        }
+        X
+      checks:
+        - name: The arguments print in reverse order
+          run: cy-run /home/learner/lab/freestanding-c/exam/argrev a b c
+          expect: |
+            c
+            b
+            a
+            ./prog
+        - name: The exit status is argc
+          run: |
+            cd /home/learner/lab/freestanding-c/exam/argrev
+            cy-build . > /dev/null
+            ./prog x y > /dev/null
+            echo "exit=$?"
+          expect: exit=3
+        - name: The program is static with no interpreter
+          run: |
+            cd /home/learner/lab/freestanding-c/exam/argrev
+            cy-run . q | grep -q q && echo "interp: $(readelf -lW prog | grep -c INTERP)"
+          expect: "interp: 0"
+      solution: |
+        cd /home/learner/lab/freestanding-c/exam/argrev
+        cat > app.c <<'C'
+        #include "sys.h"
+
+        static size_t length(const char *s) {
+            size_t n = 0;
+            while (s[n])
+                n++;
+            return n;
+        }
+
+        int app_main(int argc, char **argv) {
+            for (int i = argc - 1; i >= 0; i--) {
+                sys_write(1, argv[i], length(argv[i]));
+                sys_write(1, "\n", 1);
+            }
+            return argc;
+        }
+        C
+        cy-run . a b c
+
+    - id: p-more-strings
+      title: Three more string functions
+      goal: |
+        In `~/lab/freestanding-c/exam/strings`, `str.h` declares three functions and `str.c` stubs them:
+
+        - `ms_strrchr(s, c)` returns a pointer to the last occurrence of `c` in `s`, or `nullptr`; asking for `'\0'` returns the terminator.
+        - `ms_strncmp(a, b, n)` compares at most `n` bytes as `unsigned char`, stopping at a terminator, and returns the difference of the first differing bytes (0 if none).
+        - `ms_strcat(dst, src)` appends `src` to the end of `dst` and returns `dst`.
+
+        The checks test them in an ordinary build, then link `str.c` into a program with no C library.
+      hints:
+        - "For `ms_strrchr`, walk the whole string and remember the last match, then handle `c == 0` separately or let the terminator match."
+        - "`ms_strncmp` stops when `n` runs out, at a difference, or at a terminator."
+        - "`ms_strcat` finds the end of `dst` and then copies `src` including its terminator; do not call the C library."
+      folder: /home/learner/lab/freestanding-c/exam/strings
+      setup: |
+        @include shared/lib.sh
+        mkdir -p /home/learner/lab/freestanding-c/exam/strings
+        cd /home/learner/lab/freestanding-c/exam/strings
+        force str.h <<'X'
+        #ifndef STR_H
+        #define STR_H
+        #include <stddef.h>
+
+        char *ms_strrchr(const char *s, int c);
+        int ms_strncmp(const char *a, const char *b, size_t n);
+        char *ms_strcat(char *dst, const char *src);
+        #endif
+        X
+        keep str.c <<'X'
+        #include "str.h"
+
+        char *ms_strrchr(const char *s, int c) {
+            (void)s;
+            (void)c;
+            return nullptr;
+        }
+
+        int ms_strncmp(const char *a, const char *b, size_t n) {
+            (void)a;
+            (void)b;
+            (void)n;
+            return 0;
+        }
+
+        char *ms_strcat(char *dst, const char *src) {
+            (void)src;
+            return dst;
+        }
+        X
+      checks:
+        - name: strrchr finds the last match
+          run: |
+            cy-test /home/learner/lab/freestanding-c/exam/strings <<'C'
+            #include <cy/assert.h>
+            #include "str.h"
+            CY_TEST(rchr) {
+                const char *s = "a/b/c";
+                CY_ASSERT(ms_strrchr(s, '/') == s + 3);
+                CY_ASSERT(ms_strrchr(s, 'a') == s);
+                CY_ASSERT(ms_strrchr(s, 'z') == nullptr);
+                CY_ASSERT(ms_strrchr(s, '\0') == s + 5);
+            }
+            C
+          expect: ok
+        - name: strncmp honors the count and the terminator
+          run: |
+            cy-test /home/learner/lab/freestanding-c/exam/strings <<'C'
+            #include <cy/assert.h>
+            #include "str.h"
+            CY_TEST(ncmp) {
+                CY_ASSERT_EQ(ms_strncmp("abcdef", "abcxyz", 3), 0);
+                CY_ASSERT(ms_strncmp("abcdef", "abcxyz", 4) < 0);
+                CY_ASSERT(ms_strncmp("b", "a", 5) > 0);
+                CY_ASSERT_EQ(ms_strncmp("ab", "ab", 100), 0);
+                CY_ASSERT_EQ(ms_strncmp("x", "y", 0), 0);
+                CY_ASSERT(ms_strncmp("\xff", "a", 1) > 0);
+            }
+            C
+          expect: ok
+        - name: strcat appends in place
+          run: |
+            cy-test /home/learner/lab/freestanding-c/exam/strings <<'C'
+            #include <cy/assert.h>
+            #include <stdlib.h>
+            #include "str.h"
+            CY_TEST(cat) {
+                char *d = malloc(12);
+                d[0] = 'a';
+                d[1] = 'b';
+                d[2] = '\0';
+                CY_ASSERT(ms_strcat(d, "cdef") == d);
+                CY_ASSERT_STR(d, "abcdef");
+                CY_ASSERT(ms_strcat(d, "") == d);
+                CY_ASSERT_STR(d, "abcdef");
+                free(d);
+            }
+            C
+          expect: ok
+        - name: The functions link with no C library
+          run: |
+            cd /home/learner/lab/freestanding-c/exam/strings
+            d=$(mktemp -d)
+            cat > $d/main.c <<'C'
+            #include "str.h"
+
+            [[noreturn]] __attribute__((force_align_arg_pointer)) void _start(void) {
+                char buf[16] = "ab";
+                long bad = 0;
+                ms_strcat(buf, "cd");
+                bad += buf[3] != 'd' || buf[4] != '\0';
+                bad += ms_strrchr(buf, 'c') != buf + 2;
+                bad += ms_strncmp("abc", "abd", 2) != 0;
+                __asm__ volatile ("syscall" : : "a"(231), "D"(bad) : "rcx", "r11", "memory");
+                __builtin_unreachable();
+            }
+            C
+            gcc -std=c23 -O2 -ffreestanding -fno-stack-protector -nostdlib -static -I. $d/main.c str.c -o $d/prog 2>&1 | head -3
+            $d/prog
+            echo "exit=$?"
+          expect: exit=0
+      solution: |
+        cd /home/learner/lab/freestanding-c/exam/strings
+        cat > str.c <<'C'
+        #include "str.h"
+
+        char *ms_strrchr(const char *s, int c) {
+            const char *last = nullptr;
+            for (;; s++) {
+                if (*s == (char)c)
+                    last = s;
+                if (*s == '\0')
+                    return (char *)last;
+            }
+        }
+
+        int ms_strncmp(const char *a, const char *b, size_t n) {
+            for (size_t i = 0; i < n; i++) {
+                if (a[i] != b[i])
+                    return (unsigned char)a[i] - (unsigned char)b[i];
+                if (a[i] == '\0')
+                    return 0;
+            }
+            return 0;
+        }
+
+        char *ms_strcat(char *dst, const char *src) {
+            char *end = dst;
+            while (*end != '\0')
+                end++;
+            while ((*end++ = *src++) != '\0')
+                ;
+            return dst;
+        }
+        C
+        gcc -std=c23 -Wall -Wextra -O2 -ffreestanding -c str.c -o /dev/null && echo compiled
+
+    - id: p-calloc
+      title: A zeroing allocation
+      goal: |
+        In `~/lab/freestanding-c/exam/calloc`, the allocator (`mini_malloc`, `mini_free`) and the system call header are finished. `calloc.c` stubs `mini_calloc(count, size)`.
+
+        Implement it: return `count * size` bytes that are all zero, even when the block is a reused one holding old data, and return `nullptr` when the multiplication overflows or the allocation fails. Use no C library.
+      hints:
+        - "A reused block still holds what its last owner wrote, so zero every byte yourself."
+        - "`__builtin_mul_overflow(count, size, &total)` returns true when `count * size` does not fit in a `size_t`."
+        - "Write the zeroing as a plain loop; a freestanding program has no `memset` unless you define it."
+      folder: /home/learner/lab/freestanding-c/exam/calloc
+      setup: |
+        @include shared/lib.sh
+        @include shared/sys.sh
+        @include shared/malloc.sh
+        mkdir -p /home/learner/lab/freestanding-c/exam/calloc
+        cd /home/learner/lab/freestanding-c/exam/calloc
+        sys_full
+        malloc_ref
+        force calloc.h <<'X'
+        #ifndef CALLOC_H
+        #define CALLOC_H
+        #include <stddef.h>
+
+        void *mini_calloc(size_t count, size_t size);
+        #endif
+        X
+        keep calloc.c <<'X'
+        #include "calloc.h"
+        #include "mini_malloc.h"
+
+        void *mini_calloc(size_t count, size_t size) {
+            (void)count;
+            (void)size;
+            return nullptr;
+        }
+        X
+      checks:
+        - name: fresh memory is zero
+          run: |
+            cy-test /home/learner/lab/freestanding-c/exam/calloc <<'C'
+            #include <cy/assert.h>
+            #include "calloc.h"
+            CY_TEST(fresh) {
+                unsigned char *p = mini_calloc(8, 8);
+                CY_ASSERT(p != nullptr);
+                for (int i = 0; i < 64; i++)
+                    CY_ASSERT_EQ(p[i], 0);
+            }
+            C
+          expect: ok
+        - name: reused memory is zeroed too
+          run: |
+            cy-test /home/learner/lab/freestanding-c/exam/calloc <<'C'
+            #include <cy/assert.h>
+            #include "calloc.h"
+            #include "mini_malloc.h"
+            CY_TEST(reused) {
+                unsigned char *a = mini_malloc(64);
+                CY_ASSERT(a != nullptr);
+                for (int i = 0; i < 64; i++)
+                    a[i] = 0xFF;
+                mini_free(a);
+                unsigned char *b = mini_calloc(4, 16);
+                CY_ASSERT(b != nullptr);
+                for (int i = 0; i < 64; i++)
+                    CY_ASSERT_EQ(b[i], 0);
+            }
+            C
+          expect: ok
+        - name: overflow returns nullptr
+          run: |
+            cy-test /home/learner/lab/freestanding-c/exam/calloc <<'C'
+            #include <cy/assert.h>
+            #include <stdint.h>
+            #include "calloc.h"
+            CY_TEST(overflow) {
+                CY_ASSERT(mini_calloc(4, 4) != nullptr);
+                CY_ASSERT(mini_calloc(SIZE_MAX / 2, 4) == nullptr);
+                CY_ASSERT(mini_calloc(SIZE_MAX, SIZE_MAX) == nullptr);
+                CY_ASSERT(mini_calloc(0, 8) == nullptr);
+            }
+            C
+          expect: ok
+        - name: It links and runs with no C library
+          run: |
+            cd /home/learner/lab/freestanding-c/exam/calloc
+            d=$(mktemp -d)
+            cat > $d/main.c <<'C'
+            #include "calloc.h"
+            #include "mini_malloc.h"
+
+            [[noreturn]] __attribute__((force_align_arg_pointer)) void _start(void) {
+                unsigned char *a = mini_malloc(32);
+                long bad = a == nullptr;
+                if (a != nullptr) {
+                    for (int i = 0; i < 32; i++)
+                        a[i] = 0x55;
+                    mini_free(a);
+                }
+                unsigned char *z = mini_calloc(2, 16);
+                bad += z == nullptr;
+                for (int i = 0; z != nullptr && i < 32; i++)
+                    bad += z[i] != 0;
+                __asm__ volatile ("syscall" : : "a"(231), "D"(bad) : "rcx", "r11", "memory");
+                __builtin_unreachable();
+            }
+            C
+            gcc -std=c23 -O2 -ffreestanding -fno-stack-protector -nostdlib -static -I. $d/main.c calloc.c mini_malloc.c -o $d/prog 2>&1 | head -3
+            $d/prog
+            echo "exit=$?"
+          expect: exit=0
+      solution: |
+        cd /home/learner/lab/freestanding-c/exam/calloc
+        cat > calloc.c <<'C'
+        #include "calloc.h"
+        #include "mini_malloc.h"
+
+        void *mini_calloc(size_t count, size_t size) {
+            size_t total;
+            if (__builtin_mul_overflow(count, size, &total))
+                return nullptr;
+            unsigned char *p = mini_malloc(total);
+            if (p == nullptr)
+                return nullptr;
+            for (size_t i = 0; i < total; i++)
+                p[i] = 0;
+            return p;
+        }
+        C
+        gcc -std=c23 -Wall -Wextra -O2 -ffreestanding -c calloc.c -o /dev/null && echo compiled
