@@ -1,13 +1,13 @@
 ---
 id: rebuilding-the-utility-types
 title: "Rebuilding the utility types"
-summary: "The standard library's `Partial`, `Readonly` and `Pick` are not compiler magic. Each is a one-line mapped type, and now you can write them. `Partial<T>` adds `?` to every member, `Readonly<T>` adds `readonly`, and `Pick<T, K>` maps over a chosen subset of keys with a `K extends keyof T` constraint. This lesson rebuilds all three from scratch, proves each is interchangeable with the real one by assigning across them, and shows the constraint on `Pick` rejecting a key the type does not have. Reading these as plain mapped types takes the mystery out of every utility type you will meet."
+summary: "The standard library's `Partial`, `Readonly` and `Pick` are not built into the compiler. Each is a one-line mapped type that you can now write yourself. `Partial<T>` adds `?` to every member, `Readonly<T>` adds `readonly`, and `Pick<T, K>` maps over a chosen subset of keys with a `K extends keyof T` constraint. This lesson rebuilds all three, assigns between a rebuilt `Partial` and the real one to show they are interchangeable and shows the constraint on `Pick` rejecting a key the type does not have."
 minutes: 25
 objectives:
   - "Rebuild `Partial<T>` as a mapped type that adds `?`"
   - "Rebuild `Readonly<T>` as a mapped type that adds `readonly`"
   - "Rebuild `Pick<T, K>` with a `K extends keyof T` constraint"
-  - "Prove a hand-built utility is interchangeable with the library's"
+  - "Show that a hand-built utility is interchangeable with the library's"
   - "See the constraint reject a key outside `keyof T`"
 sources:
   - title: "TypeScript Handbook: Utility Types"
@@ -20,16 +20,16 @@ resources:
   - title: "TypeScript source: lib.es5.d.ts"
     url: https://github.com/microsoft/TypeScript/blob/main/src/lib/es5.d.ts
     kind: reference
-    note: "The real definitions of `Partial`, `Required`, `Readonly`, `Pick` and `Record` live here, and they are exactly the mapped types this lesson rebuilds. Worth one look to see there is no magic."
+    note: "The real definitions of `Partial`, `Required`, `Readonly`, `Pick` and `Record` are in this file, each a one-line mapped type like the ones this lesson writes. A look at them shows that they are ordinary type declarations."
   - title: "TypeScript Handbook: keyof Type Operator"
     url: https://www.typescriptlang.org/docs/handbook/2/keyof-types.html
     kind: docs
-    note: "`Pick<T, K extends keyof T>` leans on `keyof` for its constraint. [[keyof-and-indexed-access]] is the background for why `K` must extend `keyof T`."
+    note: "`Pick<T, K extends keyof T>` uses `keyof` for its constraint. [[keyof-and-indexed-access]] explains why `K` must extend `keyof T`."
 ---
 
 ## Three utility types, three mapped types
 
-Everything in this module has been building toward a plain truth: the utility types are mapped types you could have written. `Partial<T>` adds the `?` modifier, `Readonly<T>` adds `readonly`, and `Pick<T, K>` maps over a subset of keys. Write all three and emit them:
+`Partial`, `Readonly` and `Pick` are mapped types that you can now write yourself. `Partial<T>` adds the `?` modifier, `Readonly<T>` adds `readonly`, and `Pick<T, K>` maps over a subset of keys. Write all three and emit them:
 
 ```console runnable
 $ mkdir -p ~/lab/mapped-types
@@ -76,13 +76,13 @@ declare const r: R;
 declare const named: Named;
 ```
 
-Each is one line. `MyPartial` loops and adds `?`; `MyReadonly` loops and adds `readonly`; `MyPick` loops over `K` (a subset of keys, constrained to `keyof T` so you cannot pick a key that is not there), and copies each value with `T[P]`. These are, member for member, the definitions in the standard library.
+Each is one line. `MyPartial` loops and adds `?`, and `MyReadonly` loops and adds `readonly`. `MyPick` loops over `K`, a subset of keys constrained to `keyof T` so that you cannot pick a key that is not there, and copies each value with `T[P]`. Apart from the name of the loop variable, these are the definitions in the standard library.
 
 ```quiz
 id: mt-rebuild-pick
 question: "Why does `Pick<T, K>` constrain `K extends keyof T`?"
 options:
-  - text: "So you can only pick keys the type actually has; a key outside `keyof T` is rejected"
+  - text: "So you can pick only keys the type has, and a key outside `keyof T` is rejected"
     correct: true
   - "To make `Pick` run faster"
   - "Because mapped types require a constraint on every parameter"
@@ -90,9 +90,9 @@ options:
 explain: "The constraint `K extends keyof T` ties the chosen keys to the type's real keys. Pick a key the type does not have and the constraint fails at compile time, before the map runs."
 ```
 
-## Proving they are interchangeable
+## The rebuilt type is interchangeable
 
-A rebuilt utility is not just similar to the library's. It is the same type, so the two are mutually assignable. Assign a library `Partial<User>` into your `MyPartial<User>` and back again, with no error:
+A rebuilt utility does more than resemble the library's. It resolves to the same shape, so the two are assignable in both directions. Assign a library `Partial<User>` to your `MyPartial<User>` and back again, with no error:
 
 ```console runnable
 $ cat > equiv.ts <<'EOF'
@@ -110,11 +110,11 @@ $ echo "exit $?"
 exit 0
 ```
 
-Both assignments type-check. `MyPartial<User>` and `Partial<User>` resolve to the identical shape `{ id?: number; name?: string }`, so the compiler treats them as the same type: structural typing at work. Your hand-built version is a drop-in for the real one.
+Both assignments type-check. `MyPartial<User>` and `Partial<User>` resolve to the same shape, `{ id?: number; name?: string }`, and under structural typing that makes them interchangeable. Your hand-built version can replace the real one anywhere.
 
 ## The constraint catches a bad key
 
-The `K extends keyof T` constraint on `MyPick` is not decoration. It rejects a key the type does not have, at the point you name it:
+The `K extends keyof T` constraint on `MyPick` rejects a key the type does not have, at the point where you name it:
 
 ```console runnable
 $ cat > pickbad.ts <<'EOF'
@@ -127,13 +127,13 @@ $ tsc --noEmit pickbad.ts
 pickbad.ts(3,25): error TS2344: Type '"email"' does not satisfy the constraint 'keyof User'.
 ```
 
-`"email"` is not a key of `User`, so it does not satisfy `keyof User`, and the compiler stops you with `TS2344` before the map ever runs. This is why `Pick` never produces a garbage member: the constraint guarantees every picked key exists. You have now read, and rebuilt, the machinery behind the whole utility-types table.
+`"email"` is not a key of `User`, so it does not satisfy `keyof User`, and the compiler stops you with `TS2344` before the map runs. This is why `Pick` never produces a member the source type lacks: the constraint guarantees that every picked key exists. Not every utility type is a mapped type, though. `Exclude` and `ReturnType`, for example, are conditional types, which [[conditional-types]] covers.
 
 ```mistakes
-- **Writing `Pick` without the constraint.** `type MyPick<T, K> = { [P in K]: T[P] }` fails, because `T[P]` is only valid when `P` is a key of `T`. The `K extends keyof T` constraint is what makes `T[P]` legal.
-- **Thinking a rebuilt utility is a different type.** Structural typing means `MyPartial<T>` and `Partial<T>` are interchangeable when they resolve to the same shape. You are not making a copy; you are writing the same type.
-- **Reaching for a hand-built utility in real code.** Now that you understand them, use the built-in `Partial`, `Readonly`, `Pick`, `Record` and `Required`. They are tested and recognized. Rebuild them to learn, not to ship.
-- **Expecting `Pick` to deep-pick.** `Pick<T, K>` selects top-level keys only. There is no path syntax; to reach nested members you compose `Pick` with indexed access or another mapped type.
+- **Writing `Pick` without the constraint.** `type MyPick<T, K> = { [P in K]: T[P] }` fails, because `T[P]` is valid only when `P` is a key of `T`. The compiler reports `TS2536` on `T[P]`, and `TS2322` because an unconstrained `K` may not be a valid key type. The `K extends keyof T` constraint is what makes `T[P]` legal.
+- **Thinking a rebuilt utility is a different type.** Under structural typing, `MyPartial<T>` and `Partial<T>` are interchangeable when they resolve to the same shape. Your version is the same type, written a second time.
+- **Using a hand-built utility in real code.** Use the built-in `Partial`, `Readonly`, `Pick`, `Record` and `Required`, which every TypeScript reader recognizes. Rebuild them to learn, not to ship.
+- **Expecting `Pick` to reach nested members.** `Pick<T, K>` selects top-level keys only. It has no path syntax, so to reach nested members you combine `Pick` with indexed access or another mapped type.
 ```
 
 ## Practice
@@ -142,7 +142,7 @@ pickbad.ts(3,25): error TS2344: Type '"email"' does not satisfy the constraint '
 id: mt-rebuild-required
 title: Rebuild Required from scratch
 goal: |
-  Work in `~/lab/mapped-types`. Write `required.ts` with a mapped type `MyRequired<T> = { [K in keyof T]-?: T[K] }` that strips the optional modifier, apply it to `type Draft = { title?: string; body?: string }`, and build a `const post: MyRequired<Draft>` that must now supply both keys. Print `post.title`.
+  Work in `~/lab/mapped-types`. Write `required.ts` with a mapped type `MyRequired<T> = { [K in keyof T]-?: T[K] }` that strips the optional modifier, and apply it to `type Draft = { title?: string; body?: string }`. Then build a `const post: MyRequired<Draft>`, which must now supply both keys, and print `post.title`.
 
   It must type-check cleanly under strict, and running it must print exactly:
 
@@ -181,9 +181,9 @@ solution: |
 id: mt-rebuild-pick-use
 title: Rebuild Pick and use it
 goal: |
-  Still in `~/lab/mapped-types`, write `pick.ts` with `MyPick<T, K extends keyof T> = { [P in K]: T[P] }`, a `type User = { id: number; name: string; secret: string }`, a derived `type Public = MyPick<User, "id" | "name">`, and a `const u: Public = { id: 1, name: "Ada" }`. Print `u.name`.
+  Still in `~/lab/mapped-types`, write `pick.ts` with `MyPick<T, K extends keyof T> = { [P in K]: T[P] }`, a `type User = { id: number; name: string; secret: string }`, a derived `type Public = MyPick<User, "id" | "name">` and a `const u: Public = { id: 1, name: "Ada" }`. Then print `u.name`.
 
-  The derived type must have only `id` and `name` (supplying `secret` would be an error). It must type-check cleanly under strict, and running it must print exactly:
+  The derived type must have only `id` and `name`, so supplying `secret` would be an error. The file must type-check cleanly under strict, and running it must print exactly:
 
   ```
   Ada
@@ -191,7 +191,7 @@ goal: |
 setup: |
   mkdir -p /home/learner/lab/mapped-types
 hints:
-  - 'The constraint `K extends keyof T` lets `T[P]` be valid.'
+  - 'The constraint `K extends keyof T` makes `T[P]` valid.'
   - '`MyPick<User, "id" | "name">` keeps only those two keys.'
   - 'A value with a `secret` key would be rejected.'
 checks:

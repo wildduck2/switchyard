@@ -523,7 +523,7 @@ modules:
     lessons:
       - id: the-mapped-type-syntax
         title: "The mapped-type syntax"
-        objective: "Map over `keyof T` to produce a member per key."
+        objective: "Map over `keyof T` to produce one member for each key."
       - id: adding-and-removing-modifiers
         title: "Adding and removing modifiers"
         objective: "Add or strip `readonly` and `?` with the `+` and `-` modifiers."
@@ -535,7 +535,7 @@ modules:
         objective: "Transform each member's value type while mapping."
       - id: mapped-types-over-unions
         title: "Mapped types over unions"
-        objective: "Distribute a mapped type and handle union keys."
+        objective: "Map over a union of literal keys and watch a mapped type distribute over a union of objects."
       - id: rebuilding-the-utility-types
         title: "Rebuilding the utility types"
         objective: "Rebuild `Partial`, `Readonly` and `Pick` from scratch."
