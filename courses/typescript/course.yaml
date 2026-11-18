@@ -611,11 +611,11 @@ modules:
   - id: recursive-and-variadic-types
     part: "The type system in depth"
     title: "Recursive and variadic types"
-    outcome: "Write types that recurse, and tuples whose length and labels vary."
+    outcome: "Write recursive types and tuple types whose length and labels vary."
     lessons:
       - id: recursive-type-aliases
         title: "Recursive type aliases"
-        objective: "Model JSON and trees with a type that references itself."
+        objective: "Model JSON and trees with a type that refers to itself."
       - id: recursion-limits
         title: "Recursion limits"
         objective: "Hit and avoid the recursion-depth limit, and shape types to recurse further."
@@ -624,13 +624,13 @@ modules:
         objective: "Spread one tuple type into another to build and concatenate tuples."
       - id: labeled-tuple-elements
         title: "Labeled tuple elements"
-        objective: "Label tuple positions, and type rest parameters as a tuple."
+        objective: "Label tuple positions, and type a rest parameter as a tuple."
       - id: tuples-as-arguments
         title: "Tuples as arguments"
         objective: "Type a function's whole parameter list as a tuple and spread it."
       - id: building-a-typed-pipe
         title: "Building a typed pipe"
-        objective: "Combine variadic tuples and inference to type a `pipe` or `compose`."
+        objective: "Combine variadic tuples, recursion and `infer` to type a `pipe` function."
   - id: utility-types
     part: "The type system in depth"
     title: "Utility types"

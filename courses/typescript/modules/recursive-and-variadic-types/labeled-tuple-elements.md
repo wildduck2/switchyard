@@ -1,13 +1,13 @@
 ---
 id: labeled-tuple-elements
 title: "Labeled tuple elements"
-summary: "A tuple position can carry a label, `[start: number, end: number]`, which documents what each slot means and, when the tuple types a function's rest parameter, supplies the name the editor shows for each argument; the label is pure annotation and never changes the type. This lesson labels a tuple, destructures it, types a function's whole `...args` as a labeled tuple so calls are checked position by position, and watches the compiler reject a call with the wrong number of arguments."
+summary: "A tuple position can have a label, as in `[start: number, end: number]`. The label documents what each position means, and when the tuple types a function's rest parameter, it supplies the name that the editor shows for each argument. A label never changes the type. This lesson labels a tuple, destructures it, types a function's whole `...args` as a labeled tuple so that calls are checked position by position, reads the parameter names that the labels produce and watches the compiler reject a call with the wrong number of arguments."
 minutes: 23
 objectives:
   - "Label the positions of a tuple type with `[name: Type, ...]`"
   - "Understand that a label is documentation and does not change the type"
   - "Type a function's rest parameter as a tuple so each argument is checked"
-  - "See labels become the argument names the tooling reports"
+  - "See labels become the parameter names that the compiler and the editor show"
   - "Read the `TS2554` error for the wrong number of arguments"
 sources:
   - title: "TypeScript 4.0 release notes: Labeled Tuple Elements"
@@ -18,16 +18,16 @@ resources:
   - title: "TypeScript Handbook: Object Types - Tuple Types"
     url: https://www.typescriptlang.org/docs/handbook/2/objects.html#tuple-types
     kind: docs
-    note: "The tuple-type reference, including the paragraph on optional elements and labels. Read it for the full grammar of a tuple type beyond what this lesson uses."
+    note: "The handbook's reference for tuple types, including optional elements, rest elements and `readonly` tuples, which this lesson does not use."
   - title: "MDN: Rest parameters"
     url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Functions/rest_parameters
     kind: reference
-    note: "The `...args` syntax a labeled tuple types is ordinary JavaScript rest parameters. This is the runtime behaviour the types sit on top of."
+    note: "The reference for JavaScript rest parameters, the `...args` syntax that a labeled tuple types. This is the runtime behavior under the types."
 ---
 
 ## Labeling the positions
 
-A tuple type can name each position. `[start: number, end: number]` is the same type as `[number, number]` (two numbers), but the labels `start` and `end` say what each one is for. The label is documentation the compiler carries around; it does not add a property or change assignability.
+A tuple type can name each position. `[start: number, end: number]` is the same type as `[number, number]`, but the labels `start` and `end` say what each number is for. The compiler keeps a label as documentation. A label does not add a property or change assignability.
 
 ```console runnable
 $ mkdir -p ~/lab/recursive-and-variadic-types
@@ -51,11 +51,11 @@ $ node labeled.ts
 7
 ```
 
-`Span` is a two-number tuple with named slots. The function destructures it (the destructuring names `start` and `end` are the programmer's own, independent of the labels) and returns the difference. A `Span` value is just an array of two numbers at runtime, so `[3, 10]` runs and prints `7`. The labels never appear in the emitted JavaScript; they live only in the types.
+`Span` is a tuple of two numbers with named positions. The function destructures it and returns the difference. The names `start` and `end` in the destructuring are ordinary variable names that happen to match the labels, and any other names would work. At runtime, a `Span` value is an array of two numbers, so `[3, 10]` runs and prints `7`. The labels never appear in the emitted JavaScript, because they exist only in the types.
 
 ## Rest parameters are a tuple
 
-Here is where labels earn their keep. A function's rest parameter (the `...args` that collects every remaining argument) has a tuple type. Give it a *labeled* tuple and each argument position gets a name and a type, so the call is checked slot by slot and the editor shows the right label for each argument.
+Labels are most useful on rest parameters. A function's rest parameter, the `...args` that collects every remaining argument, can have a tuple type. Give it a labeled tuple, and each argument position gets a name and a type. The call is checked position by position, and the editor shows the right name for each argument.
 
 ```console runnable
 $ cat > restargs.ts <<'EOF'
@@ -78,11 +78,31 @@ p@(2,5)
 q@(2,5)
 ```
 
-`draw` takes three arguments typed by `DrawArgs`: a number `x`, a number `y`, and a string `label`. You can call it two ways and both type-check: spread a `DrawArgs` tuple value into the call with `draw(...point)`, or pass the three arguments directly with `draw(2, 5, "q")`. The rest-parameter tuple makes "a tuple of arguments" and "a list of arguments" interchangeable: the same type describes both.
+`draw` takes three arguments typed by `DrawArgs`, a number `x`, a number `y` and a string `label`. You can call it in two ways, and both type-check. `draw(...point)` spreads a `DrawArgs` tuple value into the call, and `draw(2, 5, "q")` passes the three arguments directly. With a tuple as the rest parameter, a tuple of arguments and a list of arguments are interchangeable, because the same type describes both.
+
+The labels also become the parameter names that the compiler and the editor show. Print the type of `draw` with the usual probe:
+
+```console runnable
+$ cat > names.ts <<'EOF'
+type DrawArgs = [x: number, y: number, label: string]
+
+function draw(...args: DrawArgs): string {
+  const [x, y, label] = args
+  return `${label}@(${x},${y})`
+}
+
+const probe: string = draw
+EOF
+
+$ tsc --noEmit names.ts
+names.ts(8,23): error TS2322: Type '(x: number, y: number, label: string) => string' is not assignable to type 'string'.
+```
+
+The source declares a single parameter, `...args`, but the compiler prints `draw` as `(x: number, y: number, label: string) => string`. The labels of `DrawArgs` turned the rest parameter into three named parameters. An editor shows the same names when it lists the arguments of a call to `draw`. Without labels, the compiler has no names to use and prints `args_0`, `args_1` and `args_2` instead.
 
 ## The wrong count is a compile error
 
-Because the parameter list *is* the tuple `[x, y, label]`, calling `draw` with the wrong number of arguments is a type error, the compiler knows exactly how many it requires:
+The parameter list is the tuple `[x, y, label]`, so the compiler knows exactly how many arguments `draw` requires, and a call with the wrong number is a type error:
 
 ```console runnable
 $ cat > restargs-bad.ts <<'EOF'
@@ -100,18 +120,18 @@ $ tsc --noEmit restargs-bad.ts
 restargs-bad.ts(8,13): error TS2554: Expected 3 arguments, but got 2.
 ```
 
-`TS2554: Expected 3 arguments, but got 2`: the three fixed elements of `DrawArgs` mean exactly three arguments. A labeled tuple of rest parameters gives you arity checking for free: too few or too many arguments is caught before the program runs.
+`TS2554` reports `Expected 3 arguments, but got 2`, because the three fixed elements of `DrawArgs` mean exactly three arguments. The position `(8,13)` is the start of the call `draw(2, 5)` inside `console.log(...)`. Any tuple as a rest parameter, labeled or not, checks the number of arguments, so too few or too many arguments are caught before the program runs.
 
 ```quiz
 id: lte-label-meaning
 question: "What does the label in `[start: number, end: number]` do?"
 options:
-  - text: "Documents each position and names the argument when the tuple types a rest parameter; it does not change the type"
+  - text: "It documents each position and names the argument when the tuple types a rest parameter, without changing the type"
     correct: true
   - "Adds a `start` and `end` property to the tuple object at runtime"
-  - "Makes the elements optional"
-  - "Forces the elements to be read-only"
-explain: "A label is pure annotation. `[start: number, end: number]` is the same type as `[number, number]`; the labels document intent and supply argument names in tooling, but add no runtime property and change nothing about assignability."
+  - "Makes the elements optional, because a named element may be left out"
+  - "Makes the elements read-only, because a label fixes the value"
+explain: "A label is only an annotation. `[start: number, end: number]` is the same type as `[number, number]`. The labels document intent and supply argument names in tooling, but they add no runtime property and change nothing about assignability."
 ```
 
 ```quiz
@@ -121,16 +141,16 @@ options:
   - text: "The tuple has three fixed elements, so the function requires exactly three arguments"
     correct: true
   - "Rest parameters accept any number of arguments, so this should be allowed"
-  - "The arguments are the wrong types"
+  - "The arguments have the wrong types, because the second one must be a string"
   - "`draw` must be called with an array, not separate arguments"
 explain: "Typing the rest parameter as a three-element tuple fixes the arity at three. The compiler reports `TS2554: Expected 3 arguments, but got 2`. A tuple rest parameter is checked for count as well as for element types."
 ```
 
 ```mistakes
-- **Thinking a label changes the type.** `[start: number, end: number]` and `[number, number]` are identical types. If you need different behaviour, change the element types or add optionality (`end?: number`), not the labels.
-- **Mixing labeled and unlabeled elements in one tuple.** TypeScript requires a tuple to be either all labeled or all unlabeled. `[x: number, string]` is an error; write `[x: number, y: string]`.
+- **Thinking a label changes the type.** `[start: number, end: number]` and `[number, number]` are the same type. If you need different behavior, change the element types or make an element optional, as in `end?: number`, instead of changing the labels.
+- **Believing that a tuple must label every element or none.** TypeScript dropped that rule in version 5.2, so `[x: number, string]` compiles. The `Surround` type in the variadic-tuple-types lesson mixes labeled ends with an unlabeled spread. Older guides still quote the old error, `Tuple members must all have names or all not have names`.
 - **Expecting labels at runtime.** Labels are erased with the rest of the types. `JSON.stringify([3, 10])` of a `Span` is `[3,10]`, not `{"start":3,"end":10}`. Use an object type when you want named properties on the value.
-- **Forgetting that a rest-parameter tuple fixes the count.** `(...args: [number, number])` is not "zero or more numbers", it is exactly two. Use `number[]` for a truly variable count, or add optional elements (`[number, number?]`) to allow fewer.
+- **Forgetting that a rest-parameter tuple fixes the count.** `(...args: [number, number])` takes exactly two numbers, not any number of them. Use `number[]` for a variable count, or add an optional element, as in `[number, number?]`, to allow fewer.
 ```
 
 ## Practice
@@ -145,7 +165,7 @@ goal: |
   7
   ```
 
-  (2, 3, 6 is a right-angled triple: the square root of 4 + 9 + 36 is exactly 7.) The labeled tuple names each coordinate and fixes the call at three arguments.
+  The squares 4, 9 and 36 add up to 49, so the result is exactly 7. The labeled tuple names each coordinate and fixes the call at three arguments.
 setup: |
   mkdir -p /home/learner/lab/recursive-and-variadic-types
 hints:
@@ -182,7 +202,7 @@ solution: |
 id: lte-spread-call
 title: Spread a tuple value into a labeled-rest call
 goal: |
-  Still in `~/lab/recursive-and-variadic-types`, write `event.ts` with a type `EventArgs = [name: string, at: number]` and a function `format(...e: EventArgs): string` that returns `` `${name}@${at}` ``. Build a value `const tick: EventArgs = ["tick", 5]`, then call `format` **by spreading it** (`format(...tick)`) and print:
+  Still in `~/lab/recursive-and-variadic-types`, write `event.ts` with a type `EventArgs = [name: string, at: number]` and a function `format(...e: EventArgs): string` that returns `` `${name}@${at}` ``. Build a value `const tick: EventArgs = ["tick", 5]`, call `format` by spreading it with `format(...tick)` and print the result:
 
   ```
   tick@5
