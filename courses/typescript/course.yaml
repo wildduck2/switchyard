@@ -450,26 +450,26 @@ modules:
   - id: generic-constraints-and-defaults
     part: "The type system in depth"
     title: "Generic constraints"
-    outcome: "Constrain a type parameter so you can use it, give it a default, and lock inference with const."
+    outcome: "Constrain a type parameter so the body can use it, give it a default and control its inference with `const` and `NoInfer`."
     lessons:
       - id: the-extends-constraint
         title: "The extends constraint"
-        objective: "Bound a type parameter with `extends` so you can touch its members."
+        objective: "Limit a type parameter with `extends` so the body can use its members."
       - id: constraints-that-reference-each-other
         title: "Constraints that reference each other"
         objective: "Constrain one parameter by another, as in `K extends keyof T`."
       - id: constraints-with-defaults
         title: "Constraints with defaults"
-        objective: "Combine defaults with constraints, and order parameters so defaults work."
+        objective: "Combine defaults with constraints and put defaulted parameters last."
       - id: const-type-parameters
         title: "const type parameters"
         objective: "Add `const` to a type parameter to infer the narrowest literal types from a call."
       - id: the-noinfer-utility
         title: "The NoInfer utility"
-        objective: "Block inference from one position with `NoInfer` so another wins."
+        objective: "Block inference at one position with `NoInfer`, so the other positions decide the type."
       - id: constraining-real-helpers
         title: "Constraining real helpers"
-        objective: "Apply constraints to real helpers and read the improved errors."
+        objective: "Constrain real helpers such as `pluck` and `merge` and read the errors the constraints give."
   - id: keyof-and-indexed-access
     part: "The type system in depth"
     title: "keyof and indexed access"

@@ -1,27 +1,27 @@
 id: generic-constraints-and-defaults-exam
 title: "Exam: [[generic-constraints-and-defaults]]"
 intro: |
-  Six lessons on bounding a type parameter and steering its inference. The
-  `extends` constraint, which promises a shape so the body can use it while
-  inference still keeps each call's exact type, and the pair of errors a
-  broken bound gives: `TS2345` for a bad value argument, `TS2344` for a bad
+  Six lessons on limiting a type parameter and controlling its inference.
+  The `extends` constraint, which promises a shape the body can use while
+  inference still sets each call's type, and the two errors a broken
+  constraint gives, `TS2345` for a bad value argument and `TS2344` for a bad
   explicit type argument. Constraints that name another parameter, above all
-  `K extends keyof T`, the backbone of a type-safe `get(obj, key)` whose
-  return is the indexed access `T[K]`. Defaults, written `T = D`, which make
-  a type argument optional, with two rules the compiler enforces: a default
-  must satisfy its own constraint, and a required parameter may not follow a
-  defaulted one (`TS2706`). `const` type parameters, `<const T>`, which stop
-  inference widening literals so a config stays precise and a list becomes a
-  union. The `NoInfer` utility, which blocks inference at one position so a
-  value meant to be checked cannot silently widen the set it is checked
-  against. And the whole kit applied to real helpers, where the right
-  constraint is what makes the compiler's error worth reading.
+  `K extends keyof T`, which makes a type-safe `get(obj, key)` whose return
+  type is the indexed access `T[K]`. Defaults next to constraints, and the
+  two rules the compiler enforces for them: a default must satisfy its own
+  constraint, and a required parameter may not follow a defaulted one.
+  `const` type parameters, `<const T>`, which stop inference from widening
+  the literals in an argument, so a config keeps its exact types and a list
+  becomes a union. The `NoInfer` utility, which blocks inference at one
+  position so a value meant to be checked cannot widen the set it is checked
+  against. And all of it applied to real helpers, a `pluck` and a `merge`,
+  where the right constraint gives an error that says what went wrong.
 
   The questions check that you can predict which error a broken constraint
-  gives, what a two-parameter generic returns, and when a default or a
+  gives, what a two-parameter generic returns and when a default or a
   `const` parameter changes a type. The practical gives you a sandbox: build
-  a small typed toolkit from a `keyof` accessor and a `const`-parameter state
-  definer.
+  a small typed toolkit from two `keyof` accessors and a state list typed
+  with a `const` type parameter.
 passPercent: 80
 minutes: 25
 draw: 15
@@ -29,12 +29,12 @@ questions:
   - id: e-gc-why-constrain
     question: "Why does `function f<T>(x: T) { return x.length }` fail with `TS2339`?"
     options:
-      - text: "`T` is unconstrained, so it could be a type with no `length`; the compiler only allows members every possible `T` has"
+      - text: "`T` is unconstrained, so it could be a type with no `length`, and the compiler allows only members that every possible `T` has"
         correct: true
       - "`length` cannot be read inside a generic function"
       - "`T` must be written `<T extends any>` first"
       - "The return type is missing"
-    explain: "An unbounded `T` admits every type, including ones without `length`. The compiler allows only members shared by all possible `T`, so the read is rejected until a constraint guarantees the member."
+    explain: "An unconstrained `T` can be any type, including one with no `length`. The compiler allows only members that every possible `T` has, so the read is rejected until a constraint promises the member."
   - id: e-gc-constraint-unlocks
     question: "What does `T extends { length: number }` let the body do that a bare `T` does not?"
     options:
@@ -43,101 +43,101 @@ questions:
       - "Reassign `T` to a different type"
       - "Call any method at all on `T`"
       - "Skip inference and fix `T` to `{ length: number }`"
-    explain: "The constraint is a floor: every `T` is at least `{ length: number }`, so `.length` is safe. It does not unlock other members, and it does not collapse the inferred type."
+    explain: "Every `T` now has at least a numeric `length`, so `.length` is safe. The constraint does not allow other members, and it does not replace the inferred type."
   - id: e-gc-constraint-keeps-type
     question: "Under `function longest<T extends { length: number }>(a: T, b: T): T`, what is the type of `longest(\"a\", \"bb\")`?"
     options:
-      - text: "`string`: inference still pins `T` to the exact argument type"
+      - text: "`string`, because inference still sets `T` from the arguments"
         correct: true
-      - "`{ length: number }`: the constraint replaces the type"
-      - "`unknown`"
-      - "`string | { length: number }`"
-    explain: "A constraint bounds `T` from below but does not flatten it. Inference keeps `T` as `string`, so the return is `string`, not the constraint shape."
+      - "`{ length: number }`, because the constraint replaces the type"
+      - "`unknown`, because `T` is not written at the call"
+      - "`\"a\" | \"bb\"`, because each literal is kept"
+    explain: "A constraint says what `T` must provide but does not replace it. Inference sets `T` from the arguments, and two different literals widen to `string`, so the return type is `string` and not the constraint shape."
   - id: e-gc-ts2345-call
     question: "Calling `longest(3, 4)` on a `T extends { length: number }` function gives which error?"
     options:
-      - text: "`TS2345`: the argument `3` (a `number`) is not assignable to the constrained parameter"
+      - text: "`TS2345`, because the argument `3` is a `number` and is not assignable to the constrained parameter"
         correct: true
-      - "`TS2344`: the type does not satisfy the constraint"
-      - "`TS2339`: `length` does not exist"
-      - "No error"
-    explain: "A value argument that does not fit a constrained parameter is `TS2345`, reported at the argument. `TS2344` is for an explicit *type* argument that fails the constraint."
+      - "`TS2344`, because the type does not satisfy the constraint"
+      - "`TS2339`, because `length` does not exist on a `number`"
+      - "No error, because `T` is inferred as `number`"
+    explain: "A value argument that does not fit a constrained parameter is `TS2345`, reported at the argument. `TS2344` is for an explicit type argument that fails the constraint."
   - id: e-gc-ts2344-typearg
     question: "`Box<number>` where `interface Box<T extends { length: number }>` gives which error?"
     options:
-      - text: "`TS2344`: `number` does not satisfy the constraint `{ length: number }`"
+      - text: "`TS2344`, because `number` does not satisfy the constraint `{ length: number }`"
         correct: true
-      - "`TS2345`: argument not assignable"
-      - "`TS2706`: ordering error"
-      - "No error; `number` is allowed"
+      - "`TS2345`, because `number` is not assignable to `{ length: number }`"
+      - "`TS2706`, because the type parameters are out of order"
+      - "No error, because a constraint is checked only at a call"
     explain: "An explicit type argument checked against a constraint produces `TS2344` when it fails. The value-level counterpart is `TS2345`."
   - id: e-gc-keyof-meaning
     question: "For `type P = { x: number; y: string }`, what is `keyof P`?"
     options:
-      - text: "`\"x\" | \"y\"`: the union of the key names as literal types"
+      - text: "`\"x\" | \"y\"`, the union of the key names as literal types"
         correct: true
-      - "`number | string`: the union of value types"
-      - "`{ x: number; y: string }`"
-      - "`string`"
-    explain: "`keyof` yields the union of a type's keys as string-literal types. The value types are reached with an indexed access like `P[\"x\"]`."
+      - "`number | string`, the union of the value types"
+      - "`{ x: number; y: string }`, the type itself"
+      - "`string`, because any string can name a key"
+    explain: "`keyof` gives the union of a type's keys as string literal types. The value types come from an indexed access such as `P[\"x\"]`."
   - id: e-gc-k-extends-keyof
     question: "What does `K extends keyof T` require of `K` in `get<T, K extends keyof T>(obj: T, key: K)`?"
     options:
       - text: "`K` must be one of `T`'s keys, so `key` is always a real property of `obj`"
         correct: true
-      - "`K` must be a string"
-      - "`K` must equal `T`"
-      - "`K` must be a numeric index"
-    explain: "The constraint ties `K` to `T`'s keys. A key the object lacks is rejected, and the return `T[K]` is the type stored under exactly that key."
+      - "`K` must be a string, and any string is allowed"
+      - "`K` must be a subtype of `T`"
+      - "`K` must be a numeric index into `T`"
+    explain: "The constraint ties `K` to the keys of `T`. A key the object lacks is rejected, and the return type `T[K]` is the type stored under that key."
   - id: e-gc-indexed-return
-    question: "In `get<T, K extends keyof T>(obj: T, key: K): T[K]`, what does the return type `T[K]` resolve to per call?"
+    question: "In `get<T, K extends keyof T>(obj: T, key: K): T[K]`, what does the return type `T[K]` resolve to at each call?"
     options:
-      - text: "The type stored under the chosen key, e.g. `string` for a `name` field"
+      - text: "The type stored under the chosen key, such as `string` for a `name` field"
         correct: true
       - "The whole object type `T`"
       - "The union of every value type in `T`"
       - "An array of `T`"
-    explain: "`T[K]` is an indexed access type. With `K` inferred per call, the return is the exact type of the member asked for, not a union or the whole object."
+    explain: "`T[K]` is an indexed access type. With `K` inferred at each call, the return type is the exact type of the member asked for, not a union or the whole object."
   - id: e-gc-bad-key
     question: "`get(user, \"email\")` where `user` is `{ name: string; age: number }` gives which error?"
     options:
-      - text: "`TS2345`: `\"email\"` is not assignable to `\"age\" | \"name\"`"
+      - text: "`TS2345`, because `\"email\"` is not assignable to `\"age\" | \"name\"`"
         correct: true
-      - "`TS2339`: property does not exist"
-      - "No error; the return is `undefined`"
-      - "`TS2344`"
-    explain: "The constrained key parameter has type `\"age\" | \"name\"`, so a wrong key is `TS2345` with the valid keys named. With `key: string` it would compile and return `undefined` at runtime."
+      - "`TS2339`, because the property does not exist on `user`"
+      - "No error, and the call returns `undefined` at runtime"
+      - "`TS2344`, because the key does not satisfy the constraint"
+    explain: "The constrained key parameter has the type `\"age\" | \"name\"`, so a wrong key is `TS2345` with the valid keys named. With `key: string` instead, the body would fail with `TS7053`, because a plain string cannot index a generic `T`."
   - id: e-gc-default-role
     question: "What does `= Record<string, unknown>` add in `interface R<T extends object = Record<string, unknown>>`?"
     options:
-      - text: "A default: writing `R` with no type argument uses `Record<string, unknown>` for `T`"
+      - text: "A default, so writing `R` with no type argument uses `Record<string, unknown>` for `T`"
         correct: true
-      - "A second constraint `T` must also match"
-      - "A runtime default value"
-      - "An alias for `T`"
-    explain: "A default makes the type argument optional by supplying a fallback for the omitted case. The `extends` clause still bounds any explicit argument."
+      - "A second constraint that `T` must also match"
+      - "A runtime default value for the fields"
+      - "A type that replaces `T` everywhere, even when a type argument is given"
+    explain: "A default makes the type argument optional by supplying a fallback for when it is left out. The `extends` clause still limits any explicit argument."
   - id: e-gc-default-satisfies
     question: "`interface Box<T extends { length: number } = number>` gives which error?"
     options:
-      - text: "`TS2344`: the default `number` does not satisfy the constraint `{ length: number }`"
+      - text: "`TS2344`, because the default `number` does not satisfy the constraint `{ length: number }`"
         correct: true
-      - "`TS2706`: ordering error"
-      - "`TS2345`: argument not assignable"
-      - "No error"
+      - "`TS2706`, because the type parameters are out of order"
+      - "`TS2345`, because the default is not assignable to the constraint"
+      - "No error, because a default is not checked until it is used"
     explain: "A default is used as the type argument when none is given, so it must satisfy the constraint. `number` has no `length`, so the declaration is `TS2344`."
   - id: e-gc-ordering
     question: "`interface Pair<A = string, B>` gives which error, and why?"
     options:
-      - text: "`TS2706`: a required parameter may not follow a defaulted one"
+      - text: "`TS2706`, because a required parameter may not follow a defaulted one"
         correct: true
-      - "`TS2344`: bad default"
-      - "`TS2345`: argument mismatch"
-      - "No error"
-    explain: "Type arguments are supplied left to right, so a required parameter after a defaulted one could never be set alone. Defaults must come last, like optional function parameters."
+      - "`TS2344`, because `string` is not a valid default"
+      - "`TS2345`, because the type arguments do not match"
+      - "No error, because a default may sit anywhere in the list"
+    explain: "Type arguments are written left to right, so setting `B` would always mean writing `A` too, and the default for `A` could never be used. Defaults must come last, as optional function parameters do."
   - id: e-gc-const-effect
     question: "What does the `const` change in `function f<const T>(x: T): T`?"
     options:
-      - text: "Inference keeps the narrowest literal, `readonly` types for `T`, as if the argument had `as const`"
+      - text: "Inference keeps the narrowest literal and `readonly` types for `T`, as if the argument had `as const`"
         correct: true
       - "It freezes the argument at runtime"
       - "It makes `T` a runtime constant binding"
@@ -146,82 +146,82 @@ questions:
   - id: e-gc-const-widen
     question: "Without `const`, what does `route({ path: \"/home\" })` infer for `route<T>(c: T): T`?"
     options:
-      - text: "`{ path: string }`: the literal `\"/home\"` is widened"
+      - text: "`{ path: string }`, because the literal `\"/home\"` inside the object widens"
         correct: true
-      - "`{ readonly path: \"/home\" }`"
-      - "`{ path: \"/home\" }` with the literal kept"
-      - "`string`"
-    explain: "Default inference widens literals, so `path` becomes `string`. A `const` type parameter is what keeps it the literal `\"/home\"` and marks it `readonly`."
+      - "`{ readonly path: \"/home\" }`, because inference keeps the object exactly as written"
+      - "`{ path: \"/home\" }`, because `T` keeps every literal it is inferred from"
+      - "`string`, the type of the `path` property"
+    explain: "Inference widens the literals inside an object argument, so `path` becomes `string`. A `const` type parameter keeps it as the literal `\"/home\"` and marks it `readonly`."
   - id: e-gc-const-union
     question: "`declare function states<const T extends readonly string[]>(l: T): T[number]`. What is `states([\"a\", \"b\"])`?"
     options:
-      - text: "`\"a\" | \"b\"`: the union of the literal elements"
+      - text: "`\"a\" | \"b\"`, the union of the literal elements"
         correct: true
-      - "`string`"
-      - "`string[]`"
-      - "`readonly [\"a\", \"b\"]`"
+      - "`string`, because the elements are widened"
+      - "`string[]`, the whole array type"
+      - "`readonly [\"a\", \"b\"]`, the tuple itself"
     explain: "`const` keeps the elements literal in a readonly tuple, and `T[number]` indexes it to the union of its element types."
   - id: e-gc-noinfer-leak
     question: "Why does `streetLight([\"red\", \"green\"], \"blue\")` compile for `streetLight<C extends string>(colors: C[], fallback: C)`?"
     options:
-      - text: "`C` is inferred from both arguments and unioned, so `\"blue\"` widens `C` to include itself instead of being checked"
+      - text: "`C` collects candidates from both arguments and joins them into a union, so `\"blue\"` adds itself to `C` instead of being checked"
         correct: true
-      - "`string` constraints never catch mismatches"
-      - "The array argument is ignored"
-      - "`\"blue\"` is coerced to a listed color"
-    explain: "A parameter in two positions infers from both. The fallback becomes a source of inference and widens `C`, so it is never validated against the list."
+      - "A `string` constraint never catches a mismatch"
+      - "The array argument is ignored during inference"
+      - "`\"blue\"` is checked only at runtime, so the compiler lets it through"
+    explain: "With `C extends string`, the compiler keeps the string literals from both positions and joins them into a union. The fallback becomes a source of inference and widens `C`, so it is never checked against the list."
   - id: e-gc-noinfer-fix
     question: "What does `fallback: NoInfer<C>` change?"
     options:
-      - text: "`C` is no longer inferred from `fallback`; it is fixed by the other positions, and `fallback` is only checked against it"
+      - text: "`C` is no longer inferred from `fallback`, so the other positions decide it and `fallback` is only checked against it"
         correct: true
-      - "It widens `C` to `string`"
+      - "It widens `C` to its constraint, `string`"
       - "It makes `fallback` a runtime constant"
       - "It removes the constraint on `C`"
-    explain: "`NoInfer<C>` blocks inference at that position. `C` comes from the un-wrapped positions, and the wrapped argument is validated, so an out-of-set value becomes `TS2345`."
+    explain: "`NoInfer<C>` blocks inference at that position. `C` comes from the positions that are not wrapped, and the wrapped argument is checked against it, so a value outside the set fails with `TS2345`."
   - id: e-gc-noinfer-runtime
     question: "What runtime code does `NoInfer<T>` emit?"
     options:
-      - text: "None: it is a type-level utility, erased like every type"
+      - text: "None, because it is a type-level utility, erased like every type"
         correct: true
       - "A check that throws on mismatch"
       - "An `Object.freeze` call"
       - "A cast expression"
-    explain: "`NoInfer` only steers compile-time inference. It produces no runtime code and performs no check of its own."
+    explain: "`NoInfer` changes only inference at compile time. It produces no runtime code and performs no check of its own."
   - id: e-gc-pluck-return
     question: "`pluck<T, K extends keyof T>(items: T[], key: K): T[K][]` on a `{ name: string; age: number }[]` with key `\"name\"` returns what?"
     options:
-      - text: "`string[]`: an array of the chosen field's type"
+      - text: "`string[]`, an array of the chosen field's type"
         correct: true
-      - "`(string | number)[]`"
+      - "`(string | number)[]`, the union of all the field types"
       - "`number[]`"
-      - "`unknown[]`"
-    explain: "`T[K][]` is an array of the type at the chosen key. With `K` as `\"name\"`, that is `string[]`, so string-array methods work on the result."
+      - "`unknown[]`, because `T` is not written at the call"
+    explain: "`T[K][]` is an array of the type at the chosen key. With `K` as `\"name\"`, that is `string[]`, so string methods such as `toUpperCase` work on each element."
   - id: e-gc-merge-intersection
     question: "Why does `merge<T extends object, U extends object>(a: T, b: U)` return `T & U`?"
     options:
-      - text: "The result has every member of both inputs, which is an intersection; a union would expose only shared members"
+      - text: "The result has every member of both inputs, which is an intersection, while a union would allow only the members they share"
         correct: true
-      - "`&` is required syntax for generics"
+      - "A generic function cannot return a union of its type parameters"
       - "`T | U` would not compile"
       - "Intersection and union are the same for objects"
-    explain: "Merging yields a value with all of both shapes, so the type is the intersection `T & U`. A union describes a value that is one or the other."
+    explain: "Merging produces a value with all the members of both inputs, so the type is the intersection `T & U`. A union describes a value that is one or the other."
   - id: e-gc-merge-object
     question: "What does `extends object` on `merge`'s parameters prevent?"
     options:
-      - text: "A primitive argument like `42`, which the spread would silently drop, being accepted: it is now `TS2345`"
+      - text: "Accepting a primitive such as `42`, which the spread would drop at runtime, so the call is now `TS2345`"
         correct: true
       - "Passing two objects of different shapes"
       - "Returning an intersection"
       - "Inference of `T` and `U`"
-    explain: "The constraint encodes the precondition that the inputs are objects. A primitive second argument is rejected with `TS2345` instead of producing a surprising runtime result."
+    explain: "The constraint states that both inputs must be objects. A primitive argument is rejected with `TS2345`, instead of being dropped at runtime while the result type still claims to include it."
 practical:
   intro: |
     Starting resets the sandbox and empties `~/lab`, so each task builds its
-    files from nothing. You will assemble a small typed toolkit: an accessor
-    pair bounded by `keyof`, and a state definer that uses a `const` type
-    parameter to turn a list into a precise union. The grader checks that
-    each file type-checks under strict and prints the expected lines.
+    files from nothing. You will build a small typed toolkit from two
+    accessors bounded by `keyof` and a function that turns a list of states
+    into a union with a `const` type parameter. The grader checks that each
+    file type-checks under `strict` and prints the expected lines.
   tasks:
     - id: p-gc-accessors
       title: A keyof-bounded accessor pair
@@ -231,7 +231,7 @@ practical:
         - a function `pick<T extends object, K extends keyof T>(obj: T, keys: readonly K[]): Pick<T, K>` that copies each listed key from `obj` into a new object,
         - a function `field<T, K extends keyof T>(obj: T, key: K): T[K]` that returns `obj[key]`.
 
-        Then, with `const user = { id: 1, name: "Ada", email: "ada@corp.io", age: 36 }`, print a summary of just `name` and `age` as JSON, and print the `email` field:
+        Then, with `const user = { id: 1, name: "Ada", email: "ada@corp.io", age: 36 }`, print only `name` and `age` as JSON and then print the `email` field:
 
         ```
         console.log(JSON.stringify(pick(user, ["name", "age"])))
@@ -250,7 +250,7 @@ practical:
       hints:
         - 'Build `pick` with `const out = {} as Pick<T, K>` and a `for (const k of keys) out[k] = obj[k]` loop.'
         - 'Both helpers constrain the key with `K extends keyof T`.'
-        - 'Type the keys array as `readonly K[]` so a literal list is accepted.'
+        - 'Typing the keys as `readonly K[]` also accepts a readonly list, such as a `const` declared with `as const`.'
       checks:
         - name: The file type-checks cleanly under strict
           run: cd /home/learner/lab/exam-generic-constraints/accessors && tsc --noEmit --strict access.ts && echo clean
@@ -281,9 +281,9 @@ practical:
         EOF
         node access.ts
     - id: p-gc-states
-      title: A const-parameter state definer
+      title: A state list with a const type parameter
       goal: |
-        Work in `~/lab/exam-generic-constraints/states`. Write `fsm.ts` with a function `defineStates<const T extends readonly string[]>(states: T)` that returns an object `{ list: states, has: (s: string) => s is T[number] }`, where `has` tests membership with `states.includes(...)`. Then:
+        Work in `~/lab/exam-generic-constraints/states`. Write `fsm.ts` with a function `defineStates<const T extends readonly string[]>(states: T)`. It returns an object whose `list` is `states` and whose `has` is a type guard, `(s: string) => s is T[number]`, that tests membership with `states.includes(...)`. Then add these lines:
 
         ```
         const machine = defineStates(["idle", "running", "done"])
