@@ -826,7 +826,7 @@ modules:
         objective: "Implement `Symbol.iterator` to make a value iterable."
       - id: the-iterator-protocol
         title: "The iterator protocol"
-        objective: "Write an iterator with `next()`, and read `IteratorResult`."
+        objective: "Write an iterator with `next()` and read `IteratorResult`."
       - id: generator-functions
         title: "Generator functions"
         objective: "Produce values lazily with `function*` and `yield`."
