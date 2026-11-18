@@ -1,0 +1,362 @@
+id: project-database-exam
+title: "[[project-database]] exam: Project: a SQL database"
+intro: |
+  The practical part gives you the finished database and asks you to add three dot-commands to it, each graded by driving the real REPL.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-page-offset
+    question: 'This database uses 512-byte pages, numbered from 0. At what byte offset of the file does page 9 start?'
+    options:
+      - text: '4608'
+        correct: true
+      - text: '4096'
+      - text: '4609'
+      - text: '5120'
+    explain: 'A page starts at its number times the page size: 9 * 512 = 4608. Page 8 starts at 4096 and page 10 at 5120.'
+
+  - id: e-dirty-close
+    question: 'A session opens the database, runs only `select` statements, and exits cleanly. The pager used `pager_get` for every page it touched. What does lesson 2''s `pager_close` write?'
+    options:
+      - text: 'No page: none was marked dirty, because only pager_get_w sets the flag'
+        correct: true
+      - text: 'Every page that was loaded into the cache'
+      - text: 'Only page 0, the header'
+      - text: 'Every page in the file, so the file is rewritten whole'
+    explain: 'The cache holds what was read and the dirty flags record what was changed. Close writes only dirty pages, so a read-only session writes nothing.'
+
+  - id: e-memmove
+    question: 'Why does `leaf_insert_at` use `memmove` and not `memcpy` to slide the cells to the right?'
+    options:
+      - text: 'The source and destination ranges overlap, and only memmove is defined for that'
+        correct: true
+      - text: 'memmove is faster than memcpy for 40-byte cells'
+      - text: 'memcpy cannot copy more than one cell at a time'
+      - text: 'memmove clears the source bytes it moves'
+    explain: 'Shifting an array within itself overlaps source and destination. memcpy has undefined behaviour for that, and AddressSanitizer reports it as memcpy-param-overlap.'
+
+  - id: e-lower-bound
+    question: 'A leaf holds keys 10, 20, 30, 40. What does `leaf_lower_bound` return for the key 25?'
+    options:
+      - text: '2, the index of the first key that is 25 or more'
+        correct: true
+      - text: '1, the index of the largest key below 25'
+      - text: '-1, because 25 is not in the leaf'
+      - text: '4, the number of keys'
+    explain: 'lower_bound is the index of the first key greater than or equal to the target, which is also where the target would be inserted. It returns the count only when every key is smaller.'
+
+  - id: e-split-trace
+    question: 'A root leaf holds keys 1 to 12 and key 13 arrives. After the split, which rows are in the old leaf, and what is the new root''s one key?'
+    options:
+      - text: 'Rows 1 to 6 stay, 7 to 13 move to the new leaf, and the root''s key is 6'
+        correct: true
+      - text: 'Rows 1 to 12 stay, 13 moves to the new leaf, and the root''s key is 12'
+      - text: 'Rows 1 to 6 stay, 7 to 13 move, and the root''s key is 7'
+      - text: 'Rows 1 to 7 stay, 8 to 13 move, and the root''s key is 7'
+    explain: 'The 13 rows are dealt out as (12 + 1) / 2 = 6 on the left and 7 on the right. An internal key is the largest key in the subtree to its left, which is 6.'
+
+  - id: e-internal-key
+    question: 'A root has the keys 6, 12 and 18 and four children. Which child does a search for the key 14 follow?'
+    options:
+      - text: 'The third child (index 2), the one the key 18 closes'
+        correct: true
+      - text: 'The second child (index 1), the one the key 12 closes'
+      - text: 'The right-most child, because 14 is above 12'
+      - text: 'The first child, because 14 is closer to 6'
+    explain: 'Each key is the largest key under the child to its left, so the search takes the first child whose key is 14 or more: 18. Only a key above 18 goes to the right-most child.'
+
+  - id: e-balanced
+    question: 'Rows arrive in a random order and the tree splits again and again. Why are all leaves still at the same depth?'
+    options:
+      - text: 'A level is added only when the root splits, which lengthens every path at once'
+        correct: true
+      - text: 'Each insert rebalances the whole tree from the root down'
+      - text: 'Leaves are always created in pairs at the same depth'
+      - text: 'They are not: depth depends on the order of the inserts'
+    explain: 'A split spreads upward from the node that overflowed. Only the root has no parent to take the new half, so only a root split adds a level, to every path together.'
+
+  - id: e-precedence
+    question: 'How does the parser read `WHERE id = 1 OR id = 2 AND age = 3`?'
+    options:
+      - text: 'As OR(id = 1, AND(id = 2, age = 3)), because parse_or calls parse_and for each operand'
+        correct: true
+      - text: 'As AND(OR(id = 1, id = 2), age = 3), left to right'
+      - text: 'As a syntax error, because OR and AND need parentheses'
+      - text: 'As OR(id = 1, id = 2) followed by AND age = 3 as a second WHERE'
+    explain: 'Precedence is the nesting of the grammar rules. The rule for OR asks the tighter rule for AND to read each operand, so an AND is consumed before OR looks for its next operand.'
+
+  - id: e-vm-trace
+    question: 'The program for `select name, age from users` is Rewind, Column, Column, Result, Next, Halt. The table has 3 rows. How many instructions does the VM execute?'
+    options:
+      - text: '14'
+        correct: true
+      - text: '6'
+      - text: '18'
+      - text: '13'
+    explain: 'Rewind runs once, the four loop instructions (Column, Column, Result, Next) run once per row, and Halt runs once: 1 + 4 * 3 + 1 = 14.'
+
+  - id: e-seek
+    question: 'Which of these statements does the compiler turn into a `Seek` on the tree and no loop?'
+    options:
+      - text: '`select * from users where id = 7`'
+        correct: true
+      - text: '`select * from users where age = 7`'
+      - text: '`select * from users where id > 7`'
+      - text: '`select * from users where id = 7 or id = 9`'
+    explain: 'The compiler recognises a WHERE that is a single equality on the key. Every other shape, an equality on another column, a range, or an OR, falls back to the full scan.'
+
+  - id: e-fsync-order
+    question: 'In what order must the database do these things so that a row it said `ok` to survives a power cut?'
+    options:
+      - text: 'Append the frames to the log, fsync the log, then print ok'
+        correct: true
+      - text: 'Print ok, then append the frames, then fsync the log'
+      - text: 'Write the pages to the database file, then append to the log'
+      - text: 'Append the frames to the log, print ok, then fsync at the next checkpoint'
+    explain: 'write only hands bytes to the operating system''s cache. After fsync returns the frames are on stable storage, and only then is it honest to acknowledge.'
+
+  - id: e-commit-mark
+    question: 'A leaf split writes four dirty pages: 0, 1, 2 and 3. Which log frames carry the commit mark?'
+    options:
+      - text: 'Only the last one, the frame for page 3, which holds the new database size'
+        correct: true
+      - text: 'All four, so that each page is committed on its own'
+      - text: 'Only the first, for page 0, since it holds the root pointer'
+      - text: 'None of them: the checkpoint writes the commit mark later'
+    explain: 'A transaction is the run of frames up to and including its commit frame. If every frame were a commit, a crash after the first would apply half a split.'
+
+  - id: e-torn-tail
+    question: 'The log holds one complete committed transaction followed by a second whose last frame was cut off in the middle by a crash. What does recovery leave in the database?'
+    options:
+      - text: 'The first transaction only: the second never reached its commit frame'
+        correct: true
+      - text: 'Both transactions, with the cut frame zero-filled'
+      - text: 'Nothing: a torn log is discarded whole'
+      - text: 'The first transaction and every complete frame of the second'
+    explain: 'The frames of a transaction are applied only when its commit frame arrives. A short or damaged frame ends the valid part of the log, and what is pending after it is dropped.'
+
+  - id: e-stable-sort
+    question: 'Two rows have the same age, 20, and arrived in the order bo, di. Why does `order by age` always print bo before di?'
+    options:
+      - text: 'The sorter is a stable merge sort, so equal keys keep their arrival order'
+        correct: true
+      - text: 'Because strings are compared when the keys tie'
+      - text: 'Because the tree stores rows by name'
+      - text: 'It is a coincidence: ties come out in any order'
+    explain: 'A stable sort never reorders equal keys. qsort makes no such promise, which is why this project writes its own merge sort.'
+
+  - id: e-sqlite-endian
+    question: 'At offset 16 of a SQLite file the bytes are `08 00`. What is the page size?'
+    options:
+      - text: '2048, because SQLite''s integers are big-endian: 0x0800'
+        correct: true
+      - text: '8, because the least significant byte comes first'
+      - text: '800, reading the bytes as decimal digits'
+      - text: '8192, the next power of two'
+    explain: 'SQLite stores integers most significant byte first, so the pair is 0x08 << 8 | 0x00 = 2048. This project''s own pages use little-endian, so the same two bytes read with get_u16 would give 8.'
+
+  - id: e-varint
+    question: 'The bytes `81 00` begin a cell in a SQLite table leaf. What number is the varint, and how many bytes does it use?'
+    options:
+      - text: '128, in two bytes'
+        correct: true
+      - text: '129, in one byte'
+      - text: '1, in one byte, then a separate 0'
+      - text: '256, in two bytes'
+    explain: 'A varint carries seven bits per byte and the high bit means another byte follows. 0x81 has it set, so the number is (1 << 7) | 0 = 128 and the varint ends at the 0x00.'
+
+  - id: e-cmd-btree
+    kind: command
+    question: 'Print the tree of the running database, page by page, from the REPL.'
+    accept:
+      - .btree
+    pattern: '^\.btree$'
+    explain: '.btree walks the tree from the root and prints each page with its keys.'
+
+  - id: e-cmd-check
+    kind: command
+    question: 'Verify the tree''s invariants from the REPL: key order, parent pointers and the depth of every leaf.'
+    accept:
+      - .check
+    pattern: '^\.check$'
+    explain: '.check walks the tree and prints either `tree ok` with the row count or the first broken rule it finds.'
+
+  - id: e-cmd-explain
+    kind: command
+    question: 'Show the bytecode program for `select * from users where id = 3` without running it.'
+    accept:
+      - .explain select * from users where id = 3
+    pattern: '^\.explain (select|SELECT) \* (from|FROM) users (where|WHERE) id ?= ?3;?$'
+    explain: '.explain compiles the statement and prints its instructions. For a WHERE on the key it shows a Seek and no Rewind.'
+
+  - id: e-cmd-crash
+    kind: command
+    question: 'Make the REPL die at once, without closing or flushing anything, as a power cut would.'
+    accept:
+      - .crash
+    pattern: '^\.crash$'
+    explain: '.crash raises SIGKILL on the process, so only what the write-ahead log already holds survives.'
+
+  - id: e-cmd-asan
+    kind: command
+    question: 'Compile every .c file in the folder with C23, -Wall and -Wextra, debug info, and both AddressSanitizer and UndefinedBehaviorSanitizer, into a program named prog.'
+    accept:
+      - gcc -std=c23 -Wall -Wextra -g -fsanitize=address,undefined *.c -o prog
+    pattern: '^(gcc|clang|cc)( -std=c23| -Wall| -Wextra| -g)* -fsanitize=(address,undefined|undefined,address)( -std=c23| -Wall| -Wextra| -g)* \*\.c -o prog$'
+    explain: '-fsanitize=address,undefined instruments the program so that an overflow or a leak is reported with the line that caused it.'
+
+  - id: e-cmd-kill
+    kind: command
+    question: 'Run `./prog tiny.db` with its standard input from `bulk.sql`, and have it killed with SIGKILL after one second.'
+    accept:
+      - timeout -s KILL 1 ./prog tiny.db < bulk.sql
+    pattern: '^timeout (-s (KILL|9|SIGKILL)|--signal=(KILL|9|SIGKILL)) 1s? \./prog tiny\.db < bulk\.sql$'
+    explain: 'timeout sends the signal named by -s when the time is up. SIGKILL cannot be caught, which makes it the right way to test recovery.'
+
+  - id: e-cmd-pragma
+    kind: command
+    question: 'Print the page size of the SQLite database `real.db` with the sqlite3 command line, using a pragma.'
+    accept:
+      - sqlite3 real.db "pragma page_size"
+      - sqlite3 real.db 'pragma page_size;'
+    pattern: '^sqlite3 real\.db (["'']?)(pragma|PRAGMA) page_size;?\1$'
+    explain: 'PRAGMA page_size reports the value stored at offset 16 of the file header.'
+
+practical:
+  intro: Starting resets the sandbox, which empties `~/lab`. Each task is the finished database with one dot-command left for you to write in `extra.c`; `db_meta` already hands every command it does not know to `extra_meta`.
+  tasks:
+    - id: p-count
+      title: Add .count
+      goal: |
+        In `~/lab/project-database/exam/count`, `extra.c` answers every command with an error. Implement `.count`: print `N rows`, where N is the number of rows in the table, found by walking a cursor from the first row to the end. An empty table prints `0 rows`. Any other command keeps the error `error: unknown command ...`.
+      hints:
+        - "`cursor_first(s, &c)` starts the scan, `cursor_row(&c, &r)` is false at the end, and `cursor_next(&c)` moves on."
+        - "Compare the line with `strcmp(line, \".count\")` and print the unknown-command error for anything else."
+        - "`store_commit` is not needed: counting changes nothing."
+      folder: /home/learner/lab/project-database/exam/count
+      setup: |
+        @include shared/final.sh
+        @include shared/exam.sh
+        exam_prepare count
+      checks:
+        - name: the project builds clean
+          run: cy-build /home/learner/lab/project-database/exam/count
+          expect: ok
+        - name: an empty table, a few rows and a restart
+          run: |
+            D=/home/learner/lab/project-database/exam/count
+            rm -f /tmp/pd-ex1.db /tmp/pd-ex1.db.wal
+            printf '.count\n.exit\n' | cy-run $D /tmp/pd-ex1.db
+            (for i in 1 2 3 4 5 6 7 8 9 10 11 12 13; do echo "insert into users values ($i, 'u$i', 30)"; done; echo .count; echo .exit) | $D/prog /tmp/pd-ex1.db | tail -1
+            printf '.count\n.exit\n' | $D/prog /tmp/pd-ex1.db
+          expect: |
+            0 rows
+            13 rows
+            13 rows
+        - name: it counts across many leaves
+          run: |
+            D=/home/learner/lab/project-database/exam/count
+            rm -f /tmp/pd-ex1b.db /tmp/pd-ex1b.db.wal
+            awk 'BEGIN { for (i = 1; i <= 200; i++) { id = (i * 7919) % 211; printf "insert into users values (%d, \047u%d\047, 30)\n", id, id } print ".count"; print ".exit" }' > /tmp/pd-ex1b.in
+            $D/prog /tmp/pd-ex1b.db < /tmp/pd-ex1b.in | tail -1
+          expect: 200 rows
+      solution: |
+        @include shared/exam-count-solve.sh
+        solve_exam_count
+        cd /home/learner/lab/project-database/exam/count && cy-build .
+    - id: p-range
+      title: Add .range
+      goal: |
+        In `~/lab/project-database/exam/range`, `extra.c` answers every command with an error. Implement `.range LO HI`: print every row whose id is from LO to HI inclusive, in id order, as `(id, name, age)`, one per line. Start at the first row at or above LO with `cursor_seek`, and stop at the first id above HI. A range with no rows prints nothing. Anything but exactly two numbers is the error `error: usage: .range LO HI`.
+      hints:
+        - "`cursor_seek(s, lo, &c)` lands on the first row with an id of lo or more, even if lo itself is missing."
+        - "Loop while `cursor_row(&c, &r) && r.id <= hi`, advancing with `cursor_next`."
+        - "`sscanf(line, \".range %u %u %c\", &lo, &hi, &tail) == 2` accepts exactly two numbers and rejects a missing or an extra one."
+      folder: /home/learner/lab/project-database/exam/range
+      setup: |
+        @include shared/final.sh
+        @include shared/exam.sh
+        exam_prepare range
+      checks:
+        - name: the project builds clean
+          run: cy-build /home/learner/lab/project-database/exam/range
+          expect: ok
+        - name: a range starts at the first id at or above LO
+          run: |
+            D=/home/learner/lab/project-database/exam/range
+            rm -f /tmp/pd-ex2.db /tmp/pd-ex2.db.wal
+            awk 'BEGIN { for (i = 2; i <= 60; i += 2) printf "insert into users values (%d, \047u%d\047, 30)\n", i, i; print ".exit" }' > /tmp/pd-ex2.in
+            cy-run $D /tmp/pd-ex2.db < /tmp/pd-ex2.in > /dev/null
+            printf '.range 5 9\n.exit\n' | $D/prog /tmp/pd-ex2.db
+          expect: |
+            (6, u6, 30)
+            (8, u8, 30)
+        - name: a range crosses leaves, and an empty range prints nothing
+          run: |
+            D=/home/learner/lab/project-database/exam/range
+            printf '.range 28 36\n.exit\n' | $D/prog /tmp/pd-ex2.db | wc -l
+            printf '.range 59 99\n.exit\n' | $D/prog /tmp/pd-ex2.db
+            printf '.range 61 99\n.exit\n' | $D/prog /tmp/pd-ex2.db | wc -l
+            printf '.range 20 10\n.exit\n' | $D/prog /tmp/pd-ex2.db | wc -l
+          expect: |
+            5
+            (60, u60, 30)
+            0
+            0
+        - name: bad arguments get the usage message
+          run: |
+            D=/home/learner/lab/project-database/exam/range
+            printf '.range 5\n.range a b\n.range 1 2 3\n.exit\n' | $D/prog /tmp/pd-ex2.db
+          expect: |
+            error: usage: .range LO HI
+            error: usage: .range LO HI
+            error: usage: .range LO HI
+      solution: |
+        @include shared/exam-range-solve.sh
+        solve_exam_range
+        cd /home/learner/lab/project-database/exam/range && cy-build .
+    - id: p-header
+      title: Add .header
+      goal: |
+        In `~/lab/project-database/exam/header`, `extra.c` answers every command with an error. Implement `.header`: read page 0 of the database file with `pread`, bypassing the pager, and print four lines: `magic: ` and the 8 magic bytes, `page size: ` and the little-endian u32 at offset 8, `root page: ` and the u32 at offset 12, and `pages: ` and the file size divided by `PAGE_SIZE`. The file's path is in the global `db_path`. If the page cannot be read, print `error: cannot read the header page`.
+      hints:
+        - "`extern const char *db_path;` names the file; `open`, `fstat` and `pread(fd, h, PAGE_SIZE, 0)` read it without touching the pager's cache."
+        - "`get_u32(h + 8)` and `get_u32(h + 12)` from `bytes.h` read the little-endian fields; `%.8s` prints the 8 magic bytes, which are not NUL-terminated."
+        - "Changes reach the file only when the database closes or checkpoints, so the file is whole after a clean `.exit`."
+      folder: /home/learner/lab/project-database/exam/header
+      setup: |
+        @include shared/final.sh
+        @include shared/exam.sh
+        exam_prepare header
+      checks:
+        - name: the project builds clean
+          run: cy-build /home/learner/lab/project-database/exam/header
+          expect: ok
+        - name: a database with a split tree
+          run: |
+            D=/home/learner/lab/project-database/exam/header
+            rm -f /tmp/pd-ex3.db /tmp/pd-ex3.db.wal
+            (for i in 1 2 3 4 5 6 7 8 9 10 11 12 13; do echo "insert into users values ($i, 'u$i', 30)"; done; echo .exit) | cy-run $D /tmp/pd-ex3.db > /dev/null
+            printf '.header\n.exit\n' | $D/prog /tmp/pd-ex3.db
+          expect: |
+            magic: tinydb01
+            page size: 512
+            root page: 3
+            pages: 4
+        - name: a database with one leaf
+          run: |
+            D=/home/learner/lab/project-database/exam/header
+            rm -f /tmp/pd-ex3b.db /tmp/pd-ex3b.db.wal
+            printf "insert into users values (1, 'ada', 36)\n.exit\n" | $D/prog /tmp/pd-ex3b.db > /dev/null
+            printf '.header\n.exit\n' | $D/prog /tmp/pd-ex3b.db
+          expect: |
+            magic: tinydb01
+            page size: 512
+            root page: 1
+            pages: 2
+      solution: |
+        @include shared/exam-header-solve.sh
+        solve_exam_header
+        cd /home/learner/lab/project-database/exam/header && cy-build .
