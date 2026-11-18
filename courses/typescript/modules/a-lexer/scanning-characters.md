@@ -173,7 +173,7 @@ setup: |
 hints:
   - "Start `line` and `column` at 1 and loop `for (let i = 0; i < index; i++)`."
   - 'On `src[i] === "\n"` do `line++; column = 1`, otherwise `column++`.'
-  - 'Return a template string: `return `${line}:${column}``.'
+  - 'Return a template string: `` return `${line}:${column}` ``.'
 checks:
   - name: Offset 3 lands at line 2, column 1
     run: 'cd /home/learner/lab/a-lexer/scan && tsx linecol.ts | grep -qx "2:1" && echo ok'

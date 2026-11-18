@@ -127,7 +127,7 @@ explain: "The `as` clause changes only the key. The value type after the colon, 
 id: tlt-setters
 title: Generate setter names in a mapped type
 goal: |
-  Work in `~/lab/template-literal-types`. Write `setters.ts` with `type Point = { x: number; y: number }` and `type Setters<T> = ` `` { [K in keyof T as `set${Capitalize<string & K>}`]: (value: T[K]) => void } `` ``. Reveal the key set with `const probe: keyof Setters<Point> = 0`.
+  Work in `~/lab/template-literal-types`. Write `setters.ts` with `type Point = { x: number; y: number }` and `` type Setters<T> = { [K in keyof T as `set${Capitalize<string & K>}`]: (value: T[K]) => void } ``. Reveal the key set with `const probe: keyof Setters<Point> = 0`.
 
   Run `tsc --noEmit setters.ts` and confirm the generated keys are `"setX" | "setY"`.
 setup: |

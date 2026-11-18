@@ -118,7 +118,7 @@ explain: "`keyof` gives the union `\"save\" | \"load\"`, `& string` keeps the st
 id: tlt-css-var
 title: Type a CSS custom-property name
 goal: |
-  Work in `~/lab/template-literal-types`. Write `cssvar.ts` with `type Token = "color" | "space"` and `type CssVar = ` `` `--${Token}` `` `` — the type of a CSS variable name. Reveal it with `const probe: CssVar = "x"`.
+  Work in `~/lab/template-literal-types`. Write `cssvar.ts` with `type Token = "color" | "space"` and `` type CssVar = `--${Token}` ``, the type of a CSS variable name. Reveal it with `const probe: CssVar = "x"`.
 
   Run `tsc --noEmit cssvar.ts` and confirm the generated union contains both `--color` and `--space`.
 setup: |
@@ -145,7 +145,7 @@ solution: |
 id: tlt-handler-union
 title: Generate handler names from keys
 goal: |
-  Still in `~/lab/template-literal-types`, write `on.ts` with `type Widget = { open: void; close: void }` and `type On = ` `` `on${Capitalize<string & keyof Widget>}` `` ``. Reveal it with `const probe: On = "x"`.
+  Still in `~/lab/template-literal-types`, write `on.ts` with `type Widget = { open: void; close: void }` and `` type On = `on${Capitalize<string & keyof Widget>}` ``. Reveal it with `const probe: On = "x"`.
 
   Run `tsc --noEmit on.ts` and confirm the generated union is `"onOpen" | "onClose"`.
 setup: |

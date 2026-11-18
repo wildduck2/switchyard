@@ -144,7 +144,7 @@ This is the design lever. When the valid strings are a short, closed set (a hand
 id: tlt-explode
 title: Push a union past the complexity limit
 goal: |
-  Work in `~/lab/template-literal-types`. Write `explode.ts` with `type Pair = "a" | "b" | "c" | "d" | "e" | "f" | "g" | "h" | "i" | "j"` and a type that interpolates `Pair` five times: `type Big = ` `` `${Pair}${Pair}${Pair}${Pair}${Pair}` ``. Add `const x: Big = "aaaaa"`.
+  Work in `~/lab/template-literal-types`. Write `explode.ts` with `type Pair = "a" | "b" | "c" | "d" | "e" | "f" | "g" | "h" | "i" | "j"` and a type that interpolates `Pair` five times: `` type Big = `${Pair}${Pair}${Pair}${Pair}${Pair}` ``. Add `const x: Big = "aaaaa"`.
 
   Run `tsc --noEmit explode.ts` and confirm it raises `TS2590`: the union is too complex to represent.
 setup: |
@@ -171,7 +171,7 @@ solution: |
 id: tlt-open-pattern
 title: Match an open pattern without exploding
 goal: |
-  Still in `~/lab/template-literal-types`, write `slug.ts` with `type Slug = ` `` `post-${string}` `` `` — an open pattern. Add `const good: Slug = "post-hello-world"` and `const bad: Slug = "page-1"`.
+  Still in `~/lab/template-literal-types`, write `slug.ts` with `` type Slug = `post-${string}` ``, an open pattern. Add `const good: Slug = "post-hello-world"` and `const bad: Slug = "page-1"`.
 
   Run `tsc --noEmit slug.ts`. The file must raise exactly one error, on `bad`, showing the type printed as the pattern `` `post-${string}` ``, proof the open placeholder did not explode into a union.
 setup: |

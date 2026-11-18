@@ -143,7 +143,7 @@ explain: "A union placeholder produces the cross product: three choices for `A` 
 id: tlt-build-event
 title: Build an event-name type
 goal: |
-  Work in `~/lab/template-literal-types`. Write `event.ts` with two unions (`type Entity = "user" | "order"` and `type Action = "created" | "shipped"`) and a template literal type `type DomainEvent = ` `` `${Entity}.${Action}` `` ``, joined with a dot. (Name it `DomainEvent`, not `Event`: `Event` is a built-in DOM type and would collide.)
+  Work in `~/lab/template-literal-types`. Write `event.ts` with two unions (`type Entity = "user" | "order"` and `type Action = "created" | "shipped"`) and a template literal type `` type DomainEvent = `${Entity}.${Action}` ``, joined with a dot. (Name it `DomainEvent`, not `Event`: `Event` is a built-in DOM type and would collide.)
 
   Add a line `const probe: DomainEvent = "nope"` that assigns a non-matching string, so the compiler reveals the full cross product. Run `tsc --noEmit event.ts` and confirm the error lists all four event names.
 setup: |
@@ -171,7 +171,7 @@ solution: |
 id: tlt-prefix-pattern
 title: Constrain a string with a prefix pattern
 goal: |
-  Still in `~/lab/template-literal-types`, write `route.ts` with `type Route = ` `` `/${string}` `` `` — the type of any path that starts with a slash. Assign one value that matches (`"/users"`) and one that does not (`"users"` with no leading slash).
+  Still in `~/lab/template-literal-types`, write `route.ts` with `` type Route = `/${string}` ``, the type of any path that starts with a slash. Assign one value that matches (`"/users"`) and one that does not (`"users"` with no leading slash).
 
   Run `tsc --noEmit route.ts` and confirm it reports exactly one error, on the value with no leading slash.
 setup: |

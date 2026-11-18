@@ -122,7 +122,7 @@ explain: "`Uppercase<T>` is a type-level operator with no runtime existence. To 
 id: tlt-getter-name
 title: Build a getter name with Capitalize
 goal: |
-  Work in `~/lab/template-literal-types`. Write `getter.ts` with a type `type GetterName = ` `` `get${Capitalize<"name">}` `` `` and a line `const probe: GetterName = "wrong"` to reveal it.
+  Work in `~/lab/template-literal-types`. Write `getter.ts` with a type `` type GetterName = `get${Capitalize<"name">}` `` and a line `const probe: GetterName = "wrong"` to reveal it.
 
   Run `tsc --noEmit getter.ts` and confirm the error shows the computed type is `"getName"`.
 setup: |

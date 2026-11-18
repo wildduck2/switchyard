@@ -28,7 +28,7 @@ questions:
         correct: true
       - "Pick one key `K` out of `T`"
       - "Produce an array of `T`'s keys"
-      - "Rename every key to the literal string `\"K\""
+      - "Rename every key to the literal string `\"K\"`"
     explain: "A mapped type loops over `keyof T`, producing one member per key. With the value `T[K]` it copies each member, giving a type structurally equal to `T`."
   - id: e-mt-value-transform
     question: "What is each value's type in `{ [K in keyof T]: T[K][] }`?"

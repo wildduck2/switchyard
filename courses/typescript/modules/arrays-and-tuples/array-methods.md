@@ -79,7 +79,7 @@ declare const nums: number[];
 declare const labels: string[];
 ```
 
-The callback `n => \`#${n}\`` returns a string, so `nums.map(...)` is typed `string[]` — a `number[]` went in, a `string[]` came out, and the compiler tracked the change with no annotation from you. This is the heart of why typed array methods are pleasant: the result type follows the data.
+The callback `` n => `#${n}` `` returns a string, so `nums.map(...)` is typed `string[]`. A `number[]` went in, a `string[]` came out, and the compiler tracked the change with no annotation from you. That is why typed array methods are pleasant to use: the result type follows the data.
 
 ```quiz
 id: am-map-type

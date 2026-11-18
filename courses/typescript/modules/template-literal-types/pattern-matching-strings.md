@@ -148,7 +148,7 @@ explain: "A capture followed by a fixed delimiter matches as little as possible,
 id: tlt-split-pair
 title: Split a key-value string type
 goal: |
-  Work in `~/lab/template-literal-types`. Write `kv.ts` with `type Pair<S extends string> = ` `` S extends `${infer K}=${infer V}` ? [K, V] : never `` `` and reveal it with `const probe: Pair<"color=green"> = ["x", "y"]`.
+  Work in `~/lab/template-literal-types`. Write `kv.ts` with `` type Pair<S extends string> = S extends `${infer K}=${infer V}` ? [K, V] : never `` and reveal it with `const probe: Pair<"color=green"> = ["x", "y"]`.
 
   Run `tsc --noEmit kv.ts` and confirm the two errors show the captured key `"color"` and value `"green"`.
 setup: |
@@ -174,7 +174,7 @@ solution: |
 id: tlt-strip-prefix
 title: Strip a fixed prefix from a string type
 goal: |
-  Still in `~/lab/template-literal-types`, write `strip.ts` with `type Unprefix<S extends string> = ` `` S extends `get_${infer Rest}` ? Rest : S `` `` — it drops a leading `get_`. Reveal it with `const probe: Unprefix<"get_name"> = 1`.
+  Still in `~/lab/template-literal-types`, write `strip.ts` with `` type Unprefix<S extends string> = S extends `get_${infer Rest}` ? Rest : S ``, which drops a leading `get_`. Reveal it with `const probe: Unprefix<"get_name"> = 1`.
 
   Run `tsc --noEmit strip.ts` and confirm the computed type is `"name"`.
 setup: |

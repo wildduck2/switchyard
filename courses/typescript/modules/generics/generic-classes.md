@@ -135,7 +135,7 @@ declare const w: Wrapper<number>;
 declare const label: Wrapper<string>;
 ```
 
-`new Wrapper(42)` infers `T` as `number` from the argument, no `<number>` needed, and the declaration confirms `w` is `Wrapper<number>`. The `map` method declares its *own* type parameter `U`: it takes a function from `T` to `U` and returns a `Wrapper<U>`. Calling `w.map(n => \`#${n}\`)` infers `U` as `string`, so `label` is `Wrapper<string>`. A class parameter and a method parameter are independent: `T` is fixed per instance, `U` is fresh per call.
+`new Wrapper(42)` infers `T` as `number` from the argument, no `<number>` needed, and the declaration confirms `w` is `Wrapper<number>`. The `map` method declares its *own* type parameter `U`: it takes a function from `T` to `U` and returns a `Wrapper<U>`. Calling `` w.map(n => `#${n}`) `` infers `U` as `string`, so `label` is `Wrapper<string>`. A class parameter and a method parameter are independent: `T` is fixed per instance, `U` is fresh per call.
 
 ```console runnable
 $ node wrapper.ts
