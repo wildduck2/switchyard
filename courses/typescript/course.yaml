@@ -911,14 +911,14 @@ modules:
   - id: async-await-and-concurrency
     part: "The runtime under the types"
     title: "async, await and concurrency"
-    outcome: "Write asynchronous code with async/await, run work concurrently, and cancel it."
+    outcome: "Write asynchronous code with `async` and `await`, run work concurrently and cancel it."
     lessons:
       - id: async-and-await
         title: "async and await"
-        objective: "Rewrite a promise chain with `async`/`await`, and read the inferred `Promise` return."
+        objective: "Rewrite a promise chain with `async` and `await`, and read the inferred `Promise` return type."
       - id: error-handling-in-async
         title: "Error handling in async code"
-        objective: "Catch async errors with `try`/`catch`, and the pitfalls of a forgotten `await`."
+        objective: "Catch async errors with `try` and `catch`, and spot the problems that a forgotten `await` causes."
       - id: sequential-vs-concurrent
         title: "Sequential versus concurrent"
         objective: "Choose between awaiting in sequence and starting work together."
@@ -927,10 +927,10 @@ modules:
         objective: "Cancel async work with `AbortController` and an `AbortSignal`."
       - id: async-patterns
         title: "Async patterns"
-        objective: "Apply common patterns: timeout, retry and limited concurrency."
+        objective: "Build three common patterns, a timeout, a retry and a concurrency limit."
       - id: top-level-await
         title: "Top-level await"
-        objective: "Use `await` at module top level, and know the module conditions it needs."
+        objective: "Use `await` at the top level of a module, and know why a script rejects it."
   - id: the-event-loop
     part: "The runtime under the types"
     title: "The event loop"
